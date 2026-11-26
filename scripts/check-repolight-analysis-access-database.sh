@@ -221,6 +221,13 @@ if ((10#$replay_version >= 328)); then
   sql < "$root/scripts/check-billing-live-full-refund.sql" > "$scratch/billing-live-full-refund.log" 2>&1 || { tail -25 "$scratch/billing-live-full-refund.log" >&2; exit 1; }
   echo 'PASS full refund cutoff, replay and retained-work contracts.'
 fi
+if ((10#$replay_version >= 354)); then
+  if ! sql < "$root/scripts/check-classwork-authoring-drafts-database.sql" > "$scratch/classwork-authoring-drafts.log" 2>&1; then
+    tail -25 "$scratch/classwork-authoring-drafts.log" >&2
+    exit 1
+  fi
+  echo 'PASS rollback-only Classwork authoring draft contracts.'
+fi
 # The multi-session fixture commits in the owned clone, so run it after
 # rollback proofs that verify the default-off state.
 if ((10#$replay_version >= 310)); then
