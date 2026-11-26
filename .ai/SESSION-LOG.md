@@ -181,3 +181,20 @@ New private drafts use the matched student in place of unrelated classmates in t
 ## 2026-12-16 — Student recovery released
 
 [Migration 355 and production verification](../docs/guidance/student-classroom-removal.md#production-verification-on-2026-12-16) cover the database checks and release #1952 at `8c398163a`. The cleanup hold can delay attendance decommission even for ineligible students. No live student was restored.
+Student Classwork lists assignments, materials and surveys by newest posting or opening time. Student Tests follow newest publication day across statuses. Older undated records use creation dates, and ties keep their prior order. The student list tests cover mixed Classwork and Tests statuses. Teacher ordering, calendar placement and availability keep their existing contracts.
+
+## 2026-11-25 — Started Test title corrections and editor dismissal
+
+Restore atomic title editing after Start with migration 332. Preserve the existing question, grading, reference and results restrictions. The split teacher editor places feedback beside the affected controls. Close discards rejected input and keeps acknowledged saves. Playwright verified rename, invalid Markdown, close and reopen on desktop/mobile in light/dark. Rebased over the student notification counts migration 331 with identical title-fix SQL.
+
+## 2026-11-26 — Rebase the reviewed Pika audit fixes
+
+Rebased PR #1833 onto main b1ac2ed34. Preserved current main's continuity records and restored the November audit entries. The cumulative audit patch retains the shipped newest-first Student Classwork behavior alongside its reduced-motion changes. Risk profiles: async-grading and workspace-state. Rebased validation, independent review and PR Gate are tracked on #1833.
+
+Independent review found a competing first-save overwrite in legacy Pal writes. Legacy Pal POST and first-save PATCH now use the existing guarded member transaction. With Pal disabled, a competing first-save PATCH now returns the caller’s current entry with 409. All 107 affected API tests passed. The local database fixture confirmed one create succeeds and the competing create returns 409 with the winning entry intact. Teacher and student Classwork captures passed desktop and mobile in both themes.
+
+## 2026-11-26 — Rebase Classwork autosave and resequence its migration
+
+Rebased #1782 after the audit fixes landed at 722223f3. Preserved the full previously reviewed patch, including the earlier sync merge's fixes. Renamed the byte-identical Classwork migration to 333 and retained separately pinned notification and started-Test migrations 331 and 332. The isolated proofs admit only the exact reviewed tail and keep the Classwork private table absent from earlier catalogs. Risk profiles: workspace-state and runtime-platform.
+
+Review restored same-tab Material recovery and let corrected input save after validation rejects an autosave. Publication now timestamps the survey for Student Classwork ordering. Apply, Publish and Discard keep distinct receipts for retries of the same draft revision. The database contract lane runs the rollback proof on its ephemeral replay of migration 333.
