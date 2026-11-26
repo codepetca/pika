@@ -29,7 +29,7 @@ describe('additive291 source and exact catalog admission', () => {
     expect(body).toBeDefined()
     expect(createHash('md5').update(body!).digest('hex')).toBe(CLASSWORK_AUTHORING_IMAGE_SYNC_MD5)
     expect(createHash('md5').update(body! + ' ').digest('hex')).not.toBe(CLASSWORK_AUTHORING_IMAGE_SYNC_MD5)
-    const guards = teacherAuthoringImagesCatalogSql()
+    const guards = teacherAuthoringImagesCatalogSql(process.cwd())
     expect(guards).toContain("case when pg_catalog.to_regclass('private.classwork_authoring_drafts') is null then")
     expect(guards).toContain(TEACHER_AUTHORING_IMAGE_ROUTINE_MD5.sync_teacher_authoring_image_references)
     expect(guards).toContain(CLASSWORK_AUTHORING_IMAGE_SYNC_MD5)

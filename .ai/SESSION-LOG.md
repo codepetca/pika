@@ -11,6 +11,22 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
+## 2026-12-02 — Apply ratio-based RepoLight coaching in Pika
+
+The default Analyze run can give commit-subject advice with a matched in-window scope and an unreviewed baseline. Timing uses the final quarter of elapsed assignment time and chooses one tip. Gap advice requires compatible reports and confirmed project dates. Existing scoped feedback and Pika previews remain readable. Opening a stored report keeps its digest and preserves teacher edits without writing to the draft. Risk profile workspace-state.
+
+## 2026-12-02 — Keep RepoLight feedback in Comments
+
+Individual and batch analyses append their summary to the selected student's private Comments draft. The teacher can edit and send it using the same controls as grading feedback. Repository shows analysis status and can recover a saved summary without reopening a report viewer. Batch append checks its captured revision, existing summary text and unsaved grading feedback. A selected repository stays bound to its own run across status refreshes. Reuse the teacher inspector and standard comment controls. Risk profile workspace-state.
+
+## 2026-12-03 — Use medium reasoning with a longer assignment grading timeout
+
+Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. A synthetic comparison found medium effort faster, though a repeat on a complex example still exceeded 25 seconds. Assignment grading now uses medium OpenAI effort and allows up to 60 seconds per provider attempt, with a shared four-minute provider deadline inside each grading tick. Risk profiles async-grading and runtime-platform.
+
+## 2026-12-04 — Put RepoLight start and due dates on histogram rows
+
+The existing draft and sent Comments surfaces display plain-text `. Start` and `. Due` markers after the boundary counts. An unreviewed template still qualifies the summary, while complete dated history supports a blank bar with zero. Individual and batch append recognize the previous intact summary from the same report. Focused coverage includes same-day and midnight deadlines, unknown history and legacy draft retries. Risk profile workspace-state.
+
 ## 2026-12-04 — Load teacher Classwork cards together
 
 Teacher Classwork waits for the assignment, material, and survey list data before showing the saved mixed order. Counts update on the existing cards. The shared owner assignment summary uses the existing authorization and release projection and skips enrollment, submission document, and requirement reads. Full reads remain authoritative for actions and refresh. Migration 337 gives the shared Survey route a summary with the existing owner and lifecycle checks. Survey and assignment counts settle independently. Verified the owner-only SQL contract, regenerated types, and visually checked four browser cases. Risk profile workspace-state.
@@ -183,18 +199,6 @@ New private drafts use the matched student in place of unrelated classmates in t
 [Migration 355 and production verification](../docs/guidance/student-classroom-removal.md#production-verification-on-2026-12-16) cover the database checks and release #1952 at `8c398163a`. The cleanup hold can delay attendance decommission even for ineligible students. No live student was restored.
 Student Classwork lists assignments, materials and surveys by newest posting or opening time. Student Tests follow newest publication day across statuses. Older undated records use creation dates, and ties keep their prior order. The student list tests cover mixed Classwork and Tests statuses. Teacher ordering, calendar placement and availability keep their existing contracts.
 
-## 2026-11-25 — Started Test title corrections and editor dismissal
+## 2026-12-16 — Rebase Classwork autosave onto session admission
 
-Restore atomic title editing after Start with migration 332. Preserve the existing question, grading, reference and results restrictions. The split teacher editor places feedback beside the affected controls. Close discards rejected input and keeps acknowledged saves. Playwright verified rename, invalid Markdown, close and reopen on desktop/mobile in light/dark. Rebased over the student notification counts migration 331 with identical title-fix SQL.
-
-## 2026-11-26 — Rebase the reviewed Pika audit fixes
-
-Rebased PR #1833 onto main b1ac2ed34. Preserved current main's continuity records and restored the November audit entries. The cumulative audit patch retains the shipped newest-first Student Classwork behavior alongside its reduced-motion changes. Risk profiles: async-grading and workspace-state. Rebased validation, independent review and PR Gate are tracked on #1833.
-
-Independent review found a competing first-save overwrite in legacy Pal writes. Legacy Pal POST and first-save PATCH now use the existing guarded member transaction. With Pal disabled, a competing first-save PATCH now returns the caller’s current entry with 409. All 107 affected API tests passed. The local database fixture confirmed one create succeeds and the competing create returns 409 with the winning entry intact. Teacher and student Classwork captures passed desktop and mobile in both themes.
-
-## 2026-11-26 — Rebase Classwork autosave and resequence its migration
-
-Rebased #1782 after the audit fixes landed at 722223f3. Preserved the full previously reviewed patch, including the earlier sync merge's fixes. Renamed the byte-identical Classwork migration to 333 and retained separately pinned notification and started-Test migrations 331 and 332. The isolated proofs admit only the exact reviewed tail and keep the Classwork private table absent from earlier catalogs. Risk profiles: workspace-state and runtime-platform.
-
-Review restored same-tab Material recovery and let corrected input save after validation rejects an autosave. Publication now timestamps the survey for Student Classwork ordering. Apply, Publish and Discard keep distinct receipts for retries of the same draft revision. The database contract lane runs the rollback proof on its ephemeral replay of migration 333.
+Rebased #1782 onto 712676843. The reviewed Classwork migration moves from 333 to 354 with identical SQL. Preserve main's historical 332 proofs, paper table fingerprints and RepoLight rollback checks alongside Classwork's private draft and publication checks. The teacher flow creates on first edit, autosaves through close and keeps posted revisions private until Apply changes. Risk profiles are workspace-state and runtime-platform. Verification and review results are tracked on the PR.
