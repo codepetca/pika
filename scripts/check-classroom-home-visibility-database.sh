@@ -23,9 +23,9 @@ image="$(docker image inspect "$source_image" --format '{{.Id}}')"
 [[ "$(docker inspect "$source_id" --format '{{.Image}}')" == "$image" ]] || exit 1
 source_version="$(docker exec "$source_id" psql -U postgres -d postgres -Atqc 'select max(version) from supabase_migrations.schema_migrations')"
 [[ "$source_version" =~ ^[0-9]{3}$ ]] || exit 1
-# Sealed 298–332 touch application schemas only; replay retains the same
+# Sealed 298–335 touch application schemas only; replay retains the same
 # Auth/Storage platform-source assumption. The manifest below pins their bytes.
-((10#$source_version >= 234 && 10#$source_version <= 332)) || exit 1
+((10#$source_version >= 234 && 10#$source_version <= 335)) || exit 1
 registry="${SUPABASE_INTERNAL_IMAGE_REGISTRY:-public.ecr.aws}"
 [[ "$registry" == public.ecr.aws || "$registry" == ghcr.io ]] || exit 2
 meta_image="$(docker image inspect "$registry/supabase/postgres-meta:v0.96.6" --format '{{.Id}}')"
@@ -81,7 +81,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # Seal the exact dirty-tree SQL inventory, rather than asserting a reviewed SHA.
-# This validates contiguous replay through 297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331 or 332 and binds all migration and proof bytes.
+# This validates contiguous replay through 297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334 or 335 and binds all migration and proof bytes.
 manifest() {
   node - "$root" <<'NODE'
 const assert = require('node:assert/strict')
@@ -90,7 +90,7 @@ const { readFileSync, readdirSync } = require('node:fs')
 const { join } = require('node:path')
 const root = process.argv[2]
 const paths = readdirSync(join(root, 'supabase/migrations')).filter(name => name.endsWith('.sql')).sort()
-assert([297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332].includes(paths.length), 'Expected replay through migration 297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331 or 332')
+assert([297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335].includes(paths.length), 'Expected replay through migration 297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334 or 335')
 paths.forEach((name, index) => assert.equal(name.match(/^(\d{3})_/u)?.[1], String(index + 1).padStart(3, '0'), 'Migration inventory must be contiguous and unique'))
 // Preserve the reviewed293 pin and require the exact admission294/calendar295/attendance296 tails.
 const reviewed293 = '293_repolight_report_service.sql'
@@ -184,10 +184,19 @@ if (paths.length >= 331) {
   assert.equal(paths[330], name, 'Unreviewed migration 331 filename')
   assert.equal(createHash('sha256').update(readFileSync(join(root, 'supabase/migrations', name))).digest('hex'), '1833943c0254d7eb51b94b900bf1498525ce37eb3103c77148bab0d6ccaa0f1b', 'Unreviewed migration 331 source')
 }
-if (paths.length === 332) {
+if (paths.length >= 332) {
   const name = '332_allow_started_test_title_corrections.sql'
   assert.equal(paths[331], name, 'Unreviewed migration 332 filename')
   assert.equal(createHash('sha256').update(readFileSync(join(root, 'supabase/migrations', name))).digest('hex'), '75e74edf380dd1a7c308159ca3a12571731433ecd8fa924c2a549771cc01ed13', 'Unreviewed migration 332 source')
+}
+for (const [index, name, digest] of [
+  [332, '333_contextual_test_member_session_read.sql', '954100a80e95af4f5e85817d4e76895c769affd6eeccdeb1c0a786cf8a4af484'],
+  [333, '334_contextual_test_self_mutation.sql', 'aabbf346902c933a1e0de7393b2a4a4ca28c248917fbb51f4c5cb8947c425c92'],
+  [334, '335_contextual_test_save_with_history.sql', 'fa06eb91ff0118d5e9363b00d18eedfb036dfcb332e97febd6d89edb7a63ce62'],
+]) {
+  if (paths.length <= index) continue
+  assert.equal(paths[index], name, `Unreviewed migration ${index + 1} filename`)
+  assert.equal(createHash('sha256').update(readFileSync(join(root, 'supabase/migrations', name))).digest('hex'), digest, `Unreviewed migration ${index + 1} source`)
 }
 for (const path of [...paths.map(name => `supabase/migrations/${name}`), billingTailPath, cutoffTailPath, releaseTailPath, trialTailPath, ...(paths.length >= 314 ? [paymentTailPath] : []), 'scripts/check-classroom-home-visibility-database.sql', 'scripts/check-classroom-home-recovery-database.sql', 'scripts/check-classroom-home-visibility-contention.mjs', 'scripts/check-classroom-admission-registry-database.sql', 'scripts/check-classroom-admission-registry-contention.mjs', 'scripts/check-classroom-public-auto-admission.sql', 'scripts/check-classroom-public-auto-admission-native-catalog.sql', ...(paths.length >= 330 ? ['scripts/check-classroom-admission-account-deletion.sql'] : []), 'scripts/check-classroom-home-visibility-database.sh', 'src/lib/server/classroom-admission-manifest.ts']) {
   console.log(`${createHash('sha256').update(readFileSync(join(root, path))).digest('hex')}  ${path}`)

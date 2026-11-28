@@ -101,6 +101,27 @@ describe('closed reorder lifecycle exact actual-source profiles', () => {
 })
 
 describe('closed reorder lifecycle source contracts', () => {
+  it('preserves the complete dormant billing and RepoLight setup checks at the reviewed335 tail', async () => {
+    const actual = await vi.importActual<typeof import('../../scripts/contextual-assignment-list-proof-platform')>('../../scripts/contextual-assignment-list-proof-platform')
+    const inventory = actual.loadAssignmentListReviewedMigrations(process.cwd())
+    expect(inventory).toHaveLength(335)
+    for (const count of [333, 334, 335]) expect(() => validateTestOwnerReorderReviewedMigrations(inventory.slice(0, count))).not.toThrow()
+    const setup = testOwnerReorderUnionManifest(original, fixture, 'a'.repeat(40), process.cwd()).sql.setup
+    for (const token of ['private.repolight_managed_connections', 'private.repolight_provision_outbox',
+      'private.repolight_provision_control', 'not managed_provisioning_enabled', 'not plan_enforcement_enabled',
+      'not legacy_plan_access_enabled', 'not billing_access_enabled', 'repolight_provision_billing_hint',
+      'repolight_provision_plan_hint', 'repolight_provision_access_gate_hint', 'repolight_provision_billing_gate_hint']) expect(setup).toContain(token)
+    for (const index of [332, 333, 334]) {
+      const changed = inventory.map(migration => ({ ...migration }))
+      changed[index].sql += '\n'
+      changed[index].sha256 = testOwnerDigest(changed[index].sql)
+      expect(() => validateTestOwnerReorderReviewedMigrations(changed)).toThrow()
+      expect(() => testOwnerReorderTableCatalogFromCanonical(canonical, changed)).toThrow()
+    }
+    const future = [...inventory, { name: '336_unknown.sql', sql: 'select 1;', sha256: testOwnerDigest('select 1;') }]
+    expect(() => validateTestOwnerReorderReviewedMigrations(future)).toThrow()
+    expect(() => testOwnerReorderTableCatalogFromCanonical(canonical, future)).toThrow()
+  })
   it('binds the explicit reviewed332 fixture to dormant state and all four exact trigger bindings', async () => {
     const actual = await vi.importActual<typeof import('../../scripts/contextual-assignment-list-proof-platform')>('../../scripts/contextual-assignment-list-proof-platform')
     const offline = createHistorical332PreflightRepository(process.cwd(), actual.loadAssignmentListReviewedMigrations(process.cwd()))
@@ -545,8 +566,8 @@ describe('reorder snapshot/completion admission', () => {
     const inventory = actual.loadAssignmentListReviewedMigrations(process.cwd())
     const current = historicalReviewed332(inventory)
     expect(inventory.length).toBeGreaterThan(332)
-    expect(() => validateTestOwnerReorderReviewedMigrations(inventory)).toThrow()
-    expect(() => testOwnerReorderTableCatalogFromCanonical(canonical, inventory)).toThrow()
+    expect(() => validateTestOwnerReorderReviewedMigrations(inventory)).not.toThrow()
+    expect(testOwnerReorderTableCatalogFromCanonical(canonical, inventory)).toEqual(testOwnerReorderTableCatalogFromCanonical(canonical, current))
     expect(() => validateTestOwnerReorderReviewedMigrations(current)).not.toThrow()
     expect(() => validateTestOwnerReorderReviewedMigrations(current.slice(0, 303))).not.toThrow()
     const fullCatalog = testOwnerReorderTableCatalogFromCanonical(canonical, current)

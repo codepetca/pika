@@ -47,9 +47,29 @@ describe('sealed 300 native source profiles (offline only)', () => {
     expect(() => classroomHotLifecycleNativePlan(original, 'a'.repeat(40), repository)).toThrow()
     expect(() => classroomTestQuotaProofCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current)).toThrow()
     expect(actual.length).toBeGreaterThan(332)
-    expect(() => validateTestMemberListReviewedMigrations(actual)).toThrow()
-    expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, actual)).toThrow()
+    expect(() => validateTestMemberListReviewedMigrations(actual)).not.toThrow()
+    expect(testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, actual)).toEqual(testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current))
     expect(() => createOfflineTestLearnerRepository(repository)).toThrow()
+  })
+
+  it('admits only exact reviewed333–335 member-list tails without changing table fingerprints', () => {
+    expect(actual).toHaveLength(335)
+    const expected = testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current)
+    for (const count of [333, 334, 335]) {
+      const inventory = actual.slice(0, count)
+      expect(() => validateTestMemberListReviewedMigrations(inventory)).not.toThrow()
+      expect(testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, inventory)).toEqual(expected)
+    }
+    for (const index of [332, 333, 334]) {
+      const changed = actual.map(migration => ({ ...migration }))
+      changed[index].sql += '\n'
+      changed[index].sha256 = hash(changed[index].sql)
+      expect(() => validateTestMemberListReviewedMigrations(changed)).toThrow()
+      expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, changed)).toThrow()
+    }
+    const future = [...actual, { name: '336_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
+    expect(() => validateTestMemberListReviewedMigrations(future)).toThrow()
+    expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, future)).toThrow()
   })
 
   it('admits the sealed billing suffix for member-list disposable replay and fingerprints its new table', () => {
