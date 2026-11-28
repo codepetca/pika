@@ -159,7 +159,7 @@ export async function readContextualAssignmentList(input: {
           if (!output.has(parent.id) || parents.has(parent.id) || parent.classroom_id !== classroomId || (member && !isAssignmentVisibleToStudents(parent, capturedNow))) throw unavailable()
           parents.add(parent.id)
           const children = kind === 'docs' ? ('docs' in parent ? parent.docs : undefined) : ('requirements' in parent ? parent.requirements : undefined)
-          if (!children || children.length > ASSIGNMENT_LIST_CHILD_PAGE_SIZE) throw unavailable()
+          if (!children || children.length > ASSIGNMENT_LIST_CHILD_PAGE_SIZE || (member && kind === 'docs' && children.length > 1)) throw unavailable()
           let last = cursor
           for (const raw of children) {
             const parsed = schema.safeParse(raw)
@@ -182,9 +182,12 @@ export async function readContextualAssignmentList(input: {
           if (children.length) tails.push(last!)
         }
         if (!tails.length) return output
-        // All parents share a keyset cursor. Advance only as far as the smallest
-        // nonempty tail, so a fuller sibling page cannot skip an unseen child.
-        const next = tails.sort()[0]
+        // The exact actor filter and unique (assignment_id, student_id) constraint
+        // make member document projections singletons for every parent. Other
+        // collections advance only to the smallest nonempty tail so a fuller
+        // sibling page cannot skip an unseen child.
+        const singleton = member && kind === 'docs'
+        const next = singleton ? tails.sort().at(-1)! : tails.sort()[0]
         if (cursor && next <= cursor) throw unavailable()
         for (const child of candidates) {
           if (child.id > next) continue
@@ -197,6 +200,7 @@ export async function readContextualAssignmentList(input: {
           }
           seen.add(child.id); rows.push(child)
         }
+        if (singleton) return output
         cursor = next
       }
     }
