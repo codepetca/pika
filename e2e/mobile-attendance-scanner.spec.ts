@@ -71,6 +71,8 @@ test.describe('mobile attendance scanner', () => {
 
   test('opens by choice, remembers dismissal, and hands a valid scan to Pika', async ({ page }, testInfo) => {
     let occurrence = 'A'
+    // The device clock is already past the check-in close reported by the server.
+    await page.clock.setFixedTime(new Date(Date.now() + 4 * 60 * 60 * 1000))
     await stubAttendance(page, () => occurrence)
     await stubCamera(page, { permission: 'granted' })
     const response = await page.goto(fixture)

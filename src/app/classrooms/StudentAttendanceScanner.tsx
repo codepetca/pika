@@ -36,9 +36,9 @@ function writeSettings(key: string, settings: ScannerSettings) {
   try { window.localStorage.setItem(key, JSON.stringify(settings)) } catch { /* Camera still works. */ }
 }
 
-function rememberWindows(key: string, windows: CheckInWindow[]) {
+function rememberWindows(key: string, windows: CheckInWindow[], serverNow: number) {
   const current = readSettings(key)
-  const seen = Object.fromEntries(Object.entries(current.seen).filter(([, expiry]) => expiry > Date.now()))
+  const seen = Object.fromEntries(Object.entries(current.seen).filter(([, expiry]) => expiry > serverNow))
   for (const window of windows) seen[window.key] = window.closesAt
   writeSettings(key, { autoOpen: current.autoOpen, seen })
 }
@@ -145,6 +145,7 @@ function AttendanceScannerAction({ pilot, view, now, classroomIds }: {
 }) {
   const headingId = useId()
   const storageKey = `pika:attendance-scanner:${pilot.studentId}`
+  const serverNow = now.getTime()
   const currentWindows = useMemo(() => (view?.classrooms ?? []).flatMap<CheckInWindow>(state => {
     if (!classroomIds.includes(state.classroomId) || !state.closesAt || resolveVisibleStudentAttendanceState(state, now)?.state !== 'open') return []
     return [{ key: state.occurrenceBinding ?? `${state.classroomId}:${state.opensAt ?? state.closesAt}`, closesAt: Date.parse(state.closesAt) }]
@@ -156,22 +157,22 @@ function AttendanceScannerAction({ pilot, view, now, classroomIds }: {
   const start = useCallback(() => {
     if (document.visibilityState !== 'visible') return
     currentWindows.forEach(window => attempted.current.add(window.key))
-    rememberWindows(storageKey, currentWindows)
+    rememberWindows(storageKey, currentWindows, serverNow)
     setOpen(true)
-  }, [currentWindows, storageKey])
+  }, [currentWindows, serverNow, storageKey])
 
   useEffect(() => {
     if (!autoOpen || open || !currentWindows.some(window => !attempted.current.has(window.key))) return
     let cancelled = false
     async function maybeOpen() {
-      const { seen } = readSettings(storageKey)
-      if (currentWindows.every(window => seen[window.key] > Date.now())) return
+      const settings = readSettings(storageKey)
+      if (!settings.autoOpen || currentWindows.every(window => settings.seen[window.key] > serverNow)) return
       const permission = await navigator.permissions?.query({ name: 'camera' }).catch(() => null)
       if (!cancelled && permission?.state === 'granted') start()
     }
     void maybeOpen()
     return () => { cancelled = true }
-  }, [autoOpen, currentWindows, open, start, storageKey])
+  }, [autoOpen, currentWindows, open, serverNow, start, storageKey])
 
   useEffect(() => {
     if (!currentWindows.length && open) close()
