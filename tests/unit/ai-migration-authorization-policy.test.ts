@@ -6,20 +6,31 @@ const readRepoFile = (path: string) =>
   readFileSync(resolve(process.cwd(), path), 'utf8')
 
 const policy = readRepoFile('docs/guidance/schema-rollout-checklist.md')
+const authorization = policy.replace(/\s+/g, ' ')
 
 describe('AI migration application authorization policy', () => {
-  it('requires current, one-time authorization for an exact target and migration', () => {
-    expect(policy).toContain('human-controlled by default')
-    expect(policy).toContain('direct, one-time instruction in the current task')
-    expect(policy).toContain('target environment')
-    expect(policy).toContain('exact migration number(s) or filename(s)')
-    expect(policy).toContain(
+  it('grants standing authority for an owned, fresh disposable local replay after verification', () => {
+    expect(authorization).toContain('human-controlled by default')
+    expect(authorization).toContain('standing authorization')
+    expect(authorization).toContain('fresh, isolated local database that it owns and has verified contains no existing or real data')
+    expect(authorization).toContain('verify the target is loopback and belongs to that disposable instance')
+    expect(authorization).toContain('complete migration inventory and numbering against the checkout and `origin/main`')
+    expect(authorization).toContain('Run the explicit `--local` dry-run and ensure it matches that inventory')
+    expect(authorization).toContain('confirm the applied history matches the expected set')
+    expect(authorization).toContain('Partial applications require fresh approval to retry')
+  })
+
+  it('retains current, one-time authorization for exact migrations outside the disposable replay', () => {
+    expect(authorization).toContain('does not cover shared or canonical local databases, hosted or production targets')
+    expect(authorization).toContain("For all other migration applications, the user must give a direct, one-time instruction in the current task naming the target and exact migration number(s) or filename(s)")
+    expect(authorization).toContain(
       'Permission expires after one attempted non-dry-run application command',
     )
-    expect(policy).toContain('"apply migrations", "continue"')
-    expect(policy).toContain('approval from an earlier task')
-    expect(policy).toContain('supabase migration list')
-    expect(policy).toContain('supabase db push --dry-run')
+    expect(authorization).toContain('"apply migrations", "continue"')
+    expect(authorization).toContain('approval from an earlier task')
+    expect(authorization).toContain('supabase migration list')
+    expect(authorization).toContain('supabase db push --dry-run')
+    expect(authorization).toContain("the owner's permission must explicitly acknowledge the impact of any destructive or irreversible SQL")
   })
 
   it('does not let migration approval authorize destructive maintenance', () => {
