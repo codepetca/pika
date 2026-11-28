@@ -21,8 +21,11 @@ Preflight selects only classroom control fields, never assignment/document data.
 
 Explicit columns and strict response schemas reject uncertain responses, duplicate
 identities, incomplete parents, stalled cursors and overflow. Assignments and
-enrollments use1000-row keyset pages; child collections use50-parent batches and
-100-row child pages with the smallest nonempty child tail as their common cursor.
+enrollments use 1,000-row keyset pages. Child collections use 50-parent batches.
+Owner statistics and requirements use 100-row child pages with the smallest
+nonempty child tail as their common cursor. Each student document, grade, and
+feedback projection reads its eligible assignment batch once because the database
+allows at most one document per assignment and student.
 No partial/truncated result is returned. Bounds:10000 rows per collection,
 1024 statements,20 seconds and8MiB response/statement DTO size; overflow returns503.
 
