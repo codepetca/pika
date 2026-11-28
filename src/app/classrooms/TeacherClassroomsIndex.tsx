@@ -63,11 +63,13 @@ import { APP_HOME_SELECTED_EVENT } from '@/lib/events'
 import type { ClassroomHomePresentation } from '@/lib/contracts/classroom-home'
 import { setJoinedClassroomHidden } from '@/lib/classroom-home-client'
 import { JoinedHomeClassrooms } from './JoinedHomeClassrooms'
+import { ContextualStudentAttendanceScanner, type AttendanceScannerPilot } from './StudentAttendanceScanner'
 
 interface Props {
   initialClassrooms: Classroom[]
   initialReadError?: boolean
   contextualHome?: ClassroomHomePresentation
+  attendanceScannerPilot?: AttendanceScannerPilot
 }
 
 type ViewMode = 'active' | 'archived'
@@ -120,7 +122,7 @@ function isResumableHotArchiveOperation(
     || Date.parse(operation.retention.delete_after) > Date.now()
 }
 
-export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = false, contextualHome }: Props) {
+export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = false, contextualHome, attendanceScannerPilot }: Props) {
   const router = useRouter()
   const pathname = usePathname()
   const lastPathRef = useRef(pathname)
@@ -734,6 +736,10 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
           />
         </div>
         <PageContent>
+          {attendanceScannerPilot && !initialReadError && view === 'active' && <ContextualStudentAttendanceScanner
+            pilot={attendanceScannerPilot}
+            classroomIds={joinedHome?.joined.map(classroom => classroom.id) ?? []}
+          />}
           {initialReadError ? <ClassroomsReadError compact onRetry={() => classroomsRef.current?.focus()} /> : null}
           {visibleError && !(view === 'archived' && archiveLoadError && !hasArchivedItems) && (
             <div role="alert" className="mb-3 rounded-md border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
