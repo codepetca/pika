@@ -28,6 +28,14 @@ export class AuthenticationError extends Error {
   }
 }
 
+/** A session lookup failed before credential validity could be determined. */
+export class SessionLookupError extends Error {
+  constructor() {
+    super('Unable to verify session')
+    this.name = 'SessionLookupError'
+  }
+}
+
 /**
  * Custom error class for authorization failures (403)
  */
@@ -155,7 +163,9 @@ export async function destroySession() {
 /**
  * Gets the current user from session (or null if not authenticated)
  */
-export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
+export async function getCurrentUser(
+  options: { throwOnSessionLookupError?: boolean } = {},
+): Promise<AuthenticatedUser | null> {
   const session = await getSession()
   if (session.auth?.version !== AUTH_SESSION_VERSION || !session.auth.token) {
     return null
@@ -175,9 +185,15 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
     .eq('token_hash', hashSessionToken(session.auth.token))
     .gt('expires_at', new Date().toISOString())
     .maybeSingle()
+    .then(undefined, (error: unknown) => {
+      if (!options.throwOnSessionLookupError) throw error
+      logServerError('auth.session', error)
+      throw new SessionLookupError()
+    })
 
   if (error) {
     logServerError('auth.session', error)
+    if (options.throwOnSessionLookupError) throw new SessionLookupError()
     return null
   }
   if (!resolvedSession) return null
