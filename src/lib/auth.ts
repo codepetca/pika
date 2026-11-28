@@ -172,7 +172,7 @@ export async function getCurrentUser(
   }
 
   const supabase = getServiceRoleClient()
-  const { data: resolvedSession, error } = await supabase
+  const { data: resolvedSession, error, status } = await supabase
     .from('auth_sessions')
     .select(`
       user_id,
@@ -191,7 +191,9 @@ export async function getCurrentUser(
       throw new SessionLookupError()
     })
 
-  if (error) {
+  // PostgREST can report a failed GET with no error object, including an
+  // empty 404 normalized to 204. Only an expected GET response can prove no match.
+  if (error || (options.throwOnSessionLookupError && status !== 200)) {
     logServerError('auth.session', error)
     if (options.throwOnSessionLookupError) throw new SessionLookupError()
     return null
