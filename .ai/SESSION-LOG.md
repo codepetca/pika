@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-10 RepoLight assignment timeline
-
-Added matched student assignment-period timeline with explicit evidence limits; focused tests passed. Visual fixture checked at desktop/mobile light; authenticated report and full theme matrix remain for review.
-
 ## 2026-11-11 Closed hosted billing verification
 
 Live Stripe delivered a nonpayment canary event to Pika with HTTP 200 and an unbound live receipt. Hosted trial recovery sent one eligible reminder through the production outbox to the approved canary inbox. The synthetic records were cleaned up and admission stayed closed. Paid recovery rejected the configured Stripe key because it included surrounding whitespace. A private hosted read authenticated to the pinned account after trimming. The runtime now trims the key before strict live-mode validation and still rejects a bearer equal to the normalized key.
@@ -201,3 +197,7 @@ Student Classwork consumes all actor-scoped documents in each assignment batch u
 ## 2026-11-28 — Session lookup resilience
 
 The session watcher can recover from a transient session lookup failure without redirecting a signed-in user. The session endpoint returns private, uncached 503 for lookup failures and 401 for invalid sessions. The 221-test auth regression run passed.
+
+## 2026-11-28 Mobile attendance scanner pilot
+
+Added an allowlisted student Classrooms scanner using existing attendance status and canonical QR routes, with opt-in auto-open and camera cleanup. Five Playwright checks pass with synthetic media. Browser-native QR support targets Android Chrome pending explicit approval for a Safari decoder. Physical-device and student-cohort evidence are pending.

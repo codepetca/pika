@@ -861,7 +861,7 @@ export type BaraRoomCommand<K extends BaraRoomOperation = BaraRoomOperation> = {
 }[K]
 export type BaraRoomResult<K extends BaraRoomOperation> = { ok: true } & RoomCommands[K][1]
 
-function roomDisplayOrigin() {
+export function getBaraRoomDisplayOrigin() {
   const configured = process.env.BARA_ATTENDANCE_ROOM_DISPLAY_ORIGIN?.trim()
   if (!configured) return null
   try {
@@ -875,7 +875,7 @@ function roomDisplayOrigin() {
 }
 
 export function isBaraRoomAttendanceConfigured() {
-  return getBaraAttendanceIntegrationState() === 'ready' && roomDisplayOrigin() !== null
+  return getBaraAttendanceIntegrationState() === 'ready' && getBaraRoomDisplayOrigin() !== null
 }
 
 function isRoomId(value: unknown): value is string {
@@ -931,7 +931,7 @@ export async function postBaraRoomCommand<const T extends BaraRoomCommand>(
   options: ClientOptions = {},
 ): Promise<BaraRoomResult<T['operation']>> {
   const config = configuration()
-  const displayOrigin = roomDisplayOrigin()
+  const displayOrigin = getBaraRoomDisplayOrigin()
   if ((command.operation === 'pair' || command.operation === 'poster') && !displayOrigin) {
     throw new BaraAttendanceClientError('Bara room display is not configured', 'configuration', false)
   }

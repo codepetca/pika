@@ -21,14 +21,16 @@ import {
 } from '@/components/StudentAttendanceStatus'
 import type { Classroom } from '@/types'
 import { ClassroomsReadError } from './ClassroomsReadError'
+import { StudentAttendanceScanner, type AttendanceScannerPilot } from './StudentAttendanceScanner'
 
 interface Props {
   initialClassrooms: Classroom[]
   studentId?: string
   initialReadError?: boolean
+  attendanceScannerPilot?: AttendanceScannerPilot
 }
 
-export function StudentClassroomsIndex({ initialClassrooms, studentId, initialReadError = false }: Props) {
+export function StudentClassroomsIndex({ initialClassrooms, studentId, initialReadError = false, attendanceScannerPilot }: Props) {
   const router = useRouter()
   const [classrooms, setClassrooms] = useState<Classroom[]>(initialClassrooms)
   const [hasSuccessfulRead, setHasSuccessfulRead] = useState(!initialReadError)
@@ -73,6 +75,12 @@ export function StudentClassroomsIndex({ initialClassrooms, studentId, initialRe
       />
 
       <PageContent>
+        {attendanceScannerPilot && !initialReadError && <StudentAttendanceScanner
+          pilot={attendanceScannerPilot}
+          view={attendanceView}
+          now={attendanceNow}
+          classroomIds={classrooms.map(classroom => classroom.id)}
+        />}
         {initialReadError ? <ClassroomsReadError compact onRetry={() => classroomsRef.current?.focus()} /> : null}
         {initialReadError && sorted.length === 0 ? null : sorted.length === 0 ? (
           <EmptyState
