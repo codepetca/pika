@@ -137,6 +137,30 @@ describe('AuthSessionWatcher', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
+  it('rechecks after 503, accepts recovery, and still redirects on a later 401', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => mockResponse(503, { error: 'Unable to verify session' }))
+      .mockImplementationOnce(() => mockResponse(200, {
+        user: { id: 'teacher-1', email: 'teacher@example.com', role: 'teacher' },
+      }))
+      .mockImplementationOnce(() => mockResponse(401, { error: 'Not authenticated' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<AuthSessionWatcher expectedUserId="teacher-1" expectedRole="teacher" intervalMs={60_000} />)
+    await act(async () => { await Promise.resolve() })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(redirectToLoginForReauthMock).not.toHaveBeenCalled()
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(redirectToLoginForReauthMock).not.toHaveBeenCalled()
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(redirectToLoginForReauthMock).toHaveBeenCalledTimes(1)
+  })
+
   it('checks again on return after a hidden network failure', async () => {
     vi.useFakeTimers()
     let visibility: DocumentVisibilityState = 'hidden'

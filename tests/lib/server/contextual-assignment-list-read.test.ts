@@ -80,6 +80,34 @@ describe('current assignment list statements using the installed SDK offline', (
     expect(result.assignments[0]).toMatchObject({ stats: { total_students: 1001, submitted: 1001 }, submission_requirements: expect.any(Array) })
     expect((result.assignments[0] as any).submission_requirements).toHaveLength(1001)
   })
+  it('reads 50 member documents and released projections once per batch', async () => {
+    const assignments = Array.from({ length: 50 }, (_, n) => assignment(n + 1))
+    const docs = assignments.map((a, n) => ({ ...doc(n + 1, true), assignment_id: a.id, returned_at: stamp }))
+    const grades = docs.map(d => ({ id: d.id, assignment_id: d.assignment_id, student_id: actorId, returned_at: stamp,
+      score_completion: 0, score_thinking: 2, score_workflow: null, graded_at: stamp, graded_by: otherId }))
+    const feedback = docs.map(d => ({ id: d.id, assignment_id: d.assignment_id, student_id: actorId,
+      returned_at: stamp, feedback_returned_at: null, feedback: 'Released' }))
+    let documentCopies = 0
+    const f = fixture({ member: true, assignments, docs, grades, feedback, intercept: (row, url) => {
+      if (url.searchParams.get('select')?.includes('docs:')) {
+        documentCopies += (row as { assignments: Array<{ docs: unknown[] }> }).assignments.reduce((sum, parent) => sum + parent.docs.length, 0)
+      }
+      return row
+    } })
+    const result = await f.read()
+    expect(result.assignments).toHaveLength(50)
+    for (const [index, row] of result.assignments.entries()) {
+      expect(row).toMatchObject({ id: assignments[index].id, doc: { id: docs[index].id, score_completion: 0, score_thinking: 2, feedback: 'Released' } })
+    }
+    const documentReads = f.urls.filter(url => url.searchParams.get('select')?.includes('docs:'))
+    expect(documentReads).toHaveLength(3)
+    expect(documentCopies).toBe(150)
+    expect(documentReads.every(url => url.searchParams.get('assignments.docs.student_id') === `eq.${actorId}`)).toBe(true)
+    expect(documentReads.every(url => !url.searchParams.has('assignments.docs.id'))).toBe(true)
+  })
+  it('rejects duplicate member documents in a singleton projection', async () => {
+    await expect(fixture({ member: true, docs: [doc(1, true), doc(2, true)] }).read()).rejects.toMatchObject({ statusCode: 503 })
+  })
   it('allows archived owner reads; denies archived/hidden member and self-owner participation', async () => {
     await expect(fixture({ archived: stamp }).read()).resolves.toHaveProperty('assignments')
     await expect(fixture({ member: true, archived: stamp }).read()).rejects.toMatchObject({ statusCode: 403 })
@@ -203,7 +231,7 @@ describe('current assignment list statements using the installed SDK offline', (
       await expect(fixture({ member: true, docs: [base], grades }).read()).rejects.toMatchObject({ statusCode: 503 })
     }
   })
-  it.each([2, 3, 4, 5, 6])('rejects member revocation on collection/page/empty-terminal/final query %s', async index => {
+  it.each([2, 3, 4, 5])('rejects member revocation on collection/page/empty-terminal/final query %s', async index => {
     await expect(fixture({ member: true, docs: [doc(1, true)], intercept: (row, _url, n) => n === index ? null : row }).read()).rejects.toMatchObject({ statusCode: 403 })
   })
   it.each([{ membership: [] }, { membership: [{ classroom_id: otherId, student_id: actorId }] }, { membership: [{ classroom_id: classroomId, student_id: otherId }] }, { teacher_id: actorId }, { archived_at: stamp }])('rejects substituted member relationship %#', async patch => {

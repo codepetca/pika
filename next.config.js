@@ -25,33 +25,41 @@ const nextConfig = {
     '@tiptap/extension-placeholder',
   ],
   async headers() {
-    return [
+    const permissionsPolicy = (camera) => ({
+      key: 'Permissions-Policy',
+      value: [
+        'accelerometer=()',
+        'browsing-topics=()',
+        `camera=${camera}`,
+        'display-capture=()',
+        'encrypted-media=()',
+        'fullscreen=(self)',
+        'geolocation=()',
+        'gyroscope=()',
+        'magnetometer=()',
+        'microphone=()',
+        'payment=()',
+        'usb=()',
+      ].join(', '),
+    })
+    const headers = [
       {
         source: '/(.*)',
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
           { key: 'Referrer-Policy', value: 'no-referrer' },
-          {
-            key: 'Permissions-Policy',
-            value: [
-              'accelerometer=()',
-              'browsing-topics=()',
-              'camera=()',
-              'display-capture=()',
-              'encrypted-media=()',
-              'fullscreen=(self)',
-              'geolocation=()',
-              'gyroscope=()',
-              'magnetometer=()',
-              'microphone=()',
-              'payment=()',
-              'usb=()',
-            ].join(', '),
-          },
+          permissionsPolicy('()'),
         ],
       },
     ]
+    if (process.env.PIKA_MOBILE_ATTENDANCE_SCANNER_STUDENT_IDS?.trim()) {
+      headers.push({ source: '/classrooms', headers: [permissionsPolicy('(self)')] })
+    }
+    if (process.env.PIKA_E2E_FIXTURES === 'true') {
+      headers.push({ source: '/e2e-fixtures/mobile-attendance-scanner', headers: [permissionsPolicy('(self)')] })
+    }
+    return headers
   },
 }
 

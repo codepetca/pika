@@ -17,6 +17,7 @@ import { canRequestVerifiedClassroomAdmission, isVerifiedClassroomAutoAdmissionE
 import { ClassroomAdmissionOffer, ClassroomAdmissionOfferUnavailable } from './ClassroomAdmissionOffer'
 import { readClassroomHomeVisibility } from '@/lib/server/classroom-home-visibility'
 import { loadClassroomHomeCreationAccess } from '@/lib/server/classroom-home-creation'
+import { getAttendanceScannerPilot } from '@/lib/server/attendance-scanner-pilot'
 import type { ClassroomHomePresentation } from '@/lib/contracts/classroom-home'
 import type { Classroom } from '@/types'
 import { isBillingPurchaseAvailable } from '@/lib/server/billing/purchase-config'
@@ -33,6 +34,7 @@ export default async function ClassroomsIndexPage() {
   }
 
   const supabase = getServiceRoleClient()
+  const attendanceScannerPilot = getAttendanceScannerPilot(user)
   const billingAvailable = user.role === 'teacher'
     && (isBillingPurchaseAvailable() || isBillingLiveTrialAvailable() || isBillingLivePaymentAvailable())
 
@@ -66,7 +68,7 @@ export default async function ClassroomsIndexPage() {
     return (
       <AppShell initialNow={Date.now()} user={{ id: user.id, email: user.email, role: user.role, ...displayInfo }} pageTitle="Classrooms" billingAvailable={billingAvailable} mainClassName="flex-1 min-h-0 w-full max-w-7xl mx-auto px-4 py-3">
         {billingAvailable ? <ClassroomBillingNotice key={user.id} /> : null}
-        <TeacherClassroomsIndex initialClassrooms={initialClassrooms} initialReadError={initialReadError} contextualHome={contextualHome} />
+        <TeacherClassroomsIndex initialClassrooms={initialClassrooms} initialReadError={initialReadError} contextualHome={contextualHome} attendanceScannerPilot={attendanceScannerPilot} />
       </AppShell>
     )
   }
@@ -150,6 +152,7 @@ export default async function ClassroomsIndexPage() {
         initialClassrooms={classroomError ? [] : hydrateClassroomRecords((classrooms || []).map(classroomStudentRecord))}
         initialReadError={Boolean(classroomError)}
         studentId={user.id}
+        attendanceScannerPilot={attendanceScannerPilot}
       />
       {palAvailable ? <StudentPalAmbientSurfaces scopeKey="classrooms-index" /> : null}
     </AppShell>

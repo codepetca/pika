@@ -54632,16 +54632,34 @@ Set OpenAI GPT-6.1 Terra as the shared grading default for assignments, open res
 
 Production Pika is pinned to the authorized live Stripe account with classroom cutoff enabled. The individual teacher catalog has eight unavailable versions. Tax, portal, Prices, and the restricted runtime key passed provider reads. The webhook and admission remain closed. Synced the refund branch with main after resolving a duplicate archive marker and verified the refund code and migration diff stayed identical. Production migration 328 remains pending.
 
-<!-- pika-session-log-archive-batch:8fcbb48f7250a3583561b706b31d81703b572ac22dde9e72b4f6e18aac36441d -->
+<!-- pika-session-log-archive-batch:cff24ba4d0ca18d586a45362f7ec1cef6594ff60191f9767f4099ca4e8594f85 -->
 ## 2026-11-10 Sol assignment and test default
 
 Set the classroom grading default to GPT-6.1 Sol after the owner's model comparison. Assignment and test requests fall back to DeepSeek Flash on OpenAI's exact exhausted-credit code as well as the existing hard spend-limit codes. Repository review routing retains its previous default and fallback scope. Explicit provider/model overrides still apply. Regression coverage includes assignment and test/reference provenance, bounded error classification, and repository compatibility.
 
+<!-- pika-session-log-archive-batch:2cd1da0eedd940534de18a361e584d2aaf944e57c1064a910b417d3b6f61a0fb -->
 ## 2026-11-10 Pika recovery alerts Worker
 
 Codepet has zero Cloudflare custom analytics policy quota. A private observer uses the Analytics SQL binding to detect recovery errors and missing expected lane receipts. A Durable Object deduplicates notifications, and the existing Brevo integration sends alerts. An isolated canary reproduced the error and missing-trial signals from Cloudflare logs and delivered one message despite a repeated run. The checked-in deployment is dormant with both heartbeat expectations off.
 
-<!-- pika-session-log-archive-batch:2b50679ade2356b23403118d82c671fe6e52b5fcfb421c350d514502d4ec813a -->
+<!-- pika-session-log-archive-batch:1feca9c3fe8fffff682c692e18b6a32afc1718ffbb9a2641c1204a31dd3417ad -->
 ## 2026-11-10 RepoLight assignment timeline
 
 Added matched student assignment-period timeline with explicit evidence limits; focused tests passed. Visual fixture checked at desktop/mobile light; authenticated report and full theme matrix remain for review.
+
+<!-- pika-session-log-archive-batch:8d6f2ce3837da176611556ddee62b8adaf2e6a899e546fcfe1568af90ccc18cc -->
+## 2026-11-11 Closed hosted billing verification
+
+Live Stripe delivered a nonpayment canary event to Pika with HTTP 200 and an unbound live receipt. Hosted trial recovery sent one eligible reminder through the production outbox to the approved canary inbox. The synthetic records were cleaned up and admission stayed closed. Paid recovery rejected the configured Stripe key because it included surrounding whitespace. A private hosted read authenticated to the pinned account after trimming. The runtime now trims the key before strict live-mode validation and still rejects a bearer equal to the normalized key.
+
+## 2026-11-11 RepoLight submission deadline
+
+Extended the shared attestation and submission deadline to 15 seconds for create and reconciliation after a hosted first admission exceeded eight seconds. Other operations retain their eight-second default; explicit overrides remain supported.
+
+## 2026-11-12 Timeline branch base sync
+
+Returned PR #1799 to draft and rebased its unchanged feature patch onto main aa4689bf. Focused checks passed: 97 test files, 1,843 tests, architecture, UI/design policy, TypeScript and lint. Exact-head CI remains required after publication.
+
+## 2026-11-12 Billing recovery due-work check
+
+Migration 329 adds a read-only Supabase check for both recovery lanes. The Cloudflare Worker preserves idle heartbeats, calls Vercel for due work and can fail over shared queues. The RPC uses a dedicated Vault-verified credential and returns lane statuses and shared-work flags. Synthetic PostgREST and rollback-only checks cover authorization, checkout, reconciliation, renewal closeout, trial expiry, assignment releases, interrupted email and scoped RepoLight retries. Coordinate activation with the paid-subscription rollout after migration and credential provisioning.
