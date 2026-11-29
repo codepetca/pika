@@ -269,6 +269,18 @@ describe('auth utilities', () => {
     })
   })
 
+  it('keeps ordinary protected callers fail-closed on lookup failures', async () => {
+    useSealedSession()
+    databaseMocks.maybeSingle.mockResolvedValue({ data: null, error: { message: 'unavailable' } })
+    await expect(getCurrentUser()).resolves.toBeNull()
+    await expect(requireAuth()).rejects.toThrow(AuthenticationError)
+
+    const networkError = new Error('offline')
+    databaseMocks.maybeSingle.mockRejectedValue(networkError)
+    await expect(getCurrentUser()).rejects.toBe(networkError)
+    await expect(requireAuth()).rejects.toBe(networkError)
+  })
+
   it('rejects invalid current roles and mismatched linked users', async () => {
     useSealedSession(resolvedRow({ role: 'admin' }))
     await expect(getCurrentUser()).resolves.toBeNull()

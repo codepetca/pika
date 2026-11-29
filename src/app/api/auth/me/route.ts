@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { getCurrentUser } from '@/lib/auth'
-import { withErrorHandler } from '@/lib/api-handler'
+import { getCurrentUser, SessionLookupError } from '@/lib/auth'
+import { ApiError, withErrorHandler } from '@/lib/api-handler'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -8,7 +8,15 @@ const privateNoStoreHeaders = { 'Cache-Control': 'private, no-store' }
 
 // GET /api/auth/me - Get current user info
 export const GET = withErrorHandler('GetCurrentUser', async () => {
-  const user = await getCurrentUser()
+  let user
+  try {
+    user = await getCurrentUser({ throwOnSessionLookupError: true })
+  } catch (error) {
+    if (error instanceof SessionLookupError) {
+      throw new ApiError(503, 'Unable to verify session')
+    }
+    throw error
+  }
 
   if (!user) {
     return NextResponse.json(
@@ -27,4 +35,4 @@ export const GET = withErrorHandler('GetCurrentUser', async () => {
     },
     { headers: privateNoStoreHeaders },
   )
-})
+}, { cacheControl: privateNoStoreHeaders['Cache-Control'] })
