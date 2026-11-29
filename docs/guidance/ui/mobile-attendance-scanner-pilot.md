@@ -6,12 +6,12 @@ Default off. Use a server-side student allowlist for the pilot. Support the exis
 
 ## UI brief
 
-Classrooms action and scanner dialog. Reference the current Classrooms list, Pattern Lab Modal Close and Settings Switch, and the existing attendance result pages. The QR scan button is the primary signal. No new navigation, new status badge, or shared pattern. Verify student mobile light and dark, desktop absence, and teacher absence. Inspect pending, dialog loading, active preview, permission failure, invalid QR, dismissal, opt-in, and handoff. Shared dialog owns focus and keyboard behavior.
+Classrooms action and full-screen scanner. Reference the current Classrooms list, embedded Test preview’s full-height modal, Pattern Lab Modal Close and Settings Switch, and the attendance result pages. The QR scan button leads to a viewport-filling camera preview with a centered viewfinder. No new navigation, new status badge, or shared pattern. Verify student mobile light and dark, desktop absence, and teacher absence. Inspect pending, dialog loading, active preview, permission failure, invalid QR, dismissal, opt-in, and handoff. Shared dialog owns focus and keyboard behavior.
 
 | Need | Existing candidate | Decision | Reason |
 | --- | --- | --- | --- |
 | Entry action | Button and PageContent | reuse | Scan is a single attendance action above the list |
-| Scanner shell | DialogPanel | reuse | The dialog provides focus management and the shared close control |
+| Scanner shell | ModalLayer and DialogCloseButton | reuse | The full-height layer provides focus management and the shared close control |
 | Opt-in | SettingsSwitchRow | reuse | Device preference is reversible |
 | Preview and QR handling | Attendance feature | create | Live media lifecycle and attendance URL validation are feature-specific |
 | Eligibility and check-in | Student attendance status and QR routes | reuse | Server rules remain authoritative |
@@ -22,6 +22,6 @@ Verify the URL allowlist against valid classroom, room, and poster routes plus d
 
 Enable `PIKA_MOBILE_ATTENDANCE_SCANNER_STUDENT_IDS` with a comma-separated list of the selected Pika student UUIDs at build and runtime. An empty setting disables the action and restores the default camera policy on the Classrooms document. Camera permission applies when Classrooms is opened as a document. If a student enters through client navigation from a page that blocks camera access, the scanner offers a Classrooms reload.
 
-This version uses browser-native QR detection, which is available in Android Chrome and absent by default in iPhone Safari. Use Android Chrome for a first physical trial while any Safari decoder dependency is pending. Verify one open live check-in, one dismissed then reopened Classrooms visit, one closed or completed check-in, and the printed-poster confirmation. Compare the steps and first-success rate against the phone camera path using approved test accounts before enrolling students.
+The scanner uses browser-native QR detection where available, including Android Chrome. On iPhone Chrome and Safari it loads the approved jsQR fallback only when the scanner opens. Frame decoding stays on the device. The camera fills the available browser viewport during scanning. The Classrooms action launches it, and closing it returns to that action. Verify an open live check-in, a dismissed scanner and subsequent visit, a completed check-in, and printed-poster confirmation on supported phones.
 
-Local Playwright evidence uses the production Classrooms component with simulated attendance, media, and QR decoding. It covers opt-in, auto-open only for another pending check-in with granted permission, dismissal and late-stream cleanup, an unrelated QR, and handoff to the canonical room entry. No physical device or live student is represented by these checks.
+Local Playwright evidence uses the production Classrooms component with simulated attendance and camera input. The fallback scenario decodes real QR pixels from the simulated video stream and exercises the normal route handoff. It covers opt-in, auto-open only for another pending check-in with granted permission, dismissal and late-stream cleanup, an unrelated QR, and handoff to the canonical room entry. No physical device or live student is represented by these checks.
