@@ -54636,3 +54636,8 @@ Production Pika is pinned to the authorized live Stripe account with classroom c
 ## 2026-11-10 Sol assignment and test default
 
 Set the classroom grading default to GPT-6.1 Sol after the owner's model comparison. Assignment and test requests fall back to DeepSeek Flash on OpenAI's exact exhausted-credit code as well as the existing hard spend-limit codes. Repository review routing retains its previous default and fallback scope. Explicit provider/model overrides still apply. Regression coverage includes assignment and test/reference provenance, bounded error classification, and repository compatibility.
+
+<!-- pika-session-log-archive-batch:2cd1da0eedd940534de18a361e584d2aaf944e57c1064a910b417d3b6f61a0fb -->
+## 2026-11-10 Pika recovery alerts Worker
+
+Codepet has zero Cloudflare custom analytics policy quota. A private observer uses the Analytics SQL binding to detect recovery errors and missing expected lane receipts. A Durable Object deduplicates notifications, and the existing Brevo integration sends alerts. An isolated canary reproduced the error and missing-trial signals from Cloudflare logs and delivered one message despite a repeated run. The checked-in deployment is dormant with both heartbeat expectations off.
