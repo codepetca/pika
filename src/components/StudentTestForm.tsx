@@ -24,13 +24,21 @@ const AUTOSAVE_MAX_DIRTY_MS = 20_000
 const AUTOSAVE_REQUEST_TIMEOUT_MS = 35_000
 const AUTOSAVE_RECOVERY_TIMEOUT_MS = 10_000
 
+type DraftSaveTrigger = 'autosave' | 'blur'
+
+interface DraftWrite {
+  revision: number
+  responses: TestResponses
+  trigger: DraftSaveTrigger
+}
+
 interface DraftScope {
   testId: string
   revision: number | null | undefined
   conflicted: boolean
   autosaveQueued: boolean
   retriedAutosave: boolean
-  unconfirmedSave: { revision: number; responses: TestResponses } | null
+  unconfirmedSave: DraftWrite | null
   tail: Promise<boolean>
 }
 
@@ -225,7 +233,7 @@ export function StudentTestForm({
 
   const saveDraft = useCallback((
     draftResponses: TestResponses,
-    trigger: 'autosave' | 'blur'
+    trigger: DraftSaveTrigger
   ): Promise<boolean> => {
     if (!shouldAutosave) return Promise.resolve(true)
     const scope = draftScopeRef.current
@@ -274,21 +282,66 @@ export function StudentTestForm({
           throw new Error(data.error || 'Unable to confirm the save. Your answers are still here.')
         }
         const matches = matchesResponses(normalizeTestResponses(attempt.responses), unconfirmed.responses)
-        scope.unconfirmedSave = null
         if (attempt.is_submitted || (revision > unconfirmed.revision && !matches)) {
+          scope.unconfirmedSave = null
           showRevisionConflict()
           return false
         }
         if (matches) {
+          scope.unconfirmedSave = null
           scope.revision = revision
           lastSavedResponsesRef.current = JSON.stringify(unconfirmed.responses)
         }
+        // An unchanged revision can still have an earlier request awaiting commit.
         return true
       }
       let sent = false
       let retryable = false
+      const writeDraft = async (write: DraftWrite, replay: boolean) => {
+        setError('')
+        setSaveStatus('saving')
+        setAutosaveAnnouncement('Saving')
+        lastSaveAttemptAtRef.current = Date.now()
+        scope.unconfirmedSave = write
+        sent = true
+        const res = await fetch(`${apiBasePath}/${testId}/attempt`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ responses: write.responses, expected_revision: write.revision, trigger: write.trigger }),
+          signal: AbortSignal.timeout(AUTOSAVE_REQUEST_TIMEOUT_MS),
+        })
+        const data = await res.json()
+        if (draftScopeRef.current !== scope) return false
+        if (data.error_code === 'test_attempt_revision_conflict') {
+          if (replay) {
+            // The original request may have won the race with its replay.
+            if (!(await reconcile())) return false
+            if (!scope.unconfirmedSave) return true
+            throw new Error('Unable to confirm the save. Your answers are still here.')
+          }
+          scope.unconfirmedSave = null
+          showRevisionConflict()
+          return false
+        }
+        if (!res.ok) {
+          if (!replay && !(res.status >= 500 || res.status === 408)) scope.unconfirmedSave = null
+          retryable = res.status === 409 && data.error === 'Test is busy. Try again.'
+          throw new Error(data.error || 'Failed to save draft')
+        }
+        const revision = data.attempt?.draft_revision
+        if (!Number.isSafeInteger(revision) || revision < write.revision) throw new Error('Unable to confirm the save.')
+        scope.unconfirmedSave = null
+        scope.revision = revision
+        lastSavedResponsesRef.current = JSON.stringify(write.responses)
+        return true
+      }
       try {
         if (scope.unconfirmedSave && !(await reconcile())) return false
+        if (draftScopeRef.current !== scope) return false
+        const pendingWrite = scope.unconfirmedSave
+        // Settle the original payload using its revision before writing newer
+        // answers. A write of unchanged answers would leave that revision valid.
+        if (pendingWrite && !(await writeDraft(pendingWrite, true))) return false
         if (draftScopeRef.current !== scope) return false
         if (serialized === lastSavedResponsesRef.current) {
           announceSaved()
@@ -298,35 +351,8 @@ export function StudentTestForm({
         if (typeof expectedRevision !== 'number' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
           throw new Error('Reload the test before saving. Your answers are still here.')
         }
-        setError('')
-        setSaveStatus('saving')
-        setAutosaveAnnouncement('Saving')
-        lastSaveAttemptAtRef.current = Date.now()
-        scope.unconfirmedSave = { revision: expectedRevision, responses: next }
-        sent = true
-        const res = await fetch(`${apiBasePath}/${testId}/attempt`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ responses: next, expected_revision: expectedRevision, trigger }),
-          signal: AbortSignal.timeout(AUTOSAVE_REQUEST_TIMEOUT_MS),
-        })
-        const data = await res.json()
-        if (draftScopeRef.current !== scope) return false
-        if (data.error_code === 'test_attempt_revision_conflict') {
-          scope.unconfirmedSave = null
-          showRevisionConflict()
-          return false
-        }
-        if (!res.ok) {
-          if (!(res.status >= 500 || res.status === 408)) scope.unconfirmedSave = null
-          retryable = res.status === 409 && data.error === 'Test is busy. Try again.'
-          throw new Error(data.error || 'Failed to save draft')
-        }
-        const revision = data.attempt?.draft_revision
-        if (!Number.isSafeInteger(revision) || revision < expectedRevision) throw new Error('Unable to confirm the save.')
-        scope.unconfirmedSave = null
-        scope.revision = revision
-        lastSavedResponsesRef.current = serialized
+        const saved = await writeDraft({ revision: expectedRevision, responses: next, trigger }, false)
+        if (!saved || draftScopeRef.current !== scope) return false
         announceSaved()
         return true
       } catch (saveError) {
@@ -334,12 +360,11 @@ export function StudentTestForm({
         if (sent && scope.unconfirmedSave) {
           try {
             if (!(await reconcile())) return false
-            if (serialized === lastSavedResponsesRef.current) {
+            if (!scope.unconfirmedSave && serialized === lastSavedResponsesRef.current) {
               announceSaved()
               return true
             }
-            // The same revision is still current. Retrying uses its CAS, so a
-            // first request that commits late cannot overwrite newer work.
+            // A retry settles any outstanding write before sending the latest draft.
             retryable = true
           } catch { /* Keep the unconfirmed revision for the next recovery check. */ }
         }

@@ -54663,3 +54663,8 @@ Returned PR #1799 to draft and rebased its unchanged feature patch onto main aa4
 ## 2026-11-12 Billing recovery due-work check
 
 Migration 329 adds a read-only Supabase check for both recovery lanes. The Cloudflare Worker preserves idle heartbeats, calls Vercel for due work and can fail over shared queues. The RPC uses a dedicated Vault-verified credential and returns lane statuses and shared-work flags. Synthetic PostgREST and rollback-only checks cover authorization, checkout, reconciliation, renewal closeout, trial expiry, assignment releases, interrupted email and scoped RepoLight retries. Coordinate activation with the paid-subscription rollout after migration and credential provisioning.
+
+<!-- pika-session-log-archive-batch:7c3cbbf5579c65d1c9bdacfd9a1a964a715097b8556038d8b5f7c8adf1160e1a -->
+## 2026-11-12 Billing launch benefits and refund support
+
+Plans and billing explains the seven-day first-purchase refund window, where to email support, and what a confirmed full refund means for paid access and student work. The initial offers are Pro, Max and the Pro trial with classroom capacity and RepoLight. Included AI grading allowances are deferred. Customer checkout, trial admission and provider writes remain closed.
