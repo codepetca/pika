@@ -261,3 +261,7 @@ The session watcher can recover from a transient session lookup failure without 
 ## 2026-11-28 Mobile attendance scanner pilot
 
 Added an allowlisted student Classrooms scanner using existing attendance status and canonical QR routes, with opt-in auto-open and camera cleanup. Five Playwright checks pass with synthetic media. Browser-native QR support targets Android Chrome pending explicit approval for a Safari decoder. Physical-device and student-cohort evidence are pending.
+
+## 2026-11-29 Full-screen iPhone attendance pilot
+
+Expanded the single-student attendance pilot to mobile WebKit with the approved lazy-loaded jsQR decoder. The camera fills the available viewport, and existing QR routes and server admission handle check-in. A simulated video stream with real QR pixels verified local decoding and route handoff. Physical phone verification is pending.
