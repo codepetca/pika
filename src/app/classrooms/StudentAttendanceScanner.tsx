@@ -1,13 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ScanQrCode } from 'lucide-react'
 import { resolveVisibleStudentAttendanceState, useStudentAttendanceStatusView } from '@/components/StudentAttendanceStatus'
 import { SettingsSwitchRow } from '@/components/settings/SettingsSwitchRow'
 import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
 import { createAttendanceQrDecoder, hasAttendanceScannerSupport, resolveAttendanceScanPath } from '@/lib/attendance-scanner'
 import type { StudentAttendanceStatusView } from '@/lib/validations/student-attendance'
-import { Button, CircularProgress, DialogPanel } from '@/ui'
+import { Button, CircularProgress, DialogCloseButton, ModalLayer } from '@/ui'
 
 const preferenceLabel = 'Open automatically on this device'
 
@@ -43,7 +43,11 @@ function rememberWindows(key: string, windows: CheckInWindow[], serverNow: numbe
   writeSettings(key, { autoOpen: current.autoOpen, seen })
 }
 
-function CameraPreview({ baraOrigin, onClose }: { baraOrigin: string | null; onClose: () => void }) {
+function CameraPreview({ baraOrigin, onClose, children }: {
+  baraOrigin: string | null
+  onClose: () => void
+  children: ReactNode
+}) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [status, setStatus] = useState<'starting' | 'scanning' | 'invalid' | 'failed'>('starting')
 
@@ -76,8 +80,6 @@ function CameraPreview({ baraOrigin, onClose }: { baraOrigin: string | null; onC
 
     async function startCamera(preview: HTMLVideoElement) {
       if (document.visibilityState !== 'visible') return close()
-      const decode = await createAttendanceQrDecoder()
-      if (lifetime.signal.aborted) return
       const camera = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' } } })
       if (lifetime.signal.aborted) {
         camera.getTracks().forEach(track => track.stop())
@@ -87,6 +89,8 @@ function CameraPreview({ baraOrigin, onClose }: { baraOrigin: string | null; onC
       for (const track of camera.getVideoTracks()) track.addEventListener('ended', failed, { signal: lifetime.signal })
       preview.srcObject = camera
       await preview.play()
+      if (lifetime.signal.aborted) return
+      const decode = await createAttendanceQrDecoder()
       if (lifetime.signal.aborted) return
       setStatus('scanning')
 
@@ -107,33 +111,47 @@ function CameraPreview({ baraOrigin, onClose }: { baraOrigin: string | null; onC
       await scan()
     }
 
-    void startCamera(video).catch(failed)
+    // Let an immediate effect cleanup cancel startup before requesting camera access.
+    queueMicrotask(() => {
+      if (!lifetime.signal.aborted) void startCamera(video).catch(failed)
+    })
     return stop
   }, [baraOrigin, onClose])
 
   return (
-    <div className="space-y-3">
+    <>
       {status !== 'failed' && (
-        <div className="relative aspect-video overflow-hidden rounded-control bg-surface-2">
-          <video ref={videoRef} playsInline muted autoPlay aria-label="Camera preview" className="h-full w-full object-contain" />
-          {status === 'starting' && (
-            <div className="absolute inset-0 grid place-items-center">
-              <CircularProgress />
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          autoPlay
+          aria-label="Camera preview"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+      <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden="true">
+        {status === 'starting' && <div className="rounded-full bg-surface p-3"><CircularProgress /></div>}
+        {(status === 'scanning' || status === 'invalid') && (
+          <div className="aspect-square w-48 max-w-full rounded-card border-2 border-qr-background shadow-sm" />
+        )}
+      </div>
+      <div className="absolute inset-x-0 bottom-4 px-4">
+        <div className="mx-auto w-fit max-w-full space-y-2 rounded-card bg-surface px-4 py-3 shadow-dialog">
+          {status === 'failed' ? (
+            <div className="space-y-2">
+              <p role="alert" className="text-sm text-text-default">Camera unavailable. Check browser permissions or scan with your phone’s camera.</p>
+              <Button type="button" variant="secondary" onClick={() => window.location.reload()}>Reload Classrooms</Button>
             </div>
+          ) : (
+            <p role="status" className="text-sm text-text-default">
+              {status === 'starting' ? 'Opening camera…' : status === 'invalid' ? 'Point at your class or room attendance QR.' : 'Point your camera at the attendance QR.'}
+            </p>
           )}
+          {children}
         </div>
-      )}
-      {status === 'failed' ? (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm text-text-default">Camera unavailable. Check browser permissions or scan with your phone’s camera.</p>
-          <Button type="button" variant="secondary" onClick={() => window.location.reload()}>Reload Classrooms</Button>
-        </div>
-      ) : (
-        <p role="status" className="text-sm text-text-muted">
-          {status === 'starting' ? 'Opening camera…' : status === 'invalid' ? 'Point at your class or room attendance QR.' : 'Point your camera at the attendance QR.'}
-        </p>
-      )}
-    </div>
+      </div>
+    </>
   )
 }
 
@@ -143,7 +161,6 @@ function AttendanceScannerAction({ pilot, view, now, classroomIds }: {
   now: Date
   classroomIds: string[]
 }) {
-  const headingId = useId()
   const storageKey = `pika:attendance-scanner:${pilot.studentId}`
   const serverNow = now.getTime()
   const currentWindows = useMemo(() => (view?.classrooms ?? []).flatMap<CheckInWindow>(state => {
@@ -181,14 +198,23 @@ function AttendanceScannerAction({ pilot, view, now, classroomIds }: {
   if (!currentWindows.length) return null
   return (
     <div className="mb-4">
-      <Button type="button" onClick={start}>
+      <Button type="button" onClick={event => {
+        event.currentTarget.focus({ preventScroll: true })
+        start()
+      }}>
         <ScanQrCode className="h-4 w-4" aria-hidden="true" />
         Scan to check in
       </Button>
-      <DialogPanel isOpen={open} onClose={close} ariaLabelledBy={headingId} closeLabel="Close scanner" maxWidth="max-w-lg">
-        <h2 id={headingId} className="flex items-center text-lg font-semibold text-text-default">Scan attendance</h2>
-        <div className="space-y-3 overflow-y-auto">
-          {open && <CameraPreview baraOrigin={pilot.baraOrigin} onClose={close} />}
+      <ModalLayer
+        isOpen={open}
+        onClose={close}
+        ariaLabel="Scan attendance"
+        closeOnBackdrop={false}
+        rootClassName=""
+        panelClassName="relative isolate h-dvh w-full overflow-hidden bg-page"
+      >
+        <DialogCloseButton onClose={close} label="Close scanner" className="rounded-full bg-surface shadow-sm" />
+        {open && <CameraPreview baraOrigin={pilot.baraOrigin} onClose={close}>
           <SettingsSwitchRow
             checked={autoOpen}
             onChange={enabled => {
@@ -199,8 +225,8 @@ function AttendanceScannerAction({ pilot, view, now, classroomIds }: {
           >
             {preferenceLabel}
           </SettingsSwitchRow>
-        </div>
-      </DialogPanel>
+        </CameraPreview>}
+      </ModalLayer>
     </div>
   )
 }

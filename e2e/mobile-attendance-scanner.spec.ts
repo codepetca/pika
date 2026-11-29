@@ -1,11 +1,19 @@
 import { expect, test, type Page } from '@playwright/test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import QRCode from 'react-qr-code'
 
 const fixture = '/e2e-fixtures/mobile-attendance-scanner'
 const studentId = '30000000-0000-4000-8000-000000000004'
 const classroomId = '30000000-0000-4000-8000-000000000001'
 const preferenceKey = `pika:attendance-scanner:${studentId}`
 
-type CameraFixture = { started: number; track?: MediaStreamTrack; code: string }
+type CameraFixture = {
+  started: number
+  track?: MediaStreamTrack
+  code: string
+  showQr?: (svg: string) => Promise<void>
+}
 
 declare global {
   interface Window { attendanceCameraFixture: CameraFixture }
@@ -30,40 +38,70 @@ async function stubAttendance(page: Page, getOccurrence: () => string | null) {
   })
 }
 
-async function stubCamera(page: Page, options: { permission: PermissionState; deny?: boolean; autoOpen?: boolean; slow?: boolean; dark?: boolean }) {
-  await page.addInitScript(({ permission, deny, autoOpen, slow, dark, storageKey }) => {
+async function stubCamera(page: Page, options: {
+  permission: PermissionState
+  deny?: boolean
+  autoOpen?: boolean
+  slow?: boolean
+  dark?: boolean
+  nativeDetector?: boolean
+}) {
+  await page.addInitScript(({ permission, deny, autoOpen, slow, dark, nativeDetector, storageKey }) => {
     if (autoOpen) localStorage.setItem(storageKey, JSON.stringify({ autoOpen: true, seen: {} }))
     if (dark) localStorage.setItem('theme', 'dark')
     window.attendanceCameraFixture = { started: 0, code: '' }
-    Object.defineProperty(navigator.permissions, 'query', { value: async () => ({ state: permission }) })
-    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
-      value: async () => {
+    Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state: permission }) } })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: async () => {
         const fixture = window.attendanceCameraFixture
         fixture.started += 1
         if (slow) await new Promise(resolve => setTimeout(resolve, 500))
         if (deny) throw new DOMException('Camera permission denied', 'NotAllowedError')
         const canvas = document.createElement('canvas')
-        canvas.width = 400
-        canvas.height = 225
+        canvas.width = nativeDetector ? 400 : 768
+        canvas.height = nativeDetector ? 225 : 1024
         const ctx = canvas.getContext('2d')!
-        ctx.fillStyle = '#3e4453'
-        ctx.fillRect(0, 0, 400, 225)
+        let qrImage: HTMLImageElement | undefined
+        const paint = () => {
+          ctx.fillStyle = qrImage ? 'white' : '#3e4453'
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          if (qrImage) {
+            const side = Math.min(canvas.width, canvas.height) / 2
+            ctx.drawImage(qrImage, (canvas.width - side) / 2, (canvas.height - side) / 2, side, side)
+          }
+        }
+        paint()
         const stream = canvas.captureStream(5)
-        fixture.track = stream.getVideoTracks()[0]
+        const track = stream.getVideoTracks()[0]
+        fixture.track = track
+        const paintNextFrame = () => {
+          if (track.readyState === 'ended') return
+          paint()
+          window.setTimeout(paintNextFrame, 100)
+        }
+        paintNextFrame()
+        if (!nativeDetector) {
+          fixture.showQr = async svg => {
+            const image = new Image()
+            image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+            await image.decode()
+            qrImage = image
+          }
+        }
         return stream
-      },
+      } },
     })
     Object.defineProperty(window, 'BarcodeDetector', {
       configurable: true,
-      value: class {
+      value: nativeDetector ? class {
         static async getSupportedFormats() { return ['qr_code'] }
         async detect() {
           const code = window.attendanceCameraFixture.code
           return code ? [{ rawValue: code }] : []
         }
-      },
+      } : undefined,
     })
-  }, { ...options, storageKey: preferenceKey })
+  }, { nativeDetector: true, ...options, storageKey: preferenceKey })
 }
 
 test.describe('mobile attendance scanner', () => {
@@ -113,6 +151,36 @@ test.describe('mobile attendance scanner', () => {
     }))
     await page.evaluate(qr => { window.attendanceCameraFixture.code = qr }, `https://bara.example/rooms/${room}/scan?${query}`)
     await expect(page).toHaveURL(url => url.pathname + url.search === expected)
+  })
+
+  test('decodes real QR pixels without a native detector', async ({ page }, testInfo) => {
+    await stubAttendance(page, () => 'G')
+    await stubCamera(page, { permission: 'prompt', nativeDetector: false })
+    await page.goto(fixture)
+    await page.getByRole('button', { name: 'Scan to check in' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Scan attendance' })
+    await expect(dialog.getByText('Point your camera at the attendance QR.')).toBeVisible()
+    const preview = dialog.getByLabel('Camera preview')
+    const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
+    const bounds = await preview.boundingBox()
+    expect(bounds).toMatchObject({ x: 0, y: 0, width: viewport.width })
+    expect(bounds?.height).toBeCloseTo(viewport.height, 0)
+    await page.screenshot({ path: testInfo.outputPath('mobile-fallback-preview.png'), scale: 'css' })
+
+    const showQr = (value: string) => page.evaluate(
+      svg => window.attendanceCameraFixture.showQr!(svg),
+      renderToStaticMarkup(createElement(QRCode, { value })),
+    )
+    await showQr('https://unrelated.example/login')
+    await expect(dialog.getByText('Point at your class or room attendance QR.')).toBeVisible()
+    expect(new URL(page.url()).pathname).toBe(fixture)
+
+    const expected = '/attendance/check-in/' + 'AbcDeF1234'.repeat(50)
+    await page.route(url => url.pathname === expected, route => route.fulfill({
+      status: 200, contentType: 'text/plain', body: 'Canonical attendance QR entry reached',
+    }))
+    await showQr(new URL(expected, page.url()).href)
+    await expect(page).toHaveURL(url => url.pathname === expected)
   })
 
   test('saved auto-open still waits for a tap if camera permission is needed', async ({ page }, testInfo) => {

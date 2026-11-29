@@ -39,14 +39,40 @@ function getBrowserQrDetector() {
 }
 
 export function hasAttendanceScannerSupport() {
-  return typeof navigator.mediaDevices?.getUserMedia === 'function' && Boolean(getBrowserQrDetector())
+  return typeof navigator.mediaDevices?.getUserMedia === 'function'
 }
 
-export async function createAttendanceQrDecoder(): Promise<(video: HTMLVideoElement) => Promise<string[]>> {
+type AttendanceQrDecoder = (video: HTMLVideoElement) => Promise<string[]>
+
+const MAX_FRAME_DIMENSION = 960
+
+async function createFrameQrDecoder(): Promise<AttendanceQrDecoder> {
+  const { default: jsQR } = await import('jsqr')
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) throw new Error('QR frame decoding unavailable')
+
+  return async video => {
+    const { videoWidth, videoHeight } = video
+    if (!videoWidth || !videoHeight) return []
+    const scale = Math.min(1, MAX_FRAME_DIMENSION / Math.max(videoWidth, videoHeight))
+    const width = Math.max(1, Math.round(videoWidth * scale))
+    const height = Math.max(1, Math.round(videoHeight * scale))
+    if (canvas.width !== width) canvas.width = width
+    if (canvas.height !== height) canvas.height = height
+    context.drawImage(video, 0, 0, width, height)
+    const frame = context.getImageData(0, 0, width, height)
+    // Pika and Bara display dark QR modules on a light background.
+    const qr = jsQR(frame.data, width, height, { inversionAttempts: 'dontInvert' })
+    return qr ? [qr.data] : []
+  }
+}
+
+export async function createAttendanceQrDecoder(): Promise<AttendanceQrDecoder> {
   const Detector = getBrowserQrDetector()
-  if (Detector && (await Detector.getSupportedFormats()).includes('qr_code')) {
+  if (Detector && (await Detector.getSupportedFormats().catch((): string[] => [])).includes('qr_code')) {
     const detector = new Detector({ formats: ['qr_code'] })
     return async video => (await detector.detect(video)).map(code => code.rawValue)
   }
-  throw new Error('QR detection unavailable')
+  return createFrameQrDecoder()
 }
