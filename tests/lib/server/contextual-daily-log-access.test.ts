@@ -82,9 +82,19 @@ describe('contextual daily-log save access', () => {
       userId: actorId, classroomId, ownerId, relationship: 'member', archived: false,
     })
 
-    await expect(authorizeContextualDailyLogRequest(classroomId)).resolves.toMatchObject({
+    await expect(authorizeContextualDailyLogRequest(classroomId, actorId)).resolves.toMatchObject({
       mode: 'contextual', user: teacher, classroomId,
     })
+  })
+
+  it('verifies the expected signed-in actor before reading the requested classroom', async () => {
+    vi.stubEnv('PIKA_CLASSROOM_EXPERIENCE_ADMISSION', JSON.stringify({ version: 1, admittedUserIds: [actorId] }))
+    const resolveId = vi.fn()
+
+    await expect(authorizeContextualDailyLogRequest(resolveId, ownerId)).rejects.toMatchObject({ statusCode: 401 })
+    expect(requireAuth).toHaveBeenCalledOnce()
+    expect(resolveId).not.toHaveBeenCalled()
+    expect(resolveClassroomAccess).not.toHaveBeenCalled()
   })
 
   it.each([

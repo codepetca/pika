@@ -770,7 +770,7 @@ describe('TeacherTestsTab', () => {
     const test = makeTest({ id: 'test-1', title: 'First', status: 'draft' })
     fetchMock.mockImplementation((url: string) => {
       if (url.includes('?classroom_id=')) return Promise.resolve({ ok: true, json: async () => ({ tests: [test] }) })
-      if (url.endsWith('/results?view=roster')) return Promise.resolve(makeResultsResponse({ testStatus: 'draft' }))
+      if (url.endsWith('/results')) return Promise.resolve(makeResultsResponse({ testStatus: 'draft' }))
       return Promise.resolve({ ok: true, json: async () => ({ test: { ...test, [field]: field === 'status' ? 'closed' : 'foreign' }, draft_version: 7, questions: [{ id: 'q1', question_type: 'multiple_choice', question_text: 'Ready?', options: ['Yes', 'No'], correct_option: 0, points: 1 }] }) })
     })
     renderTab({ testExperienceMode: 'shared', selectedTestId: test.id, selectedTestMode: 'grading' })
@@ -788,7 +788,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (init?.method) return writeResult()
       if (url.includes('?classroom_id=')) return Promise.resolve({ ok: true, json: async () => ({ tests: [first, second] }) })
-      if (url.endsWith('/results?view=roster')) return Promise.resolve(makeResultsResponse({ testStatus: 'draft' }))
+      if (url.endsWith(mode === 'shared' ? '/results' : '/results?view=roster')) return Promise.resolve(makeResultsResponse({ testStatus: 'draft' }))
       return Promise.resolve({ ok: true, json: async () => ({ test: first, draft_version: 7, questions: [{ id: 'q1', question_type: 'multiple_choice', question_text: 'Ready?', options: ['Yes', 'No'], correct_option: 0, points: 1 }] }) })
     })
     const view = renderTab({ testExperienceMode: mode, selectedTestId: first.id, selectedTestMode: 'grading' })

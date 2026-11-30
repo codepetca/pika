@@ -1,12 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { saveGradebookAssessment } from '@/lib/gradebook-save'
 import { TEACHER_TESTS_UPDATED_EVENT } from '@/lib/events'
+import { fetchJSONWithCache, peekPendingCachedJSON } from '@/lib/request-cache'
+import { teacherAssignmentSummaryRead } from '@/lib/teacher-assignment-list-client'
 
 const assessment = { assessment_id: 'a1', assessment_type: 'assignment' as const, title: 'Old', weight: 10, code: 'A1', possible: 30, include_in_final: true }
 const ok = (data: unknown = {}) => ({ ok: true, json: async () => data })
 afterEach(() => vi.unstubAllGlobals())
 
 describe('saveGradebookAssessment', () => {
+  it('invalidates a pending Classwork summary after a Gradebook edit', async () => {
+    const { key, ttlMs } = teacherAssignmentSummaryRead('c1')
+    const old = Promise.withResolvers<{ assignments: string[] }>()
+    const stale = fetchJSONWithCache(key, () => old.promise, ttlMs)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok()))
+    await saveGradebookAssessment({ classroomId: 'c1', assessment, title: 'New', categoryId: null, weight: 20 })
+    expect(peekPendingCachedJSON(key)).toBeUndefined()
+    old.resolve({ assignments: ['Old'] })
+    await stale
+    await expect(fetchJSONWithCache(key, async () => ({ assignments: ['New'] }), ttlMs)).resolves.toEqual({ assignments: ['New'] })
+  })
+
   it('renames through Classwork then saves category and weight', async () => {
     const fetch = vi.fn().mockResolvedValue(ok())
     vi.stubGlobal('fetch', fetch)

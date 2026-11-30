@@ -20,12 +20,19 @@ import {
   writeStudentEntryHistory,
 } from '@/lib/student-entry-history'
 import { fetchCachedJSON } from '@/lib/request-cache'
+import { ApiError } from '@/lib/api-error'
+import {
+  DAILY_LOG_ACCOUNT_CHANGED,
+  EXPECTED_DAILY_LOG_STUDENT_HEADER,
+  isDailyLogAccessDenied,
+} from '@/lib/contracts/daily-log-request'
 import {
   fetchStudentEntriesForClassroom,
   invalidateStudentEntriesForClassroom,
 } from '@/lib/student-entries-client'
 import {
   redirectToLoginForReauth,
+  SESSION_CHANGED_REASON,
   SESSION_EXPIRED_MESSAGE,
 } from '@/lib/client-auth'
 import { useStudentNotifications } from '@/components/StudentNotificationsProvider'
@@ -152,6 +159,7 @@ function StudentTodayWorkspace({
   const initialSaveRequestedRef = useRef(false)
   const olderDraftAttemptsRef = useRef(new Set<string>())
   const rolloverDraftRef = useRef<DailyLogDraft | null>(null)
+  const unverifiedDraftRef = useRef<DailyLogDraft | null>(null)
   const pendingContentRef = useRef<TiptapContent | null>(null)
   const restoredDraftAutosaveRef = useRef<TiptapContent | null>(null)
   const currentContentRef = useRef<TiptapContent>(EMPTY_DOC)
@@ -166,6 +174,7 @@ function StudentTodayWorkspace({
   const currentClassroomIdRef = useRef(classroom.id)
   const entriesSnapshotClassroomIdRef = useRef<string | null>(null)
   const entriesSnapshotDateRef = useRef<string | null>(null)
+  const classroomAccessRef = useRef(new Map<string, { denied: boolean }>())
   const conflictEntryRef = useRef<Entry | null>(null)
   const provisionalReadConflictRef = useRef(false)
   const resumeAfterOwnAcknowledgementRef = useRef(false)
@@ -176,6 +185,33 @@ function StudentTodayWorkspace({
   }, [])
   currentClassroomIdRef.current = classroom.id
   entryDatesRef.current = entryDates
+
+  const denyEntriesAccess = useCallback((status: number, error?: string) => {
+    classroomAccessRef.current.set(classroom.id, { denied: true })
+    safeSessionRemove(getStudentEntryHistoryCacheKey(historyScope))
+    invalidateStudentEntriesForClassroom(classroom.id, studentId)
+    if (currentClassroomIdRef.current !== classroom.id) return
+
+    if (pendingContentRef.current && todayRef.current) {
+      unverifiedDraftRef.current = {
+        studentId, classroomId: classroom.id, date: todayRef.current, content: pendingContentRef.current,
+        entryId: entryIdRef.current, version: entryVersionRef.current, updatedAt: new Date().toISOString(),
+      }
+    }
+    loadRequestIdRef.current += 1
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+    if (throttledSaveTimeoutRef.current) clearTimeout(throttledSaveTimeoutRef.current)
+    saveTimeoutRef.current = null
+    throttledSaveTimeoutRef.current = null
+    restoredDraftAutosaveRef.current = null
+    olderDraftAttemptsRef.current.clear()
+    entriesSnapshotClassroomIdRef.current = null
+    entriesSnapshotDateRef.current = null
+    setEntriesSnapshotClassroomId(null)
+    setHistoryEntries([])
+    setLoading(false)
+    setEntriesError(status === 401 && error !== DAILY_LOG_ACCOUNT_CHANGED ? SESSION_EXPIRED_MESSAGE : error || 'The daily log is unavailable.')
+  }, [classroom.id, historyScope, studentId])
 
   useLayoutEffect(() => {
     mountedRef.current = true
@@ -268,9 +304,11 @@ function StudentTodayWorkspace({
           entries.filter(entry => relevantHistoryDates.has(entry.date))
         )
 
-        const cached = readStudentEntryHistory(historyScope)
+        const cached = classroomAccessRef.current.get(requestedClassroomId)?.denied
+          ? null
+          : readStudentEntryHistory(historyScope)
 
-        const applyEntryState = (todayEntry: Entry | null) => {
+        const applyEntryState = (todayEntry: Entry | null, authoritative: boolean) => {
           if (!isCurrentLoad()) return
 
           const loadedContent = resolveEntryContent(todayEntry)
@@ -280,8 +318,25 @@ function StudentTodayWorkspace({
             rolloverDraft.classroomId === requestedClassroomId && rolloverDraft.date === todayDate
             ? rolloverDraft
             : null
-          const recoverableDraft = matchingRolloverDraft ?? durableDraft
+          const unverifiedDraft = unverifiedDraftRef.current
+          const matchingUnverifiedDraft = unverifiedDraft?.classroomId === requestedClassroomId &&
+            unverifiedDraft.date === todayDate ? unverifiedDraft : null
+          const recoverableDraft = matchingUnverifiedDraft ?? matchingRolloverDraft ?? durableDraft
+          if (authoritative && matchingUnverifiedDraft) unverifiedDraftRef.current = null
+          if (!authoritative && recoverableDraft) {
+            // The browser snapshot can render the draft while offline, but
+            // only an authoritative read can confirm or replace its base.
+            unverifiedDraftRef.current = recoverableDraft
+            setContent(recoverableDraft.content)
+            currentContentRef.current = recoverableDraft.content
+            pendingContentRef.current = recoverableDraft.content
+            entryIdRef.current = recoverableDraft.entryId
+            entryVersionRef.current = recoverableDraft.version
+            setSaveStatus('unsaved')
+            return
+          }
           const draftContent = recoverableDraft?.content
+          let draftConflict = false
           if (
             draftContent &&
             (todayEntry || !isEmpty(draftContent)) &&
@@ -297,6 +352,7 @@ function StudentTodayWorkspace({
             if (recoverableDraft && todayEntry && (
               recoverableDraft.entryId !== todayEntry.id || recoverableDraft.version !== (todayEntry.version ?? 1)
             )) {
+              draftConflict = true
               restoredDraftAutosaveRef.current = null
               setCurrentConflictEntry(todayEntry)
               setSaveError('This log changed elsewhere. Review before replacing the newer version.')
@@ -319,8 +375,8 @@ function StudentTodayWorkspace({
             setSaveError('')
             setCurrentConflictEntry(null)
           }
-          entryIdRef.current = todayEntry?.id ?? null
-          entryVersionRef.current = todayEntry?.version ?? 1
+          entryIdRef.current = draftConflict ? recoverableDraft?.entryId ?? null : todayEntry?.id ?? null
+          entryVersionRef.current = draftConflict ? recoverableDraft?.version ?? 1 : todayEntry?.version ?? 1
           initialSaveRequestedRef.current = Boolean(todayEntry && !isEmpty(loadedContent))
         }
 
@@ -330,7 +386,7 @@ function StudentTodayWorkspace({
           if (!hasCurrentSnapshot) {
             setHistoryEntries(relevantCachedEntries)
             const todayEntry = relevantCachedEntries.find((e: Entry) => e.date === todayDate) || null
-            applyEntryState(todayEntry)
+            applyEntryState(todayEntry, false)
             entriesSnapshotClassroomIdRef.current = requestedClassroomId
             entriesSnapshotDateRef.current = todayDate
             setEntriesSnapshotClassroomId(requestedClassroomId)
@@ -349,14 +405,27 @@ function StudentTodayWorkspace({
         }
 
         const confirmedSaveRevisionAtReadStart = confirmedSaveRevisionRef.current
-        await fetchStudentEntriesForClassroom(requestedClassroomId, { studentId, dates: entryDates })
+        const awaitingDraftBase = unverifiedDraftRef.current?.classroomId === requestedClassroomId &&
+          unverifiedDraftRef.current.date === todayDate
+        await fetchStudentEntriesForClassroom(requestedClassroomId, {
+          studentId, dates: entryDates, revalidate: !hasCurrentSnapshot || awaitingDraftBase,
+        })
           .then(entries => {
             if (!isCurrentLoad()) return
+            if (classroomAccessRef.current.get(requestedClassroomId)?.denied) {
+              classroomAccessRef.current.set(requestedClassroomId, { denied: false })
+            }
             const relevantEntries = selectRelevantEntries(entries)
             entriesSnapshotClassroomIdRef.current = requestedClassroomId
             entriesSnapshotDateRef.current = todayDate
             setEntriesSnapshotClassroomId(requestedClassroomId)
             const todayEntry = relevantEntries.find((e: Entry) => e.date === todayDate) || null
+            if (awaitingDraftBase) {
+              setHistoryEntries(relevantEntries)
+              writeStudentEntryHistory(historyScope, relevantEntries, relevantHistoryDates)
+              applyEntryState(todayEntry, true)
+              return
+            }
             // A read may have started before our own save completed. Never replace
             // its confirmed base with an older snapshot from that read.
             const isOlderSavedSnapshot = (
@@ -428,10 +497,14 @@ function StudentTodayWorkspace({
             }
             setHistoryEntries(relevantEntries)
             writeStudentEntryHistory(historyScope, relevantEntries, relevantHistoryDates)
-            applyEntryState(todayEntry)
+            applyEntryState(todayEntry, true)
           })
       } catch (err) {
         if (!isCurrentLoad()) return
+        if (err instanceof ApiError && isDailyLogAccessDenied(err.statusCode)) {
+          denyEntriesAccess(err.statusCode, err.message)
+          return
+        }
         console.error('Error loading today tab:', err)
         setEntriesError('The daily log could not be loaded.')
       } finally {
@@ -444,7 +517,7 @@ function StudentTodayWorkspace({
     return () => {
       loadRequestIdRef.current += 1
     }
-  }, [classroom.id, currentTorontoDate, entriesRequestVersion, entryDates, hasClassDaysSnapshot, historyScope, historyLimit, lessonPlanRequestVersion, setCurrentConflictEntry, studentId])
+  }, [classroom.id, currentTorontoDate, denyEntriesAccess, entriesRequestVersion, entryDates, hasClassDaysSnapshot, historyScope, historyLimit, lessonPlanRequestVersion, setCurrentConflictEntry, studentId])
 
   // Read retries must not cancel the mounted draft's debounce or throttled save.
   // An owner change or unmount still ends those scheduled attempts.
@@ -465,8 +538,10 @@ function StudentTodayWorkspace({
   }, [classroom.id, entryDates, studentId])
 
   const updateHistoryEntries = useCallback((entry: Entry) => {
+    const access = classroomAccessRef.current.get(classroom.id)
     setHistoryEntries(prev => {
       if (!mountedRef.current || currentClassroomIdRef.current !== classroom.id) return prev
+      if (access?.denied || classroomAccessRef.current.get(classroom.id) !== access) return prev
       const dates = entryDatesRef.current
       if (!dates.includes(entry.date)) return prev
       writeStudentEntryHistory(historyScope, [entry], new Set([entry.date]))
@@ -480,6 +555,10 @@ function StudentTodayWorkspace({
     options?: { forceFull?: boolean }
   ) => {
     if (!mountedRef.current || !entryDate) return
+    const access = classroomAccessRef.current.get(classroom.id)
+    const isCurrentAccess = () => mountedRef.current && classroomAccessRef.current.get(classroom.id) === access
+    if (access?.denied || (unverifiedDraftRef.current?.classroomId === classroom.id &&
+      unverifiedDraftRef.current.date === entryDate)) return
     const actualTorontoDate = getTodayInToronto()
     if (actualTorontoDate !== todayRef.current) {
       setCurrentTorontoDate(actualTorontoDate)
@@ -500,7 +579,7 @@ function StudentTodayWorkspace({
           const dates = [entryDate]
           invalidateStudentEntriesForClassroom(classroom.id, studentId, { dates })
           const entries = await fetchStudentEntriesForClassroom(classroom.id, { studentId, dates })
-          if (!mountedRef.current) return
+          if (!isCurrentAccess()) return
           const existingOnDate = entries.find(entry => entry.date === entryDate)
           if (existingOnDate) {
             if (storedDraft) writeDailyLogDraft({
@@ -512,6 +591,11 @@ function StudentTodayWorkspace({
             return
           }
         } catch (error) {
+          if (!isCurrentAccess()) return
+          if (error instanceof ApiError && isDailyLogAccessDenied(error.statusCode)) {
+            denyEntriesAccess(error.statusCode, error.message)
+            return
+          }
           if (isCurrentClassroom()) {
             setOlderDraftError(prev => ({ ...prev, [entryDate]: 'Could not check the saved log. Retry when connected.' }))
           }
@@ -581,25 +665,30 @@ function StudentTodayWorkspace({
     try {
       const response = await fetch('/api/student/entries', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [EXPECTED_DAILY_LOG_STUDENT_HEADER]: studentId },
         body: JSON.stringify(payload),
       })
 
-      const data = await response.json()
-      if (!mountedRef.current) return
+      const data = await response.json().catch(() => null)
+      if (!isCurrentAccess()) return
+      const errorMessage = typeof data?.error === 'string' ? data.error : undefined
 
-      if (response.status === 401) {
-        if (isActiveEntry()) {
-          setSaveStatus('unsaved')
-          setSaveError(SESSION_EXPIRED_MESSAGE)
+      if (response.status === 404 && errorMessage === 'Entry not found' && shouldSendPatch) {
+        await saveContent(newContent, entryDate, { forceFull: true })
+        return
+      }
+
+      if (isDailyLogAccessDenied(response.status)) {
+        denyEntriesAccess(response.status, errorMessage)
+        if (response.status === 401 && isCurrentClassroom()) {
+          if (errorMessage === DAILY_LOG_ACCOUNT_CHANGED) redirectToLoginForReauth(undefined, SESSION_CHANGED_REASON)
+          else redirectToLoginForReauth()
         }
-        else if (isCurrentClassroom()) setOlderDraftError(prev => ({ ...prev, [entryDate]: SESSION_EXPIRED_MESSAGE }))
-        redirectToLoginForReauth()
         return
       }
 
       if (response.status === 409) {
-        const serverEntry = data.entry as Entry | undefined
+        const serverEntry = data?.entry as Entry | undefined
         const scopedEntry = isStudentEntryInScope(serverEntry, studentId, classroom.id) && serverEntry.date === entryDate
         // The legacy race responses omit ownership and date. They can resolve
         // the current save conflict but cannot supply a history row.
@@ -619,22 +708,17 @@ function StudentTodayWorkspace({
             throttledSaveTimeoutRef.current = null
           }
           setSaveStatus('unsaved')
-          setSaveError(data.error || 'Entry updated elsewhere')
+          setSaveError(errorMessage || 'Entry updated elsewhere')
         }
         else if (isCurrentClassroom()) setOlderDraftError(prev => ({ ...prev, [entryDate]: 'A saved log already exists for this date. Your draft is still on this device.' }))
         return
       }
 
-      if (response.status === 404 && shouldSendPatch) {
-        await saveContent(newContent, entryDate, { forceFull: true })
-        return
-      }
-
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to save')
+        throw new Error(errorMessage || 'Failed to save')
       }
 
-      const savedEntry: unknown = data.entry
+      const savedEntry: unknown = data?.entry
       if (!isStudentEntryInScope(savedEntry, studentId, classroom.id) || savedEntry.date !== entryDate) {
         throw new Error('Failed to confirm the saved log')
       }
@@ -707,7 +791,7 @@ function StudentTodayWorkspace({
         })
       }
     } catch (err: any) {
-      if (!mountedRef.current) return
+      if (!isCurrentAccess()) return
       console.error('Error saving:', err)
       if (isActiveEntry()) {
         setSaveStatus('unsaved')
@@ -716,12 +800,13 @@ function StudentTodayWorkspace({
       }
       else if (isCurrentClassroom()) setOlderDraftError(prev => ({ ...prev, [entryDate]: err.message || 'Failed to save' }))
     } finally {
-      if (isCurrentClassroom()) setOlderDraftSavingDate(current => current === entryDate ? null : current)
+      if (isCurrentAccess() && isCurrentClassroom()) setOlderDraftSavingDate(current => current === entryDate ? null : current)
     }
-  }, [MAX_CHARS, classroom.id, historyScope, updateHistoryEntries, notifications, setCurrentConflictEntry, studentId])
+  }, [MAX_CHARS, classroom.id, denyEntriesAccess, historyScope, updateHistoryEntries, notifications, setCurrentConflictEntry, studentId])
 
   const enqueueSave = useCallback((entryDate: string) => {
-    if (!mountedRef.current) return
+    const access = classroomAccessRef.current.get(classroom.id)
+    if (!mountedRef.current || access?.denied) return
     const saveKey = `${studentId}:${classroom.id}:${entryDate}`
     const isCurrentEditor = () => currentClassroomIdRef.current === classroom.id && entryDate === todayRef.current
     const requestedContent = isCurrentEditor()
@@ -733,7 +818,7 @@ function StudentTodayWorkspace({
     queuedContentByDateRef.current.set(saveKey, requestedContentStr)
     const previousSave = saveQueuesByDateRef.current.get(saveKey) ?? Promise.resolve()
     const nextSave = previousSave.catch(() => undefined).then(async () => {
-      if (!mountedRef.current) return
+      if (!mountedRef.current || classroomAccessRef.current.get(classroom.id) !== access) return
       const latest = isCurrentEditor()
         ? pendingContentRef.current
         : readDailyLogDraft(studentId, classroom.id, entryDate)?.content
@@ -775,6 +860,8 @@ function StudentTodayWorkspace({
       if (!mountedRef.current || currentClassroomIdRef.current !== classroom.id) return
       const latest = pendingContentRef.current
       const date = todayRef.current
+      if (classroomAccessRef.current.get(classroom.id)?.denied ||
+        (unverifiedDraftRef.current?.classroomId === classroom.id && unverifiedDraftRef.current.date === date)) return
       if (!latest || !date || (!entryIdRef.current && isEmpty(latest))) return
       const body = JSON.stringify({
         classroom_id: classroom.id,
@@ -786,7 +873,7 @@ function StudentTodayWorkspace({
       if (new TextEncoder().encode(body).byteLength > 60_000) return
       void fetch('/api/student/entries', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [EXPECTED_DAILY_LOG_STUDENT_HEADER]: studentId },
         body,
         keepalive: true,
       }).catch(() => undefined)
@@ -797,7 +884,7 @@ function StudentTodayWorkspace({
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('pagehide', handlePageHide)
     }
-  }, [classroom.id, enqueueSave])
+  }, [classroom.id, enqueueSave, studentId])
 
   const scheduleSave = useCallback((
     newContent: TiptapContent,
@@ -848,6 +935,7 @@ function StudentTodayWorkspace({
   }, [conflictEntry, loading, restoredDraftVersion, scheduleSave])
 
   function handleContentChange(newContent: TiptapContent) {
+    if (classroomAccessRef.current.get(classroom.id)?.denied) return
     const actualTorontoDate = getTodayInToronto()
     if (actualTorontoDate !== todayRef.current) {
       const previousText = extractPlainText(currentContentRef.current)
@@ -878,9 +966,11 @@ function StudentTodayWorkspace({
     currentContentRef.current = newContent
 
     const newContentStr = JSON.stringify(newContent)
+    const awaitingDraftBase = unverifiedDraftRef.current?.classroomId === classroom.id &&
+      unverifiedDraftRef.current.date === todayRef.current
     const saveKey = `${studentId}:${classroom.id}:${todayRef.current}`
     const hasOutstandingSave = saveInFlightDatesRef.current.has(saveKey) || queuedContentByDateRef.current.has(saveKey)
-    if (!conflictEntry && !hasOutstandingSave && (
+    if (!awaitingDraftBase && !conflictEntry && !hasOutstandingSave && (
       newContentStr === lastSavedContentRef.current || (!entryIdRef.current && isEmpty(newContent))
     )) {
       if (saveTimeoutRef.current) {
@@ -921,6 +1011,7 @@ function StudentTodayWorkspace({
         updatedAt: new Date().toISOString(),
       }
       const draftStored = writeDailyLogDraft(draft)
+      if (awaitingDraftBase) unverifiedDraftRef.current = draft
       if (rolloverDraftRef.current?.studentId === studentId &&
         rolloverDraftRef.current.classroomId === classroom.id &&
         rolloverDraftRef.current.date === todayRef.current) {
@@ -941,6 +1032,8 @@ function StudentTodayWorkspace({
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current)
     }
+
+    if (awaitingDraftBase) return
 
     if (!initialSaveRequestedRef.current && !isEmpty(newContent)) {
       initialSaveRequestedRef.current = true
@@ -1003,7 +1096,10 @@ function StudentTodayWorkspace({
     const date = todayRef.current
     const saveKey = `${studentId}:${classroom.id}:${date}`
     const previousSave = saveQueuesByDateRef.current.get(saveKey) ?? Promise.resolve()
-    const retry = previousSave.catch(() => undefined).then(() => saveContent(latest, date, { forceFull: true }))
+    const access = classroomAccessRef.current.get(classroom.id)
+    const retry = previousSave.catch(() => undefined).then(() => {
+      if (classroomAccessRef.current.get(classroom.id) === access) return saveContent(latest, date, { forceFull: true })
+    })
     saveQueuesByDateRef.current.set(saveKey, retry.catch(() => undefined))
   }, [conflictEntry, content, saveContent, setCurrentConflictEntry, studentId, classroom.id])
 

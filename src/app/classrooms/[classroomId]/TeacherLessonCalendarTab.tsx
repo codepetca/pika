@@ -19,9 +19,12 @@ import {
   calendarRecoveryDraftKey,
   calendarRecoveryScope,
   clearCalendarRecoveryDraft,
+  confirmsBulkLessonSave,
+  confirmsInlineLessonSave,
   readCalendarRecoveryDrafts,
   sendCalendarKeepalive,
   writeCalendarRecoveryDraft,
+  type BulkLessonSaveExpected,
   type CalendarRecoveryDraft,
 } from '@/lib/lesson-calendar-recovery'
 import { nowInToronto } from '@/lib/timezone'
@@ -73,6 +76,7 @@ type PendingLessonSave = {
 type PendingBulkLessonSave = {
   body: string
   classroomId: string
+  expected: BulkLessonSaveExpected
   mutation: TeacherLessonPlanMutationVersion
   recoveryScope: string | null
   recoveryId: string
@@ -263,6 +267,7 @@ export function TeacherLessonCalendarTab({
   const markdownErrorsRef = useRef<Map<string, string>>(new Map())
   const markdownSyncTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const mountedRef = useRef(false)
+  const activeRecoveryIdsRef = useRef(new Map<string, string>())
 
   useLayoutEffect(() => {
     mountedRef.current = true
@@ -271,9 +276,14 @@ export function TeacherLessonCalendarTab({
 
   useLayoutEffect(() => {
     setReviewingRecovery(false)
+    activeRecoveryIdsRef.current.clear()
     const drafts = recoveryScope ? readCalendarRecoveryDrafts(recoveryScope) : []
     const unsubmitted = drafts.find(draft => draft.date === null && !draft.submitted)
-    if (unsubmitted && !markdownDraftsRef.current.has(classroom.id)) {
+    const currentDraft = markdownDraftsRef.current.get(classroom.id)
+    if (recoveryScope && unsubmitted && (!currentDraft || currentDraft.recoveryId === unsubmitted.id)) {
+      activeRecoveryIdsRef.current.set(calendarRecoveryDraftKey(recoveryScope, null), unsubmitted.id)
+    }
+    if (unsubmitted && !currentDraft) {
       markdownDraftsRef.current.set(classroom.id, {
         content: unsubmitted.content,
         revision: ++markdownDraftRevisionRef.current,
@@ -288,8 +298,17 @@ export function TeacherLessonCalendarTab({
 
   const persistRecoveryDraft = useCallback((scope: string | null, draft: CalendarRecoveryDraft) => {
     if (!scope) return
-    const saved = writeCalendarRecoveryDraft(scope, draft)
     const key = calendarRecoveryDraftKey(scope, draft.date)
+    const supersededId = activeRecoveryIdsRef.current.get(key)
+    const saved = writeCalendarRecoveryDraft(scope, draft, supersededId)
+    if (saved) {
+      activeRecoveryIdsRef.current.set(key, draft.id)
+      if (supersededId) {
+        setRecovery(current => current.scope === scope && current.drafts.some(draft => draft.id === supersededId)
+          ? { ...current, drafts: current.drafts.filter(draft => draft.id !== supersededId) }
+          : current)
+      }
+    }
     setUnprotectedDrafts(current => {
       if (saved && !current.has(key)) return current
       const next = new Map(current)
@@ -301,18 +320,27 @@ export function TeacherLessonCalendarTab({
 
   const resolveRecoveryDraft = useCallback((scope: string | null, date: string | null, id: string) => {
     if (!scope) return
-    const cleared = clearCalendarRecoveryDraft(scope, date, id)
+    clearCalendarRecoveryDraft(scope, date, id)
     if (!mountedRef.current) return
     const key = calendarRecoveryDraftKey(scope, date)
+    if (activeRecoveryIdsRef.current.get(key) === id) activeRecoveryIdsRef.current.delete(key)
     setUnprotectedDrafts(current => {
       if (current.get(key) !== id) return current
       const next = new Map(current)
       next.delete(key)
       return next
     })
-    if (!cleared) return
-    setRecovery(current => current.scope === scope
-      ? { ...current, drafts: current.drafts.filter(draft => draft.date !== date) }
+    setRecovery(current => current.scope === scope && current.drafts.some(draft => draft.id === id)
+      ? { ...current, drafts: current.drafts.filter(draft => draft.id !== id) }
+      : current)
+  }, [])
+
+  const exposeUnconfirmedDraft = useCallback((scope: string | null, date: string | null, id: string) => {
+    if (!scope || !mountedRef.current || activeRecoveryIdsRef.current.get(calendarRecoveryDraftKey(scope, date)) !== id) return
+    const draft = readCalendarRecoveryDrafts(scope).find(draft => draft.id === id)
+    if (!draft) return
+    setRecovery(current => current.scope === scope && !current.drafts.some(item => item.id === id)
+      ? { ...current, drafts: [...current.drafts, draft] }
       : current)
   }, [])
 
@@ -748,8 +776,12 @@ export function TeacherLessonCalendarTab({
         }
 
         const data = await res.json()
-        resolveRecoveryDraft(save.recoveryScope, date, save.recoveryId)
         invalidateTeacherLessonPlansForClassroom(requestedClassroomId)
+        if (!confirmsInlineLessonSave(data, contentMarkdown)) {
+          exposeUnconfirmedDraft(save.recoveryScope, date, save.recoveryId)
+          return
+        }
+        resolveRecoveryDraft(save.recoveryScope, date, save.recoveryId)
         if (!mountedRef.current || classroomEpochRef.current !== saveEpoch) return
         needsRefreshRef.current = true
         if (currentClassroomIdRef.current !== requestedClassroomId) return
@@ -774,7 +806,7 @@ export function TeacherLessonCalendarTab({
         })
       })
     },
-    [resolveRecoveryDraft]
+    [exposeUnconfirmedDraft, resolveRecoveryDraft]
   )
 
   // Flush pending saves
@@ -901,17 +933,17 @@ export function TeacherLessonCalendarTab({
         const id = lessonSaveMutationKey(save)
         const url = `/api/teacher/classrooms/${classroomId}/lesson-plans/${date}`
         const body = JSON.stringify({ content_markdown: content, mutation })
-        void sendCalendarKeepalive(url, body, id)?.then(res => {
-          if (res.ok) resolveRecoveryDraft(recoveryScope, date, save.recoveryId)
-        }).catch((err) => {
+        void sendCalendarKeepalive(url, body, id, payload => {
+          if (confirmsInlineLessonSave(payload, content)) resolveRecoveryDraft(recoveryScope, date, save.recoveryId)
+        })?.catch((err) => {
           console.error('Error saving lesson plan during page unload:', err)
         })
       }
-      for (const [id, { body, classroomId, recoveryScope, recoveryId }] of pendingBulkSavesRef.current) {
+      for (const [id, { body, classroomId, expected, recoveryScope, recoveryId }] of pendingBulkSavesRef.current) {
         const url = `/api/teacher/classrooms/${classroomId}/lesson-plans/bulk`
-        void sendCalendarKeepalive(url, body, id)?.then(res => {
-          if (res.ok) resolveRecoveryDraft(recoveryScope, null, recoveryId)
-        }).catch((err) => {
+        void sendCalendarKeepalive(url, body, id, payload => {
+          if (confirmsBulkLessonSave(payload, expected)) resolveRecoveryDraft(recoveryScope, null, recoveryId)
+        })?.catch((err) => {
           console.error('Error saving bulk lesson plans during page unload:', err)
         })
       }
@@ -1102,9 +1134,11 @@ export function TeacherLessonCalendarTab({
         cleared_dates: result.clearedDates,
         mutation,
       })
+      const expected = { plans: result.plans, clearCount: result.clearedDates.length }
       pendingBulkSavesRef.current.set(bulkMutationKey, {
         body: bulkBody,
         classroomId: requestedClassroomId,
+        expected,
         mutation,
         recoveryScope,
         recoveryId,
@@ -1135,9 +1169,14 @@ export function TeacherLessonCalendarTab({
         })
       ))
 
-      if (!res.ok) {
-        const data = await res.json()
-        const error = data.error || 'Failed to save'
+      const data = await res.json()
+      if (res.ok) invalidateTeacherLessonPlansForClassroom(requestedClassroomId)
+      if (!res.ok || !confirmsBulkLessonSave(data, expected)) {
+        const error = res.ok ? 'Pika couldn’t confirm all lesson plan changes. Review your draft before saving again.' : data.error || 'Failed to save'
+        if (res.ok) {
+          pendingBulkSavesRef.current.delete(bulkMutationKey)
+          exposeUnconfirmedDraft(recoveryScope, null, recoveryId)
+        }
         if (draftIsCurrent()) {
           markdownErrorsRef.current.set(requestedClassroomId, error)
           if (isCurrentOperation()) setMarkdownError(error)
@@ -1146,7 +1185,8 @@ export function TeacherLessonCalendarTab({
       }
 
       resolveRecoveryDraft(recoveryScope, null, recoveryId)
-      if (draftIsCurrent()) {
+      const confirmedCurrentDraft = draftIsCurrent()
+      if (confirmedCurrentDraft) {
         markdownDraftsRef.current.delete(requestedClassroomId)
         markdownErrorsRef.current.delete(requestedClassroomId)
       }
@@ -1159,10 +1199,9 @@ export function TeacherLessonCalendarTab({
           pendingBulkSavesRef.current.delete(key)
         }
       }
-      invalidateTeacherLessonPlansForClassroom(requestedClassroomId)
       if (!isCurrentOperation()) return
       needsRefreshRef.current = true // Force refresh on next sidebar open
-      setSidebarOpen(false)
+      if (confirmedCurrentDraft) setSidebarOpen(false)
       setRefreshKey((k) => k + 1)
     } catch (err) {
       console.error('Error saving markdown:', err)
@@ -1174,7 +1213,7 @@ export function TeacherLessonCalendarTab({
     } finally {
       if (isCurrentOperation()) setBulkSaving(false)
     }
-  }, [classroom, flushPendingSaves, markdownContentClassroomId, persistRecoveryDraft, recoveryScope, resolveRecoveryDraft, setSidebarOpen])
+  }, [classroom, exposeUnconfirmedDraft, flushPendingSaves, markdownContentClassroomId, persistRecoveryDraft, recoveryScope, resolveRecoveryDraft, setSidebarOpen])
 
   // Handle assignment click - navigate to assignments tab with assignment selected
   const handleAssignmentClick = useCallback(
@@ -1331,10 +1370,58 @@ export function TeacherLessonCalendarTab({
     retryClassDays()
   }, [retryMaterials, retryTests, retryAnnouncements, retryAssignments, retryClassDays, retryLessonPlans])
 
+  const recoveryNotice = recoveredDrafts.length > 0 ? (
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2">
+      <p role="status" className="text-sm text-text-default">This browser has copies of recent Calendar edits.</p>
+      <Button type="button" size="sm" variant="secondary" aria-haspopup="dialog" onClick={() => setReviewingRecovery(true)}>
+        Review recovered edits
+      </Button>
+    </div>
+  ) : null
+
+  const recoveryDialog = (
+    <ContentDialog
+      isOpen={reviewingRecovery && recoveredDrafts.length > 0}
+      title="Recovered Calendar edits"
+      onClose={() => setReviewingRecovery(false)}
+      footer={showMarkdown && !classroom.archived_at && recoveredDrafts.some(draft => draft.date === null && !draft.submitted) ? (
+        <Button type="button" onClick={() => {
+          setReviewingRecovery(false)
+          setSidebarOpen(true)
+        }}>
+          Open Markdown editor
+        </Button>
+      ) : undefined}
+    >
+      <div className="space-y-3">
+        <p className="text-sm text-text-muted">Review these copies alongside your current Calendar before saving changes.</p>
+        {recoveredDrafts.map(draft => {
+          const label = draft.date ? `Lesson for ${draft.date}` : 'Calendar Markdown draft'
+          return (
+            <div key={draft.id} className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-sm font-medium text-text-default">{label}</h4>
+                {draft.content ? (
+                  <Button type="button" size="sm" variant="secondary" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copyRecoveryDraft(draft.content)}>
+                    Copy
+                  </Button>
+                ) : null}
+              </div>
+              <pre role="region" aria-label={label} tabIndex={0} className="max-h-32 select-text overflow-auto whitespace-pre-wrap break-words rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-text-default focus-visible:ring-foundation focus-visible:ring-focus">
+                {draft.content || 'Empty draft'}
+              </pre>
+            </div>
+          )
+        })}
+      </div>
+    </ContentDialog>
+  )
+
   if (!hasAnySnapshot && failures.length > 0) {
     return (
       <PageLayout bleedX={false}>
         <PageContent>
+          {recoveryNotice}
           <PageState
             kind="error"
             title="Calendar couldn't load"
@@ -1346,6 +1433,7 @@ export function TeacherLessonCalendarTab({
             )}
           />
         </PageContent>
+        {recoveryDialog}
       </PageLayout>
     )
   }
@@ -1398,14 +1486,7 @@ export function TeacherLessonCalendarTab({
               This browser couldn’t keep a recovery copy. Keep this tab open until your edits are saved.
             </p>
           ) : null}
-          {recoveredDrafts.length > 0 ? (
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2">
-              <p role="status" className="text-sm text-text-default">This browser has copies of recent Calendar edits.</p>
-              <Button type="button" size="sm" variant="secondary" aria-haspopup="dialog" onClick={() => setReviewingRecovery(true)}>
-                Review recovered edits
-              </Button>
-            </div>
-          ) : null}
+          {recoveryNotice}
           <div className="flex min-h-0 flex-1 flex-col rounded-lg bg-surface">
             <LessonCalendar
               classroom={classroom}
@@ -1433,41 +1514,7 @@ export function TeacherLessonCalendarTab({
           </div>
         </div>
       </PageContent>
-      <ContentDialog
-        isOpen={reviewingRecovery && recoveredDrafts.length > 0}
-        title="Recovered Calendar edits"
-        onClose={() => setReviewingRecovery(false)}
-        footer={showMarkdown && !classroom.archived_at && recoveredDrafts.some(draft => draft.date === null && !draft.submitted) ? (
-          <Button type="button" onClick={() => {
-            setReviewingRecovery(false)
-            setSidebarOpen(true)
-          }}>
-            Open Markdown editor
-          </Button>
-        ) : undefined}
-      >
-        <div className="space-y-3">
-          <p className="text-sm text-text-muted">Review these copies alongside your current Calendar before saving changes.</p>
-          {recoveredDrafts.map(draft => {
-            const label = draft.date ? `Lesson for ${draft.date}` : 'Calendar Markdown draft'
-            return (
-              <div key={draft.id} className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-sm font-medium text-text-default">{label}</h4>
-                  {draft.content ? (
-                    <Button type="button" size="sm" variant="secondary" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copyRecoveryDraft(draft.content)}>
-                      Copy
-                    </Button>
-                  ) : null}
-                </div>
-                <pre role="region" aria-label={label} tabIndex={0} className="max-h-32 select-text overflow-auto whitespace-pre-wrap break-words rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-text-default focus-visible:ring-foundation focus-visible:ring-focus">
-                  {draft.content || 'Empty draft'}
-                </pre>
-              </div>
-            )
-          })}
-        </div>
-      </ContentDialog>
+      {recoveryDialog}
     </PageLayout>
   )
 }

@@ -3,6 +3,7 @@ import { getServiceRoleClient } from '@/lib/supabase'
 import { logServerError } from '@/lib/server/diagnostics'
 import { isOnTime, getTodayInToronto } from '@/lib/timezone'
 import { assertStudentCanAccessClassroom } from '@/lib/server/classrooms'
+import { EXPECTED_DAILY_LOG_STUDENT_HEADER } from '@/lib/contracts/daily-log-request'
 import {
   countCharacters,
   extractPlainText,
@@ -105,7 +106,7 @@ async function legacyDailyLogConflict(
  * A classroom read can optionally select up to eleven dates with repeated date parameters.
  */
 export const GET = withErrorHandler('GetStudentEntries', async (request, context) => {
-  const readAccess = await authorizeDailyLogReadActor()
+  const readAccess = await authorizeDailyLogReadActor(request.headers.get(EXPECTED_DAILY_LOG_STUDENT_HEADER))
   const user = readAccess.user
 
   const { searchParams } = new URL(request.url)
@@ -193,7 +194,10 @@ export const GET = withErrorHandler('GetStudentEntries', async (request, context
 export const POST = withErrorHandler('PostStudentEntry', async (request, context) => {
   let bodyPromise: Promise<ReturnType<typeof dailyLogPostSchema.parse>> | undefined
   const readBody = () => bodyPromise ??= (async () => dailyLogPostSchema.parse(await request.json()))()
-  const dailyLogAccess = await authorizeContextualDailyLogRequest(async () => (await readBody()).classroom_id)
+  const dailyLogAccess = await authorizeContextualDailyLogRequest(
+    async () => (await readBody()).classroom_id,
+    request.headers.get(EXPECTED_DAILY_LOG_STUDENT_HEADER),
+  )
   const { classroom_id, date, text, rich_content, minutes_reported, mood, entry_id, version } = await readBody()
 
   const content = normalizeContent(rich_content, text)
@@ -397,7 +401,10 @@ export const POST = withErrorHandler('PostStudentEntry', async (request, context
 export const PATCH = withErrorHandler('PatchStudentEntry', async (request, context) => {
   let bodyPromise: Promise<ReturnType<typeof dailyLogPatchSchema.parse>> | undefined
   const readBody = () => bodyPromise ??= (async () => dailyLogPatchSchema.parse(await request.json()))()
-  const dailyLogAccess = await authorizeContextualDailyLogRequest(async () => (await readBody()).classroom_id)
+  const dailyLogAccess = await authorizeContextualDailyLogRequest(
+    async () => (await readBody()).classroom_id,
+    request.headers.get(EXPECTED_DAILY_LOG_STUDENT_HEADER),
+  )
   const { classroom_id, date, entry_id, version, rich_content, patch } = await readBody()
 
   const user = dailyLogAccess.user

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchStudentEntriesForClassroom, invalidateStudentEntriesForClassroom } from '@/lib/student-entries-client'
+import { EXPECTED_DAILY_LOG_STUDENT_HEADER } from '@/lib/contracts/daily-log-request'
 
 const studentId = 'student-1'
 const otherStudentId = 'student-2'
@@ -160,6 +161,21 @@ describe('student-entries-client', () => {
     vi.stubGlobal('fetch', fetchMock)
     await expect(fetchStudentEntriesForClassroom('classroom-1', { studentId, dates: [] })).rejects.toThrow()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('revalidates a warm window against the expected student without putting the ID in the URL', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ entries: [entry('cached')] }))
+      .mockResolvedValueOnce(Response.json({ entries: [entry('current')] }))
+    vi.stubGlobal('fetch', fetchMock)
+    const dates = ['2025-12-16']
+
+    await expect(fetchStudentEntriesForClassroom('classroom-1', { studentId, dates })).resolves.toEqual([entry('cached')])
+    await expect(fetchStudentEntriesForClassroom('classroom-1', { studentId, dates, revalidate: true })).resolves.toEqual([entry('current')])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/student/entries?classroom_id=classroom-1&date=2025-12-16', {
+      cache: 'no-store', headers: { [EXPECTED_DAILY_LOG_STUDENT_HEADER]: studentId },
+    })
   })
 
   it.each([

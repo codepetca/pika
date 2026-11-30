@@ -1,6 +1,7 @@
 import type { Entry } from '@/types'
 import { fetchJSON, fetchJSONWithCache, invalidateCachedJSON, invalidateCachedJSONMatching } from '@/lib/request-cache'
 import { isStudentEntryInScope } from '@/lib/student-entry-history'
+import { EXPECTED_DAILY_LOG_STUDENT_HEADER } from '@/lib/contracts/daily-log-request'
 
 type StudentEntriesSelection = {
   limit?: number
@@ -22,16 +23,18 @@ function getStudentEntriesSearch(classroomId: string, { limit, dates }: StudentE
 
 export function fetchStudentEntriesForClassroom(
   classroomId: string,
-  { studentId, ...selection }: StudentEntriesSelection & { studentId: string },
+  { studentId, revalidate, ...selection }: StudentEntriesSelection & { studentId: string; revalidate?: boolean },
 ): Promise<Entry[]> {
   const dates = selection.dates ? new Set(selection.dates) : null
   if (dates?.size === 0) return Promise.reject(new Error('At least one Daily Log date is required'))
   const search = getStudentEntriesSearch(classroomId, selection)
+  const key = `${getStudentEntriesCachePrefix(classroomId, studentId)}${search}`
+  if (revalidate) invalidateCachedJSON(key)
   return fetchJSONWithCache(
-    `${getStudentEntriesCachePrefix(classroomId, studentId)}${search}`,
+    key,
     async () => {
       const data = await fetchJSON<unknown>(`/api/student/entries?${search}`, {
-        init: { cache: 'no-store' },
+        init: { cache: 'no-store', headers: { [EXPECTED_DAILY_LOG_STUDENT_HEADER]: studentId } },
         errorMessage: 'Failed to load entries',
       })
       if (!data || typeof data !== 'object' || !('entries' in data) || !Array.isArray(data.entries) ||

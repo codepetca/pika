@@ -236,15 +236,23 @@ test.describe('classroom loading - student', () => {
 test('classroom content metrics wait for the latest active read and distinguish errors', async ({ page }) => {
   test.setTimeout(60_000)
   await mockTableShellReads(page, 'student')
+  await page.route('**/api/student/classrooms/*/gradebook-items', route => route.fulfill({ json: { items: [] } }))
   const materialsRead = Promise.withResolvers<Route>()
   const testsRead = Promise.withResolvers<Route>()
   await page.route(/\/api\/student\/classrooms\/[^/]+\/materials$/, (route) => materialsRead.resolve(route))
-  await page.route('**/api/student/tests?**', (route) => testsRead.resolve(route))
+  const testsErrorResponse = { status: 503, json: { error: 'Fixture test list unavailable' } }
+  let heldFirstTestsRead = false
+  await page.route('**/api/student/tests?**', (route) => {
+    if (heldFirstTestsRead) return route.fulfill(testsErrorResponse)
+    heldFirstTestsRead = true
+    testsRead.resolve(route)
+  })
   await page.goto('/e2e-fixtures/teacher-student-tables?role=student&tab=today', {
     timeout: 60_000,
     waitUntil: 'domcontentloaded',
   })
 
+  await expect(page.getByRole('button', { name: 'User menu', exact: true })).toHaveAttribute('id', /.+-trigger$/)
   await page.getByRole('link', { name: 'Classwork' }).click()
   const firstClasswork = await waitForTabFeedback(page, 'assignments')
   await expect(page.getByText('Loading classwork', { exact: true })).toBeVisible()
@@ -256,7 +264,7 @@ test('classroom content metrics wait for the latest active read and distinguish 
   await page.getByRole('link', { name: 'Classwork' }).click()
   const latestClasswork = await waitForTabFeedback(page, 'assignments', firstTests.generation)
   const pendingTests = await testsRead.promise
-  await pendingTests.fulfill({ status: 503, json: { error: 'Fixture test list unavailable' } })
+  await pendingTests.fulfill({ json: { tests: [] } })
   // Hold the primary response across the latest switch's feedback frame.
   const responseDelayMs = 250
   await new Promise((resolve) => setTimeout(resolve, responseDelayMs))

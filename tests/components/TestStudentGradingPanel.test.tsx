@@ -147,6 +147,29 @@ function makeMixedResultsPayload(
 }
 
 describe('TestStudentGradingPanel save-all grading', () => {
+  it('joins the shared roster read without a second full-query request', async () => {
+    const reader = createTestResultsReader()
+    const pending = Promise.withResolvers<Response>()
+    const fetchResults = vi.fn((_url: RequestInfo | URL) => pending.promise)
+    vi.stubGlobal('fetch', fetchResults)
+    const roster = reader.read('/api/teacher/tests/test-1/results')
+    const full = makeResultsPayload(4, 'Saved feedback')
+    const otherStudent = { ...full.students[0], student_id: 'student-2', name: 'Another student' }
+    render(<TestStudentGradingPanel
+      testId="test-1"
+      selectedStudentId="student-1"
+      resultsReader={reader}
+      useScopedResults={false}
+    />)
+    await act(async () => {
+      pending.resolve(new Response(JSON.stringify({ ...full, students: [...full.students, otherStudent] })))
+      await roster
+    })
+    expect(await screen.findByText('Water moves to balance concentration.')).toBeInTheDocument()
+    expect(fetchResults).toHaveBeenCalledTimes(1)
+    expect(fetchResults.mock.calls[0][0]).toBe('/api/teacher/tests/test-1/results')
+  })
+
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn())
   })

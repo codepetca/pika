@@ -3,6 +3,7 @@ import { ApiError } from '@/lib/api-error'
 import { AuthorizationError, requireAuth, requireRole } from '@/lib/auth'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { resolveClassroomAccess } from '@/lib/server/classroom-access'
+import { assertExpectedDailyLogStudent } from '@/lib/server/contextual-daily-log-access'
 import {
   isClassroomExperienceAdmissionConfigured,
   resolveClassroomExperienceAdmission,
@@ -20,11 +21,14 @@ const readRowSchema = z.object({
 }).passthrough()
 
 /** Authentication precedes admission parsing and query parsing, including broad reads. */
-export async function authorizeDailyLogReadActor(): Promise<DailyLogReadActor> {
+export async function authorizeDailyLogReadActor(expectedStudentId?: string | null): Promise<DailyLogReadActor> {
   if (!isClassroomExperienceAdmissionConfigured()) {
-    return { mode: 'legacy', user: await requireRole('student') }
+    const user = await requireRole('student')
+    assertExpectedDailyLogStudent(user, expectedStudentId)
+    return { mode: 'legacy', user }
   }
   const user = await requireAuth()
+  assertExpectedDailyLogStudent(user, expectedStudentId)
   if ((await resolveClassroomExperienceAdmission(user)).status === 'not-admitted') {
     if (user.role !== 'student') throw new AuthorizationError('Forbidden: student role required')
     return { mode: 'legacy', user }

@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { ApiError } from '@/lib/api-error'
 import { AuthorizationError, requireAuth, requireRole } from '@/lib/auth'
+import { DAILY_LOG_ACCOUNT_CHANGED } from '@/lib/contracts/daily-log-request'
 import { resolveClassroomAccess } from '@/lib/server/classroom-access'
 import {
   isClassroomExperienceAdmissionConfigured,
@@ -15,6 +16,12 @@ export type ContextualDailyLogAccess =
 
 const canonicalUuid = z.string().uuid().transform((value) => value.toLowerCase())
 
+export function assertExpectedDailyLogStudent(user: AuthenticatedUser, expectedStudentId?: string | null) {
+  if (expectedStudentId != null && user.id !== expectedStudentId) {
+    throw new ApiError(401, DAILY_LOG_ACCOUNT_CHANGED)
+  }
+}
+
 /**
  * Dormant shared-admission guard for Daily Log writes. GET uses its separate
  * contextual read adapter. Contextual actors must be active members;
@@ -22,9 +29,11 @@ const canonicalUuid = z.string().uuid().transform((value) => value.toLowerCase()
  */
 export async function authorizeContextualDailyLogRequest(
   classroomId: string | (() => string | Promise<string>),
+  expectedStudentId?: string | null,
 ): Promise<ContextualDailyLogAccess> {
   if (!isClassroomExperienceAdmissionConfigured()) {
     const user = await requireRole('student')
+    assertExpectedDailyLogStudent(user, expectedStudentId)
     const resolvedClassroomId = typeof classroomId === 'function'
       ? await classroomId()
       : classroomId
@@ -32,6 +41,7 @@ export async function authorizeContextualDailyLogRequest(
   }
 
   const user = await requireAuth()
+  assertExpectedDailyLogStudent(user, expectedStudentId)
   const admission = await resolveClassroomExperienceAdmission(user)
   if (admission.status === 'not-admitted') {
     if (user.role !== 'student') {

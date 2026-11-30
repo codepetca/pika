@@ -216,6 +216,33 @@ describe('TeacherRosterTab', () => {
     expect(screen.queryByRole('button', { name: 'View student contact details' })).not.toBeInTheDocument()
   })
 
+  it('retains a selected Details opener across a guardian write conflict', async () => {
+    const user = userEvent.setup()
+    const refreshed = { ...rosterRow, updated_at: '2026-01-04T00:00:00.000Z' }
+    let reads = 0
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/roster')) return mockJson({ roster: [reads++ === 0 ? rosterRow : refreshed, secondRosterRow] })
+      if (url.endsWith('/roster/roster-1') && init?.method === 'PATCH') {
+        return Promise.resolve({ ok: false, status: 409, json: async () => ({ error: 'Roster changed' }) })
+      }
+      throw new Error(`Unexpected request ${url}`)
+    }))
+    renderRoster()
+    const rowSelection = await screen.findByRole('checkbox', { name: 'Select Ada Lovelace' })
+    await user.click(rowSelection)
+    const opener = screen.getByRole('button', { name: 'View student contact details' })
+    await user.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Student contact details' })
+    await user.click(within(dialog).getByRole('button', { name: 'Edit guardian email' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save', exact: true }))
+    expect(await within(dialog).findByText('Roster changed')).toBeInTheDocument()
+    expect(reads).toBe(2)
+    await user.keyboard('{Escape}')
+    expect(rowSelection).toBeChecked()
+    expect(opener).toHaveFocus()
+  })
+
   it('shows the Toronto join date beside the joined status', async () => {
     mockRosterFetch()
     renderRoster()

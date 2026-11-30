@@ -8,6 +8,7 @@ import { GET, POST, PATCH } from '@/app/api/student/entries/route'
 import { NextRequest } from 'next/server'
 import { mockAuthenticationError } from '../setup'
 import { createJsonPatch } from '@/lib/json-patch'
+import { EXPECTED_DAILY_LOG_STUDENT_HEADER } from '@/lib/contracts/daily-log-request'
 import type { TiptapContent } from '@/types'
 import { expectContentFreeDiagnostic, privateDiagnosticError } from '../../helpers/diagnostics'
 
@@ -89,6 +90,17 @@ describe('GET /api/student/entries', () => {
       expect(data.error).toBe('Unauthorized')
     })
 
+    it.each([['GET', GET], ['POST', POST], ['PATCH', PATCH]] as const)(
+      'requires a matching expected student before %s accesses entries',
+      async (method, handle) => {
+        const response = await handle(new NextRequest('http://localhost/api/student/entries', {
+          method, headers: { [EXPECTED_DAILY_LOG_STUDENT_HEADER]: 'student-2' },
+        }))
+        expect(response.status).toBe(401)
+        expect(await response.json()).toEqual({ error: expect.any(String) })
+        expect(mockSupabaseClient.from).not.toHaveBeenCalled()
+      },
+    )
   })
 
   describe('fetching entries', () => {

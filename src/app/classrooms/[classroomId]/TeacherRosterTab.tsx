@@ -266,10 +266,12 @@ export function TeacherRosterTab({ classroom }: Props) {
 
   async function loadRoster({
     preserveRoster = false,
+    preserveSelection = false,
     isRetry = false,
     propagateFailure = false,
   }: {
     preserveRoster?: boolean
+    preserveSelection?: boolean
     isRetry?: boolean
     propagateFailure?: boolean
   } = {}) {
@@ -294,7 +296,7 @@ export function TeacherRosterTab({ classroom }: Props) {
       setRoster(normalizeRosterRows(data.roster || []))
       setLoadedClassroomId(classroomId)
       setLoadError('')
-      clearSelection()
+      if (!preserveSelection) clearSelection()
     } catch (err: any) {
       if (
         loadRequestIdRef.current !== requestId
@@ -421,6 +423,11 @@ export function TeacherRosterTab({ classroom }: Props) {
     ? currentRoster.find(row => row.id === contactDetails.rosterId)
     : undefined
   const isContactSaving = !!contactRow && pendingCounselorRosterIds.has(contactRow.id)
+  useEffect(() => {
+    if (contactDetails?.classroomId !== classroom.id || !hasCurrentRoster || contactRow) return
+    setContactDetails(null)
+    rosterRegionRef.current?.focus()
+  }, [classroom.id, contactDetails, contactRow, hasCurrentRoster])
   const hasStudentActionRows = removalTargetRows.length > 0
   const selectedStudentEmails = removalTargetRows.map((r) => r.email)
   const selectedCounselorEmails = removalTargetRows.map((r) => r.counselor_email).filter(Boolean) as string[]
@@ -520,7 +527,7 @@ export function TeacherRosterTab({ classroom }: Props) {
           && counselorEditEpochRef.current === editEpoch
         ) {
           invalidateCachedJSON(`teacher-roster:${classroomId}`)
-          await loadRoster({ preserveRoster: true })
+          await loadRoster({ preserveRoster: true, preserveSelection: true })
         }
         throw new Error(data.error || 'Failed to update guardian email')
       }

@@ -105,7 +105,7 @@ describe('HistoryPage', () => {
     expect(fetchStudentClassrooms).toHaveBeenCalledOnce()
     await waitFor(() => {
       expect(fetchClassDaysForClassroom).toHaveBeenCalledWith(classroom.id)
-      expect(fetchStudentEntriesForClassroom).toHaveBeenCalledWith(classroom.id, { studentId: 'student-1' })
+      expect(fetchStudentEntriesForClassroom).toHaveBeenCalledWith(classroom.id, { studentId: 'student-1', revalidate: true })
     })
   })
 

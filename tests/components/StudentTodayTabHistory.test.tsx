@@ -8,6 +8,7 @@ function StudentTodayTab(props: Omit<ComponentProps<typeof StudentTodayTabCompon
   return <StudentTodayTabComponent {...props} studentId="s1" />
 }
 import { getStudentEntryHistoryCacheKey } from '@/lib/student-entry-history'
+import { EXPECTED_DAILY_LOG_STUDENT_HEADER } from '@/lib/contracts/daily-log-request'
 import { invalidateCachedJSONMatching } from '@/lib/request-cache'
 import type { Classroom, Entry } from '@/types'
 
@@ -2159,7 +2160,7 @@ describe('StudentTodayTab history section', () => {
     expect(redirectToLoginForReauthMock).toHaveBeenCalled()
   })
 
-  it('keeps an authorization save failure in place without claiming the session expired', async () => {
+  it('hides the editor on a classroom authorization failure and retains the durable draft', async () => {
     const fetchMock = vi.fn((input: RequestInfo, init?: RequestInit) => {
       const url = String(input)
       if (url.startsWith(`/api/student/entries?classroom_id=${classroom.id}`)) {
@@ -2186,11 +2187,15 @@ describe('StudentTodayTab history section', () => {
     fireEvent.blur(editor)
 
     expect(await screen.findByText('You no longer have access to this classroom')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Daily Log')).not.toBeInTheDocument()
+    expect(window.localStorage.getItem('daily-log-draft:v2:s1:c1:2025-12-16')).toContain('Keep this local draft.')
     expect(redirectToLoginForReauthMock).not.toHaveBeenCalled()
   })
 
   it('restores an unsaved daily log draft after an expired-session redirect remount', async () => {
     const draftKey = 'daily-log-draft:v2:s1:c1:2025-12-16'
+    const recoverySave = deferred<Response>()
+    let expired = true
     const fetchMock = vi.fn((input: RequestInfo, init?: RequestInit) => {
       const url = String(input)
       if (url.startsWith(`/api/student/entries?classroom_id=${classroom.id}`)) {
@@ -2200,6 +2205,7 @@ describe('StudentTodayTab history section', () => {
         return mockJson({ lesson_plans: [] })
       }
       if (url === '/api/student/entries' && init?.method === 'PATCH') {
+        if (!expired) return recoverySave.promise
         return Promise.resolve({
           ok: false,
           status: 401,
@@ -2223,11 +2229,12 @@ describe('StudentTodayTab history section', () => {
     expect(window.sessionStorage.getItem(getDailyLogDraftKey(classroom.id, '2025-12-16'))).toBeNull()
 
     firstRender.unmount()
+    expired = false
     render(<StudentTodayTab classroom={classroom} />)
 
     const restoredEditor = await screen.findByLabelText('Daily Log')
     expect(restoredEditor).toHaveValue('Recovered after login.')
-    expect(screen.getByText('Unsaved')).toBeInTheDocument()
+    expect(window.localStorage.getItem(draftKey)).toContain('Recovered after login.')
   })
 
   it('autosaves a restored daily log draft after the page reloads with an active session', async () => {
@@ -2431,7 +2438,10 @@ describe('StudentTodayTab history section', () => {
     await waitFor(() => expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/student/entries')).toHaveLength(1))
     fireEvent(window, new Event('pagehide'))
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/student/entries', expect.objectContaining({ keepalive: true }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/student/entries', expect.objectContaining({
+      keepalive: true,
+      headers: expect.objectContaining({ [EXPECTED_DAILY_LOG_STUDENT_HEADER]: 's1' }),
+    }))
     expect(window.localStorage.getItem('daily-log-draft:v2:s1:c1:2025-12-16')).toContain('Before leaving.')
   })
 
@@ -2521,6 +2531,97 @@ describe('StudentTodayTab history section', () => {
     expect(await screen.findByLabelText('Daily Log')).toHaveValue('')
     await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/student/entries')).toBe(true))
     expect(window.localStorage.getItem('daily-log-draft:v2:s1:c1:2025-12-16')).toContain('"content":[]')
+  })
+
+  it('keeps a durable blank edit based on its original row until an authoritative read can reconcile it', async () => {
+    const draftKey = 'daily-log-draft:v2:s1:c1:2025-12-16'
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
+    const blank = JSON.stringify({
+      studentId: 's1', classroomId: classroom.id, date: '2025-12-16', entryId: entries[0].id,
+      version: entries[0].version, updatedAt: '2025-12-16T14:00:00Z', content: { type: 'doc', content: [] },
+    })
+    window.localStorage.setItem(draftKey, blank)
+    window.sessionStorage.setItem(cacheKey, JSON.stringify([]))
+    let reads = 0
+    const save = deferred<Response>()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const fetchMock = vi.fn((input: RequestInfo, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/api/student/entries?')) {
+        return ++reads === 1
+          ? Promise.resolve(Response.json({ error: 'Offline' }, { status: 503 }))
+          : mockJson({ entries: [entries[0]] })
+      }
+      if (url.includes('/lesson-plans')) return mockJson({ lesson_plans: [] })
+      if (url === '/api/student/entries' && init?.method === 'PATCH') return save.promise
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<StudentTodayTab classroom={classroom} />)
+    expect(await screen.findByText('The latest daily log could not be loaded.')).toBeInTheDocument()
+    const editor = screen.getByLabelText('Daily Log')
+    expect(editor).toHaveValue('')
+    expect(screen.getByText('Unsaved')).toBeInTheDocument()
+    expect(window.localStorage.getItem(draftKey)).toBe(blank)
+    fireEvent.blur(editor)
+    fireEvent(window, new Event('pagehide'))
+    const writes = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')
+    expect(writes()).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    const request = writes()[0][1]!
+    expect(new Headers(request.headers).get(EXPECTED_DAILY_LOG_STUDENT_HEADER)).toBe('s1')
+    expect(JSON.parse(String(request.body))).toMatchObject({ entry_id: entries[0].id, version: entries[0].version })
+    expect(editor).toHaveValue('')
+    expect(window.localStorage.getItem(draftKey)).toBe(blank)
+  })
+
+  it.each([401, 403, 404])('hides the hydrated workspace after a %s read until a valid retry and protects the draft', async status => {
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
+    const draftKey = 'daily-log-draft:v2:s1:c1:2025-12-16'
+    const draftText = 'Current student draft.'
+    const stored = JSON.stringify({
+      studentId: 's1', classroomId: classroom.id, date: '2025-12-16', entryId: entries[0].id,
+      version: entries[0].version, updatedAt: '2025-12-16T14:00:00Z',
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: draftText }] }] },
+    })
+    window.sessionStorage.setItem(cacheKey, JSON.stringify(entries))
+    window.localStorage.setItem(draftKey, stored)
+    const denial = deferred<Response>()
+    const retry = deferred<Response>()
+    const save = deferred<Response>()
+    let reads = 0
+    const fetchMock = vi.fn((input: RequestInfo, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/api/student/entries?')) return ++reads === 1 ? denial.promise : retry.promise
+      if (url.includes('/lesson-plans')) return mockJson({ lesson_plans: [] })
+      if (url === '/api/student/entries' && init?.method === 'PATCH') return save.promise
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<StudentTodayTab classroom={classroom} />)
+    expect(await screen.findByDisplayValue(draftText)).toBeInTheDocument()
+    expect(screen.getByText(entries[1].text)).toBeInTheDocument()
+    await act(async () => denial.resolve(new Response('Read unavailable', { status })))
+    expect(await screen.findByText('Daily log unavailable')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Daily Log')).not.toBeInTheDocument()
+    expect(screen.queryByText(entries[1].text)).not.toBeInTheDocument()
+    expect(window.sessionStorage.getItem(cacheKey)).toBeNull()
+    expect(window.localStorage.getItem(draftKey)).toBe(stored)
+    fireEvent(window, new Event('pagehide'))
+    const writes = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')
+    expect(writes()).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.queryByLabelText('Daily Log')).not.toBeInTheDocument()
+    await act(async () => retry.resolve(Response.json({ entries })))
+    expect(await screen.findByDisplayValue(draftText)).toBeInTheDocument()
+    expect(screen.getByText(entries[1].text)).toBeInTheDocument()
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(window.localStorage.getItem(draftKey)).toBe(stored)
   })
 
   it('does not let a stalled older recovery delay today’s first save', async () => {

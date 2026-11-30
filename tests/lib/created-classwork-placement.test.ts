@@ -53,14 +53,16 @@ describe('created classwork placement', () => {
       { type: 'assignment', id: 'released' }, { type: 'material', id: 'material' },
       created, { type: 'assignment', id: 'draft' }, { type: 'survey', id: 'survey' },
     ])
-    expect(invalidate).toHaveBeenCalledTimes(12)
+    expect(invalidate).toHaveBeenCalledWith('teacher-assignments-summary:class')
+    expect(invalidate).toHaveBeenCalledTimes(14)
   })
 
   it('rejects a missing created row without attempting a reorder', async () => {
     read.mockImplementation((key: string) => Promise.resolve(key.includes('assignments') ? { assignments: [] } : key.includes('materials') ? { materials: [] } : { surveys: [] }))
     await expect(saveCreatedClassworkPlacement('class', created)).rejects.toThrow('missing')
     expect(write).not.toHaveBeenCalled()
-    expect(invalidate).toHaveBeenCalledTimes(12)
+    expect(invalidate).toHaveBeenCalledWith('teacher-assignments-summary:class')
+    expect(invalidate).toHaveBeenCalledTimes(14)
   })
 
   it('surfaces a list conflict, invalidates all views and never repeats creation', async () => {
@@ -69,6 +71,7 @@ describe('created classwork placement', () => {
     await expect(saveCreatedClassworkPlacement('class', created)).rejects.toThrow('list changed')
     expect(write).toHaveBeenCalledTimes(1)
     expect(write.mock.calls[0][0]).toContain('/reorder')
-    expect(invalidate).toHaveBeenCalledTimes(12)
+    expect(invalidate).toHaveBeenCalledWith('teacher-assignments-summary:class')
+    expect(invalidate).toHaveBeenCalledTimes(14)
   })
 })

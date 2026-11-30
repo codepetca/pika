@@ -1088,8 +1088,13 @@ export function TeacherTestsTab({
     if (!unpublishMountedRef.current || currentResultsReaderRef.current !== resultsReader
       || selection.workspaceState !== 'selected' || selection.selectedWorkspaceTab !== 'grading'
       || selection.selectedTestId !== requestedTestId) return
-    const resultsUrl = testRosterResultsUrl(apiBasePath, requestedTestId)
-    if (options?.fresh) resultsReader.invalidateViews(testResultsUrl(apiBasePath, requestedTestId))
+    const fullResultsUrl = testResultsUrl(apiBasePath, requestedTestId)
+    // Shared Tests still get an atomic full-class snapshot. Keep both readers
+    // on one URL until the database can project their distinct result sets.
+    const resultsUrl = testExperienceMode === 'shared'
+      ? fullResultsUrl
+      : testRosterResultsUrl(apiBasePath, requestedTestId)
+    if (options?.fresh) resultsReader.invalidateViews(fullResultsUrl)
     const generation = resultsReader.generation(resultsUrl)
     const requestId = ++latestGradingRequestIdRef.current
     const isStaleRequest = (includeGeneration = true) => {
@@ -1153,7 +1158,7 @@ export function TeacherTestsTab({
       setGradingLoading(false)
       setGradingRefreshing(false)
     }
-  }, [apiBasePath, recordGradingExitCountChanges, resultsReader, selectedTestId, setTests])
+  }, [apiBasePath, recordGradingExitCountChanges, resultsReader, selectedTestId, setTests, testExperienceMode])
 
   useEffect(() => {
     onSelectTest?.(workspaceState === 'selected' ? selectedTestWorkspace : null)
@@ -3178,6 +3183,7 @@ export function TeacherTestsTab({
       testId={selectedTest.id}
       selectedStudentId={selectedStudentId}
       apiBasePath={apiBasePath}
+      useScopedResults={testExperienceMode === 'existing'}
       refreshToken={testGradingPanelRefreshToken}
       resultsReader={resultsReader}
       onSaveStateChange={handleTestGradingSaveStateChange}

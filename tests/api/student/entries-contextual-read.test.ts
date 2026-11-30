@@ -5,6 +5,7 @@ import { AuthenticationError, requireAuth, requireRole } from '@/lib/auth'
 import { resolveClassroomAccess } from '@/lib/server/classroom-access'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { assertStudentCanAccessClassroom } from '@/lib/server/classrooms'
+import { EXPECTED_DAILY_LOG_STUDENT_HEADER } from '@/lib/contracts/daily-log-request'
 
 vi.mock('@/lib/auth', async (original) => ({
   ...await original<typeof import('@/lib/auth')>(), requireAuth: vi.fn(), requireRole: vi.fn(),
@@ -50,13 +51,26 @@ describe('GET contextual learner Daily Log history', () => {
     expect(query.limit).not.toHaveBeenCalled()
   })
   it('applies requested dates to the actor-bound classroom history query', async () => {
-    const response = await GET(request(`?classroom_id=${classroomId}&date=2026-10-01&date=2026-09-28`))
+    const response = await GET(new NextRequest(
+      `http://localhost/api/student/entries?classroom_id=${classroomId}&date=2026-10-01&date=2026-09-28`,
+      { headers: { [EXPECTED_DAILY_LOG_STUDENT_HEADER]: actorId } },
+    ))
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ entries: [entry] })
     expect(query.in).toHaveBeenCalledExactlyOnceWith('date', ['2026-10-01', '2026-09-28'])
     expect(query.eq).toHaveBeenCalledWith('student_id', actorId)
     expect(query.eq).toHaveBeenCalledWith('classroom_id', classroomId)
     expect(query.limit).not.toHaveBeenCalled()
+  })
+  it('requires the expected student to match before reading classroom history', async () => {
+    const response = await GET(new NextRequest(
+      `http://localhost/api/student/entries?classroom_id=${classroomId}`,
+      { headers: { [EXPECTED_DAILY_LOG_STUDENT_HEADER]: ownerId } },
+    ))
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({ error: expect.any(String) })
+    expect(resolveClassroomAccess).not.toHaveBeenCalled()
+    expect(getServiceRoleClient).not.toHaveBeenCalled()
   })
   it.each([
     '?date=2026-10-01',

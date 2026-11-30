@@ -89,10 +89,11 @@ export default function HistoryPage() {
       setLoadingHistory(true)
       setHistoryError('')
       setHistory([])
+      setSelectedEntry(null)
       try {
         const [classDaysData, entries] = await Promise.all([
           fetchClassDaysForClassroom(selectedClassroom.id),
-          fetchStudentEntriesForClassroom(selectedClassroom.id, { studentId }),
+          fetchStudentEntriesForClassroom(selectedClassroom.id, { studentId, revalidate: true }),
         ])
         const historyData = buildStudentAttendanceHistory(
           classDaysData,
