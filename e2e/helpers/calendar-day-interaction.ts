@@ -274,7 +274,11 @@ export async function verifyEmptyCalendarLessonTargets(page: Page, testInfo: Tes
       writes.push(`${request.method()} ${path}`)
       return route.abort()
     }
-    if ([...url.searchParams.keys()].some(key => !['start', 'end', 'classroom_id'].includes(key))) {
+    const isClassworkSummary = path === '/api/teacher/assignments'
+      && url.searchParams.size === 2
+      && url.searchParams.get('classroom_id') === classroomId
+      && url.searchParams.get('summary') === '1'
+    if (!isClassworkSummary && [...url.searchParams.keys()].some(key => !['start', 'end', 'classroom_id'].includes(key))) {
       unknown.push(request.url())
       return route.abort()
     }
