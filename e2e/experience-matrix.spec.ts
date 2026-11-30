@@ -27,6 +27,7 @@ import { verifyAnnouncementMutationFeedback } from './helpers/announcement-mutat
 import { verifyGradebookRetryFocus } from './helpers/gradebook-retry-focus'
 import { verifyStudentGradesContinuity } from './helpers/student-grades-continuity'
 import { getTodayInToronto } from '../src/lib/timezone'
+import { STUDENT_HISTORY_FIXTURE_STUDENT_ID } from '../src/app/e2e-fixtures/student-history/identity'
 
 const TEACHER_STORAGE = '.auth/teacher.json'
 const STUDENT_STORAGE = '.auth/student.json'
@@ -2295,7 +2296,7 @@ test('keeps classroom joining visually distinct from attendance check-in', async
 test('shows the History join retry delay in empty and enrolled states', async ({ page }, testInfo) => {
   await applyProjectTheme(page, testInfo)
   let hasClassrooms = false
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { id: 'history-student', role: 'student' } } }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { id: STUDENT_HISTORY_FIXTURE_STUDENT_ID, role: 'student' } } }))
   await page.route('**/api/student/classrooms', (route) => route.fulfill({
     json: { classrooms: hasClassrooms ? [{ id: ATTENDANCE_FIXTURE_CLASSROOM_ID, title: 'Computer Science 11', class_code: 'ICS3U2' }] : [] },
   }))
