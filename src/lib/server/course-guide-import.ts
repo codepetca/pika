@@ -1,3 +1,4 @@
+import { DEFAULT_OPENAI_MODEL, defaultOpenAiReasoning } from '@/lib/openai-defaults'
 import { assertAIOutboundEnabled } from '@/lib/ai-outbound-gate'
 import { buildCourseGuideImportDraft, type CourseGuideImportDraft } from '@/lib/course-guide-import'
 import {
@@ -7,7 +8,6 @@ import {
 } from '@/lib/validations/course-guide-import'
 import { fetchSafeExternalDocument } from '@/lib/server/safe-external-document'
 
-const DEFAULT_MODEL = 'gpt-6.1-sol'
 const EXTRACTION_TIMEOUT_MS = 45_000
 const MAX_OUTPUT_TOKENS = 8_000
 
@@ -128,7 +128,7 @@ export async function extractCourseGuideImportDraft(
 
   const fileInput = await buildFileInput(source)
 
-  const model = process.env.OPENAI_CURRICULUM_IMPORT_MODEL?.trim() || DEFAULT_MODEL
+  const model = process.env.OPENAI_CURRICULUM_IMPORT_MODEL?.trim() || DEFAULT_OPENAI_MODEL
   let response: Response
   assertAIOutboundEnabled()
   try {
@@ -143,7 +143,7 @@ export async function extractCourseGuideImportDraft(
       body: JSON.stringify({
         model,
         store: false,
-        ...(model === DEFAULT_MODEL ? { reasoning: { effort: 'low' } } : {}),
+        ...defaultOpenAiReasoning(model),
         max_output_tokens: MAX_OUTPUT_TOKENS,
         input: [
           {

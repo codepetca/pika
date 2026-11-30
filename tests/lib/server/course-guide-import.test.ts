@@ -29,7 +29,7 @@ describe('course guide curriculum extraction', () => {
   it('sends a non-stored structured file request and returns a sourced draft', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       status: 'completed',
-      model: 'gpt-6.1-sol',
+      model: 'gpt-6.2-sol',
       output_text: JSON.stringify({
         document_title: 'Computer Studies, Grades 10 to 12',
         overview_markdown: 'A factual overview.',
@@ -53,9 +53,9 @@ describe('course guide curriculum extraction', () => {
     const request = fetchMock.mock.calls[0]?.[1] as RequestInit
     const body = JSON.parse(String(request.body))
     expect(body).toMatchObject({
-      model: 'gpt-6.1-sol',
+      model: 'gpt-6.2-sol',
       store: false,
-      reasoning: { effort: 'low' },
+      reasoning: { effort: 'high' },
       max_output_tokens: 8000,
       text: { format: { type: 'json_schema', strict: true } },
     })

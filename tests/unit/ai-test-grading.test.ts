@@ -343,7 +343,7 @@ describe('suggestTestOpenResponseGrade', () => {
       gradingRequestId: expect.any(String),
       provider: 'deepseek',
       model: 'deepseek-flash',
-      policyVersion: 'pika-test-open-response-policy-v9',
+      policyVersion: 'pika-test-open-response-policy-v10',
       promptVersion: 'pika-test-open-response-manual-prompt-v4',
       gradingProfileVersion: 'pika-test-open-response-v1',
       rubricVersion: 'pika-test-open-response-rubric-v1',

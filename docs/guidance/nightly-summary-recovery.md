@@ -1,6 +1,6 @@
 # Nightly summary recovery
 
-The daily schedule is unchanged. Provider calls are bounded to20seconds for required summaries and5seconds for optional developer feedback; each invocation has a50second application budget inside the declared60second route duration. Optional feedback is best effort and runs after required summaries.
+The daily schedule is unchanged. Provider calls are bounded to 20 seconds for required summaries and 15 seconds for optional developer feedback. Each invocation has a 50-second application budget inside the declared 60-second route duration. Optional feedback runs after required summaries and uses the time available in the job budget while reserving two seconds for completion. At least five seconds of provider time must remain to start a feedback batch.
 
 A complete invocation returns `{status:'ok', generated, skipped}`. Incomplete required work returns HTTP503 with `status:'partial'`, its Toronto calendar `date`, counts and `pendingClassroomIds`, plus Retry-After5seconds. This does not schedule an automatic retry. Retain unresolved dates and IDs until recovery succeeds; tomorrow's default date does not recover yesterday's pending work.
 

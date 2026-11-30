@@ -18,8 +18,8 @@ type EvaluationCase = {
   expected: ExpectedItem[]
 }
 
-// GPT-6.1 Sol is published without a separate dated snapshot identifier.
-const EVALUATION_MODEL = 'gpt-6.1-sol'
+// Pin this evaluation to the production model under test.
+const EVALUATION_MODEL = 'gpt-6.2-sol'
 
 const cases: EvaluationCase[] = [
   {
@@ -60,7 +60,7 @@ const cases: EvaluationCase[] = [
   {
     id: 'ordinary-question',
     logs: [{ initials: 'N.C.', text: 'Can you explain question four tomorrow?' }],
-    expected: [],
+    expected: [{ source_ref: 'log_1', category: 'student_question' }],
   },
   {
     id: 'incomplete-work',

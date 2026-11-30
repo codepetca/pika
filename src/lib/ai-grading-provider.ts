@@ -1,6 +1,7 @@
 import { createDeepSeekChatProvider } from '@/lib/grading/providers/deepseek-chat'
 import { createOpenAiResponsesProvider, OpenAiSpendLimitError } from '@/lib/grading/providers/openai-responses'
-import { GradingProviderError, type StructuredOutputProvider } from '@/lib/grading/providers/types'
+import { DEFAULT_OPENAI_MODEL, DEFAULT_OPENAI_REASONING_EFFORT } from '@/lib/openai-defaults'
+import { GradingProviderError, type StructuredOutputProvider, type StructuredOutputRequest } from '@/lib/grading/providers/types'
 import { assertAIOutboundEnabled } from '@/lib/grading/providers/ai-outbound-gate'
 
 function providerMode(): 'openai' | 'deepseek' {
@@ -11,17 +12,16 @@ function providerMode(): 'openai' | 'deepseek' {
 
 type GradingScope = 'classroom' | 'repo-review'
 
-function getOpenAiGradingModel(scope: GradingScope): string {
-  const defaultModel = scope === 'repo-review' ? 'gpt-6.1-terra' : 'gpt-6.1-sol'
-  return process.env.OPENAI_GRADING_MODEL?.trim() || defaultModel
+function getOpenAiGradingModel(): string {
+  return process.env.OPENAI_GRADING_MODEL?.trim() || DEFAULT_OPENAI_MODEL
 }
 
 function getDeepSeekGradingModel(): string {
   return process.env.DEEPSEEK_GRADING_MODEL?.trim() || 'deepseek-flash'
 }
 
-export function getGradingModel(scope: GradingScope = 'classroom'): string {
-  return providerMode() === 'openai' ? getOpenAiGradingModel(scope) : getDeepSeekGradingModel()
+export function getGradingModel(): string {
+  return providerMode() === 'openai' ? getOpenAiGradingModel() : getDeepSeekGradingModel()
 }
 
 export function getGradingFallbackModel(): string | null {
@@ -35,7 +35,10 @@ function key(name: 'OPENAI_API_KEY' | 'DEEPSEEK_API_KEY'): string {
 }
 
 /** Select a provider per request. Documented exhausted-credit and spend-limit responses permit fallback. */
-export function createGradingProvider(scope: GradingScope = 'classroom'): StructuredOutputProvider {
+export function createGradingProvider(
+  scope: GradingScope = 'classroom',
+  openAiEffortOverride?: StructuredOutputRequest['reasoningEffort'],
+): StructuredOutputProvider {
   return {
     id: 'grading-router',
     async generate(request) {
@@ -46,9 +49,16 @@ export function createGradingProvider(scope: GradingScope = 'classroom'): Struct
         const result = await createDeepSeekChatProvider({ apiKey: key('DEEPSEEK_API_KEY') }).generate({ ...request, model: deepseekModel })
         return { ...result, providerUsed: 'deepseek', modelUsed: deepseekModel }
       }
-      const openaiModel = getOpenAiGradingModel(scope)
+      const openaiModel = getOpenAiGradingModel()
+      const reasoningEffort = openAiEffortOverride ?? (
+        openaiModel === DEFAULT_OPENAI_MODEL ? DEFAULT_OPENAI_REASONING_EFFORT : request.reasoningEffort
+      )
       try {
-        const result = await createOpenAiResponsesProvider({ apiKey: key('OPENAI_API_KEY') }).generate({ ...request, model: openaiModel })
+        const result = await createOpenAiResponsesProvider({ apiKey: key('OPENAI_API_KEY') }).generate({
+          ...request,
+          model: openaiModel,
+          reasoningEffort,
+        })
         return { ...result, providerUsed: 'openai', modelUsed: openaiModel }
       } catch (error) {
         if (!(error instanceof OpenAiSpendLimitError)) throw error
