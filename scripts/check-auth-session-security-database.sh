@@ -197,6 +197,51 @@ if ! jq -e '.ok == true' <<<"$after_clear" >/dev/null; then
   exit 1
 fi
 
+# Age synthetic attempts inside a rollback to check every WorkOS delay without sleeping.
+docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 <<'SQL'
+begin;
+do $email_code_backoff$
+declare
+  test_scope constant text := 'workos_code_identifier';
+  test_key constant text := repeat(md5(gen_random_uuid()::text), 2);
+  accepted timestamptz[];
+  result jsonb;
+  delay_seconds integer;
+begin
+  for attempt in 1..3 loop
+    if public.consume_auth_rate_limit(test_scope, test_key, 10, 3600)->>'ok' <> 'true' then
+      raise exception 'Email code request % was denied before the cooldown', attempt;
+    end if;
+  end loop;
+
+  foreach delay_seconds in array array[30, 60, 120, 240, 300, 300, 300] loop
+    select attempt_timestamps into strict accepted from public.auth_rate_limits
+      where scope = test_scope and key_hash = test_key;
+    result := public.consume_auth_rate_limit(test_scope, test_key, 10, 3600);
+    if result <> jsonb_build_object('ok', false, 'retry_after_seconds', delay_seconds)
+      or (select attempt_timestamps from public.auth_rate_limits
+          where scope = test_scope and key_hash = test_key) <> accepted then
+      raise exception 'Email code cooldown of % seconds returned % or changed its history', delay_seconds, result;
+    end if;
+
+    update public.auth_rate_limits set attempt_timestamps = array(
+      select attempt_at - make_interval(secs => delay_seconds) from unnest(accepted) as attempt_at
+    ) where scope = test_scope and key_hash = test_key;
+
+    if public.consume_auth_rate_limit(test_scope, test_key, 10, 3600)->>'ok' <> 'true' then
+      raise exception 'Email code request was denied after waiting % seconds', delay_seconds;
+    end if;
+  end loop;
+
+  result := public.consume_auth_rate_limit(test_scope, test_key, 10, 3600);
+  if result->>'ok' <> 'false' or (result->>'retry_after_seconds')::integer <= 300 then
+    raise exception 'Email code hourly cap returned %', result;
+  end if;
+end;
+$email_code_backoff$;
+rollback;
+SQL
+
 global_first="$(service_rpc "select public.consume_auth_global_rate_limit('$GLOBAL_HASH', 2, 60);")"
 global_second="$(service_rpc "select public.consume_auth_global_rate_limit('$GLOBAL_HASH', 2, 60);")"
 global_third="$(service_rpc "select public.consume_auth_global_rate_limit('$GLOBAL_HASH', 2, 60);")"
