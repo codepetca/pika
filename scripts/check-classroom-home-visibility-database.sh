@@ -193,7 +193,7 @@ for (const [index, name, digest] of [
   [332, '333_contextual_test_member_session_read.sql', '954100a80e95af4f5e85817d4e76895c769affd6eeccdeb1c0a786cf8a4af484'],
   [333, '334_contextual_test_self_mutation.sql', 'aabbf346902c933a1e0de7393b2a4a4ca28c248917fbb51f4c5cb8947c425c92'],
   [334, '335_contextual_test_save_with_history.sql', 'fa06eb91ff0118d5e9363b00d18eedfb036dfcb332e97febd6d89edb7a63ce62'],
-  [335, '336_workos_email_code_backoff.sql', '66e8ff83318c7361690e1adab7d62d2bd09152b12be20256522f90410298e37c'],
+  [335, '336_workos_email_code_backoff.sql', 'ae156bab70e2e5b716a023a72811ff7ed52ba35f42d7ac7e120570ea64457ef0'],
 ]) {
   if (paths.length <= index) continue
   assert.equal(paths[index], name, `Unreviewed migration ${index + 1} filename`)

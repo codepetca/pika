@@ -19,7 +19,6 @@ declare
   v_window interval := make_interval(secs => p_window_seconds);
   v_next_attempt_at timestamptz;
   v_latest_attempt timestamptz;
-  v_threshold integer;
   v_delay_seconds constant integer[] := array[30, 60, 120, 240, 300];
 begin
   if p_scope !~ '^[a-z][a-z0-9_]{0,63}$'
