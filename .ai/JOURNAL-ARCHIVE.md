@@ -55387,3 +55387,25 @@ Codepet has zero Cloudflare custom analytics policy quota. A private observer us
 ## 2026-11-10 RepoLight assignment timeline
 
 Added matched student assignment-period timeline with explicit evidence limits; focused tests passed. Visual fixture checked at desktop/mobile light; authenticated report and full theme matrix remain for review.
+
+<!-- pika-session-log-archive-batch:8d6f2ce3837da176611556ddee62b8adaf2e6a899e546fcfe1568af90ccc18cc -->
+## 2026-11-11 Closed hosted billing verification
+
+Live Stripe delivered a nonpayment canary event to Pika with HTTP 200 and an unbound live receipt. Hosted trial recovery sent one eligible reminder through the production outbox to the approved canary inbox. The synthetic records were cleaned up and admission stayed closed. Paid recovery rejected the configured Stripe key because it included surrounding whitespace. A private hosted read authenticated to the pinned account after trimming. The runtime now trims the key before strict live-mode validation and still rejects a bearer equal to the normalized key.
+
+## 2026-11-11 RepoLight submission deadline
+
+Extended the shared attestation and submission deadline to 15 seconds for create and reconciliation after a hosted first admission exceeded eight seconds. Other operations retain their eight-second default; explicit overrides remain supported.
+
+## 2026-11-12 Timeline branch base sync
+
+Returned PR #1799 to draft and rebased its unchanged feature patch onto main aa4689bf. Focused checks passed: 97 test files, 1,843 tests, architecture, UI/design policy, TypeScript and lint. Exact-head CI remains required after publication.
+
+## 2026-11-12 Billing recovery due-work check
+
+Migration 329 adds a read-only Supabase check for both recovery lanes. The Cloudflare Worker preserves idle heartbeats, calls Vercel for due work and can fail over shared queues. The RPC uses a dedicated Vault-verified credential and returns lane statuses and shared-work flags. Synthetic PostgREST and rollback-only checks cover authorization, checkout, reconciliation, renewal closeout, trial expiry, assignment releases, interrupted email and scoped RepoLight retries. Coordinate activation with the paid-subscription rollout after migration and credential provisioning.
+
+<!-- pika-session-log-archive-batch:7c3cbbf5579c65d1c9bdacfd9a1a964a715097b8556038d8b5f7c8adf1160e1a -->
+## 2026-11-12 Billing launch benefits and refund support
+
+Plans and billing explains the seven-day first-purchase refund window, where to email support, and what a confirmed full refund means for paid access and student work. The initial offers are Pro, Max and the Pro trial with classroom capacity and RepoLight. Included AI grading allowances are deferred. Customer checkout, trial admission and provider writes remain closed.
