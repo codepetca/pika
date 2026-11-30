@@ -24,6 +24,7 @@ describe('assignment-list proof contracts (no commands, database or network)', (
       id: uuid(15),
       score_completion: 8,
       teacher_feedback_draft: 'Synthetic draft',
+      feedback: 'Synthetic feedback',
     }
     const projected = sanitizeDocForStudent(source)
 
@@ -32,6 +33,11 @@ describe('assignment-list proof contracts (no commands, database or network)', (
       .toThrow('Learner assignment list exposed teacher_feedback_draft')
     expect(() => assertLearnerAssignmentListDocument({ ...projected, score_completion: 8 }))
       .toThrow('Learner assignment list exposed unreleased score_completion')
+    expect(() => assertLearnerAssignmentListDocument({ ...projected, feedback: source.feedback }))
+      .toThrow('Learner assignment list exposed unreleased feedback')
+    const feedbackOnly = sanitizeDocForStudent({ ...source, feedback_returned_at: '2026-10-03T12:00:00Z' })
+    expect(feedbackOnly.feedback).toBe(source.feedback)
+    expect(() => assertLearnerAssignmentListDocument(feedbackOnly)).not.toThrow()
   })
 
   it('accepts only the exact local target and demo service identity', () => {

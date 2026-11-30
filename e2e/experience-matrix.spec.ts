@@ -1544,6 +1544,10 @@ test.describe('Teacher student-table scroll containment', () => {
         } else {
           await scrollPane.getByText('Student 01', { exact: true }).first().click()
         }
+        if (surface === 'test') {
+          const inspector = page.getByTestId('test-grading-inspector-scroll-pane')
+          await expect(inspector.getByText('Explain your approach.', { exact: true })).toBeVisible()
+        }
         await verifyContainment('selected')
         if (surface === 'assignment' || surface === 'test') {
           // A selected inspector must leave enough table space to browse several students.

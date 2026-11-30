@@ -33,6 +33,9 @@ export function assertLearnerAssignmentListDocument(doc: Record<string, unknown>
       assert(doc[key] === null, `Learner assignment list exposed unreleased ${key}`)
     }
   }
+  if (!doc.returned_at && !doc.feedback_returned_at) {
+    assert(doc.feedback === null, 'Learner assignment list exposed unreleased feedback')
+  }
 }
 
 const uuid = z.string().uuid()
