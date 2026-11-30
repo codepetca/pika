@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   Button,
   ConfirmDialog,
+  ContentDialog,
   DataTable,
   DataTableBody,
   DataTableCell,
@@ -186,6 +187,7 @@ export function TeacherRosterTab({ classroom }: Props) {
   const { showMessage } = useAppMessage()
 
   // Counselor email editing state
+  const [contactDetails, setContactDetails] = useState<{ classroomId: string; rosterId: string } | null>(null)
   const [editingCounselorId, setEditingCounselorId] = useState<string | null>(null)
   const [editingCounselorValue, setEditingCounselorValue] = useState('')
   const [savingCounselor, setSavingCounselor] = useState<{
@@ -328,6 +330,7 @@ export function TeacherRosterTab({ classroom }: Props) {
     setUploadModalOpen(false)
     setAddModalOpen(false)
     setIsRemoving(false)
+    setContactDetails(null)
     setEditingCounselorId(null)
     setEditingCounselorValue('')
     setSavingCounselor(null)
@@ -414,6 +417,10 @@ export function TeacherRosterTab({ classroom }: Props) {
     ? sortedRoster.find((row) => row.id === counselorError.rosterId) ?? null
     : null
   const removalTargetRows = selectedRows.length > 0 ? selectedRows : selectedRosterRow ? [selectedRosterRow] : []
+  const contactRow = contactDetails?.classroomId === classroom.id
+    ? currentRoster.find(row => row.id === contactDetails.rosterId)
+    : undefined
+  const isContactSaving = !!contactRow && pendingCounselorRosterIds.has(contactRow.id)
   const hasStudentActionRows = removalTargetRows.length > 0
   const selectedStudentEmails = removalTargetRows.map((r) => r.email)
   const selectedCounselorEmails = removalTargetRows.map((r) => r.counselor_email).filter(Boolean) as string[]
@@ -468,16 +475,18 @@ export function TeacherRosterTab({ classroom }: Props) {
 
   function focusCounselorEditButton(rosterId: string) {
     window.setTimeout(() => {
-      document.getElementById(getCounselorEditButtonId(rosterId))?.focus()
+      const buttonId = getCounselorEditButtonId(rosterId)
+      const target = document.getElementById(`${buttonId}-details`) ?? document.getElementById(buttonId)
+      target?.focus()
     }, 0)
   }
 
-  function cancelEditingCounselor(rosterId: string) {
+  function cancelEditingCounselor(rosterId: string, restoreFocus = true) {
     counselorEditEpochRef.current += 1
     setEditingCounselorId(null)
     setEditingCounselorValue('')
     setCounselorError(null)
-    focusCounselorEditButton(rosterId)
+    if (restoreFocus) focusCounselorEditButton(rosterId)
   }
 
   async function saveCounselorEmail(rosterId: string) {
@@ -698,6 +707,18 @@ export function TeacherRosterTab({ classroom }: Props) {
             className="w-36"
             menuAriaLabel="Student actions"
           />
+          {removalTargetRows.length === 1 && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="md:hidden"
+              aria-label="View student contact details"
+              onClick={() => setContactDetails({ classroomId: classroom.id, rosterId: removalTargetRows[0].id })}
+              disabled={isRosterLoading}
+            >
+              Details
+            </Button>
+          )}
         </TeacherWorkSurfaceActionCluster>
       }
       actions={
@@ -758,7 +779,7 @@ export function TeacherRosterTab({ classroom }: Props) {
             </div>
           </div>
         )}
-        {counselorError && counselorErrorRow ? (
+        {counselorError && counselorErrorRow && counselorErrorRow.id !== contactRow?.id ? (
           <div className="p-3">
             <div
               id={`roster-counselor-error-${counselorError.rosterId}`}
@@ -1045,6 +1066,66 @@ export function TeacherRosterTab({ classroom }: Props) {
         classroomId={classroom.id}
         onSuccess={refreshRosterAfterMutation}
       />
+
+      <ContentDialog
+        isOpen={!!contactRow}
+        title="Student contact details"
+        subtitle={contactRow ? formatRosterRowName(contactRow) : undefined}
+        closeDisabled={isContactSaving}
+        onClose={() => {
+          if (contactRow && editingCounselorId === contactRow.id) cancelEditingCounselor(contactRow.id, false)
+          setContactDetails(null)
+        }}
+      >
+        {contactRow && (
+          <div className="space-y-4">
+            <dl className="space-y-3 text-sm">
+              <div>
+                <dt className="font-medium">Student email</dt>
+                <dd className="break-all text-text-muted">{contactRow.email}</dd>
+              </div>
+              {editingCounselorId !== contactRow.id && (
+                <div>
+                  <dt className="font-medium">Guardian email</dt>
+                  <dd className="break-all text-text-muted">{contactRow.counselor_email || 'No guardian email'}</dd>
+                </div>
+              )}
+            </dl>
+            {editingCounselorId === contactRow.id ? (
+              <form className="space-y-3" onSubmit={(event) => {
+                event.preventDefault()
+                if (!isContactSaving) void saveCounselorEmail(contactRow.id)
+              }}>
+                <FormField
+                  label="Guardian email"
+                  error={counselorError?.rosterId === contactRow.id ? counselorError.message : undefined}
+                >
+                  <Input type="email" value={editingCounselorValue} readOnly={isContactSaving} autoFocus onChange={(event) => {
+                    setEditingCounselorValue(event.target.value)
+                    setCounselorError(null)
+                  }} />
+                </FormField>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" disabled={isContactSaving}>{isContactSaving ? 'Saving…' : 'Save'}</Button>
+                  <Button type="button" variant="secondary" disabled={isContactSaving} onClick={() => cancelEditingCounselor(contactRow.id)}>
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            ) : !isReadOnly && (
+              <Button
+                id={`${getCounselorEditButtonId(contactRow.id)}-details`}
+                type="button"
+                variant="secondary"
+                disabled={isContactSaving}
+                onClick={() => startEditingCounselor(contactRow)}
+              >
+                Edit guardian email
+              </Button>
+            )}
+          </div>
+        )}
+      </ContentDialog>
 
       <ConfirmDialog
         isOpen={!!pendingRemoval}

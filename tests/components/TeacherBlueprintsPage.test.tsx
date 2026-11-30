@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render as renderComponent, screen, waitFor } f
 import { TooltipProvider } from '@/ui'
 import TeacherBlueprintsPage from '@/app/teacher/blueprints/page'
 import { fetchJSONWithCache, invalidateCachedJSONMatching } from '@/lib/request-cache'
+import { COURSE_BLUEPRINT_PACKAGE_MAX_BYTES } from '@/lib/contracts/course-blueprint-package'
 
 const render: typeof renderComponent = (ui, options) => renderComponent(ui, {
   wrapper: ({ children }) => <TooltipProvider>{children}</TooltipProvider>,
@@ -744,6 +745,52 @@ describe('TeacherBlueprintsPage', () => {
     expect((importCalls[0][1]?.headers as Record<string, string>)['Idempotency-Key']).toBe(
       (importCalls[1][1]?.headers as Record<string, string>)['Idempotency-Key'],
     )
+  })
+
+  it('rejects an oversized TAR from the package picker before reading it', async () => {
+    const view = render(<TeacherBlueprintsPage />)
+    await screen.findByRole('heading', { name: 'Blueprint Two' })
+    const fileInput = view.container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const file = new File([], 'oversized.course-package.tar', { type: 'application/x-tar' })
+    const read = vi.fn(async () => new ArrayBuffer(0))
+    Object.defineProperties(file, {
+      size: { value: COURSE_BLUEPRINT_PACKAGE_MAX_BYTES + 1 },
+      arrayBuffer: { value: read },
+    })
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockClear()
+
+    fireEvent.change(fileInput, { target: { files: [file] } })
+
+    expect(await screen.findByText(/exceeds the 8 MiB format limit/)).toBeInTheDocument()
+    expect(read).not.toHaveBeenCalled()
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/teacher/course-blueprints/import')).toBe(false)
+    expect(screen.getByRole('button', { name: 'Import Course Package' })).toBeEnabled()
+  })
+
+  it('explains a non-JSON delivery limit and keeps the same key when the TAR is retried', async () => {
+    const view = render(<TeacherBlueprintsPage />)
+    await screen.findByRole('heading', { name: 'Blueprint Two' })
+    const fileInput = view.container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const bytes = new Uint8Array(5 * 1024 * 1024)
+    bytes.set([0, 255, 127])
+    const file = new File([bytes], 'within-format.course-package.tar', { type: 'application/x-tar' })
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer })
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockResolvedValueOnce(new Response('FUNCTION_PAYLOAD_TOO_LARGE', { status: 413 }))
+    fireEvent.change(fileInput, { target: { files: [file] } })
+    expect(await screen.findByText(/too large to upload directly/)).toBeInTheDocument()
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ blueprint: blueprintDetail }))
+    fireEvent.change(fileInput, { target: { files: [file] } })
+    const importCalls = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/teacher/course-blueprints/import')
+    await waitFor(() => expect(importCalls()).toHaveLength(2))
+    const [first, retry] = importCalls().map(([, init]) => init)
+    expect(first?.body).toBe(bytes.buffer)
+    expect(retry?.body).toBe(bytes.buffer)
+    expect((first?.headers as Record<string, string>)['Idempotency-Key'])
+      .toBe((retry?.headers as Record<string, string>)['Idempotency-Key'])
+    expect(screen.queryByText(/too large to upload directly/)).not.toBeInTheDocument()
   })
 
   it('normalizes JSON retry identity and resets it after changed content and success', async () => {

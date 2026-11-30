@@ -157,21 +157,21 @@ describe('TestStudentGradingPanel save-all grading', () => {
     vi.restoreAllMocks()
   })
 
-  it('shares a pending roster read through StrictMode replay without cancelling it', async () => {
+  it('shares a pending detail read through StrictMode replay without cancelling it', async () => {
     const pending = deferred<any>()
     const fetch = global.fetch as ReturnType<typeof vi.fn>
     fetch.mockReturnValue(pending.promise)
     const reader = createTestResultsReader()
-    const rosterRead = reader.read('/api/teacher/tests/test-1/results')
+    const detailRead = reader.read('/api/teacher/tests/test-1/results?view=student&student_id=student-1')
     render(<StrictMode><TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" resultsReader={reader} /></StrictMode>)
     expect(fetch).toHaveBeenCalledTimes(1)
-    await act(async () => { pending.resolve({ ok: true, json: async () => makeResultsPayload(3, null, 7) }); await rosterRead })
+    await act(async () => { pending.resolve({ ok: true, json: async () => makeResultsPayload(3, null, 7) }); await detailRead })
     expect(await screen.findByRole('spinbutton')).toHaveValue(3)
     expect(screen.queryByTestId('spinner')).not.toBeInTheDocument()
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('joins the workspace mutation barrier without invalidating its fresh roster read', async () => {
+  it('joins the workspace mutation barrier without invalidating its fresh detail read', async () => {
     const next = deferred<any>()
     const fetch = global.fetch as ReturnType<typeof vi.fn>
     fetch.mockResolvedValueOnce({ ok: true, json: async () => makeResultsPayload(1, null, 3) })
@@ -179,13 +179,13 @@ describe('TestStudentGradingPanel save-all grading', () => {
     const reader = createTestResultsReader()
     const { rerender } = render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" resultsReader={reader} />)
     expect(await screen.findByRole('spinbutton')).toHaveValue(1)
-    const url = '/api/teacher/tests/test-1/results'
+    const url = '/api/teacher/tests/test-1/results?view=student&student_id=student-1'
     reader.invalidate(url)
     const generation = reader.generation(url)
-    const roster = reader.read(url)
+    const detail = reader.read(url)
     rerender(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" resultsReader={reader} refreshToken={1} />)
     expect(reader.generation(url)).toBe(generation)
-    await act(async () => { next.resolve({ ok: true, json: async () => makeResultsPayload(4, null, 4) }); await roster })
+    await act(async () => { next.resolve({ ok: true, json: async () => makeResultsPayload(4, null, 4) }); await detail })
     expect(await screen.findByRole('spinbutton')).toHaveValue(4)
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(reader.generation(url)).toBe(generation)
@@ -206,6 +206,24 @@ describe('TestStudentGradingPanel save-all grading', () => {
     expect(screen.getByRole('spinbutton')).toHaveValue(4)
     expect(screen.queryByText('Old Test A failed')).not.toBeInTheDocument()
     expect(screen.queryByTestId('spinner')).not.toBeInTheDocument()
+  })
+
+  it('ignores a pending detail read after selecting another student in the same Test', async () => {
+    const delayed = deferred<any>()
+    const first = makeResultsPayload(1, null)
+    const second = makeResultsPayload(4, null)
+    second.students[0].student_id = 'student-2'
+    const fetch = global.fetch as ReturnType<typeof vi.fn>
+    fetch.mockReturnValueOnce(delayed.promise).mockResolvedValueOnce({ ok: true, json: async () => second })
+    const { rerender } = render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+    rerender(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-2" />)
+    expect(await screen.findByRole('spinbutton')).toHaveValue(4)
+    await act(async () => { delayed.resolve({ ok: true, json: async () => first }) })
+    expect(screen.getByRole('spinbutton')).toHaveValue(4)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      '/api/teacher/tests/test-1/results?view=student&student_id=student-1',
+      '/api/teacher/tests/test-1/results?view=student&student_id=student-2',
+    ])
   })
 
   it('shows a current failure then clears it on a later explicit successful refresh', async () => {
@@ -451,7 +469,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
 
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (url.endsWith('/api/teacher/tests/test-1/results')) {
+      if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
         return Promise.resolve({
           ok: true,
           json: async () => makeResultsPayload(persistedScore, persistedFeedback, persistedRevision),
@@ -549,7 +567,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
     })
 
     const resultsCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.filter(([input]) =>
-      String(input).endsWith('/api/teacher/tests/test-1/results')
+      String(input).endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')
     )
     expect(resultsCalls).toHaveLength(1)
 
@@ -584,14 +602,16 @@ describe('TestStudentGradingPanel save-all grading', () => {
         },
       },
     }
-    payload.students.push(studentTwo)
     const patchCalls: Array<{ url: string; body: Record<string, unknown> }> = []
 
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
       (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input)
-        if (url.endsWith('/api/teacher/tests/test-1/results')) {
+        if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
           return Promise.resolve({ ok: true, json: async () => payload })
+        }
+        if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-2')) {
+          return Promise.resolve({ ok: true, json: async () => ({ ...payload, students: [studentTwo] }) })
         }
         if (
           url.endsWith('/api/teacher/tests/test-1/students/student-1/grades')
@@ -652,7 +672,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
 
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (url.endsWith('/api/teacher/tests/test-1/results')) {
+      if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
         return Promise.resolve({
           ok: true,
           json: async () => makeMixedResultsPayload(
@@ -738,7 +758,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
   it('shows MC options in original order with compact gutter markers', async () => {
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation((input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.endsWith('/api/teacher/tests/test-1/results')) {
+      if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
         return Promise.resolve({
           ok: true,
           json: async () => makeMixedResultsPayload(0, null, null, { correctOption: 2 }),
@@ -780,7 +800,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
   it('uses only the check marker for correct MC answers', async () => {
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation((input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.endsWith('/api/teacher/tests/test-1/results')) {
+      if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
         return Promise.resolve({
           ok: true,
           json: async () => makeMixedResultsPayload(2, null, null),
@@ -815,7 +835,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
 
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (url.endsWith('/api/teacher/tests/test-1/results')) {
+      if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
         return Promise.resolve({
           ok: true,
           json: async () => makeResultsPayload(persistedScore, persistedFeedback),
@@ -1091,7 +1111,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
 
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (url.endsWith('/api/teacher/tests/test-1/results')) {
+      if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
         return Promise.resolve({
           ok: true,
           json: async () => makeResultsPayload(null, null),
@@ -1160,7 +1180,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
       (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input)
-        if (url.endsWith('/api/teacher/tests/test-1/results')) {
+        if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
           return Promise.resolve({
             ok: true,
             json: async () => makeResultsPayload(null, null),
@@ -1219,7 +1239,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
       (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input)
-        if (url.endsWith('/api/teacher/tests/test-1/results')) {
+        if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
           return Promise.resolve({
             ok: true,
             status: 200,
@@ -1289,7 +1309,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
       (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input)
-        if (url.endsWith('/api/teacher/tests/test-1/results')) {
+        if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
           return Promise.resolve({
             ok: true,
             status: 200,
@@ -1349,7 +1369,7 @@ describe('TestStudentGradingPanel save-all grading', () => {
     ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
       (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input)
-        if (url.endsWith('/api/teacher/tests/test-1/results')) {
+        if (url.endsWith('/api/teacher/tests/test-1/results?view=student&student_id=student-1')) {
           return Promise.resolve({
             ok: true,
             status: 200,

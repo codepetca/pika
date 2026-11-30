@@ -375,16 +375,26 @@ async function captureCourseGuideState(page: Page, testInfo: TestInfo, state: st
 
 async function verifyActiveClassroomTab(page: Page, testInfo: TestInfo, label: 'Daily') {
   const { viewport } = getExperienceMetadata(testInfo)
+  const opener = page.getByRole('button', { name: 'Open classroom navigation' })
+  const tab = page.getByRole('link', { name: label })
+
+  await expect(page.getByRole('main')).toHaveCount(1)
 
   if (viewport === 'mobile') {
-    await page.getByRole('button', { name: 'Open classroom navigation' }).click()
+    await opener.click()
   }
 
-  await expect(page.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page')
+  await expect(tab).toHaveAttribute('aria-current', 'page')
 
   if (viewport === 'mobile') {
+    await tab.click()
+    await expect(opener).toBeFocused()
+    await expect(page.getByRole('tooltip', { name: 'Open navigation' })).toBeHidden()
+    await opener.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Navigation menu' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: 'Open classroom navigation' })).toBeVisible()
+    await expect(opener).toBeFocused()
+    await expect.poll(() => opener.evaluate(element => element.matches(':focus-visible'))).toBe(true)
   }
 }
 
@@ -3508,6 +3518,7 @@ test.describe('teacher experience matrix', () => {
     await expect(studentRow).toBeVisible()
     await verifyActiveClassroomTab(page, testInfo, 'Daily')
     await verifyProjectContract(page, testInfo)
+    await page.screenshot({ path: testInfo.outputPath('teacher-daily.png'), animations: 'disabled' })
   })
 
   test('opens the shared teacher utility shell', async ({ page }, testInfo) => {

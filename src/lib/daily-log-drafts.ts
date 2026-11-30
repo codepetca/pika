@@ -1,4 +1,5 @@
 import { isValidTiptapContent } from '@/lib/tiptap-content'
+import { safeSessionRemoveMatching } from '@/lib/client-storage'
 import type { TiptapContent } from '@/types'
 
 export interface DailyLogDraft {
@@ -12,6 +13,10 @@ export interface DailyLogDraft {
 }
 
 const PREFIX = 'daily-log-draft:v2:'
+
+export function discardLegacyDailyLogDrafts() {
+  safeSessionRemoveMatching(key => /^daily-log-draft:[^:]+:\d{4}-\d{2}-\d{2}$/.test(key))
+}
 
 export function dailyLogDraftKey(studentId: string, classroomId: string, date: string): string {
   return `${PREFIX}${studentId}:${classroomId}:${date}`

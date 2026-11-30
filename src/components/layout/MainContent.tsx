@@ -30,7 +30,7 @@ export function MainContent({ children, className, maxWidth, density = 'default'
         : 'px-4 pb-3'
 
   return (
-    <main
+    <div
       className={cn(
         'flex-1 min-w-0 min-h-0',
         spacingClass,
@@ -47,6 +47,6 @@ export function MainContent({ children, className, maxWidth, density = 'default'
       >
         {children}
       </div>
-    </main>
+    </div>
   )
 }

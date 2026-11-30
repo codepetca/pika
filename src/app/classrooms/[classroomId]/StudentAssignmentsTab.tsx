@@ -23,6 +23,7 @@ import { LimitedMarkdown } from '@/components/LimitedMarkdown'
 import { StudentSurveyPanel } from '@/components/surveys/StudentSurveyPanel'
 import { StudentReturnedMarks } from '@/components/gradebook/StudentReturnedMarks'
 import { fetchCachedJSON, invalidateCachedJSON } from '@/lib/request-cache'
+import type { OnClassroomTabContentSettled } from '@/lib/classroom-ux-metrics'
 import { buildStudentClassworkItems } from '@/lib/classwork-order'
 import { getStudentSurveyStatus, getSurveyStatusBadgeClass, getSurveyStatusLabel } from '@/lib/surveys'
 
@@ -32,6 +33,7 @@ interface Props {
   selectedMaterialId?: string | null
   selectedSurveyId?: string | null
   isActive?: boolean
+  onContentSettled?: OnClassroomTabContentSettled
   updateSearchParams?: (updater: (params: URLSearchParams) => void, options?: { replace?: boolean }) => void
 }
 
@@ -46,6 +48,7 @@ export function StudentAssignmentsTab({
   selectedMaterialId = null,
   selectedSurveyId = null,
   isActive = true,
+  onContentSettled,
   updateSearchParams = () => {},
 }: Props) {
   const [assignments, setAssignments] = useState<AssignmentWithStatus[]>([])
@@ -67,6 +70,7 @@ export function StudentAssignmentsTab({
   const editorRef = useRef<StudentAssignmentEditorHandle>(null)
   const classworkRegionRef = useRef<HTMLDivElement>(null)
   const wasActiveRef = useRef(isActive)
+  const isReactivating = isActive && !wasActiveRef.current
   const loadRequestIdRef = useRef(0)
   const currentClassroomIdRef = useRef(classroom.id)
   currentClassroomIdRef.current = classroom.id
@@ -201,6 +205,11 @@ export function StudentAssignmentsTab({
     if (!selectedAssignment) return 'summary'
     return 'edit'
   }, [selectedAssignment, selectedAssignmentId, selectedMaterial, selectedMaterialId, selectedSurvey, selectedSurveyId])
+
+  useEffect(() => {
+    if (!isActive || isReactivating || loading || refreshing || !hasLoaded || !hasCurrentClassroomData || view !== 'summary') return
+    onContentSettled?.(classworkLoadError ? 'error' : classworkItems.length > 0 ? 'data' : 'empty')
+  }, [classworkItems.length, classworkLoadError, hasCurrentClassroomData, hasLoaded, isActive, isReactivating, loading, onContentSettled, refreshing, view])
 
   const navigate = useCallback(
     (next: { assignmentId?: string | null; materialId?: string | null; surveyId?: string | null }) => {

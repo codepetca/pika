@@ -95,7 +95,9 @@ afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.useRealTimers(); 
 describe('statement-bound own learner open', () => {
   it('returns only fresh explicit fields and retains transactional flags', async () => {
     const f = fixture(); const result = await f.read()
-    expect(result).toMatchObject({ assignment: { title: 'Essay', instructions_markdown: 'Write' }, doc: { id: doc.id, content: { type: 'doc', content: [] }, score_completion: null, feedback: null }, wasFirstView: true })
+    expect(result).toMatchObject({ assignment: { title: 'Essay', instructions_markdown: 'Write' }, wasFirstView: true })
+    expect(result.doc).toStrictEqual({ ...doc, content: { type: 'doc', content: [] }, score_completion: null,
+      score_thinking: null, score_workflow: null, graded_at: null, graded_by: null, authenticity_score: null, authenticity_flags: null, feedback: null })
     expect(JSON.stringify(result)).not.toMatch(/Secret|private_rpc|ai_grading_provenance|teacher_feedback_draft/)
     expect(f.rpcCalls()).toBe(1)
     for (const url of f.urls.filter(u => !u.pathname.includes('/rpc/')).slice(1)) {
@@ -125,6 +127,8 @@ describe('statement-bound own learner open', () => {
   it.each([{ returned_at: stamp, feedback_returned_at: null }, { returned_at: null, feedback_returned_at: stamp }])('discloses grades and feedback independently %#', async returns => {
     const result = await fixture({ doc: { ...doc, ...returns }, feedback: [feedback(0)] }).read()
     expect(result.doc.score_completion).toBe(returns.returned_at ? 0 : null); expect(result.doc.feedback).toBe('Released')
+    expect(result.doc.authenticity_score).toBe(returns.returned_at ? 90 : null)
+    expect(result.doc.authenticity_flags).toEqual(returns.returned_at ? [] : null)
     expect(result.feedback_entries).toEqual([feedback(0)])
   })
   it('retains nonempty supplements and exact object/null GitHub FK', async () => {

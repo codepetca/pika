@@ -287,11 +287,6 @@ vi.mock('@/lib/assignment-markdown', () => ({
   markdownToAssignments: vi.fn(() => ({ assignments: [], errors: [], warnings: [] })),
 }))
 
-vi.mock('@/lib/classroom-ux-metrics', () => ({
-  markClassroomTabSwitchReady: vi.fn(),
-  markClassroomTabSwitchStart: vi.fn(),
-}))
-
 vi.mock('@/components/editor', () => ({
   RichTextViewer: ({ content }: any) => (
     <div>
@@ -567,6 +562,8 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     retainedAnnouncementsOwner.enabled = false
     mockTeacherAnnouncementsTabProps.mockClear()
     window.localStorage.clear()
+    window.__classroomTabMetrics = []
+    window.__classroomTabContentMetrics = []
     window.history.replaceState({}, '', '/classrooms/classroom-1?tab=assignments')
     Object.defineProperty(window, 'scrollTo', {
       value: vi.fn(),
@@ -976,8 +973,10 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     await waitFor(() => {
       expect(mockStudentTestsTabProps).toHaveBeenLastCalledWith({
         classroom,
+        studentId: 'student-1',
         isActive: true,
         selectedTestId: null,
+        onContentSettled: undefined,
       })
     })
   })
@@ -1029,6 +1028,8 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     try {
       const onNavigateHome = mockAppShellProps.mock.lastCall?.[0].onNavigateHome
       expect(onNavigateHome('/classrooms')).toBe(false)
+      expect(window.__classroomTabMetrics).toEqual([])
+      expect(window.__classroomTabContentMetrics).toEqual([])
       expect(routeExitHandler).toHaveBeenCalledOnce()
       expect((routeExitHandler.mock.calls[0][0] as CustomEvent).detail).toMatchObject({
         classroomId: classroom.id,
@@ -1508,7 +1509,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Denied', { status }))
     try {
-      for (const key of ['teacher-assignments:classroom-1', 'teacher-materials:classroom-1', 'teacher-surveys:classroom-1']) {
+      for (const key of ['teacher-assignments-summary:classroom-1', 'teacher-materials:classroom-1', 'teacher-surveys:classroom-1']) {
         const prefetch = mockPrefetchJSON.mock.calls.find(([candidate]) => candidate === key)
         expect(prefetch).toBeDefined()
         await expect(prefetch![1]()).rejects.toMatchObject({ name: 'ApiError', statusCode: status })
@@ -1516,13 +1517,18 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     } finally { fetchSpy.mockRestore() }
   })
 
-  it.each([{ saveData: true }, { effectiveType: '2g' }, { effectiveType: 'slow-2g' }])('skips survey intent on constrained connections: %o', (connection) => {
+  it.each([{ saveData: true }, { effectiveType: '2g' }, { effectiveType: 'slow-2g' }])('skips speculative classroom reads on constrained connections: %o', (connection) => {
     Object.defineProperty(navigator, 'connection', { configurable: true, value: connection })
+    const idle = vi.fn(() => 1)
+    const previousIdle = window.requestIdleCallback
+    window.requestIdleCallback = idle
     try {
-      renderStudentClient({ initialTab: 'today' })
+      renderClient({ initialTab: 'gradebook' })
       fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
-      expect(mockPrefetchJSON.mock.calls.some(([key]) => String(key).includes('-surveys:'))).toBe(false)
+      expect(idle).not.toHaveBeenCalled()
+      expect(mockPrefetchJSON).not.toHaveBeenCalled()
     } finally {
+      window.requestIdleCallback = previousIdle
       delete (navigator as Navigator & { connection?: unknown }).connection
     }
   })

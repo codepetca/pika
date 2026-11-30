@@ -62,8 +62,10 @@ this skill does not change those controls or grant production access.
    does not prove the installed function, grants, constraints or data semantics.
    Keep checks within the approved rollout; do not write production test fixtures.
 6. Report target, exact applied versions, workflow URL and verification outcome.
-   Record the receipt and production state in repository continuity guidance per
-   the normal worktree and PR process. Include no tokens, passwords or raw private
+   Update the last verified production schema in `.ai/CURRENT.md` with the complete
+   verified version range, Toronto verification date, merged source SHA and workflow
+   link. Record the contract check outcome in the same continuity change per the
+   normal worktree and PR process. Include no tokens, passwords or raw private
    CLI output in logs, screenshots, committed notes or public artifacts.
 
 ## Stop after a failed attempt

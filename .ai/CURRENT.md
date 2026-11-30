@@ -1,6 +1,9 @@
 # Checkpoint — 2026-10-27 (America/Toronto)
 
-Prod DB001–293; source405ef92cc; local unchanged. RepoLight A connected; AI OFF.
+Production schema last verified through migration 327 on 2026-11-10 (Toronto).
+Source `e40f58d6e`. [Verification receipt](https://github.com/codepetca/pika/actions/runs/42805516214).
+
+RepoLight A connected; AI OFF as of the October 27 checkpoint.
 GitHub quota: [Contract](../docs/integrations/repolight.md).
 
 Home/admission 70 ON; page flags absent; further admission held.

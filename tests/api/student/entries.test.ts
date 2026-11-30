@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server'
 import { mockAuthenticationError } from '../setup'
 import { createJsonPatch } from '@/lib/json-patch'
 import type { TiptapContent } from '@/types'
+import { expectContentFreeDiagnostic, privateDiagnosticError } from '../../helpers/diagnostics'
 
 const { mockAttemptImmediatePalEventDelivery } = vi.hoisted(() => ({
   mockAttemptImmediatePalEventDelivery: vi.fn(async () => 'delivered'),
@@ -91,6 +92,46 @@ describe('GET /api/student/entries', () => {
   })
 
   describe('fetching entries', () => {
+    it('selects the exact requested class dates from a large history and preserves the full-history response', async () => {
+      const classroomId = guardedPalEntry.classroom_id
+      const history = Array.from({ length: 180 }, (_, index) => ({
+        ...guardedPalEntry,
+        student_id: 'student-1',
+        id: `entry-${index}`,
+        date: new Date(Date.UTC(2024, 9, 15 - index)).toISOString().slice(0, 10),
+        text: `Daily log ${index}`,
+      }))
+      const indexes = [0, 1, 4, 5, 6, 7, 8, 11, 12, 13, 14]
+      const dates = indexes.map(index => history[index].date)
+      const query = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockReturnThis(),
+        order: vi.fn(async () => {
+          const dateFilter = query.in.mock.lastCall?.[1] as string[] | undefined
+          return { data: dateFilter ? history.filter(entry => dateFilter.includes(entry.date)) : history, error: null }
+        }),
+      }
+      mockSupabaseClient.from.mockReturnValue(query)
+      const read = (search: string) => GET(new NextRequest(`http://localhost/api/student/entries?${search}`))
+
+      const bounded = await read(`classroom_id=${classroomId}&${dates.map(date => `date=${date}`).join('&')}`)
+      expect(bounded.status).toBe(200)
+      expect(query.eq).toHaveBeenCalledWith('student_id', 'student-1')
+      expect(query.eq).toHaveBeenCalledWith('classroom_id', classroomId)
+      expect(query.in).toHaveBeenCalledExactlyOnceWith('date', dates)
+      expect(query.limit).not.toHaveBeenCalled()
+      expect(await bounded.json()).toEqual({ entries: indexes.map(index => history[index]) })
+
+      query.in.mockClear()
+      const full = await read(`classroom_id=${classroomId}`)
+      expect(full.status).toBe(200)
+      expect(query.in).not.toHaveBeenCalled()
+      expect(query.limit).not.toHaveBeenCalled()
+      expect(await full.json()).toEqual({ entries: history })
+    })
+
     it('defaults broad active-classroom entry reads to a safe limit', async () => {
       const limitMock = vi.fn((limit: number) => ({
         order: vi.fn().mockResolvedValue({
@@ -893,7 +934,7 @@ describe('POST /api/student/entries', () => {
               select: vi.fn(() => ({
                 single: vi.fn().mockResolvedValue({
                   data: null,
-                  error: { message: 'Insert failed' },
+                  error: privateDiagnosticError,
                 }),
               })),
             })),
@@ -911,11 +952,15 @@ describe('POST /api/student/entries', () => {
         }),
       })
 
-      const response = await POST(request)
-      const data = await response.json()
-
-      expect(response.status).toBe(500)
-      expect(data.error).toBe('Failed to create entry')
+      const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const response = await POST(request)
+        expect(response.status).toBe(500)
+        expect(await response.json()).toEqual({ error: 'Failed to create entry' })
+        expectContentFreeDiagnostic(diagnostic.mock.calls, 'daily_log.create')
+      } finally {
+        diagnostic.mockRestore()
+      }
     })
 
     it('preserves omitted mood and minutes on a Pal-enabled POST update', async () => {

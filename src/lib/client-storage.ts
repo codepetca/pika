@@ -89,6 +89,19 @@ export function safeSessionRemove(key: string) {
   }
 }
 
+export function safeSessionRemoveMatching(matches: (key: string) => boolean) {
+  if (typeof window === 'undefined') return
+  try {
+    const storage = window.sessionStorage
+    for (let index = storage.length - 1; index >= 0; index -= 1) {
+      const key = storage.key(index)
+      if (key && matches(key)) storage.removeItem(key)
+    }
+  } catch {
+    // Ignore sessionStorage unavailable errors.
+  }
+}
+
 export function safeLocalGetJson<T>(key: string): T | null {
   if (typeof window === 'undefined') return null
   try {

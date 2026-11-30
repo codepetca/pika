@@ -182,7 +182,9 @@ describe('current assignment list statements using the installed SDK offline', (
     const feedback = { id: base.id, assignment_id: id(1), student_id: actorId, returned_at: stamp, feedback_returned_at: null, feedback: 'Released' }
     const f = fixture({ member: true, docs: [base], grades: [grade], feedback: [feedback] })
     const result = await f.read()
-    expect(result.assignments[0]).toMatchObject({ doc: { score_completion: returned ? 0 : null, score_thinking: null, feedback: returned ? 'Released' : null, authenticity_flags: null, ai_feedback_suggestion: null } })
+    expect(result.assignments[0].doc).toStrictEqual({ ...base, score_completion: returned ? 0 : null, score_thinking: null,
+      score_workflow: null, graded_at: returned ? stamp : null, graded_by: returned ? otherId : null,
+      feedback: returned ? 'Released' : null, authenticity_score: null, authenticity_flags: null })
     for (const url of f.urls.filter(url => url.searchParams.get('select')?.includes('assignments:'))) {
       expect(url.searchParams.get('assignments.is_draft')).toBe('eq.false')
       expect(url.searchParams.get('assignments.or')).toContain('released_at.lt.2026-10-03T12:00:00.124Z')
@@ -203,7 +205,7 @@ describe('current assignment list statements using the installed SDK offline', (
     expect(result.assignments[0]).toMatchObject({ doc: { is_submitted: false, submitted_at: stamp, returned_at: stamp,
       teacher_cleared_at: stamp, score_completion: 0, score_thinking: 2, score_workflow: null, graded_at: stamp, graded_by: gradedBy, feedback: 'Released' } })
     expect(result.assignments[1]).toMatchObject({ doc: { returned_at: null, score_completion: null, score_thinking: null,
-      score_workflow: null, graded_at: null, graded_by: null, feedback: null, authenticity_score: null, authenticity_flags: null, ai_feedback_suggestion: null } })
+      score_workflow: null, graded_at: null, graded_by: null, feedback: null, authenticity_score: null, authenticity_flags: null } })
     const gradeQueries = f.urls.filter(url => url.searchParams.get('select')?.includes('score_completion'))
     expect(gradeQueries).not.toHaveLength(0)
     for (const url of gradeQueries) {

@@ -11,7 +11,7 @@ import { getDefaultClassroomEndDate } from '@/lib/calendar'
 import { addDaysToDateString } from '@/lib/date-string'
 import { fetchTeacherBlueprints, invalidateTeacherBlueprints } from '@/lib/teacher-blueprints-client'
 import {
-  courseBlueprintImportRequestInit,
+  importCourseBlueprintPackage,
   resolveCourseBlueprintImportOperation,
   type CourseBlueprintImportOperation,
 } from '@/lib/course-blueprint-import-client'
@@ -193,17 +193,7 @@ export function CreateClassroomModal({
     try {
       const operation = await resolveCourseBlueprintImportOperation(file, importOperationRef.current)
       importOperationRef.current = operation
-      const response = await fetch(
-        '/api/teacher/course-blueprints/import',
-        courseBlueprintImportRequestInit(operation),
-      )
-
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        throw new Error(data.errors?.join('\n') || data.error || 'Failed to import course package')
-      }
-
-      const blueprint = data.blueprint as CourseBlueprint
+      const blueprint = await importCourseBlueprintPackage(operation)
       importOperationRef.current = null
       invalidateTeacherBlueprints()
       blueprintLoadGenerationRef.current += 1

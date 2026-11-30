@@ -181,6 +181,41 @@ function getRequestBody(call: unknown[]) {
 
 // Long-roster scrolling is covered in the experience matrix browser suite.
 describe('TeacherRosterTab', () => {
+  it('opens one selected contact, saves through the guarded editor, and returns focus', async () => {
+    const user = userEvent.setup()
+    const update = vi.fn(() => mockJson({ roster: { updated_at: '2026-01-04T00:00:00.000Z' } }))
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/roster')) return mockJson({ roster: [rosterRow, secondRosterRow] })
+      if (url.endsWith('/roster/roster-1') && init?.method === 'PATCH') return update()
+      throw new Error(`Unexpected request ${url}`)
+    }))
+    renderRoster()
+
+    expect(screen.queryByRole('button', { name: 'View student contact details' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Ada Lovelace' }))
+    const opener = screen.getByRole('button', { name: 'View student contact details' })
+    await user.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Student contact details' })
+    expect(within(dialog).getByText(rosterRow.email)).toBeInTheDocument()
+    expect(within(dialog).getByText(rosterRow.counselor_email)).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Edit guardian email' }))
+    const field = within(dialog).getByRole('textbox', { name: 'Guardian email' })
+    expect(field).toHaveFocus()
+    await user.clear(field)
+    await user.type(field, 'new-guardian@example.invalid')
+    await user.click(within(dialog).getByRole('button', { name: 'Save', exact: true }))
+    expect(await within(dialog).findByText('new-guardian@example.invalid')).toBeInTheDocument()
+    expect(update).toHaveBeenCalledOnce()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Student contact details' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+    await user.click(screen.getByRole('checkbox', { name: 'Select Grace Hopper' }))
+    expect(screen.queryByRole('button', { name: 'View student contact details' })).not.toBeInTheDocument()
+  })
+
   it('shows the Toronto join date beside the joined status', async () => {
     mockRosterFetch()
     renderRoster()

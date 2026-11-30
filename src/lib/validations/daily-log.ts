@@ -9,6 +9,15 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format 
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
 }, 'Invalid calendar date')
 
+export const STUDENT_TODAY_ENTRY_DATE_LIMIT = 11
+
+export const dailyLogReadDateSelectionSchema = z.object({
+  classroom_id: identifierSchema,
+  dates: z.array(dateSchema.refine(date => !date.startsWith('0000-'), 'Invalid calendar date'))
+    .min(1).max(STUDENT_TODAY_ENTRY_DATE_LIMIT)
+    .refine(dates => new Set(dates).size === dates.length, 'Daily Log dates must be distinct'),
+})
+
 // Bound both rich-text attributes and patch values, not just visible characters.
 export const DAILY_LOG_MAX_WIRE_BYTES = 60_000
 export function withinDailyLogWireLimit(value: unknown): boolean {

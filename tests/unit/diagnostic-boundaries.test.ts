@@ -50,6 +50,8 @@ const coveredFiles = [
   'src/app/api/auth/reset-password/confirm/route.ts',
   'src/app/api/cron/nightly-log-summaries/route.ts',
   'src/app/api/teacher/log-summary/route.ts',
+  'src/app/api/student/entries/route.ts',
+  'src/app/api/teacher/classrooms/[id]/roster/add/route.ts',
   'src/lib/server/test-submissions.ts',
   'src/lib/server/finalize-test-attempts.ts',
   'src/lib/server/gradebook.ts',

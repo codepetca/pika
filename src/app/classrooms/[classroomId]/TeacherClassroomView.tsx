@@ -1,5 +1,6 @@
 'use client'
 
+import { invalidateTeacherAssignmentList, teacherAssignmentSummaryRead } from '@/lib/teacher-assignment-list-client'
 import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { useStudentTableGridlines } from '@/hooks/useStudentTableGridlines'
 import { usePersistentBoolean } from '@/hooks/usePersistentBoolean'
@@ -121,6 +122,7 @@ import {
 import { applyDirection, compareByNameFields, toggleSort as toggleSortState } from '@/lib/table-sort'
 import type { SortDirection } from '@/lib/table-sort'
 import { fetchCachedJSON, fetchJSON, fetchJSONWithCache, invalidateCachedJSON, peekCachedJSON, peekPendingCachedJSON, primeCachedJSON, beginCachedJSONRead, endCachedJSONRead } from '@/lib/request-cache'
+import type { OnClassroomTabContentSettled } from '@/lib/classroom-ux-metrics'
 import { ApiError } from '@/lib/api-error'
 import { useClassDays } from '@/hooks/useClassDays'
 import { CLASSWORK_MATERIALS_UPDATED_EVENT } from '@/lib/events'
@@ -189,6 +191,7 @@ interface Props {
   onOpenMarkdownEditor?: () => void
   showMarkdownEditorOption?: boolean
   isActive?: boolean
+  onContentSettled?: OnClassroomTabContentSettled
   selectedAssignmentId?: string | null
   selectedMaterialId?: string | null
   selectedSurveyId?: string | null
@@ -627,6 +630,7 @@ export function TeacherClassroomView({
   onOpenMarkdownEditor,
   showMarkdownEditorOption = false,
   isActive = true,
+  onContentSettled,
   selectedAssignmentId: selectedAssignmentIdProp,
   selectedMaterialId,
   selectedSurveyId: selectedSurveyIdProp,
@@ -765,6 +769,7 @@ export function TeacherClassroomView({
   const loadRequestIdRef = useRef(0)
   const currentClassroomIdRef = useRef(classroom.id)
   const wasActiveRef = useRef(isActive)
+  const isReactivating = isActive && !wasActiveRef.current
   const handledCompletedRunKeysRef = useRef<Set<string>>(new Set())
   currentClassroomIdRef.current = classroom.id
   const hasCurrentClassroomData = loadedClassroomId === classroom.id
@@ -804,12 +809,13 @@ export function TeacherClassroomView({
     const observe = <T,>(promise: Promise<T>) => promise.catch((err: unknown) => {
       if (loadRequestIdRef.current === requestId && currentClassroomIdRef.current === classroom.id &&
           err instanceof ApiError && [401, 403, 404].includes(err.statusCode)) {
+        failed = true
         setAssignments([]); setMaterials([]); setSurveys([])
         setPreviewAssignments([]); setPreviewSurveys([])
         setLoadedClassroomId(null)
         completeClassworkRef.current = false
         setCompleteClasswork(false)
-        invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+        invalidateTeacherAssignmentList(classroom.id)
         invalidateCachedJSON(`teacher-materials:${classroom.id}`)
         invalidateCachedJSON(`teacher-surveys:${classroom.id}`)
       }
@@ -831,8 +837,8 @@ export function TeacherClassroomView({
           }
           let summary: { assignments?: Assignment[]; summary_only?: boolean } | undefined
           try {
-            summary = await fetchJSON(`/api/teacher/assignments?classroom_id=${classroom.id}&summary=1`,
-              { errorMessage: 'Failed to load assignments' })
+            const read = teacherAssignmentSummaryRead(classroom.id)
+            summary = await fetchCachedJSON(read.key, read.url, { errorMessage: 'Failed to load assignments', ttlMs: read.ttlMs })
           } catch (error) {
             if (error instanceof ApiError && [401, 403, 404].includes(error.statusCode)) throw error
           }
@@ -969,7 +975,7 @@ export function TeacherClassroomView({
     if (event.currentTarget === document.activeElement) {
       classworkRegionRef.current?.focus({ preventScroll: true })
     }
-    invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+    invalidateTeacherAssignmentList(classroom.id)
     invalidateCachedJSON(`teacher-materials:${classroom.id}`)
     invalidateCachedJSON(`teacher-surveys:${classroom.id}`)
     void loadAssignments()
@@ -1277,7 +1283,7 @@ export function TeacherClassroomView({
           const data = await response.json().catch(() => ({}))
           throw new Error(data.error || 'Failed to save classwork order')
         }
-        invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+        invalidateTeacherAssignmentList(classroom.id)
         invalidateCachedJSON(`teacher-materials:${classroom.id}`)
         invalidateCachedJSON(`teacher-surveys:${classroom.id}`)
         invalidateCachedJSON(`student-assignments:${classroom.id}`)
@@ -1611,7 +1617,7 @@ export function TeacherClassroomView({
 
   function handleCreateSuccess(created: Assignment) {
     if (currentClassroomIdRef.current !== classroom.id) {
-      invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+      invalidateTeacherAssignmentList(classroom.id)
       void positionCreatedClasswork('assignment', created.id)
       return
     }
@@ -1626,7 +1632,7 @@ export function TeacherClassroomView({
   }
 
   function handleEditSuccess(updated: Assignment) {
-    invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+    invalidateTeacherAssignmentList(classroom.id)
     if (currentClassroomIdRef.current !== classroom.id) return
     // Optimistically update the assignment in the list
     setAssignments((prev) =>
@@ -2028,7 +2034,7 @@ export function TeacherClassroomView({
       if (activeSelectedStudentId && completedStudentIds.has(activeSelectedStudentId)) {
         setGradeSelectedRefreshCounter((count) => count + 1)
       }
-      invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+      invalidateTeacherAssignmentList(classroom.id)
       await loadAssignments()
       // Reload assignment detail data to refresh statuses/grades
       setRefreshCounter((c) => c + 1)
@@ -2417,7 +2423,7 @@ export function TeacherClassroomView({
       setDeleteCleanupPending(null)
       setPendingDelete(null)
       if (editAssignment?.id === target.id) closeAssignmentModal()
-      invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+      invalidateTeacherAssignmentList(classroom.id)
       await loadAssignments()
       if (selection.mode === 'assignment' && selection.assignmentId === target.id) setSelectionAndPersist({mode:'summary'})
     } catch (err: unknown) {
@@ -3010,6 +3016,14 @@ export function TeacherClassroomView({
       )}
     </>
   )
+
+  useEffect(() => {
+    if (!isActive || isReactivating || loading || selection.mode !== 'summary') return
+    if (classworkLoadError && hasLoadedOnce) onContentSettled?.('error')
+    else if (hasCurrentClassroomData && completeClasswork) {
+      onContentSettled?.(classworkItems.length > 0 ? 'data' : 'empty')
+    }
+  }, [classworkItems.length, classworkLoadError, completeClasswork, hasCurrentClassroomData, hasLoadedOnce, isActive, isReactivating, loading, onContentSettled, selection.mode])
 
   const summaryContent = !hasCurrentClassroomData && (loading || !hasLoadedOnce) ? (
     <PageState kind="loading" title="Loading classwork" />

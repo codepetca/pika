@@ -1,54 +1,52 @@
 import type { Entry } from '@/types'
-import { fetchJSON, fetchJSONWithCache, invalidateCachedJSONMatching } from '@/lib/request-cache'
+import { fetchJSON, fetchJSONWithCache, invalidateCachedJSON, invalidateCachedJSONMatching } from '@/lib/request-cache'
+import { isStudentEntryInScope } from '@/lib/student-entry-history'
 
-type StudentEntriesResponse = {
-  entries: Entry[]
-}
-
-type StudentEntriesOptions = {
+type StudentEntriesSelection = {
   limit?: number
+  dates?: readonly string[]
 }
 
 const STUDENT_ENTRIES_CACHE_TTL_MS = 15_000
 
-export function getStudentEntriesCachePrefix(classroomId: string): string {
-  return `student-entries:${classroomId}:`
+function getStudentEntriesCachePrefix(classroomId: string, studentId: string): string {
+  return `student-entries:v2:${encodeURIComponent(classroomId)}:${encodeURIComponent(studentId)}:`
 }
 
-export function getStudentEntriesCacheKey(
-  classroomId: string,
-  options: StudentEntriesOptions = {},
-): string {
-  const scope = typeof options.limit === 'number' ? `limit:${options.limit}` : 'all'
-  return `${getStudentEntriesCachePrefix(classroomId)}${scope}`
+function getStudentEntriesSearch(classroomId: string, { limit, dates }: StudentEntriesSelection) {
+  const params = new URLSearchParams({ classroom_id: classroomId })
+  if (typeof limit === 'number') params.set('limit', String(limit))
+  for (const date of dates?.slice().sort() ?? []) params.append('date', date)
+  return params.toString()
 }
 
-export async function fetchStudentEntriesForClassroom(
+export function fetchStudentEntriesForClassroom(
   classroomId: string,
-  options: StudentEntriesOptions = {},
+  { studentId, ...selection }: StudentEntriesSelection & { studentId: string },
 ): Promise<Entry[]> {
-  const data = await fetchJSONWithCache<StudentEntriesResponse>(
-    getStudentEntriesCacheKey(classroomId, options),
+  const dates = selection.dates ? new Set(selection.dates) : null
+  if (dates?.size === 0) return Promise.reject(new Error('At least one Daily Log date is required'))
+  const search = getStudentEntriesSearch(classroomId, selection)
+  return fetchJSONWithCache(
+    `${getStudentEntriesCachePrefix(classroomId, studentId)}${search}`,
     async () => {
-      const params = new URLSearchParams({ classroom_id: classroomId })
-      if (typeof options.limit === 'number') {
-        params.set('limit', String(options.limit))
-      }
-
-      const data = await fetchJSON<unknown>(`/api/student/entries?${params.toString()}`, {
+      const data = await fetchJSON<unknown>(`/api/student/entries?${search}`, {
+        init: { cache: 'no-store' },
         errorMessage: 'Failed to load entries',
       })
-      if (!data || typeof data !== 'object' || !('entries' in data) || !Array.isArray(data.entries)) {
+      if (!data || typeof data !== 'object' || !('entries' in data) || !Array.isArray(data.entries) ||
+        !data.entries.every(entry => isStudentEntryInScope(entry, studentId, classroomId))) {
         throw new Error('Failed to load entries')
       }
-      return { entries: data.entries as Entry[] }
+      const entries = data.entries as Entry[]
+      return dates ? entries.filter(entry => dates.has(entry.date)) : entries
     },
     STUDENT_ENTRIES_CACHE_TTL_MS,
   )
-
-  return data.entries
 }
 
-export function invalidateStudentEntriesForClassroom(classroomId: string) {
-  invalidateCachedJSONMatching(getStudentEntriesCachePrefix(classroomId))
+export function invalidateStudentEntriesForClassroom(classroomId: string, studentId: string, selection?: StudentEntriesSelection) {
+  const prefix = getStudentEntriesCachePrefix(classroomId, studentId)
+  if (selection) invalidateCachedJSON(`${prefix}${getStudentEntriesSearch(classroomId, selection)}`)
+  else invalidateCachedJSONMatching(prefix)
 }

@@ -50,9 +50,9 @@ vi.mock('@/lib/student-entries-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/student-entries-client')>()
   return {
     ...actual,
-    invalidateStudentEntriesForClassroom: (classroomId: string) => {
-      invalidateStudentEntriesForClassroomMock(classroomId)
-      return actual.invalidateStudentEntriesForClassroom(classroomId)
+    invalidateStudentEntriesForClassroom: (...args: Parameters<typeof actual.invalidateStudentEntriesForClassroom>) => {
+      invalidateStudentEntriesForClassroomMock(...args)
+      return actual.invalidateStudentEntriesForClassroom(...args)
     },
   }
 })
@@ -493,6 +493,77 @@ describe('StudentTodayTab history section', () => {
     consoleError.mockRestore()
   })
 
+  it('opens the cold journal for edits while its lesson plan is still pending', async () => {
+    const lessonPlan = deferred<Response>()
+    const entryRead = deferred<Response>()
+    const onLessonPlanError = vi.fn()
+    const onLessonPlanLoading = vi.fn()
+    const onLessonPlanLoad = vi.fn()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo) => {
+      const url = String(input)
+      if (url.startsWith('/api/student/entries?')) return entryRead.promise
+      if (url.includes('/lesson-plans')) return lessonPlan.promise
+      throw new Error(`Unexpected fetch: ${url}`)
+    }))
+
+    render(<StudentTodayTab classroom={classroom}
+      onLessonPlanLoading={onLessonPlanLoading} onLessonPlanLoad={onLessonPlanLoad} onLessonPlanError={onLessonPlanError}
+    />)
+    expect(onLessonPlanLoading).toHaveBeenCalledWith(classroom.id)
+    expect(screen.queryByLabelText('Daily Log')).not.toBeInTheDocument()
+    await act(async () => entryRead.resolve(Response.json({ entries })))
+    const editor = screen.getByLabelText('Daily Log')
+    fireEvent.change(editor, { target: { value: 'Draft while the plan is loading.' } })
+    expect(editor).toHaveValue('Draft while the plan is loading.')
+    expect(onLessonPlanLoad).not.toHaveBeenCalled()
+    expect(onLessonPlanError).not.toHaveBeenCalled()
+
+    await act(async () => lessonPlan.resolve(Response.json({ error: 'Plan unavailable' }, { status: 503 })))
+    expect(onLessonPlanError).toHaveBeenCalledWith(classroom.id)
+    expect(screen.getByLabelText('Daily Log')).toBe(editor)
+    expect(editor).toHaveValue('Draft while the plan is loading.')
+  })
+
+  it('waits for the initial schedule and requests exactly today plus ten configured prior class dates', async () => {
+    classDaysContextMock.classDays = []
+    classDaysContextMock.hasLoadedSnapshot = false
+    classDaysContextMock.isLoading = true
+    const priorDates = [
+      '2025-12-01', '2025-12-02', '2025-12-03', '2025-12-04', '2025-12-05', '2025-12-08',
+      '2025-12-09', '2025-12-10', '2025-12-11', '2025-12-12', '2025-12-15',
+    ]
+    const reads: URLSearchParams[] = []
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo) => {
+      const url = String(input)
+      if (url.startsWith('/api/student/entries?')) {
+        reads.push(new URL(url, 'http://localhost').searchParams)
+        return mockJson({ entries })
+      }
+      if (url.includes('/lesson-plans')) return mockJson({ lessonPlans: [] })
+      throw new Error(`Unexpected fetch: ${url}`)
+    }))
+    const view = render(<StudentTodayTab classroom={classroom} />)
+    expect(reads).toHaveLength(0)
+
+    const classDay = defaultClassDays[0]
+    classDaysContextMock.classDays = [
+      ...priorDates.map((date, index) => ({ ...classDay, id: `prior-${index}`, date })),
+      classDay,
+      { ...classDay, id: 'duplicate', date: '2025-12-15' },
+      { ...classDay, id: 'weekend', date: '2025-12-14', is_class_day: false },
+      { ...classDay, id: 'future', date: '2025-12-17' },
+    ]
+    classDaysContextMock.hasLoadedSnapshot = true
+    classDaysContextMock.isLoading = false
+    view.rerender(<StudentTodayTab classroom={classroom} />)
+    expect(await screen.findByDisplayValue(entries[0].text)).toBeInTheDocument()
+    expect(reads).toHaveLength(1)
+    expect(reads[0].get('classroom_id')).toBe(classroom.id)
+    expect(reads[0].getAll('date')).toEqual([...priorDates.slice(1), '2025-12-16'])
+    expect(reads[0].has('limit')).toBe(false)
+  })
+
   it('shows a retryable schedule error instead of reporting no class after class-days failure', async () => {
     classDaysContextMock.classDays = []
     classDaysContextMock.error = 'The class schedule could not be loaded.'
@@ -569,12 +640,140 @@ describe('StudentTodayTab history section', () => {
     const view = render(<StudentTodayTab classroom={classroom} />)
     expect(await screen.findByDisplayValue(entries[0].text)).toBeInTheDocument()
 
+    classDaysContextMock.classDays = defaultClassDays.map(day => ({ ...day, classroom_id: secondClassroom.id }))
     view.rerender(<StudentTodayTab classroom={secondClassroom} />)
 
     expect(screen.queryByDisplayValue(entries[0].text)).not.toBeInTheDocument()
 
     secondEntriesRequest.resolve(await mockJson({ entries: [] }))
     expect(await screen.findAllByText('No log submitted')).toHaveLength(3)
+  })
+
+  it('only restores the current student’s snapshot and ignores a prior student’s delayed read', async () => {
+    const firstRead = deferred<Response>()
+    const secondRead = deferred<Response>()
+    const firstKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
+    const secondKey = getStudentEntryHistoryCacheKey({ studentId: 's2', classroomId: classroom.id, limit: 11 })
+    const legacyKey = `pika_student_entry_history:${classroom.id}:11`
+    const secondEntries = entries.map(entry => ({
+      ...entry, id: `s2-${entry.id}`, student_id: 's2', text: `Second student's log for ${entry.date}`,
+    }))
+    window.sessionStorage.setItem(legacyKey, JSON.stringify(entries))
+    window.sessionStorage.setItem(firstKey, JSON.stringify(entries))
+    const reads = [firstRead, secondRead]
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo) => {
+      const url = String(input)
+      if (url.startsWith('/api/student/entries?')) return reads.shift()!.promise
+      if (url.includes('/lesson-plans')) return mockJson({ lessonPlans: [] })
+      throw new Error(`Unexpected fetch: ${url}`)
+    }))
+
+    const view = render(<StudentTodayTab classroom={classroom} />)
+    expect(await screen.findByDisplayValue(entries[0].text)).toBeInTheDocument()
+    expect(screen.getByText(entries[1].text)).toBeInTheDocument()
+    window.sessionStorage.setItem(secondKey, JSON.stringify(secondEntries))
+    view.rerender(<StudentTodayTabComponent classroom={classroom} studentId="s2" />)
+
+    expect(screen.queryByDisplayValue(entries[0].text)).not.toBeInTheDocument()
+    expect(screen.queryByText(entries[1].text)).not.toBeInTheDocument()
+    const editor = await screen.findByDisplayValue(secondEntries[0].text)
+    await act(async () => {
+      firstRead.resolve(Response.json({ entries: [{ ...entries[0], text: 'Late first student read' }] }))
+      secondRead.resolve(Response.json({ error: 'Read failed' }, { status: 503 }))
+    })
+    expect(await screen.findByText('The latest daily log could not be loaded.')).toBeInTheDocument()
+    expect(screen.getByDisplayValue(secondEntries[0].text)).toBe(editor)
+    expect(screen.getByText(secondEntries[1].text)).toBeInTheDocument()
+    expect(window.sessionStorage.getItem(legacyKey)).toBeNull()
+    expect(window.sessionStorage.getItem(firstKey)).toBe(JSON.stringify(entries))
+    expect(window.sessionStorage.getItem(secondKey)).toBe(JSON.stringify(secondEntries))
+  })
+
+  it.each(['another student', 'another classroom', 'missing owner'])(
+    'discards the entire stored snapshot when a row is for %s',
+    async (scope) => {
+      const otherEntry = {
+        ...entries[1],
+        student_id: scope === 'another student' ? 's2' : scope === 'missing owner' ? undefined : 's1',
+        classroom_id: scope === 'another classroom' ? 'c2' : 'c1',
+      }
+      const read = deferred<Response>()
+      const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
+      window.sessionStorage.setItem(cacheKey, JSON.stringify([entries[0], otherEntry]))
+      vi.stubGlobal('fetch', vi.fn((input: RequestInfo) => {
+        const url = String(input)
+        if (url.startsWith('/api/student/entries?')) return read.promise
+        if (url.includes('/lesson-plans')) return mockJson({ lessonPlans: [] })
+        throw new Error(`Unexpected fetch: ${url}`)
+      }))
+
+      render(<StudentTodayTab classroom={classroom} />)
+      expect(screen.queryByLabelText('Daily Log')).not.toBeInTheDocument()
+      expect(window.sessionStorage.getItem(cacheKey)).toBeNull()
+      await act(async () => read.resolve(Response.json({}, { status: 503 })))
+      expect(await screen.findByText('Daily log unavailable')).toBeInTheDocument()
+      expect(screen.queryByDisplayValue(entries[0].text)).not.toBeInTheDocument()
+      expect(screen.queryByText(entries[1].text)).not.toBeInTheDocument()
+    },
+  )
+
+  it.each([200, 401])('fences a previous student’s queued save when a late PATCH returns %s', async (status) => {
+    const firstSave = deferred<Response>()
+    const fetchMock = vi.fn((input: RequestInfo, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/api/student/entries?')) return mockJson({ entries: [] })
+      if (url.includes('/lesson-plans')) return mockJson({ lessonPlans: [] })
+      if (url === '/api/student/entries' && init?.method === 'PATCH') return firstSave.promise
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const view = render(<StudentTodayTab classroom={classroom} />)
+    const editor = await screen.findByLabelText('Daily Log')
+    fireEvent.change(editor, { target: { value: 'First student’s submitted edit.' } })
+    const saveCalls = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')
+    await waitFor(() => expect(saveCalls()).toHaveLength(1))
+    fireEvent.change(editor, { target: { value: 'First student’s queued edit.' } })
+    fireEvent.blur(editor)
+
+    view.rerender(<StudentTodayTabComponent classroom={classroom} studentId="s2" />)
+    const secondEditor = await screen.findByLabelText('Daily Log')
+    expect(secondEditor).toHaveValue('')
+    await act(async () => firstSave.resolve(Response.json({ entry: entries[0] }, { status })))
+    expect(secondEditor).toHaveValue('')
+    expect(saveCalls()).toHaveLength(1)
+    expect(redirectToLoginForReauthMock).not.toHaveBeenCalled()
+    expect(notifyImmediatePalDeliveryMock).not.toHaveBeenCalled()
+    expect(window.localStorage.getItem('daily-log-draft:v2:s1:c1:2025-12-16')).toContain('First student’s queued edit.')
+    expect(window.localStorage.getItem('daily-log-draft:v2:s2:c1:2025-12-16')).toBeNull()
+  })
+
+  it.each([
+    { status: 200, studentId: 's2', classroomId: 'c1' },
+    { status: 409, studentId: 's1', classroomId: 'c2' },
+  ])('retains the current draft when a $status PATCH returns an out-of-scope entry', async ({ status, studentId, classroomId }) => {
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/api/student/entries?')) return mockJson({ entries: [] })
+      if (url.includes('/lesson-plans')) return mockJson({ lessonPlans: [] })
+      if (url === '/api/student/entries' && init?.method === 'PATCH') {
+        return Promise.resolve(Response.json({
+          entry: { ...entries[0], student_id: studentId, classroom_id: classroomId, text: 'Out-of-scope log' },
+        }, { status }))
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    }))
+
+    render(<StudentTodayTab classroom={classroom} />)
+    const editor = await screen.findByLabelText('Daily Log')
+    fireEvent.change(editor, { target: { value: 'Keep the current draft.' } })
+    expect(await screen.findByText(status === 200 ? 'Failed to confirm the saved log' : 'Entry updated elsewhere')).toBeInTheDocument()
+    expect(editor).toHaveValue('Keep the current draft.')
+    expect(screen.queryByRole('button', { name: 'Reload latest' })).not.toBeInTheDocument()
+    expect(window.localStorage.getItem('daily-log-draft:v2:s1:c1:2025-12-16')).toContain('Keep the current draft.')
+    expect(window.sessionStorage.getItem(cacheKey) ?? '').not.toContain('Out-of-scope log')
+    expect(notifyImmediatePalDeliveryMock).not.toHaveBeenCalled()
   })
 
   it('ignores stale entry and lesson-plan responses after classroom changes', async () => {
@@ -702,7 +901,7 @@ describe('StudentTodayTab history section', () => {
   })
 
   it('renders cached entries immediately and refreshes them in the background', async () => {
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
     window.sessionStorage.setItem(cacheKey, JSON.stringify(entries))
     const refreshedEntries = [
       entries[0],
@@ -744,7 +943,7 @@ describe('StudentTodayTab history section', () => {
 
   it('keeps cached entries available when a background refresh fails and retries', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
     window.sessionStorage.setItem(cacheKey, JSON.stringify(entries))
     let entriesRequests = 0
     const fetchMock = vi.fn((input: RequestInfo) => {
@@ -782,7 +981,7 @@ describe('StudentTodayTab history section', () => {
 
   it('retains the session snapshot when a background retry also fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
     window.sessionStorage.setItem(cacheKey, JSON.stringify(entries))
     let entriesRequests = 0
     const fetchMock = vi.fn((input: RequestInfo) => {
@@ -835,7 +1034,7 @@ describe('StudentTodayTab history section', () => {
         return storageSet.call(this, key, value)
       })
     }
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
     window.sessionStorage.setItem(cacheKey, JSON.stringify(entries))
     const retryRead = deferred<any>()
     const save = deferred<any>()
@@ -907,7 +1106,7 @@ describe('StudentTodayTab history section', () => {
       if (this === window.localStorage && key.startsWith('daily-log-draft:v2:')) throw new Error('Storage blocked')
       return storageSet.call(this, key, value)
     })
-    window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 }), JSON.stringify(entries))
+    window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 }), JSON.stringify(entries))
     const retryRead = deferred<any>()
     let readCount = 0
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo) => {
@@ -931,7 +1130,7 @@ describe('StudentTodayTab history section', () => {
 
   it.each(['entries', 'lesson-plan'] as const)('keeps the autosave deadline across a %s read retry', async (retryOwner) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 }), JSON.stringify(entries))
+    window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 }), JSON.stringify(entries))
     const retryRead = deferred<any>()
     const save = deferred<any>()
     let readCount = 0
@@ -967,7 +1166,7 @@ describe('StudentTodayTab history section', () => {
 
   it('keeps a throttled autosave queued across a lesson-plan retry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 }), JSON.stringify(entries))
+    window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 }), JSON.stringify(entries))
     const retryRead = deferred<any>()
     const secondSave = deferred<any>()
     let readCount = 0
@@ -1008,7 +1207,7 @@ describe('StudentTodayTab history section', () => {
 
   it('keeps a confirmed save when the retry read later returns its older snapshot', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 }), JSON.stringify(entries))
+    window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 }), JSON.stringify(entries))
     const retryRead = deferred<any>()
     const save = deferred<any>()
     let readCount = 0
@@ -1049,39 +1248,49 @@ describe('StudentTodayTab history section', () => {
     expect(JSON.parse(String(lastSave?.[1]?.body)).version).toBe(2)
   })
 
-  it('reconciles cached past logs after the authoritative schedule arrives despite failed reads', async () => {
+  it('retains cached past logs across a today-only read and a late schedule with failed revalidation', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const pastEntries = Array.from({ length: 10 }, (_, index) => ({
       ...entries[1], id: `past-${index}`, date: `2025-12-${String(15 - index).padStart(2, '0')}`,
       text: `Cached past log ${index}.`,
     }))
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
+    const updatedToday = { ...entries[0], text: 'Today log from the successful read.' }
     window.sessionStorage.setItem(cacheKey, JSON.stringify([entries[0], ...pastEntries]))
-    classDaysContextMock.classDays = []
-    let readCount = 0
+    classDaysContextMock.classDays = [defaultClassDays[0]]
+    const requestedWindows: string[][] = []
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo) => {
       const url = String(input)
       if (url.startsWith('/api/student/entries?')) {
-        readCount += 1
-        return mockJson({ error: 'Offline' }, false)
+        requestedWindows.push(new URL(url, 'http://localhost').searchParams.getAll('date'))
+        return requestedWindows.length === 1
+          ? mockJson({ entries: [updatedToday] })
+          : mockJson({ error: 'Offline' }, false)
       }
       if (url.includes('/lesson-plans')) return mockJson({ lesson_plans: [] })
       throw new Error(`Unhandled fetch: ${url}`)
     }))
     const view = render(<StudentTodayTab classroom={classroom} />)
-    await screen.findByText('The latest daily log could not be loaded.')
+    const editor = await screen.findByDisplayValue(updatedToday.text)
+    expect(requestedWindows).toEqual([['2025-12-16']])
+    expect(window.sessionStorage.getItem(cacheKey)).toContain(pastEntries[9].text)
+    classDaysContextMock.isLoading = true
+    view.rerender(<StudentTodayTab classroom={classroom} />)
+    expect(screen.getByRole('textbox', { name: 'Daily Log' })).toBe(editor)
     classDaysContextMock.classDays = [defaultClassDays[0], ...pastEntries.map((entry, index) => ({
       ...defaultClassDays[0], id: `day-${index}`, date: entry.date,
     }))]
+    classDaysContextMock.isLoading = false
     view.rerender(<StudentTodayTab classroom={classroom} />)
-    await waitFor(() => expect(readCount).toBe(2))
-    const editor = screen.getByRole('textbox', { name: 'Daily Log' })
-    expect(editor).toHaveValue(entries[0].text)
+    await screen.findByText('The latest daily log could not be loaded.')
+    expect(requestedWindows[1]).toEqual([...pastEntries.map(entry => entry.date).reverse(), '2025-12-16'])
+    expect(screen.getByRole('textbox', { name: 'Daily Log' })).toBe(editor)
     for (const entry of pastEntries) expect(screen.getByText(entry.text)).toBeInTheDocument()
     expect(screen.queryByText('No log submitted')).not.toBeInTheDocument()
     fireEvent.change(editor, { target: { value: 'Live draft with newly loaded history.' } })
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(readCount).toBe(3))
+    await waitFor(() => expect(requestedWindows).toHaveLength(3))
+    expect(requestedWindows[2]).toEqual(requestedWindows[1])
     expect(screen.getByRole('textbox', { name: 'Daily Log' })).toBe(editor)
     expect(editor).toHaveValue('Live draft with newly loaded history.')
     for (const entry of pastEntries) expect(screen.getByText(entry.text)).toBeInTheDocument()
@@ -1091,7 +1300,7 @@ describe('StudentTodayTab history section', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const extraPast = { ...entries[1], id: 'extra-past', date: '2025-05-06', text: 'Additional cached past log.' }
     const newerPast = { ...entries[1], text: 'Newer past log already loaded.', version: 2 }
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
     window.sessionStorage.setItem(cacheKey, JSON.stringify([...entries, extraPast]))
     classDaysContextMock.classDays = defaultClassDays.slice(0, 2)
     let readCount = 0
@@ -1116,7 +1325,7 @@ describe('StudentTodayTab history section', () => {
 
   it.each([true, false])('orders an empty retry read against the first acknowledged save (read started before save=%s)', async (readStartedBeforeSave) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 }), JSON.stringify([]))
+    window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 }), JSON.stringify([]))
     const retryRead = deferred<any>()
     const firstSave = deferred<any>()
     const laterSave = deferred<any>()
@@ -1171,7 +1380,7 @@ describe('StudentTodayTab history section', () => {
           return storageSet.call(this, key, value)
         })
       }
-      window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 }), JSON.stringify(entries))
+      window.sessionStorage.setItem(getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 }), JSON.stringify(entries))
     }
 
     function committedEntry(text: string): Entry {
@@ -1389,7 +1598,7 @@ describe('StudentTodayTab history section', () => {
   })
 
   it('does not overwrite local edits when the background refresh completes', async () => {
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
     const cachedEntries = [
       {
         ...entries[0],
@@ -1440,7 +1649,7 @@ describe('StudentTodayTab history section', () => {
   })
 
   it('applies refreshed today content after a local edit is reverted', async () => {
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
     const cachedEntries = [
       {
         ...entries[0],
@@ -1661,7 +1870,7 @@ describe('StudentTodayTab history section', () => {
   })
 
   it('invalidates entry caches and clears session history on partial save conflict', async () => {
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId: classroom.id, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
     getTodayInTorontoMock.mockReturnValue('2025-12-16')
     const serverEntry = {
       id: entries[0].id,
@@ -1702,8 +1911,9 @@ describe('StudentTodayTab history section', () => {
       expect(screen.getByText('Entry updated elsewhere')).toBeInTheDocument()
     })
 
-    expect(invalidateStudentEntriesForClassroomMock).toHaveBeenCalledWith(classroom.id)
+    expect(invalidateStudentEntriesForClassroomMock).toHaveBeenCalledWith(classroom.id, 's1')
     expect(window.sessionStorage.getItem(cacheKey)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Reload latest' })).toBeInTheDocument()
   })
 
   it('saves and retries a bounded edit when the historical saved document exceeds the wire limit', async () => {
@@ -1980,7 +2190,7 @@ describe('StudentTodayTab history section', () => {
   })
 
   it('restores an unsaved daily log draft after an expired-session redirect remount', async () => {
-    const draftKey = getDailyLogDraftKey(classroom.id, '2025-12-16')
+    const draftKey = 'daily-log-draft:v2:s1:c1:2025-12-16'
     const fetchMock = vi.fn((input: RequestInfo, init?: RequestInit) => {
       const url = String(input)
       if (url.startsWith(`/api/student/entries?classroom_id=${classroom.id}`)) {
@@ -2009,7 +2219,8 @@ describe('StudentTodayTab history section', () => {
     await waitFor(() => {
       expect(redirectToLoginForReauthMock).toHaveBeenCalled()
     })
-    expect(window.sessionStorage.getItem(draftKey)).toContain('Recovered after login.')
+    expect(window.localStorage.getItem(draftKey)).toContain('Recovered after login.')
+    expect(window.sessionStorage.getItem(getDailyLogDraftKey(classroom.id, '2025-12-16'))).toBeNull()
 
     firstRender.unmount()
     render(<StudentTodayTab classroom={classroom} />)
@@ -2244,6 +2455,8 @@ describe('StudentTodayTab history section', () => {
     render(<StudentTodayTabComponent classroom={classroom} studentId="s2" />)
     expect(await screen.findByLabelText('Daily Log')).toHaveValue('')
     expect(screen.queryByText(/Student A private draft/)).not.toBeInTheDocument()
+    expect(window.sessionStorage.getItem(getDailyLogDraftKey('c1', '2025-12-16'))).toBeNull()
+    expect(window.localStorage.getItem('daily-log-draft:v2:s1:c1:2025-12-16')).toContain('Student A durable draft.')
     expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/student/entries')).toBe(false)
   })
 

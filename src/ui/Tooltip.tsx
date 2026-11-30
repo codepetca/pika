@@ -32,6 +32,8 @@ export interface TooltipProps {
   disabled?: boolean
   /** Allow help-only triggers to toggle their content with a click or tap. */
   openOnClick?: boolean
+  /** Show on keyboard focus, while keeping pointer hover independent. */
+  focusVisibleOnly?: boolean
 }
 
 /**
@@ -53,6 +55,7 @@ export function Tooltip({
   className,
   disabled = false,
   openOnClick = false,
+  focusVisibleOnly = false,
 }: TooltipProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [closing, setClosing] = useState<{ node: HTMLDivElement; duration: number } | null>(null)
@@ -154,7 +157,14 @@ export function Tooltip({
         onPointerDown={openOnClick ? () => { pointerOpenRef.current = open } : undefined}
         onPointerEnter={() => { if (available) rejectDelayedOpen.current = false }}
         onPointerLeave={() => { rejectDelayedOpen.current = false }}
-        onFocus={() => { if (available) rejectDelayedOpen.current = false }}
+        onFocus={(event) => {
+          if (focusVisibleOnly && !event.currentTarget.matches(':focus-visible')) {
+            // Skip Radix's focus handler without interfering with focus return.
+            event.preventDefault()
+          } else if (available) {
+            rejectDelayedOpen.current = false
+          }
+        }}
         onPointerCancel={openOnClick ? () => { pointerOpenRef.current = null } : undefined}
         onClick={openOnClick ? (event) => {
           event.preventDefault()

@@ -66,9 +66,10 @@ export function CourseGuideView({
 }: CourseGuideViewProps) {
   const hasContent = hasCourseGuideContent(guide)
   const overviewVisible = editMode || (guide.visibility.overview && guide.overviewMarkdown.trim())
+  const Container = embedded ? 'div' : 'main'
 
   return (
-    <main className={cn('min-h-full bg-page', !embedded && 'min-h-screen')}>
+    <Container className={cn('min-h-full bg-page', !embedded && 'min-h-screen')}>
       <div className="border-b border-border bg-surface">
         <PageLayout width="wide" density="student" bleedX={false}>
           <PageContent className="py-2">
@@ -124,6 +125,6 @@ export function CourseGuideView({
           ) : null}
         </PageContent>
       </PageLayout>
-    </main>
+    </Container>
   )
 }

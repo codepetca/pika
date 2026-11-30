@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   getFlaggedQuestions,
+  getFlaggedQuestionsKey,
   isQuestionFlagged,
   toggleFlaggedQuestion,
   clearFlaggedQuestions,
@@ -29,7 +30,8 @@ Object.defineProperty(window, 'localStorage', {
 })
 
 describe('flag-questions utilities', () => {
-  const testId = 'test-123'
+  const scope = { studentId: 'student-1', testId: 'test-123' }
+  const otherTest = { ...scope, testId: 'other-test' }
   const questionId1 = 'q-1'
   const questionId2 = 'q-2'
   const questionId3 = 'q-3'
@@ -44,104 +46,116 @@ describe('flag-questions utilities', () => {
 
   describe('getFlaggedQuestions', () => {
     it('returns empty array when no questions are flagged', () => {
-      expect(getFlaggedQuestions(testId)).toEqual([])
+      expect(getFlaggedQuestions(scope)).toEqual([])
     })
 
     it('returns array of flagged question IDs', () => {
-      toggleFlaggedQuestion(testId, questionId1)
-      toggleFlaggedQuestion(testId, questionId2)
-      expect(getFlaggedQuestions(testId)).toEqual([questionId1, questionId2])
+      toggleFlaggedQuestion(scope, questionId1)
+      toggleFlaggedQuestion(scope, questionId2)
+      expect(getFlaggedQuestions(scope)).toEqual([questionId1, questionId2])
     })
 
     it('returns empty array for different test ID', () => {
-      toggleFlaggedQuestion(testId, questionId1)
-      expect(getFlaggedQuestions('other-test')).toEqual([])
+      toggleFlaggedQuestion(scope, questionId1)
+      expect(getFlaggedQuestions(otherTest)).toEqual([])
     })
   })
 
   describe('isQuestionFlagged', () => {
     it('returns false for unflagged question', () => {
-      expect(isQuestionFlagged(testId, questionId1)).toBe(false)
+      expect(isQuestionFlagged(scope, questionId1)).toBe(false)
     })
 
     it('returns true for flagged question', () => {
-      toggleFlaggedQuestion(testId, questionId1)
-      expect(isQuestionFlagged(testId, questionId1)).toBe(true)
+      toggleFlaggedQuestion(scope, questionId1)
+      expect(isQuestionFlagged(scope, questionId1)).toBe(true)
     })
   })
 
   describe('toggleFlaggedQuestion', () => {
     it('flags a question', () => {
-      const result = toggleFlaggedQuestion(testId, questionId1)
+      const result = toggleFlaggedQuestion(scope, questionId1)
       expect(result).toBe(true)
-      expect(isQuestionFlagged(testId, questionId1)).toBe(true)
+      expect(isQuestionFlagged(scope, questionId1)).toBe(true)
     })
 
     it('unflag a question', () => {
-      toggleFlaggedQuestion(testId, questionId1)
-      const result = toggleFlaggedQuestion(testId, questionId1)
+      toggleFlaggedQuestion(scope, questionId1)
+      const result = toggleFlaggedQuestion(scope, questionId1)
       expect(result).toBe(false)
-      expect(isQuestionFlagged(testId, questionId1)).toBe(false)
+      expect(isQuestionFlagged(scope, questionId1)).toBe(false)
     })
 
     it('maintains order of multiple flagged questions', () => {
-      toggleFlaggedQuestion(testId, questionId1)
-      toggleFlaggedQuestion(testId, questionId2)
-      toggleFlaggedQuestion(testId, questionId3)
-      expect(getFlaggedQuestions(testId)).toEqual([questionId1, questionId2, questionId3])
+      toggleFlaggedQuestion(scope, questionId1)
+      toggleFlaggedQuestion(scope, questionId2)
+      toggleFlaggedQuestion(scope, questionId3)
+      expect(getFlaggedQuestions(scope)).toEqual([questionId1, questionId2, questionId3])
     })
 
     it('preserves other questions when unflagging one', () => {
-      toggleFlaggedQuestion(testId, questionId1)
-      toggleFlaggedQuestion(testId, questionId2)
-      toggleFlaggedQuestion(testId, questionId3)
-      toggleFlaggedQuestion(testId, questionId2)
-      expect(getFlaggedQuestions(testId)).toEqual([questionId1, questionId3])
+      toggleFlaggedQuestion(scope, questionId1)
+      toggleFlaggedQuestion(scope, questionId2)
+      toggleFlaggedQuestion(scope, questionId3)
+      toggleFlaggedQuestion(scope, questionId2)
+      expect(getFlaggedQuestions(scope)).toEqual([questionId1, questionId3])
     })
   })
 
   describe('clearFlaggedQuestions', () => {
     it('removes all flagged questions for a test', () => {
-      toggleFlaggedQuestion(testId, questionId1)
-      toggleFlaggedQuestion(testId, questionId2)
-      clearFlaggedQuestions(testId)
-      expect(getFlaggedQuestions(testId)).toEqual([])
+      toggleFlaggedQuestion(scope, questionId1)
+      toggleFlaggedQuestion(scope, questionId2)
+      clearFlaggedQuestions(scope)
+      expect(getFlaggedQuestions(scope)).toEqual([])
     })
 
     it('does not affect other test IDs', () => {
-      toggleFlaggedQuestion(testId, questionId1)
-      toggleFlaggedQuestion('other-test', questionId1)
-      clearFlaggedQuestions(testId)
-      expect(getFlaggedQuestions('other-test')).toEqual([questionId1])
+      toggleFlaggedQuestion(scope, questionId1)
+      toggleFlaggedQuestion(otherTest, questionId1)
+      clearFlaggedQuestions(scope)
+      expect(getFlaggedQuestions(otherTest)).toEqual([questionId1])
+    })
+
+    it('clears only the learner scope and ignores older ownerless storage', () => {
+      const otherStudent = { ...scope, studentId: 'student-2' }
+      localStorage.setItem(`pika:flagged-questions:${scope.testId}`, JSON.stringify([questionId3]))
+      expect(getFlaggedQuestions(scope)).toEqual([])
+      toggleFlaggedQuestion(scope, questionId1)
+      toggleFlaggedQuestion(otherStudent, questionId2)
+      expect(getFlaggedQuestionsKey(scope)).not.toBe(getFlaggedQuestionsKey(otherStudent))
+      clearFlaggedQuestions(scope)
+      expect(getFlaggedQuestions(otherStudent)).toEqual([questionId2])
+      expect(getFlaggedQuestions(scope)).toEqual([])
     })
   })
 
   describe('getNextFlaggedQuestion', () => {
     beforeEach(() => {
-      toggleFlaggedQuestion(testId, questionId1)
-      toggleFlaggedQuestion(testId, questionId2)
-      toggleFlaggedQuestion(testId, questionId3)
+      toggleFlaggedQuestion(scope, questionId1)
+      toggleFlaggedQuestion(scope, questionId2)
+      toggleFlaggedQuestion(scope, questionId3)
     })
 
     it('returns first flagged question if no current question', () => {
-      expect(getNextFlaggedQuestion(testId, null)).toBe(questionId1)
+      expect(getNextFlaggedQuestion(scope, null)).toBe(questionId1)
     })
 
     it('returns next flagged question', () => {
-      expect(getNextFlaggedQuestion(testId, questionId1)).toBe(questionId2)
+      expect(getNextFlaggedQuestion(scope, questionId1)).toBe(questionId2)
     })
 
     it('wraps around to first question', () => {
-      expect(getNextFlaggedQuestion(testId, questionId3)).toBe(questionId1)
+      expect(getNextFlaggedQuestion(scope, questionId3)).toBe(questionId1)
     })
 
     it('returns first flagged if current is not flagged', () => {
-      expect(getNextFlaggedQuestion(testId, 'q-not-flagged')).toBe(questionId1)
+      expect(getNextFlaggedQuestion(scope, 'q-not-flagged')).toBe(questionId1)
     })
 
     it('returns undefined if no flagged questions', () => {
-      clearFlaggedQuestions(testId)
-      expect(getNextFlaggedQuestion(testId, null)).toBeUndefined()
+      clearFlaggedQuestions(scope)
+      expect(getNextFlaggedQuestion(scope, null)).toBeUndefined()
     })
   })
 })

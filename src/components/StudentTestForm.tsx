@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, ConfirmDialog, SaveStatus } from '@/ui'
 import { QuestionMarkdown } from '@/components/QuestionMarkdown'
 import {
@@ -13,7 +13,7 @@ import { applyTextareaIndent, applyBracketIndent } from '@/lib/textarea-indent'
 import {
   clearFlaggedQuestions,
   getFlaggedQuestions,
-  isQuestionFlagged,
+  getFlaggedQuestionsKey,
   toggleFlaggedQuestion,
 } from '@/lib/flag-questions'
 import type { TestAssessmentQuestion, TestResponseDraftValue } from '@/types'
@@ -54,6 +54,7 @@ function matchesResponses(first: TestResponses, second: TestResponses) {
 
 interface Props {
   testId: string
+  studentId?: string
   questions: TestAssessmentQuestion[]
   initialDraftRevision?: number | null
   initialResponses?: Record<string, number | TestResponseDraftValue> | TestResponses
@@ -80,6 +81,7 @@ function isAssessmentAvailabilityError(message: string): boolean {
 
 export function StudentTestForm({
   testId,
+  studentId,
   questions,
   initialResponses,
   initialDraftRevision,
@@ -116,7 +118,11 @@ export function StudentTestForm({
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved'>('saved')
   const [autosaveAnnouncement, setAutosaveAnnouncement] = useState('')
   const [previewSubmitMessage, setPreviewSubmitMessage] = useState('')
-  const [flaggedQuestions, setFlaggedQuestions] = useState<string[]>([])
+  const flagScope = useMemo(() => studentId && !previewMode ? { studentId, testId } : null,
+    [studentId, testId, previewMode])
+  const flagOwner = flagScope ? getFlaggedQuestionsKey(flagScope) : testId
+  const [flagState, setFlagState] = useState<{ owner: string; questionIds: string[] }>({ owner: flagOwner, questionIds: [] })
+  const flaggedQuestions = flagState.owner === flagOwner ? flagState.questionIds : []
   const [flagAnnouncement, setFlagAnnouncement] = useState('')
   const [showFlaggedWarning, setShowFlaggedWarning] = useState(false)
   const shouldAutosave = enableDraftAutosave && !previewMode
@@ -214,22 +220,26 @@ export function StudentTestForm({
   // Load and monitor flagged questions from localStorage
   useEffect(() => {
     setFlagAnnouncement('')
+    setShowFlaggedWarning(false)
+    if (!flagScope) {
+      setFlagState({ owner: flagOwner, questionIds: [] })
+      return
+    }
 
     const loadFlaggedQuestions = () => {
-      const flagged = getFlaggedQuestions(testId)
-      setFlaggedQuestions(flagged)
+      setFlagState({ owner: flagOwner, questionIds: getFlaggedQuestions(flagScope) })
     }
     loadFlaggedQuestions()
 
     // Set up storage event listener for changes in other tabs
     const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === `pika:flagged-questions:${testId}`) {
+      if (e.key === flagOwner || e.key === null) {
         loadFlaggedQuestions()
       }
     }
     window.addEventListener('storage', handleStorageChange)
     return () => window.removeEventListener('storage', handleStorageChange)
-  }, [testId])
+  }, [flagOwner, flagScope])
 
   const saveDraft = useCallback((
     draftResponses: TestResponses,
@@ -586,8 +596,8 @@ export function StudentTestForm({
     pendingResponsesRef.current = null
     dirtySinceRef.current = null
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-    clearFlaggedQuestions(testId)
-    setFlaggedQuestions([])
+    if (flagScope) clearFlaggedQuestions(flagScope)
+    setFlagState({ owner: flagOwner, questionIds: [] })
     onSubmitted()
   }
 
@@ -708,10 +718,15 @@ export function StudentTestForm({
   function handleToggleFlagged(questionId: string, questionNumber: number) {
     if (isInteractionLocked || submitting || loadingSaved) return
 
-    const wasFlagged = isQuestionFlagged(testId, questionId)
-    toggleFlaggedQuestion(testId, questionId)
-    const updated = getFlaggedQuestions(testId)
-    setFlaggedQuestions(updated)
+    const wasFlagged = flaggedQuestions.includes(questionId)
+    let updated
+    if (flagScope) {
+      toggleFlaggedQuestion(flagScope, questionId)
+      updated = getFlaggedQuestions(flagScope)
+    } else {
+      updated = wasFlagged ? flaggedQuestions.filter(id => id !== questionId) : [...flaggedQuestions, questionId]
+    }
+    setFlagState({ owner: flagOwner, questionIds: updated })
     setFlagAnnouncement(
       wasFlagged
         ? `Question ${questionNumber} removed from review.`
@@ -740,7 +755,7 @@ export function StudentTestForm({
                   response?.question_type === 'open_response' ? response.response_text : ''
                 const selectedOption =
                   response?.question_type === 'multiple_choice' ? response.selected_option : null
-                const isFlagged = isQuestionFlagged(testId, question.id)
+                const isFlagged = flaggedQuestions.includes(question.id)
 
                 return (
                   <>

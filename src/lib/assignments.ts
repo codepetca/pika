@@ -1,4 +1,6 @@
 import { Assignment, AssignmentDoc, AssignmentStatus, AssignmentStats, TiptapContent } from '@/types'
+import type { TableRow } from '@/types/database'
+import type { Json } from '@/types/database.generated'
 import { isEmpty } from '@/lib/tiptap-content'
 import { formatInTimeZone } from 'date-fns-tz'
 
@@ -14,6 +16,7 @@ type AssignmentReturnDoc = {
   returned_at?: string | null
   teacher_cleared_at?: string | null
 }
+type AssignmentStatusDoc = AssignmentReturnDoc & Pick<AssignmentDoc, 'graded_at'>
 
 export type AssignmentRubricState = 'blank' | 'partial' | 'complete'
 export type AssignmentReleaseState = 'draft' | 'scheduled' | 'live'
@@ -159,7 +162,7 @@ export function canUnsubmitAssignmentDoc(
  */
 function calculateAssignmentStatusForAudience(
   assignment: Assignment,
-  doc: AssignmentDoc | null | undefined,
+  doc: AssignmentStatusDoc | null | undefined,
   includeUnreturnedGradeState: boolean,
 ): AssignmentStatus {
   const now = new Date()
@@ -219,7 +222,7 @@ export function calculateAssignmentStatus(
  */
 export function calculateStudentAssignmentStatus(
   assignment: Assignment,
-  doc: AssignmentDoc | null | undefined
+  doc: AssignmentStatusDoc | null | undefined
 ): AssignmentStatus {
   return calculateAssignmentStatusForAudience(assignment, doc, false)
 }
@@ -428,45 +431,48 @@ export function formatAssignmentTiming(
   return `Submitted ${formatLateSubmissionDuration(diffMs)}`
 }
 
-const GRADE_FIELDS = [
-  'score_completion',
-  'score_thinking',
-  'score_workflow',
-  'graded_at',
-  'graded_by',
-  'returned_at',
-  'authenticity_score',
-  'authenticity_flags',
-] as const
+// Legacy row, RPC and statement-bound reads can supply different subsets of these fields.
+type AssignmentDocRow = TableRow<'assignment_docs'>
+type StudentAssignmentDocSource = Pick<AssignmentDocRow, 'id'> & Partial<Pick<AssignmentDocRow,
+  'assignment_id' | 'student_id' | 'content_legacy' | 'repo_url' | 'github_username' |
+  'is_submitted' | 'submitted_at' | 'viewed_at' | 'teacher_cleared_at' | 'created_at' | 'updated_at' |
+  'save_sequence' | 'save_session_id' | 'returned_at' | 'feedback_returned_at' | 'feedback' |
+  'score_completion' | 'score_thinking' | 'score_workflow' | 'graded_at' | 'graded_by' | 'authenticity_score'
+> & {
+  content: AssignmentDocRow['content'] | Json
+  authenticity_flags: AssignmentDocRow['authenticity_flags'] | Json
+}>
 
-const DRAFT_ONLY_FIELDS = [
-  'teacher_feedback_draft',
-  'teacher_feedback_draft_updated_at',
-  'ai_feedback_suggestion',
-  'ai_feedback_suggested_at',
-  'ai_feedback_model',
-] as const
+/** Explicit learner response projection. A feedback-only return releases feedback independently of grades. */
+export function sanitizeDocForStudent(doc: StudentAssignmentDocSource) {
+  const returnedAt = typeof doc.returned_at === 'string' ? doc.returned_at || null : null
+  const feedbackReturnedAt = typeof doc.feedback_returned_at === 'string' ? doc.feedback_returned_at || null : null
 
-/**
- * Strip grade fields from an assignment doc unless it has been returned to the student.
- * This prevents students from seeing grades before the teacher returns them.
- */
-export function sanitizeDocForStudent<T extends Record<string, any>>(doc: T): T {
-  if (!doc) return doc
-
-  const sanitized = { ...doc }
-  for (const field of DRAFT_ONLY_FIELDS) {
-    ;(sanitized as any)[field] = null
+  return {
+    id: doc.id,
+    assignment_id: doc.assignment_id,
+    student_id: doc.student_id,
+    content: doc.content,
+    content_legacy: doc.content_legacy,
+    repo_url: doc.repo_url,
+    github_username: doc.github_username,
+    is_submitted: doc.is_submitted,
+    submitted_at: doc.submitted_at,
+    viewed_at: doc.viewed_at,
+    teacher_cleared_at: doc.teacher_cleared_at,
+    created_at: doc.created_at,
+    updated_at: doc.updated_at,
+    save_sequence: doc.save_sequence,
+    save_session_id: doc.save_session_id,
+    returned_at: returnedAt,
+    feedback_returned_at: doc.feedback_returned_at === undefined ? undefined : feedbackReturnedAt,
+    score_completion: returnedAt ? doc.score_completion ?? null : null,
+    score_thinking: returnedAt ? doc.score_thinking ?? null : null,
+    score_workflow: returnedAt ? doc.score_workflow ?? null : null,
+    graded_at: returnedAt ? doc.graded_at ?? null : null,
+    graded_by: returnedAt ? doc.graded_by ?? null : null,
+    authenticity_score: returnedAt ? doc.authenticity_score ?? null : null,
+    authenticity_flags: returnedAt ? doc.authenticity_flags ?? null : null,
+    feedback: returnedAt || feedbackReturnedAt ? doc.feedback ?? null : null,
   }
-  if (doc.returned_at) {
-    return sanitized
-  }
-
-  for (const field of GRADE_FIELDS) {
-    ;(sanitized as any)[field] = null
-  }
-  if (!doc.feedback_returned_at) {
-    ;(sanitized as any).feedback = null
-  }
-  return sanitized
 }

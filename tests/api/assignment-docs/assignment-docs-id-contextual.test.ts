@@ -202,7 +202,7 @@ describe('contextual GET /api/assignment-docs/[id]', () => {
     expect(body.assignment).toMatchObject({ id: assignmentId, classroom_id: classroomId })
     expect(body.doc).toMatchObject({ assignment_id: assignmentId, student_id: actorId })
     expect(body.doc.content).toEqual({ type: 'doc', content: [] })
-    expect(body.doc.teacher_feedback_draft).toBeNull()
+    expect(body.doc).not.toHaveProperty('teacher_feedback_draft')
     expect(body.doc.authenticity_score).toBeNull()
     expect(body.wasFirstView).toBe(true)
     expect(client.rpc).toHaveBeenCalledWith('open_assignment_doc_for_member_v1', {

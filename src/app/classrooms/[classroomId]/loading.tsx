@@ -18,7 +18,7 @@ export default function ClassroomLoading() {
           </div>
         </aside>
 
-        <main className="min-w-0">
+        <div className="min-w-0">
           <PageState
             kind="loading"
             headingLevel="h1"
@@ -26,7 +26,7 @@ export default function ClassroomLoading() {
             description="Getting the latest classroom information."
             className="min-h-[calc(100vh-3rem)]"
           />
-        </main>
+        </div>
 
         {/* Right sidebar - empty/collapsed */}
         <div />

@@ -66,6 +66,22 @@ async function main() {
     await assert.rejects(read(outsider, joinedClass), { statusCode: 403 })
     console.log('PASS real PostgREST joins: both global roles, own rows only, owner precedence, outsider and projection')
 
+    sql(`insert into public.entries(classroom_id,student_id,date,text,rich_content,on_time)
+      select '${joinedClass}','${actor}',${today} - days_ago,'Older actor log','{"type":"doc","content":[]}',true
+      from generate_series(1, 179) days_ago;`)
+    const fullHistory = await read(actor, joinedClass)
+    assert.equal(fullHistory.length, 180)
+    const selected = fullHistory.filter(({ date }, index) => {
+      const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
+      return index === 0 || (weekday > 0 && weekday < 6)
+    }).slice(0, 11)
+    const dates = selected.map(entry => entry.date)
+    assert.equal(dates.length, 11)
+    assert.notDeepEqual(dates, fullHistory.slice(0, 11).map(entry => entry.date))
+    const bounded = await readContextualDailyLogs({ supabase: service, actorId: actor, classroomId: joinedClass, limit: null, dates })
+    assert.deepEqual(bounded, selected)
+    process.stdout.write('PASS exact date query returns 11 selected rows from 180 real entries, skipping intervening weekends\n')
+
     // Force revocation to commit after scoped authorization but before its entry SELECT.
     async function afterPreflight(statement: string) {
       let revoked = false
@@ -98,7 +114,7 @@ async function main() {
       assert.equal(sql(`select
         (select count(*) from public.users where id in ('${actor}','${owner}','${peer}','${outsider}')) +
         (select count(*) from public.classrooms where id in ('${joinedClass}','${ownedClass}')) +
-        (select count(*) from public.entries where id in ('${ownEntry}','${peerEntry}','${ownerEntry}'));`), 'SET\nSET\n0')
+        (select count(*) from public.entries where classroom_id in ('${joinedClass}','${ownedClass}'));`), 'SET\nSET\n0')
       console.log('PASS fixture cleanup; only this run’s synthetic IDs removed')
     }
   }

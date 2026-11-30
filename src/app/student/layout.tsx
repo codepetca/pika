@@ -3,6 +3,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { getServerLoginRedirectPath } from '@/lib/server/auth-redirect'
 import { AppNavigation, type AppNavigationItem } from '@/components/AppNavigation'
 import { AppShell } from '@/components/AppShell'
+import { StudentSessionProvider } from './StudentSessionProvider'
 
 const studentNavigationItems: AppNavigationItem[] = [
   { href: '/classrooms', label: 'Classrooms' },
@@ -36,7 +37,9 @@ export default async function StudentLayout({
         />
       }
     >
-      {children}
+      <StudentSessionProvider key={user.id} studentId={user.id}>
+        {children}
+      </StudentSessionProvider>
     </AppShell>
   )
 }

@@ -126,6 +126,9 @@ execution planning; a timeout can leave a committed prefix, so never automatical
 6. Check for **applied-verified** and the expected applied versions. Run the feature-specific,
    read-only database contract/smoke checks from the approved rollout plan. Migration history proves
    recorded versions, not semantic correctness of data or application behavior.
+7. Update the last verified production schema in `.ai/CURRENT.md` with the complete verified
+   version range, Toronto verification date, merged source SHA and apply workflow link. Record the
+   contract check outcome in the same continuity change.
 
 The format-2 digest binds the temporary-login authentication strategy, project, target, source SHA, pinned CLI, the trusted runtime configuration hash,
 complete Supabase tree, every migration's

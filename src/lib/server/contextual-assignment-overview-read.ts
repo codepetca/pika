@@ -17,7 +17,7 @@ import {
 import {
   contextualAssignmentOverviewIdentitySchema, contextualAssignmentOverviewControlSchema, contextualAssignmentOverviewAssignmentSchema,
   contextualAssignmentOverviewEnrollmentSchema, contextualAssignmentOverviewDocSchema, contextualAssignmentOverviewDocIdentitySchema,
-  contextualAssignmentOverviewHistorySchema, contextualAssignmentOverviewArtifactSchema, contextualAssignmentOverviewRunSchema,
+  contextualAssignmentOverviewArtifactSchema, contextualAssignmentOverviewRunSchema,
   contextualAssignmentOverviewRunItemSchema, contextualAssignmentOverviewEnvelopeSchema,
 } from '@/lib/validations/contextual-assignment-overview-read'
 import type { AssignmentDoc, AssignmentAiGradingRunItem, AuthenticatedUser } from '@/types'
@@ -32,7 +32,7 @@ const assignmentFields = 'id,classroom_id,title,description,due_at,position,crea
 const requirementFields = 'id,assignment_id,artifact_id,type,label,instructions,required,position,created_at,updated_at,source_artifact_id,source_blueprint_version_id,validation_policy_json'
 const participantFields = 'participant:users!assignment_docs_student_id_fkey!inner(id,enrollment:classroom_enrollments!classroom_enrollments_student_id_fkey!inner(classroom_id,student_id))'
 const docIdentityFields = `id,assignment_id,student_id,${participantFields}`
-const docFields = `${docIdentityFields},content,is_submitted,submitted_at,updated_at,score_completion,score_thinking,score_workflow,graded_at,returned_at,teacher_cleared_at,feedback_returned_at`
+const docFields = `${docIdentityFields},content,is_submitted,submitted_at,updated_at,score_completion,score_thinking,score_workflow,graded_at,returned_at,teacher_cleared_at,feedback_returned_at,history:assignment_doc_history!assignment_doc_history_assignment_doc_id_fkey(id,assignment_doc_id,created_at)`
 const artifactFields = 'id,assignment_doc_id,requirement_id,student_id,type,url,storage_path,managed_object_id,metadata_json,validation_status,validation_message,validated_at,created_at,updated_at,requirement:assignment_submission_requirements!assignment_submission_artifacts_requirement_id_fkey!inner(id,assignment_id,type),managed_object:managed_storage_objects!assignment_submission_artifacts_managed_object_id_fkey(id,classroom_id,data_subject_user_id,resource_type,resource_id,purpose,status,storage_bucket,storage_path)'
 const runFields = 'id,assignment_id,status,model,requested_count,gradable_count,processed_count,completed_count,skipped_missing_count,skipped_empty_count,failed_count,error_samples_json,started_at,completed_at,created_at'
 const runItemFields = 'id,run_id,assignment_id,student_id,status,next_retry_at'
@@ -107,7 +107,11 @@ export async function readContextualAssignmentOverview(input: { supabase: Client
         if (cursor) query = query.gt(`${reference}.id`, cursor)
         if (kind === 'enrollments') query = query.neq(`${reference}.student_id`, actorId).eq(`${reference}.classroom_id`, classroomId)
           .limit(2, { referencedTable: `${reference}.users.profiles` })
-        if (kind === 'docs') query = query.neq('docs.student_id', actorId).eq('docs.participant.enrollment.classroom_id', classroomId)
+        if (kind === 'docs') {
+          query = query.neq('docs.student_id', actorId).eq('docs.participant.enrollment.classroom_id', classroomId)
+            .order('created_at', { ascending: false, referencedTable: 'docs.history' })
+            .limit(1, { referencedTable: 'docs.history' })
+        }
         const root = await decode(query.order('id', { ascending: true, referencedTable: reference }).limit(ASSIGNMENT_LIST_PAGE_SIZE, { referencedTable: reference }).maybeSingle(), pageSchema)
         const children = (kind === 'enrollments' ? (root as any).classrooms.enrollments : (root as any)[kind]) as z.infer<T>[]
         if (!children.length) return rows
@@ -133,36 +137,48 @@ export async function readContextualAssignmentOverview(input: { supabase: Client
       if (doc.assignment_id !== assignmentId || doc.student_id === actorId || !roster.has(doc.student_id) || doc.participant.id !== doc.student_id
         || doc.participant.enrollment.some(e => e.classroom_id !== classroomId || e.student_id !== doc.student_id)) throw unavailable()
     }
-    for (const doc of docs) { assertDoc(doc); if (docByStudent.has(doc.student_id)) throw unavailable(); docByStudent.set(doc.student_id, doc) }
+    const historyIds = new Set<string>()
+    for (const doc of docs) {
+      assertDoc(doc)
+      if (docByStudent.has(doc.student_id)) throw unavailable()
+      const latest = doc.history[0]
+      if (latest) {
+        if (latest.assignment_doc_id !== doc.id || historyIds.has(latest.id)) throw unavailable()
+        historyIds.add(latest.id)
+      }
+      docByStudent.set(doc.student_id, doc)
+    }
 
-    async function docChildren<T extends z.ZodType<{ id: string; assignment_doc_id: string }>>(kind: 'artifacts' | 'history', fields: string, schema: T) {
-      const rows: z.infer<T>[] = []; const seen = new Set<string>()
+    async function readArtifacts() {
+      const rows: z.infer<typeof contextualAssignmentOverviewArtifactSchema>[] = []
+      const seen = new Set<string>()
+      const parentSchema = contextualAssignmentOverviewDocIdentitySchema.extend({
+        artifacts: z.array(contextualAssignmentOverviewArtifactSchema).max(ASSIGNMENT_LIST_CHILD_PAGE_SIZE),
+      }).strict()
+      const pageSchema = contextualAssignmentOverviewControlSchema.extend({ docs: z.array(parentSchema).max(childParentBatchSize) }).strict()
       for (let start = 0; start < docs.length; start += childParentBatchSize) {
         const batch = docs.slice(start, start + childParentBatchSize); const expected = new Map(batch.map(d => [d.id, d])); const cursors = new Map<string, string>()
-        const parentSchema = contextualAssignmentOverviewDocIdentitySchema.extend({ [kind]: z.array(schema).max(ASSIGNMENT_LIST_CHILD_PAGE_SIZE) }).strict()
-        const pageSchema = contextualAssignmentOverviewControlSchema.extend({ docs: z.array(parentSchema).max(childParentBatchSize) }).strict()
         for (;;) {
-          const relation = kind === 'artifacts' ? 'assignment_submission_artifacts!assignment_submission_artifacts_assignment_doc_id_fkey' : 'assignment_doc_history!assignment_doc_history_assignment_doc_id_fkey'
-          let query = queryFor(`${controlFields},docs:assignment_docs!assignment_docs_assignment_id_fkey(${docIdentityFields},${kind}:${relation}(${fields}))`)
+          let query = queryFor(`${controlFields},docs:assignment_docs!assignment_docs_assignment_id_fkey(${docIdentityFields},artifacts:assignment_submission_artifacts!assignment_submission_artifacts_assignment_doc_id_fkey(${artifactFields}))`)
             .in('docs.id', batch.map(d => d.id)).neq('docs.student_id', actorId).eq('docs.participant.enrollment.classroom_id', classroomId)
             .order('id', { ascending: true, referencedTable: 'docs' }).limit(childParentBatchSize, { referencedTable: 'docs' })
-          if (kind === 'artifacts') query = query.eq('docs.artifacts.requirement.assignment_id', assignmentId)
+            .eq('docs.artifacts.requirement.assignment_id', assignmentId)
           if (cursors.size) query = query.or(batch.map(parent => {
             const cursor = cursors.get(parent.id)
             return cursor ? `and(assignment_doc_id.eq.${parent.id},id.gt.${cursor})` : `assignment_doc_id.eq.${parent.id}`
-          }).join(','), { referencedTable: `docs.${kind}` })
-          const root = await decode(query.order('id', { ascending: true, referencedTable: `docs.${kind}` }).limit(ASSIGNMENT_LIST_CHILD_PAGE_SIZE, { referencedTable: `docs.${kind}` }).maybeSingle(), pageSchema)
+          }).join(','), { referencedTable: 'docs.artifacts' })
+          const root = await decode(query.order('id', { ascending: true, referencedTable: 'docs.artifacts' }).limit(ASSIGNMENT_LIST_CHILD_PAGE_SIZE, { referencedTable: 'docs.artifacts' }).maybeSingle(), pageSchema)
           if (root.docs.length !== batch.length) throw unavailable()
           const parents = new Set<string>(); const statementIds = new Set<string>(); let found = false
-          for (const parent of root.docs as Array<DocIdentity & Record<string, unknown>>) {
+          for (const parent of root.docs) {
             const base = expected.get(parent.id)
             if (!base || parents.has(parent.id) || base.student_id !== parent.student_id) throw unavailable()
             assertDoc(parent); parents.add(parent.id); let last = cursors.get(parent.id)
-            const children = (parent as any)[kind] as z.infer<T>[]
+            const children = parent.artifacts
             for (const child of children) {
               if (child.assignment_doc_id !== parent.id || statementIds.has(child.id) || seen.has(child.id) || (last && child.id <= last)) throw unavailable()
               statementIds.add(child.id); seen.add(child.id); last = child.id
-              add(kind); rows.push(child); found = true
+              add('artifacts'); rows.push(child); found = true
             }
             if (children.length) cursors.set(parent.id, last!)
           }
@@ -173,7 +189,7 @@ export async function readContextualAssignmentOverview(input: { supabase: Client
       }
       return rows
     }
-    const artifacts = await docChildren('artifacts', artifactFields, contextualAssignmentOverviewArtifactSchema)
+    const artifacts = await readArtifacts()
     const requirementMap = new Map(requirements.map(r => [r.id, r])); const docMap = new Map(docs.map(d => [d.id, d]))
     const artifactPairs = new Set<string>()
     function assertArtifact(artifact: z.infer<typeof contextualAssignmentOverviewArtifactSchema>) {
@@ -205,9 +221,6 @@ export async function readContextualAssignmentOverview(input: { supabase: Client
       if (artifactPairs.has(pair)) throw unavailable()
       artifactPairs.add(pair)
     }
-    const history = await docChildren('history', 'id,assignment_doc_id,created_at', contextualAssignmentOverviewHistorySchema)
-    const updated = new Map<string, string>()
-    for (const row of history) if (!updated.has(row.assignment_doc_id) || row.created_at > updated.get(row.assignment_doc_id)!) updated.set(row.assignment_doc_id, row.created_at)
     const runRootSchema = contextualAssignmentOverviewControlSchema.extend({ runs: z.array(contextualAssignmentOverviewRunSchema).max(1) }).strict()
     const runRoot = await decode(queryFor(`${controlFields},runs:assignment_ai_grading_runs!assignment_ai_grading_runs_assignment_id_fkey(${runFields})`)
       .in('runs.status', ['queued', 'running']).order('created_at', { ascending: false, referencedTable: 'runs' }).order('id', { ascending: false, referencedTable: 'runs' })
@@ -291,7 +304,7 @@ export async function readContextualAssignmentOverview(input: { supabase: Client
       const completion = getSubmissionRequirementCompletion(requirements, structured)
       return { student_id: enrollment.student_id, student_email: enrollment.users.email, student_first_name: profile?.first_name ?? null, student_last_name: profile?.last_name ?? null,
         student_name: profile ? `${profile.first_name} ${profile.last_name}`.trim() || null : null, status: calculateAssignmentStatus(assignment, doc as unknown as AssignmentDoc),
-        student_updated_at: doc ? updated.get(doc.id) ?? null : null,
+        student_updated_at: doc?.history[0]?.created_at ?? null,
         doc: doc ? { is_submitted: doc.is_submitted, submitted_at: doc.submitted_at, updated_at: doc.updated_at, score_completion: doc.score_completion, score_thinking: doc.score_thinking,
           score_workflow: doc.score_workflow, graded_at: doc.graded_at, returned_at: doc.returned_at, teacher_cleared_at: doc.teacher_cleared_at, feedback_returned_at: doc.feedback_returned_at } : null,
         artifacts: merged, submission_artifacts: structured, submission_completion: { required_count: completion.requiredCount, completed_required_count: completion.completedRequiredCount,

@@ -23,9 +23,11 @@ import {
 import { fetchStudentClassrooms, invalidateStudentClassrooms } from '@/lib/student-classrooms-client'
 import { rateLimitDescription } from '@/lib/classroom-join'
 import { getTodayInToronto } from '@/lib/timezone'
+import { useStudentSessionId } from '../StudentSessionProvider'
 
 export default function HistoryPage() {
   const router = useRouter()
+  const studentId = useStudentSessionId()
   const pageRegionRef = useRef<HTMLDivElement>(null)
   const [classrooms, setClassrooms] = useState<Classroom[]>([])
   const [selectedClassroom, setSelectedClassroom] = useState<Classroom | null>(null)
@@ -90,7 +92,7 @@ export default function HistoryPage() {
       try {
         const [classDaysData, entries] = await Promise.all([
           fetchClassDaysForClassroom(selectedClassroom.id),
-          fetchStudentEntriesForClassroom(selectedClassroom.id),
+          fetchStudentEntriesForClassroom(selectedClassroom.id, { studentId }),
         ])
         const historyData = buildStudentAttendanceHistory(
           classDaysData,
@@ -116,7 +118,7 @@ export default function HistoryPage() {
     return () => {
       cancelled = true
     }
-  }, [historyAttempt, selectedClassroom])
+  }, [historyAttempt, selectedClassroom, studentId])
 
   async function handleJoinClassroom(e: FormEvent) {
     e.preventDefault()
@@ -344,7 +346,7 @@ export default function HistoryPage() {
                   pageRegionRef.current?.focus()
                   if (selectedClassroom) {
                     invalidateClassDaysForClassroom(selectedClassroom.id)
-                    invalidateStudentEntriesForClassroom(selectedClassroom.id)
+                    invalidateStudentEntriesForClassroom(selectedClassroom.id, studentId)
                   }
                   setHistoryAttempt((attempt) => attempt + 1)
                 }}

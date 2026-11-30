@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef, useCallback, useMemo, type ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
 import { Button, PageState, SaveStatus } from '@/ui'
 import { Spinner } from '@/components/Spinner'
@@ -10,16 +10,16 @@ import { getTodayInToronto } from '@/lib/timezone'
 import { isClassDayOnDate } from '@/lib/class-days'
 import { useClassDaysContext } from '@/hooks/useClassDays'
 import { StudentPastLogs } from './StudentPastLogs'
+import { safeSessionRemove } from '@/lib/client-storage'
 import {
-  safeSessionGetJson,
-  safeSessionRemove,
-  safeSessionSetJson,
-} from '@/lib/client-storage'
-import {
+  discardLegacyStudentEntryHistory,
   getStudentEntryHistoryCacheKey,
+  isStudentEntryInScope,
+  readStudentEntryHistory,
   upsertEntryIntoHistory,
+  writeStudentEntryHistory,
 } from '@/lib/student-entry-history'
-import { fetchJSONWithCache } from '@/lib/request-cache'
+import { fetchCachedJSON } from '@/lib/request-cache'
 import {
   fetchStudentEntriesForClassroom,
   invalidateStudentEntriesForClassroom,
@@ -31,9 +31,10 @@ import {
 import { useStudentNotifications } from '@/components/StudentNotificationsProvider'
 import { countCharacters, extractPlainText, isEmpty, plainTextToTiptapContent } from '@/lib/tiptap-content'
 import { createJsonPatch, shouldStoreSnapshot } from '@/lib/json-patch'
-import { withinDailyLogWireLimit } from '@/lib/validations/daily-log'
+import { STUDENT_TODAY_ENTRY_DATE_LIMIT, withinDailyLogWireLimit } from '@/lib/validations/daily-log'
 import { notifyImmediatePalDelivery } from '@/lib/pal-browser-events'
 import {
+  discardLegacyDailyLogDrafts,
   listDailyLogDrafts,
   readDailyLogDraft,
   removeDailyLogDraft,
@@ -44,10 +45,6 @@ import { useTorontoToday } from '@/hooks/use-toronto-today'
 import type { Classroom, Entry, JsonPatchOperation, LessonPlan, TiptapContent } from '@/types'
 
 const EMPTY_DOC: TiptapContent = { type: 'doc', content: [] }
-
-function getDailyLogDraftKey(classroomId: string, date: string): string {
-  return `daily-log-draft:${classroomId}:${date}`
-}
 
 function parseSavedContent(contentString: string | null): TiptapContent {
   if (!contentString) return EMPTY_DOC
@@ -82,7 +79,11 @@ interface StudentTodayTabProps {
   lessonPlanRequestVersion?: number
 }
 
-export function StudentTodayTab({
+export function StudentTodayTab(props: StudentTodayTabProps) {
+  return <StudentTodayWorkspace key={props.studentId} {...props} />
+}
+
+function StudentTodayWorkspace({
   classroom,
   studentId,
   layout = 'page',
@@ -108,8 +109,16 @@ export function StudentTodayTab({
   } = useClassDaysContext()
 
   // Constants
-  const pastHistoryLimit = 10
-  const historyLimit = pastHistoryLimit + 1
+  const historyLimit = STUDENT_TODAY_ENTRY_DATE_LIMIT
+  const historyScope = useMemo(() => ({
+    studentId, classroomId: classroom.id, limit: historyLimit,
+  }), [classroom.id, historyLimit, studentId])
+  const entryDates = useMemo(() => {
+    const pastDates = new Set(classDays
+      .filter(day => day.classroom_id === classroom.id && day.is_class_day && day.date < currentTorontoDate)
+      .map(day => day.date))
+    return [currentTorontoDate, ...[...pastDates].sort().reverse().slice(0, historyLimit - 1)]
+  }, [classDays, classroom.id, currentTorontoDate, historyLimit])
   const AUTOSAVE_DEBOUNCE_MS = 5000
   const AUTOSAVE_MIN_INTERVAL_MS = 15000
   const MAX_CHARS = 2000
@@ -150,6 +159,8 @@ export function StudentTodayTab({
   const entryVersionRef = useRef(1)
   const confirmedSaveRevisionRef = useRef(0)
   const todayRef = useRef('')
+  const mountedRef = useRef(false)
+  const entryDatesRef = useRef(entryDates)
   const hasLocalEditSinceLoadRef = useRef(false)
   const loadRequestIdRef = useRef(0)
   const currentClassroomIdRef = useRef(classroom.id)
@@ -164,24 +175,70 @@ export function StudentTodayTab({
     setConflictEntry(entry)
   }, [])
   currentClassroomIdRef.current = classroom.id
+  entryDatesRef.current = entryDates
+
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
+    discardLegacyStudentEntryHistory()
+    discardLegacyDailyLogDrafts()
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const requestedClassroomId = classroom.id
+    const requestedDate = currentTorontoDate
+    const isCurrent = () => !cancelled && mountedRef.current &&
+      currentClassroomIdRef.current === requestedClassroomId && entryDatesRef.current[0] === requestedDate
+
+    onLessonPlanLoading?.(requestedClassroomId)
+    void fetchCachedJSON<{ lesson_plans?: LessonPlan[]; lessonPlans?: LessonPlan[] }>(
+      `student-lesson-plans:${requestedClassroomId}:${requestedDate}:${requestedDate}`,
+      `/api/student/classrooms/${requestedClassroomId}/lesson-plans?start=${requestedDate}&end=${requestedDate}`,
+      { ttlMs: 20_000, errorMessage: 'Failed to load lesson plan' },
+    ).then(data => {
+      if (!isCurrent()) return
+      const plans = data.lesson_plans || data.lessonPlans || []
+      const todayPlan = plans.find(plan => plan.date === requestedDate) ?? null
+      onLessonPlanLoad?.(todayPlan, requestedClassroomId)
+    }).catch(err => {
+      if (!isCurrent()) return
+      console.error('Error loading lesson plan:', err)
+      onLessonPlanError?.(requestedClassroomId)
+    })
+
+    return () => { cancelled = true }
+  }, [classroom.id, currentTorontoDate, lessonPlanRequestVersion, onLessonPlanError, onLessonPlanLoad, onLessonPlanLoading])
+
+  useEffect(() => {
+    if (!hasClassDaysSnapshot) return
+
     async function load() {
       const requestId = loadRequestIdRef.current + 1
       loadRequestIdRef.current = requestId
       const requestedClassroomId = classroom.id
       const todayDate = currentTorontoDate
       setOlderDrafts(listDailyLogDrafts(studentId, requestedClassroomId, todayDate))
-      const hasCurrentSnapshot = (
-        entriesSnapshotClassroomIdRef.current === requestedClassroomId &&
-        entriesSnapshotDateRef.current === todayDate
-      )
+      const hasCurrentClassroom = entriesSnapshotClassroomIdRef.current === requestedClassroomId
+      const hasCurrentSnapshot = hasCurrentClassroom && entriesSnapshotDateRef.current === todayDate
       const isCurrentLoad = () => (
+        mountedRef.current &&
         loadRequestIdRef.current === requestId &&
-        currentClassroomIdRef.current === requestedClassroomId
+        currentClassroomIdRef.current === requestedClassroomId &&
+        entryDatesRef.current === entryDates
       )
 
       setEntriesError(null)
+      if (!hasCurrentClassroom) {
+        setOlderDraftError({})
+        setOlderConflicts({})
+        setOlderDraftSavingDate(null)
+      }
       if (!hasCurrentSnapshot) {
         setLoading(true)
         setHistoryEntries([])
@@ -206,53 +263,12 @@ export function StudentTodayTab({
       try {
         todayRef.current = todayDate
         setToday(todayDate)
-        const relevantHistoryDates = new Set([
-          todayDate,
-          ...classDays
-            .filter(day => day.is_class_day && day.date < todayDate)
-            .sort((left, right) => right.date.localeCompare(left.date))
-            .slice(0, pastHistoryLimit)
-            .map(day => day.date),
-        ])
+        const relevantHistoryDates = new Set(entryDates)
         const selectRelevantEntries = (entries: Entry[]) => (
           entries.filter(entry => relevantHistoryDates.has(entry.date))
         )
 
-        const historyCacheKey = getStudentEntryHistoryCacheKey({
-          classroomId: classroom.id,
-          limit: historyLimit,
-        })
-        const cached = safeSessionGetJson<Entry[]>(historyCacheKey)
-
-        // Fetch today's lesson plan (class days come from context)
-        onLessonPlanLoading?.(requestedClassroomId)
-        const lessonPlanPromise = fetchJSONWithCache<{ lesson_plans?: LessonPlan[]; lessonPlans?: LessonPlan[] }>(
-          `student-lesson-plans:${classroom.id}:${todayDate}:${todayDate}`,
-          async () => {
-            const response = await fetch(
-              `/api/student/classrooms/${classroom.id}/lesson-plans?start=${todayDate}&end=${todayDate}`
-            )
-            const data = await response.json().catch(() => ({ lesson_plans: [] }))
-            if (!response.ok) {
-              throw new Error(
-                typeof data.error === 'string' ? data.error : 'Failed to load lesson plan'
-              )
-            }
-            return data
-          },
-          20_000,
-        )
-          .then(data => {
-            if (!isCurrentLoad()) return
-            const plans = data.lesson_plans || data.lessonPlans || []
-            const todayPlan = plans.find((p: LessonPlan) => p.date === todayDate) || null
-            onLessonPlanLoad?.(todayPlan, requestedClassroomId)
-          })
-          .catch(err => {
-            if (!isCurrentLoad()) return
-            console.error('Error loading lesson plan:', err)
-            onLessonPlanError?.(requestedClassroomId)
-          })
+        const cached = readStudentEntryHistory(historyScope)
 
         const applyEntryState = (todayEntry: Entry | null) => {
           if (!isCurrentLoad()) return
@@ -308,7 +324,7 @@ export function StudentTodayTab({
           initialSaveRequestedRef.current = Boolean(todayEntry && !isEmpty(loadedContent))
         }
 
-        if (Array.isArray(cached)) {
+        if (cached) {
           if (!isCurrentLoad()) return
           const relevantCachedEntries = selectRelevantEntries(cached)
           if (!hasCurrentSnapshot) {
@@ -333,7 +349,7 @@ export function StudentTodayTab({
         }
 
         const confirmedSaveRevisionAtReadStart = confirmedSaveRevisionRef.current
-        const entriesPromise = fetchStudentEntriesForClassroom(requestedClassroomId)
+        await fetchStudentEntriesForClassroom(requestedClassroomId, { studentId, dates: entryDates })
           .then(entries => {
             if (!isCurrentLoad()) return
             const relevantEntries = selectRelevantEntries(entries)
@@ -377,14 +393,13 @@ export function StudentTodayTab({
                   rolloverDraftRef.current.date === todayDate) {
                   rolloverDraftRef.current = null
                 }
-                safeSessionRemove(getDailyLogDraftKey(requestedClassroomId, todayDate))
                 removeDailyLogDraft(studentId, requestedClassroomId, todayDate)
                 setSaveStatus('saved')
                 setSaveError('')
                 setDraftStorageUnavailable(false)
                 setCurrentConflictEntry(null)
                 setHistoryEntries(relevantEntries)
-                safeSessionSetJson(historyCacheKey, relevantEntries)
+                writeStudentEntryHistory(historyScope, relevantEntries, relevantHistoryDates)
                 return
               }
               if (!isOlderSavedSnapshot && todayEntry && (
@@ -406,25 +421,21 @@ export function StudentTodayTab({
                 const next = currentTodayEntry
                   ? upsertEntryIntoHistory(relevantEntries, currentTodayEntry, historyLimit)
                   : relevantEntries
-                safeSessionSetJson(historyCacheKey, next)
+                writeStudentEntryHistory(historyScope, next, relevantHistoryDates)
                 return next
               })
               return
             }
             setHistoryEntries(relevantEntries)
-            safeSessionSetJson(historyCacheKey, relevantEntries)
+            writeStudentEntryHistory(historyScope, relevantEntries, relevantHistoryDates)
             applyEntryState(todayEntry)
           })
-
-        await Promise.all([entriesPromise, lessonPlanPromise])
       } catch (err) {
         if (!isCurrentLoad()) return
         console.error('Error loading today tab:', err)
         setEntriesError('The daily log could not be loaded.')
       } finally {
-        if (loadRequestIdRef.current === requestId && currentClassroomIdRef.current === requestedClassroomId) {
-          setLoading(false)
-        }
+        if (isCurrentLoad()) setLoading(false)
       }
     }
 
@@ -433,7 +444,7 @@ export function StudentTodayTab({
     return () => {
       loadRequestIdRef.current += 1
     }
-  }, [classDays, classroom.id, currentTorontoDate, entriesRequestVersion, historyLimit, lessonPlanRequestVersion, onLessonPlanError, onLessonPlanLoad, onLessonPlanLoading, pastHistoryLimit, setCurrentConflictEntry, studentId])
+  }, [classroom.id, currentTorontoDate, entriesRequestVersion, entryDates, hasClassDaysSnapshot, historyScope, historyLimit, lessonPlanRequestVersion, setCurrentConflictEntry, studentId])
 
   // Read retries must not cancel the mounted draft's debounce or throttled save.
   // An owner change or unmount still ends those scheduled attempts.
@@ -445,41 +456,36 @@ export function StudentTodayTab({
   }, [classroom.id, currentTorontoDate, studentId])
 
   const retryEntries = useCallback(() => {
-    invalidateStudentEntriesForClassroom(classroom.id)
+    invalidateStudentEntriesForClassroom(classroom.id, studentId, { dates: entryDates })
     setEntriesError(null)
     if (entriesSnapshotClassroomIdRef.current !== classroom.id) {
       setLoading(true)
     }
     setEntriesRequestVersion((version) => version + 1)
-  }, [classroom.id])
+  }, [classroom.id, entryDates, studentId])
 
   const updateHistoryEntries = useCallback((entry: Entry) => {
     setHistoryEntries(prev => {
-      const next = upsertEntryIntoHistory(prev, entry, historyLimit)
-      safeSessionSetJson(
-        getStudentEntryHistoryCacheKey({
-          classroomId: classroom.id,
-          limit: historyLimit,
-        }),
-        next
-      )
-      return next
+      if (!mountedRef.current || currentClassroomIdRef.current !== classroom.id) return prev
+      const dates = entryDatesRef.current
+      if (!dates.includes(entry.date)) return prev
+      writeStudentEntryHistory(historyScope, [entry], new Set([entry.date]))
+      return upsertEntryIntoHistory(prev.filter(row => dates.includes(row.date)), entry, historyLimit)
     })
-  }, [classroom.id, historyLimit])
+  }, [classroom.id, historyScope, historyLimit])
 
   const saveContent = useCallback(async (
     newContent: TiptapContent,
     entryDate: string,
     options?: { forceFull?: boolean }
   ) => {
+    if (!mountedRef.current || !entryDate) return
     const actualTorontoDate = getTodayInToronto()
     if (actualTorontoDate !== todayRef.current) {
       setCurrentTorontoDate(actualTorontoDate)
     }
-    if (!entryDate) return
-    const isActiveEntry = () => (
-      currentClassroomIdRef.current === classroom.id && todayRef.current === entryDate
-    )
+    const isCurrentClassroom = () => mountedRef.current && currentClassroomIdRef.current === classroom.id
+    const isActiveEntry = () => isCurrentClassroom() && todayRef.current === entryDate
     const activeAtStart = isActiveEntry()
     const storedDraft = readDailyLogDraft(studentId, classroom.id, entryDate)
     const entryId = activeAtStart ? entryIdRef.current : storedDraft?.entryId ?? null
@@ -488,13 +494,13 @@ export function StudentTodayTab({
 
     // Don't create a new DB record for empty content (e.g. TipTap mount normalization)
     const newContentStr = JSON.stringify(newContent)
-    const draftKey = getDailyLogDraftKey(classroom.id, entryDate)
-
     if (!entryId && isEmpty(newContent)) {
       if (!activeAtStart) {
         try {
-          invalidateStudentEntriesForClassroom(classroom.id)
-          const entries = await fetchStudentEntriesForClassroom(classroom.id)
+          const dates = [entryDate]
+          invalidateStudentEntriesForClassroom(classroom.id, studentId, { dates })
+          const entries = await fetchStudentEntriesForClassroom(classroom.id, { studentId, dates })
+          if (!mountedRef.current) return
           const existingOnDate = entries.find(entry => entry.date === entryDate)
           if (existingOnDate) {
             if (storedDraft) writeDailyLogDraft({
@@ -506,19 +512,19 @@ export function StudentTodayTab({
             return
           }
         } catch (error) {
-          setOlderDraftError(prev => ({ ...prev, [entryDate]: 'Could not check the saved log. Retry when connected.' }))
+          if (isCurrentClassroom()) {
+            setOlderDraftError(prev => ({ ...prev, [entryDate]: 'Could not check the saved log. Retry when connected.' }))
+          }
           return
         }
       }
       if (activeAtStart) lastSavedContentRef.current = newContentStr
-      safeSessionRemove(draftKey)
       removeDailyLogDraft(studentId, classroom.id, entryDate)
       if (activeAtStart) setSaveStatus('saved')
       return
     }
 
     if (!options?.forceFull && newContentStr === savedContent) {
-      safeSessionRemove(draftKey)
       removeDailyLogDraft(studentId, classroom.id, entryDate)
       if (activeAtStart) setSaveStatus('saved')
       return
@@ -529,7 +535,7 @@ export function StudentTodayTab({
         setSaveError(`Entry exceeds ${MAX_CHARS} character limit`)
         setSaveStatus('unsaved')
       }
-      if (!activeAtStart) setOlderDraftError(prev => ({ ...prev, [entryDate]: `Entry exceeds ${MAX_CHARS} character limit` }))
+      else if (isCurrentClassroom()) setOlderDraftError(prev => ({ ...prev, [entryDate]: `Entry exceeds ${MAX_CHARS} character limit` }))
       return
     }
 
@@ -537,8 +543,7 @@ export function StudentTodayTab({
       setSaveStatus('saving')
       setSaveError('')
     }
-    else setOlderDraftSavingDate(entryDate)
-    safeSessionSetJson(draftKey, newContent)
+    else if (isCurrentClassroom()) setOlderDraftSavingDate(entryDate)
     lastSaveAttemptAtRef.current = Date.now()
 
     const baseContent = parseSavedContent(savedContent)
@@ -581,41 +586,32 @@ export function StudentTodayTab({
       })
 
       const data = await response.json()
+      if (!mountedRef.current) return
 
       if (response.status === 401) {
         if (isActiveEntry()) {
           setSaveStatus('unsaved')
           setSaveError(SESSION_EXPIRED_MESSAGE)
         }
-        else setOlderDraftError(prev => ({ ...prev, [entryDate]: SESSION_EXPIRED_MESSAGE }))
+        else if (isCurrentClassroom()) setOlderDraftError(prev => ({ ...prev, [entryDate]: SESSION_EXPIRED_MESSAGE }))
         redirectToLoginForReauth()
         return
       }
 
       if (response.status === 409) {
         const serverEntry = data.entry as Entry | undefined
-        if (serverEntry) {
+        const scopedEntry = isStudentEntryInScope(serverEntry, studentId, classroom.id) && serverEntry.date === entryDate
+        // The legacy race responses omit ownership and date. They can resolve
+        // the current save conflict but cannot supply a history row.
+        const partialEntry = serverEntry && typeof serverEntry.id === 'string' &&
+          serverEntry.student_id === undefined && serverEntry.classroom_id === undefined && serverEntry.date === undefined
+        if (serverEntry && (scopedEntry || partialEntry)) {
           if (isActiveEntry()) setCurrentConflictEntry(serverEntry)
-          else setOlderConflicts(prev => ({ ...prev, [entryDate]: serverEntry }))
-          if (serverEntry.date) {
-            updateHistoryEntries(serverEntry)
-          } else {
-            safeSessionRemove(
-              getStudentEntryHistoryCacheKey({
-                classroomId: classroom.id,
-                limit: historyLimit,
-              })
-            )
-          }
-        } else {
-          safeSessionRemove(
-            getStudentEntryHistoryCacheKey({
-              classroomId: classroom.id,
-              limit: historyLimit,
-            })
-          )
+          else if (isCurrentClassroom()) setOlderConflicts(prev => ({ ...prev, [entryDate]: serverEntry }))
         }
-        invalidateStudentEntriesForClassroom(classroom.id)
+        if (scopedEntry && isCurrentClassroom()) updateHistoryEntries(serverEntry)
+        else safeSessionRemove(getStudentEntryHistoryCacheKey(historyScope))
+        invalidateStudentEntriesForClassroom(classroom.id, studentId)
         if (isActiveEntry()) {
           if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
           if (throttledSaveTimeoutRef.current) {
@@ -625,7 +621,7 @@ export function StudentTodayTab({
           setSaveStatus('unsaved')
           setSaveError(data.error || 'Entry updated elsewhere')
         }
-        else setOlderDraftError(prev => ({ ...prev, [entryDate]: 'A saved log already exists for this date. Your draft is still on this device.' }))
+        else if (isCurrentClassroom()) setOlderDraftError(prev => ({ ...prev, [entryDate]: 'A saved log already exists for this date. Your draft is still on this device.' }))
         return
       }
 
@@ -638,9 +634,11 @@ export function StudentTodayTab({
         throw new Error(data.error || 'Failed to save')
       }
 
+      const savedEntry: unknown = data.entry
+      if (!isStudentEntryInScope(savedEntry, studentId, classroom.id) || savedEntry.date !== entryDate) {
+        throw new Error('Failed to confirm the saved log')
+      }
       notifyImmediatePalDelivery(data.pal_delivery, classroom.id)
-
-      const savedEntry = data.entry as Entry
       const savedEntryContent = resolveEntryContent(savedEntry)
       const currentConflict = isActiveEntry() ? conflictEntryRef.current : null
       const confirmsOwnReadConflict = Boolean(
@@ -667,8 +665,8 @@ export function StudentTodayTab({
         confirmedSaveRevisionRef.current += 1
       }
 
-      invalidateStudentEntriesForClassroom(classroom.id)
-      if (currentClassroomIdRef.current === classroom.id) updateHistoryEntries(savedEntry)
+      invalidateStudentEntriesForClassroom(classroom.id, studentId)
+      if (isCurrentClassroom()) updateHistoryEntries(savedEntry)
       if (isActiveEntry()) lastSavedContentRef.current = JSON.stringify(savedEntryContent)
       const latestDraft = readDailyLogDraft(studentId, classroom.id, entryDate)
       if (latestDraft && !hasUnresolvedConflict && JSON.stringify(latestDraft.content) === newContentStr) {
@@ -684,7 +682,6 @@ export function StudentTodayTab({
         if (rolloverDraftRef.current?.studentId === studentId && rolloverDraftRef.current.classroomId === classroom.id && rolloverDraftRef.current.date === entryDate) {
           rolloverDraftRef.current = null
         }
-        safeSessionRemove(draftKey)
         pendingContentRef.current = null
         restoredDraftAutosaveRef.current = null
         hasLocalEditSinceLoadRef.current = false
@@ -696,33 +693,35 @@ export function StudentTodayTab({
       } else if (isActiveEntry()) {
         setSaveStatus('unsaved')
       }
-      if (currentClassroomIdRef.current === classroom.id) {
+      if (isCurrentClassroom()) {
         setOlderDrafts(listDailyLogDrafts(studentId, classroom.id, getTodayInToronto()))
+        setOlderDraftError(prev => {
+          const next = { ...prev }
+          delete next[entryDate]
+          return next
+        })
+        setOlderConflicts(prev => {
+          const next = { ...prev }
+          delete next[entryDate]
+          return next
+        })
       }
-      setOlderDraftError(prev => {
-        const next = { ...prev }
-        delete next[entryDate]
-        return next
-      })
-      setOlderConflicts(prev => {
-        const next = { ...prev }
-        delete next[entryDate]
-        return next
-      })
     } catch (err: any) {
+      if (!mountedRef.current) return
       console.error('Error saving:', err)
       if (isActiveEntry()) {
         setSaveStatus('unsaved')
         setSaveError(err.message || 'Failed to save')
         if (!entryId) initialSaveRequestedRef.current = false
       }
-      else setOlderDraftError(prev => ({ ...prev, [entryDate]: err.message || 'Failed to save' }))
+      else if (isCurrentClassroom()) setOlderDraftError(prev => ({ ...prev, [entryDate]: err.message || 'Failed to save' }))
     } finally {
-      setOlderDraftSavingDate(current => current === entryDate ? null : current)
+      if (isCurrentClassroom()) setOlderDraftSavingDate(current => current === entryDate ? null : current)
     }
-  }, [MAX_CHARS, classroom.id, historyLimit, updateHistoryEntries, notifications, setCurrentConflictEntry, studentId])
+  }, [MAX_CHARS, classroom.id, historyScope, updateHistoryEntries, notifications, setCurrentConflictEntry, studentId])
 
   const enqueueSave = useCallback((entryDate: string) => {
+    if (!mountedRef.current) return
     const saveKey = `${studentId}:${classroom.id}:${entryDate}`
     const isCurrentEditor = () => currentClassroomIdRef.current === classroom.id && entryDate === todayRef.current
     const requestedContent = isCurrentEditor()
@@ -734,6 +733,7 @@ export function StudentTodayTab({
     queuedContentByDateRef.current.set(saveKey, requestedContentStr)
     const previousSave = saveQueuesByDateRef.current.get(saveKey) ?? Promise.resolve()
     const nextSave = previousSave.catch(() => undefined).then(async () => {
+      if (!mountedRef.current) return
       const latest = isCurrentEditor()
         ? pendingContentRef.current
         : readDailyLogDraft(studentId, classroom.id, entryDate)?.content
@@ -772,6 +772,7 @@ export function StudentTodayTab({
       enqueueSave(todayRef.current)
     }
     const handlePageHide = () => {
+      if (!mountedRef.current || currentClassroomIdRef.current !== classroom.id) return
       const latest = pendingContentRef.current
       const date = todayRef.current
       if (!latest || !date || (!entryIdRef.current && isEmpty(latest))) return
@@ -877,10 +878,6 @@ export function StudentTodayTab({
     currentContentRef.current = newContent
 
     const newContentStr = JSON.stringify(newContent)
-    const draftKey = todayRef.current
-      ? getDailyLogDraftKey(classroom.id, todayRef.current)
-      : null
-
     const saveKey = `${studentId}:${classroom.id}:${todayRef.current}`
     const hasOutstandingSave = saveInFlightDatesRef.current.has(saveKey) || queuedContentByDateRef.current.has(saveKey)
     if (!conflictEntry && !hasOutstandingSave && (
@@ -895,8 +892,7 @@ export function StudentTodayTab({
         throttledSaveTimeoutRef.current = null
       }
       lastSavedContentRef.current = newContentStr
-      if (draftKey) {
-        safeSessionRemove(draftKey)
+      if (todayRef.current) {
         removeDailyLogDraft(studentId, classroom.id, todayRef.current)
       }
       if (rolloverDraftRef.current?.studentId === studentId &&
@@ -914,7 +910,7 @@ export function StudentTodayTab({
     hasLocalEditSinceLoadRef.current = true
     setSaveStatus('unsaved')
     pendingContentRef.current = newContent
-    if (draftKey) {
+    if (todayRef.current) {
       const draft: DailyLogDraft = {
         studentId,
         classroomId: classroom.id,
@@ -986,7 +982,6 @@ export function StudentTodayTab({
     currentContentRef.current = serverContent
     lastSavedContentRef.current = JSON.stringify(serverContent)
     if (todayRef.current) {
-      safeSessionRemove(getDailyLogDraftKey(classroom.id, todayRef.current))
       removeDailyLogDraft(studentId, classroom.id, todayRef.current)
     }
     hasLocalEditSinceLoadRef.current = false
@@ -1014,7 +1009,6 @@ export function StudentTodayTab({
 
   function acceptSavedOlderLog(date: string) {
     removeDailyLogDraft(studentId, classroom.id, date)
-    safeSessionRemove(getDailyLogDraftKey(classroom.id, date))
     setOlderDrafts(listDailyLogDrafts(studentId, classroom.id, getTodayInToronto()))
     setOlderConflicts(prev => {
       const next = { ...prev }
@@ -1037,7 +1031,7 @@ export function StudentTodayTab({
   }
 
   const isClassDay = today ? isClassDayOnDate(classDays, today) : true
-  const hasCurrentEntriesSnapshot = entriesSnapshotClassroomId === classroom.id
+  const hasCurrentEntriesSnapshot = entriesSnapshotClassroomId === classroom.id && today === currentTorontoDate
 
   const blockingState = classDaysError && !hasClassDaysSnapshot ? (
     <PageState
@@ -1063,7 +1057,7 @@ export function StudentTodayTab({
         </Button>
       )}
     />
-  ) : loading || classDaysLoading || !hasCurrentEntriesSnapshot ? (
+  ) : loading || (classDaysLoading && !hasClassDaysSnapshot) || !hasCurrentEntriesSnapshot ? (
     <div className="flex justify-center py-12">
       <Spinner size="lg" />
     </div>
@@ -1098,13 +1092,10 @@ export function StudentTodayTab({
     )
   }
 
-  const pastHistoryEntries = classDays
-    .filter(day => day.is_class_day && day.date < today)
-    .sort((left, right) => right.date.localeCompare(left.date))
-    .slice(0, pastHistoryLimit)
-    .map(day => ({
-      date: day.date,
-      entry: historyEntries.find(entry => entry.date === day.date) ?? null,
+  const pastHistoryEntries = entryDates.slice(1)
+    .map(date => ({
+      date,
+      entry: historyEntries.find(entry => entry.date === date) ?? null,
     }))
 
   const todayContent = (

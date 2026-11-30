@@ -21,6 +21,25 @@ function Wrapper({ children }: { children: ReactNode }) {
 }
 
 describe('AppHeader home navigation', () => {
+  it('keeps the mobile drawer tooltip closed on pointer focus and exposes it on keyboard focus', () => {
+    render(<AppHeader initialNow={Date.parse('2026-10-05T16:00:00Z')} onOpenSidebar={vi.fn()} />, { wrapper: Wrapper })
+    const opener = screen.getByRole('button', { name: 'Open classroom navigation' })
+    const matches = opener.matches.bind(opener)
+    let keyboardFocus = false
+    const matchSpy = vi.spyOn(opener, 'matches').mockImplementation(selector =>
+      selector === ':focus-visible' ? keyboardFocus : matches(selector))
+    try {
+      fireEvent.focus(opener)
+      expect(opener).toHaveAttribute('data-state', 'closed')
+      fireEvent.blur(opener)
+      keyboardFocus = true
+      fireEvent.focus(opener)
+      expect(opener).toHaveAttribute('data-state', 'instant-open')
+    } finally {
+      matchSpy.mockRestore()
+    }
+  })
+
   it('keeps account-menu relationships unique across header instances', () => {
     const user = { email: 'teacher@example.com', role: 'teacher' as const }
     render(

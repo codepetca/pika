@@ -657,9 +657,9 @@ describe('POST /api/assignment-docs/[id]/submit', () => {
       is_submitted: true,
       authenticity_score: null,
       authenticity_flags: null,
-      teacher_feedback_draft: null,
-      ai_feedback_suggestion: null,
     }))
+    expect(data.doc).not.toHaveProperty('teacher_feedback_draft')
+    expect(data.doc).not.toHaveProperty('ai_feedback_suggestion')
     expect(data.pal_delivery).toBe('delivered')
     expect(submitAssignmentDocAtomic).toHaveBeenCalledWith(expect.objectContaining({
       assignmentId: 'assign-1',

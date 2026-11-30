@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { POST } from '@/app/api/teacher/course-blueprints/import/route'
 import { COURSE_BLUEPRINT_PACKAGE_MAX_BYTES } from '@/lib/contracts/course-blueprint-package'
+import { encodeFixtureTar, fixtureBundleEntries } from '../../helpers/course-package-tar'
 
 const operationId = '10000000-0000-4000-8000-000000000030'
 const mockImportPlan = vi.fn()
@@ -113,6 +114,26 @@ describe('POST /api/teacher/course-blueprints/import', () => {
 
     expect(response.status).toBe(413)
     expect(mockImportPlan).not.toHaveBeenCalled()
+  })
+
+  it.each([5, 8])('accepts an exact %i MiB valid TAR at the application boundary', async (sizeMiB) => {
+    const archive = new Uint8Array(sizeMiB * 1024 * 1024)
+    // The format permits trailing zero TAR blocks after both terminator blocks.
+    archive.set(encodeFixtureTar(fixtureBundleEntries(validBundle)))
+    mockImportPlan.mockResolvedValueOnce({
+      ok: true, blueprint: { id: 'blueprint-1', title: 'Imported' }, operation_id: operationId, replayed: false,
+    })
+
+    const response = await POST(new NextRequest('http://localhost/api/teacher/course-blueprints/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-tar', 'Idempotency-Key': operationId },
+      body: Buffer.from(archive),
+    }))
+
+    expect(response.status).toBe(201)
+    expect(mockImportPlan).toHaveBeenCalledExactlyOnceWith(
+      'teacher-1', expect.objectContaining({ errors: [] }), { operationId },
+    )
   })
 
   it('maps malformed bounded JSON to a client error', async () => {

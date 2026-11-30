@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  getRecentClassroomTabMetrics,
-  markClassroomTabSwitchReady,
-  markClassroomTabSwitchStart,
-} from '@/lib/classroom-ux-metrics'
+import { startClassroomTabSwitch } from '@/lib/classroom-ux-metrics'
 
 describe('classroom ux tab switch metrics', () => {
   afterEach(() => {
@@ -11,58 +7,83 @@ describe('classroom ux tab switch metrics', () => {
   })
 
   beforeEach(() => {
-    window.__classroomPendingTabMark = null
     window.__classroomTabMetrics = []
+    window.__classroomTabContentMetrics = []
   })
 
-  it('records duration when a matching tab is marked ready', () => {
-    const perfSpy = vi.spyOn(performance, 'now')
-    perfSpy.mockReturnValueOnce(10).mockReturnValueOnce(26)
+  it('separates immediate feedback from committed primary content', () => {
+    vi.spyOn(performance, 'now').mockReturnValueOnce(10).mockReturnValueOnce(26).mockReturnValueOnce(160)
+    const mark = startClassroomTabSwitch('assignments')
 
-    markClassroomTabSwitchStart('assignments')
-    markClassroomTabSwitchReady('assignments')
+    mark.recordFeedback()
+    expect(window.__classroomTabContentMetrics).toEqual([])
+    mark.recordContent('data')
 
-    expect(getRecentClassroomTabMetrics()).toEqual([
-      {
+    const [feedback] = window.__classroomTabMetrics!
+    expect(feedback).toEqual({
+      tab: 'assignments',
+      generation: expect.any(Number),
+      startedAt: 10,
+      feedbackAt: 26,
+      durationMs: 16,
+    })
+    expect(window.__classroomTabContentMetrics).toEqual([{
+      tab: 'assignments',
+      generation: feedback.generation,
+      startedAt: 10,
+      settledAt: 160,
+      durationMs: 150,
+      outcome: 'data',
+    }])
+  })
+
+  it('ignores cancelled and superseded marks even when the destination is the same', () => {
+    const first = startClassroomTabSwitch('assignments')
+    const other = startClassroomTabSwitch('tests')
+    const latest = startClassroomTabSwitch('assignments')
+
+    first.recordFeedback()
+    first.recordContent('data')
+    other.recordContent('data')
+    latest.recordFeedback()
+    latest.recordContent('empty')
+    latest.recordContent('data')
+    latest.recordFeedback()
+
+    const cancelled = startClassroomTabSwitch('calendar')
+    cancelled.cancel()
+    cancelled.recordFeedback()
+    cancelled.recordContent('data')
+
+    expect(window.__classroomTabMetrics).toHaveLength(1)
+    expect(window.__classroomTabContentMetrics).toEqual([
+      expect.objectContaining({
         tab: 'assignments',
-        startedAt: 10,
-        readyAt: 26,
-        durationMs: 16,
-      },
+        generation: window.__classroomTabMetrics![0].generation,
+        outcome: 'empty',
+      }),
     ])
-    expect(window.__classroomPendingTabMark).toBeNull()
   })
 
-  it('ignores ready marks for a different tab', () => {
-    markClassroomTabSwitchStart('attendance')
-    markClassroomTabSwitchReady('gradebook')
-
-    expect(getRecentClassroomTabMetrics()).toEqual([])
-    expect(window.__classroomPendingTabMark).toEqual({ tab: 'attendance', startedAt: expect.any(Number) })
-  })
-
-  it('keeps only the most recent 20 metrics', () => {
-    const nowSpy = vi.spyOn(performance, 'now')
+  it('keeps error outcomes and caps both metric buffers at 20', () => {
     for (let i = 0; i < 21; i += 1) {
-      nowSpy.mockReturnValueOnce(i * 10).mockReturnValueOnce(i * 10 + 3)
-      const tab = `tab-${i}`
-      markClassroomTabSwitchStart(tab)
-      markClassroomTabSwitchReady(tab)
+      const mark = startClassroomTabSwitch(`tab-${i}`)
+      mark.recordFeedback()
+      mark.recordContent('error')
     }
 
-    const metrics = getRecentClassroomTabMetrics()
-    expect(metrics).toHaveLength(20)
-    expect(metrics[0]?.tab).toBe('tab-1')
-    expect(metrics[19]?.tab).toBe('tab-20')
+    expect(window.__classroomTabMetrics).toHaveLength(20)
+    expect(window.__classroomTabContentMetrics).toHaveLength(20)
+    expect(window.__classroomTabMetrics![0].tab).toBe('tab-1')
+    expect(window.__classroomTabContentMetrics![19]).toMatchObject({ tab: 'tab-20', outcome: 'error' })
   })
 
-  it('clamps negative durations to 0 when clock moves backward', () => {
-    const nowSpy = vi.spyOn(performance, 'now')
-    nowSpy.mockReturnValueOnce(100).mockReturnValueOnce(90)
-
-    markClassroomTabSwitchStart('tests')
-    markClassroomTabSwitchReady('tests')
-
-    expect(getRecentClassroomTabMetrics()[0]?.durationMs).toBe(0)
+  it('clamps negative durations to 0 when the clock moves backward', () => {
+    vi.spyOn(performance, 'now').mockReturnValueOnce(100).mockReturnValue(90)
+    const mark = startClassroomTabSwitch('tests')
+    mark.recordFeedback()
+    mark.recordContent('empty')
+    expect(window.__classroomTabMetrics![0].durationMs).toBe(0)
+    expect(window.__classroomTabContentMetrics![0].durationMs).toBe(0)
   })
 })

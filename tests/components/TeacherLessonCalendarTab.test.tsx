@@ -11,6 +11,10 @@ import type { LessonPlan } from '@/types'
 import type { ReactNode } from 'react'
 import { CLASSROOM_ANNOUNCEMENTS_UPDATED_EVENT, TEACHER_ASSIGNMENTS_UPDATED_EVENT } from '@/lib/events'
 import { resetTeacherLessonPlanMutationQueuesForTests } from '@/lib/teacher-lesson-plan-mutation-queue'
+import { calendarRecoveryScope, readCalendarRecoveryDrafts } from '@/lib/lesson-calendar-recovery'
+
+const LARGE_LESSON = 'é'.repeat(35 * 1024)
+const LARGE_MARKDOWN = `## 2025-01-06\n${LARGE_LESSON}`
 
 const sidebarState = vi.hoisted(() => ({
   isOpen: false,
@@ -80,6 +84,9 @@ vi.mock('@/components/LessonCalendar', () => ({
       <button type="button" onClick={() => onContentChange?.('2025-01-07', 'Second date lesson')}>
         Edit second date
       </button>
+      <button type="button" onClick={() => onContentChange?.('2025-01-06', LARGE_LESSON)}>
+        Edit large lesson
+      </button>
     </div>
   ),
   CalendarViewMode: {},
@@ -125,6 +132,7 @@ describe('TeacherLessonCalendarTab', () => {
   let fetchMock: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
+    window.localStorage.clear()
     resetTeacherLessonPlanMutationQueuesForTests()
     invalidateTeacherLessonPlansForClassroom(classroom.id)
     invalidateCachedJSON(`teacher-tests:${classroom.id}`)
@@ -153,6 +161,169 @@ describe('TeacherLessonCalendarTab', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it.each(['inline', 'bulk'] as const)('saves and reloads a 70 KiB %s lesson through foreground fetch', async (editor) => {
+    const recoveryUserId = `foreground-${editor}`
+    let savedLesson = lessonPlan()
+    let sidebar: CalendarSidebarState | null = null
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body))
+        savedLesson = lessonPlan({ content_markdown: body.content_markdown ?? body.plans[0].content_markdown })
+        return { ok: true, json: async () => ({ lesson_plan: savedLesson, lesson_plans: [savedLesson] }) }
+      }
+      return { ok: true, json: async () => ({ lesson_plans: [savedLesson] }) }
+    })
+
+    sidebarState.isOpen = editor === 'bulk'
+    const view = render(
+      <TeacherLessonCalendarTab classroom={classroom} recoveryUserId={recoveryUserId} showTests={false}
+        onSidebarStateChange={state => { sidebar = state }} />,
+      { wrapper: Wrapper },
+    )
+    await waitFor(() => expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-lesson-content', 'Original lesson'))
+
+    if (editor === 'inline') {
+      vi.useFakeTimers()
+      fireEvent.click(screen.getByRole('button', { name: 'Edit large lesson' }))
+      await act(async () => vi.advanceTimersByTimeAsync(10_000))
+      vi.useRealTimers()
+    } else {
+      await waitFor(() => expect(sidebar?.markdownContent).toContain('Original lesson'))
+      act(() => sidebar!.onMarkdownChange(LARGE_MARKDOWN))
+      await act(async () => sidebar!.onSave())
+    }
+
+    const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')
+    expect(writes).toHaveLength(1)
+    expect(writes[0][1].keepalive).toBeUndefined()
+    expect(new TextEncoder().encode(String(writes[0][1].body)).byteLength).toBeGreaterThan(70 * 1024)
+    expect(readCalendarRecoveryDrafts(calendarRecoveryScope(recoveryUserId, classroom.id))).toEqual([])
+    view.unmount()
+    render(<TeacherLessonCalendarTab classroom={classroom} recoveryUserId={recoveryUserId} showTests={false} />, { wrapper: Wrapper })
+    await waitFor(() => expect(screen.getByTestId('lesson-calendar').getAttribute('data-lesson-content')).toBe(LARGE_LESSON))
+  })
+
+  it('keeps an oversized pending inline edit for its owner and classroom without replay on reopen', async () => {
+    const recoveryUserId = 'inline-recovery-owner'
+    const saveAttempt = deferred<{ ok: boolean; status: number }>()
+    let savedLesson = lessonPlan()
+    const writes: RequestInit[] = []
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        writes.push(init)
+        return saveAttempt.promise
+      }
+      return { ok: true, json: async () => ({ lesson_plans: [savedLesson] }) }
+    })
+
+    const options = { wrapper: Wrapper }
+    const renderCalendar = (ownerId: string, currentClassroom = classroom) => render(
+      <TeacherLessonCalendarTab classroom={currentClassroom} recoveryUserId={ownerId} showTests={false} />,
+      options,
+    )
+    const priorVisit = renderCalendar(recoveryUserId)
+    await waitFor(() => expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-lesson-content', 'Original lesson'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit large lesson' }))
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
+    expect(writes).toHaveLength(0)
+    priorVisit.unmount()
+    await waitFor(() => expect(writes).toHaveLength(1)) // Foreground flush for in-app navigation.
+    expect(writes[0].keepalive).toBeUndefined()
+    resetTeacherLessonPlanMutationQueuesForTests()
+    savedLesson = lessonPlan({ content_markdown: 'Later server edit' })
+    invalidateTeacherLessonPlansForClassroom(classroom.id)
+
+    const otherTeacher = renderCalendar('another-teacher')
+    await screen.findByTestId('lesson-calendar')
+    expect(screen.queryByRole('button', { name: 'Review recovered edits' })).not.toBeInTheDocument()
+    otherTeacher.unmount()
+
+    const otherClassroom = renderCalendar(recoveryUserId, { ...classroom, id: 'another-classroom' })
+    await screen.findByTestId('lesson-calendar')
+    expect(screen.queryByRole('button', { name: 'Review recovered edits' })).not.toBeInTheDocument()
+    otherClassroom.unmount()
+
+    renderCalendar(recoveryUserId)
+    await waitFor(() => expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-lesson-content', 'Later server edit'))
+    const review = screen.getByRole('button', { name: 'Review recovered edits' })
+    review.focus()
+    fireEvent.click(review)
+    const dialog = screen.getByRole('dialog', { name: 'Recovered Calendar edits' })
+    expect(screen.getByRole('region', { name: 'Lesson for 2025-01-06' }).textContent).toBe(LARGE_LESSON)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(review).toHaveFocus()
+    expect(writes).toHaveLength(1)
+
+    const reportError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await act(async () => saveAttempt.resolve({ ok: false, status: 503 }))
+    reportError.mockRestore()
+  })
+
+  it('restores an unsubmitted bulk draft to the same owner for an explicit Save', async () => {
+    const recoveryUserId = 'bulk-draft-owner'
+    let sidebar: CalendarSidebarState | null = null
+    fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ lesson_plans: [lessonPlan()] }) }))
+    sidebarState.isOpen = true
+    const renderCalendar = () => render(
+      <TeacherLessonCalendarTab classroom={classroom} recoveryUserId={recoveryUserId} showTests={false}
+        onSidebarStateChange={state => { sidebar = state }} />,
+      { wrapper: Wrapper },
+    )
+
+    const previousVisit = renderCalendar()
+    await waitFor(() => expect(sidebar?.markdownContent).toContain('Original lesson'))
+    act(() => sidebar!.onMarkdownChange(LARGE_MARKDOWN))
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
+    previousVisit.unmount()
+    sidebar = null
+
+    renderCalendar()
+    await waitFor(() => expect(sidebar?.markdownContent).toBe(LARGE_MARKDOWN))
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(0)
+    await act(async () => sidebar!.onSave())
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
+    expect(readCalendarRecoveryDrafts(calendarRecoveryScope(recoveryUserId, classroom.id))).toEqual([])
+  })
+
+  it('keeps an unconfirmed submitted bulk edit as a review copy without replay or writable restoration', async () => {
+    const recoveryUserId = 'submitted-bulk-owner'
+    const previousSave = deferred<{ ok: boolean; json: () => Promise<{ error: string }> }>()
+    let sidebar: CalendarSidebarState | null = null
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => init?.method === 'PUT'
+      ? previousSave.promise
+      : { ok: true, json: async () => ({ lesson_plans: [lessonPlan({ content_markdown: 'Server lesson' })] }) })
+    sidebarState.isOpen = true
+    const renderCalendar = () => render(
+      <TeacherLessonCalendarTab classroom={classroom} recoveryUserId={recoveryUserId} showTests={false}
+        onSidebarStateChange={state => { sidebar = state }} />,
+      { wrapper: Wrapper },
+    )
+
+    const previousVisit = renderCalendar()
+    await waitFor(() => expect(sidebar?.markdownContent).toContain('Server lesson'))
+    act(() => sidebar!.onMarkdownChange(LARGE_MARKDOWN))
+    let saving!: Promise<void>
+    act(() => { saving = sidebar!.onSave() })
+    const writes = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
+    expect(writes()).toHaveLength(1)
+    previousVisit.unmount()
+    sidebar = null
+
+    renderCalendar()
+    await waitFor(() => expect(sidebar?.markdownContent).toContain('Server lesson'))
+    fireEvent.click(screen.getByRole('button', { name: 'Review recovered edits' }))
+    expect(screen.getByRole('region', { name: 'Calendar Markdown draft' }).textContent).toBe(LARGE_MARKDOWN)
+    expect(screen.queryByRole('button', { name: 'Open Markdown editor' })).not.toBeInTheDocument()
+    expect(writes()).toHaveLength(1)
+    await act(async () => {
+      previousSave.resolve({ ok: false, json: async () => ({ error: 'Save unconfirmed' }) })
+      await saving
+    })
   })
 
   it.each([

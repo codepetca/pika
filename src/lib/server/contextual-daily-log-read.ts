@@ -43,8 +43,9 @@ export async function readContextualDailyLogs(input: {
   actorId: string
   classroomId: string | null
   limit: number | null
+  dates?: readonly string[]
 }) {
-  const { supabase, actorId, limit } = input
+  const { supabase, actorId, limit, dates } = input
   const requestedId = input.classroomId === null ? null : uuid.safeParse(input.classroomId)
   if (requestedId && !requestedId.success) throw new ApiError(400, 'Invalid classroom identifier')
   const classroomId = requestedId?.success ? requestedId.data.toLowerCase() : null
@@ -61,12 +62,14 @@ export async function readContextualDailyLogs(input: {
     .is('classroom.archived_at', null)
     .neq('classroom.teacher_id', actorId)
   if (classroomId !== null) query = query.eq('classroom_id', classroomId)
+  if (dates) query = query.in('date', dates)
   if (limit !== null) query = query.limit(limit)
   const { data, error } = await query.order('date', { ascending: false })
   const rows = z.array(readRowSchema).safeParse(data)
   if (error || !rows.success || rows.data.some((row) => (
     row.student_id !== actorId
     || (classroomId !== null && row.classroom_id !== classroomId)
+    || (dates !== undefined && !dates.includes(row.date))
     || row.classroom.id !== row.classroom_id
     || row.classroom.teacher_id === actorId
     || row.classroom.membership.some((membership) => (

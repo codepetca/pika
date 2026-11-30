@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServiceRoleClient } from '@/lib/supabase'
+import { logServerError } from '@/lib/server/diagnostics'
 import { isOnTime, getTodayInToronto } from '@/lib/timezone'
 import { assertStudentCanAccessClassroom } from '@/lib/server/classrooms'
 import {
@@ -24,7 +25,7 @@ import {
   verifyContextualDailyLogPostPreimage,
 } from '@/lib/server/contextual-daily-log-save'
 import type { TiptapContent } from '@/types'
-import { dailyLogPostSchema, dailyLogPatchSchema, DAILY_LOG_MAX_WIRE_BYTES, withinDailyLogWireLimit } from '@/lib/validations/daily-log'
+import { dailyLogPostSchema, dailyLogPatchSchema, dailyLogReadDateSelectionSchema, DAILY_LOG_MAX_WIRE_BYTES, withinDailyLogWireLimit } from '@/lib/validations/daily-log'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -55,7 +56,7 @@ async function verifyClassDay(
     .single()
 
   if (classDayError && classDayError.code !== 'PGRST116') {
-    console.error('Error fetching class day:', classDayError)
+    logServerError('daily_log.class_day', classDayError)
     return {
       ok: false,
       response: NextResponse.json({ error: 'Failed to validate class day' }, { status: 500 }),
@@ -101,14 +102,19 @@ async function legacyDailyLogConflict(
 /**
  * GET /api/student/entries?classroom_id=xxx&limit=<n>
  * Fetches entries for the current student (most recent first).
+ * A classroom read can optionally select up to eleven dates with repeated date parameters.
  */
 export const GET = withErrorHandler('GetStudentEntries', async (request, context) => {
   const readAccess = await authorizeDailyLogReadActor()
   const user = readAccess.user
-  const supabase = getServiceRoleClient()
 
   const { searchParams } = new URL(request.url)
-  const classroomId = searchParams.get('classroom_id')
+  const rawClassroomId = searchParams.get('classroom_id')
+  const requestedDates = searchParams.getAll('date')
+  const dateSelection = requestedDates.length > 0
+    ? dailyLogReadDateSelectionSchema.parse({ classroom_id: rawClassroomId, dates: requestedDates })
+    : null
+  const classroomId = dateSelection?.classroom_id ?? rawClassroomId
   const limitParam = searchParams.get('limit')
 
   let limit: number | null = classroomId ? null : DEFAULT_BROAD_ENTRIES_LIMIT
@@ -119,8 +125,9 @@ export const GET = withErrorHandler('GetStudentEntries', async (request, context
     }
   }
 
+  const supabase = getServiceRoleClient()
   if (readAccess.mode === 'contextual') {
-    const entries = await readContextualDailyLogs({ supabase, actorId: user.id, classroomId, limit })
+    const entries = await readContextualDailyLogs({ supabase, actorId: user.id, classroomId, limit, dates: dateSelection?.dates })
     return NextResponse.json({ entries })
   }
 
@@ -146,7 +153,7 @@ export const GET = withErrorHandler('GetStudentEntries', async (request, context
       .is('classrooms.archived_at', null)
 
     if (enrollmentError) {
-      console.error('Error fetching classrooms:', enrollmentError)
+      logServerError('daily_log.enrollments', enrollmentError)
       return NextResponse.json(
         { error: 'Failed to fetch entries' },
         { status: 500 }
@@ -161,6 +168,7 @@ export const GET = withErrorHandler('GetStudentEntries', async (request, context
     query = query.in('classroom_id', classroomIds)
   }
 
+  if (dateSelection) query = query.in('date', dateSelection.dates)
   if (limit !== null) {
     query = query.limit(limit)
   }
@@ -168,7 +176,7 @@ export const GET = withErrorHandler('GetStudentEntries', async (request, context
   const { data: entries, error } = await query.order('date', { ascending: false })
 
   if (error) {
-    console.error('Error fetching entries:', error)
+    logServerError('daily_log.read', error)
     return NextResponse.json(
       { error: 'Failed to fetch entries' },
       { status: 500 }
@@ -277,7 +285,7 @@ export const POST = withErrorHandler('PostStudentEntry', async (request, context
     .single()
 
   if (existingError && existingError.code !== 'PGRST116') {
-    console.error('Error fetching existing entry:', existingError)
+    logServerError('daily_log.preimage', existingError)
     return NextResponse.json(
       { error: 'Failed to fetch entry' },
       { status: 500 }
@@ -342,7 +350,7 @@ export const POST = withErrorHandler('PostStudentEntry', async (request, context
       .maybeSingle()
 
     if (error) {
-      console.error('Error updating entry:', error)
+      logServerError('daily_log.update', error)
       return NextResponse.json(
         { error: 'Failed to update entry' },
         { status: 500 }
@@ -369,7 +377,7 @@ export const POST = withErrorHandler('PostStudentEntry', async (request, context
 
     if (error) {
       if (error.code === '23505') return legacyDailyLogConflict(supabase, user.id, classroom_id, date)
-      console.error('Error creating entry:', error)
+      logServerError('daily_log.create', error)
       return NextResponse.json(
         { error: 'Failed to create entry' },
         { status: 500 }
@@ -428,7 +436,7 @@ export const PATCH = withErrorHandler('PatchStudentEntry', async (request, conte
   const { data: existing, error: existingError } = await entryQuery.single()
 
   if (existingError && existingError.code !== 'PGRST116') {
-    console.error('Error fetching entry:', existingError)
+    logServerError('daily_log.preimage', existingError)
     return NextResponse.json(
       { error: 'Failed to fetch entry' },
       { status: 500 }
@@ -599,7 +607,7 @@ export const PATCH = withErrorHandler('PatchStudentEntry', async (request, conte
 
     if (error) {
       if (error.code === '23505') return legacyDailyLogConflict(supabase, user.id, classroom_id, date)
-      console.error('Error creating entry:', error)
+      logServerError('daily_log.create', error)
       return NextResponse.json(
         { error: 'Failed to create entry' },
         { status: 500 }
@@ -686,7 +694,7 @@ export const PATCH = withErrorHandler('PatchStudentEntry', async (request, conte
         : undefined
       return NextResponse.json({ entry: result.entry, pal_delivery: palDelivery })
     } catch (error) {
-      console.error('Error updating entry with Pal outbox:', error)
+      logServerError('daily_log.update_outbox', error)
       return NextResponse.json(
         { error: 'Failed to update entry' },
         { status: 500 },
@@ -708,7 +716,7 @@ export const PATCH = withErrorHandler('PatchStudentEntry', async (request, conte
     .maybeSingle()
 
   if (error) {
-    console.error('Error updating entry:', error)
+    logServerError('daily_log.update', error)
     return NextResponse.json(
       { error: 'Failed to update entry' },
       { status: 500 }
