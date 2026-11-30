@@ -72,14 +72,18 @@ it('does not discard local answers or adopt a refreshed revision during an activ
 })
 
 it('does not submit after the required final draft save fails', async () => {
-  fetchMock.mockResolvedValueOnce({ ok:false, status:500, json:async () => ({error:'Save unavailable'}) })
+  fetchMock
+    .mockResolvedValueOnce({ ok:false, status:500, json:async () => ({error:'Save unavailable'}) })
+    .mockResolvedValueOnce(Response.json({ attempt: { draft_revision: 41, responses: {}, is_submitted: false } }))
   const onSubmitted = vi.fn()
   render(<StudentTestForm testId="revision-submit-failure" questions={questions} initialDraftRevision={41} enableDraftAutosave onSubmitted={onSubmitted} />)
   fireEvent.change(screen.getByRole('textbox'), { target:{value:'Final answer'} })
   fireEvent.click(screen.getByRole('button', {name:'Submit'}))
   await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Submit'})) })
-  expect(fetchMock).toHaveBeenCalledTimes(1)
-  expect(fetchMock.mock.calls[0][0]).toContain('/attempt')
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(fetchMock.mock.calls[0][1].method).toBe('PATCH')
+  expect(fetchMock.mock.calls[1][0]).toContain('/attempt')
+  expect(fetchMock.mock.calls[1][1]).toMatchObject({ cache: 'no-store' })
   expect(onSubmitted).not.toHaveBeenCalled()
   expect(screen.getByRole('textbox')).toHaveValue('Final answer')
   expect(screen.getByRole('alert')).toHaveTextContent('Save unavailable')
@@ -97,19 +101,93 @@ it('flushes the latest pending draft with a blur save on genuine unmount', async
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
-it('forces a final draft save before submission even when the answer was already autosaved', async () => {
-  fetchMock.mockResolvedValueOnce(response(42)).mockResolvedValueOnce(response(43)).mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) })
+it('waits for an uncertain write to settle before saving a reverted answer', async () => {
+  const original = { q1: { question_type: 'open_response' as const, response_text: 'Original' } }
+  const earlier = { q1: { question_type: 'open_response' as const, response_text: 'Earlier edit' } }
+  const attempt = (draft_revision: number, responses: typeof original) =>
+    Response.json({ attempt: { draft_revision, responses, is_submitted: false } })
+  let loseEarlier!: (error: Error) => void
+  let acknowledgeLatest!: (value: ReturnType<typeof response>) => void
+  fetchMock
+    .mockReturnValueOnce(new Promise((_resolve, reject) => { loseEarlier = reject }))
+    .mockResolvedValueOnce(attempt(41, original))
+    .mockResolvedValueOnce(attempt(41, original))
+    .mockResolvedValueOnce(Response.json({ error_code: 'test_attempt_revision_conflict' }, { status: 409 }))
+    .mockResolvedValueOnce(attempt(42, earlier))
+    .mockReturnValueOnce(new Promise(resolve => { acknowledgeLatest = resolve }))
+  render(<StudentTestForm testId="revision-reverted" questions={questions} initialDraftRevision={41}
+    initialResponses={original} enableDraftAutosave onSubmitted={vi.fn()} />)
+  const textbox = screen.getByRole('textbox')
+  const status = screen.getByTestId('student-test-autosave-status')
+  fireEvent.change(textbox, { target: { value: 'Earlier edit' } })
+  await act(() => vi.advanceTimersByTimeAsync(5000))
+  fireEvent.change(textbox, { target: { value: 'Original' } })
+  await act(async () => { loseEarlier(new TypeError('Network error')) })
+  expect(status).toHaveTextContent('Unsaved changes')
+  await act(() => vi.advanceTimersByTimeAsync(15000))
+  expect(fetchMock.mock.calls.map(([, options]) => options.method)).toEqual(['PATCH', 'GET', 'GET', 'PATCH', 'GET', 'PATCH'])
+  expect(bodyAt(fetchMock, 3)).toEqual(bodyAt(fetchMock, 0))
+  expect(bodyAt(fetchMock, 5)).toMatchObject({ expected_revision: 42, responses: original })
+  expect(textbox).toHaveValue('Original')
+  expect(status).toHaveTextContent('Saving')
+  await act(async () => { acknowledgeLatest(response(43)) })
+  expect(status).toHaveTextContent(/^Saved$/)
+})
+
+it('settles the earlier save and flushes the reverted answer when the form unmounts', async () => {
+  const original = { q1: { question_type: 'open_response' as const, response_text: 'Original' } }
+  const current = () => Response.json({ attempt: { draft_revision: 41, responses: original, is_submitted: false } })
+  let loseEarlier!: (error: Error) => void
+  fetchMock
+    .mockReturnValueOnce(new Promise((_resolve, reject) => { loseEarlier = reject }))
+    .mockImplementationOnce(current)
+    .mockImplementationOnce(current)
+    .mockResolvedValueOnce(response(42))
+    .mockResolvedValueOnce(response(43))
+  const view = render(<StudentTestForm testId="revision-unmount-reverted" questions={questions} initialDraftRevision={41}
+    initialResponses={original} enableDraftAutosave onSubmitted={vi.fn()} />)
+  const textbox = screen.getByRole('textbox')
+  fireEvent.change(textbox, { target: { value: 'Earlier edit' } })
+  await act(() => vi.advanceTimersByTimeAsync(5000))
+  fireEvent.change(textbox, { target: { value: 'Original' } })
+  await act(async () => {
+    view.unmount()
+    loseEarlier(new TypeError('Network error'))
+  })
+  expect(fetchMock.mock.calls.map(([, options]) => options.method)).toEqual(['PATCH', 'GET', 'GET', 'PATCH', 'PATCH'])
+  expect(bodyAt(fetchMock, 3)).toEqual(bodyAt(fetchMock, 0))
+  expect(bodyAt(fetchMock, 4)).toMatchObject({ expected_revision: 42, responses: original, trigger: 'blur' })
+})
+
+it('keeps the latest answer and stops recovery when a different revision was saved', async () => {
+  fetchMock
+    .mockRejectedValueOnce(new TypeError('Network error'))
+    .mockResolvedValueOnce(Response.json({ attempt: {
+      draft_revision: 42, responses: { q1: { question_type: 'open_response', response_text: 'Other tab' } }, is_submitted: false,
+    } }))
+  render(<StudentTestForm testId="revision-lost-peer" questions={questions} initialDraftRevision={41}
+    enableDraftAutosave onSubmitted={vi.fn()} />)
+  const textbox = screen.getByRole('textbox')
+  fireEvent.change(textbox, { target: { value: 'My answer' } })
+  await act(() => vi.advanceTimersByTimeAsync(20000))
+  expect(fetchMock.mock.calls.map(([, options]) => options.method)).toEqual(['PATCH', 'GET'])
+  expect(textbox).toHaveValue('My answer')
+  expect(screen.getByTestId('student-test-autosave-status')).toHaveTextContent('Save conflict')
+  expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
+})
+
+it('submits an already acknowledged draft without another save', async () => {
+  fetchMock.mockResolvedValueOnce(response(42)).mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) })
   const onSubmitted = vi.fn()
   render(<StudentTestForm testId="revision-submit-success" questions={questions} initialDraftRevision={41} enableDraftAutosave onSubmitted={onSubmitted} />)
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Final answer' } })
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
   await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Submit' })) })
-  expect(fetchMock).toHaveBeenCalledTimes(3)
-  expect(fetchMock.mock.calls[1][0]).toContain('/attempt')
-  expect(bodyAt(fetchMock, 1)).toMatchObject({ trigger: 'blur', expected_revision: 42 })
-  expect(fetchMock.mock.calls[2][0]).toContain('/respond')
-  expect(bodyAt(fetchMock, 2)).toMatchObject({ expected_revision: 43 })
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(fetchMock.mock.calls[0][0]).toContain('/attempt')
+  expect(fetchMock.mock.calls[1][0]).toContain('/respond')
+  expect(bodyAt(fetchMock, 1)).toMatchObject({ expected_revision: 42 })
   expect(onSubmitted).toHaveBeenCalledTimes(1)
 })
 

@@ -1,14 +1,15 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadAssignmentListReviewedMigrations } from '../../scripts/contextual-assignment-list-proof-platform'
 import { validateLifecycleServicesReviewedMigrations } from '../../scripts/lifecycle-services-reviewed-migrations'
+import { createHistorical332PreflightRepository } from '../helpers/historical-reviewed-332'
 
 const runner = readFileSync('scripts/check-repolight-analysis-access-database.sh', 'utf8')
 
 describe('RepoLight offline replay source boundary', () => {
-  it.each([['233', false], ['234', true], ['295', true], ['296', true], ['297', true], ['298', true], ['299', true], ['300', true], ['301', true], ['302', true], ['303', true], ['304', true], ['305', true], ['306', true], ['307', true], ['308', true], ['309', true], ['310', true], ['311', true], ['312', true], ['313', true], ['314', true], ['315', true], ['316', true], ['317', true], ['318', true], ['319', true], ['320', true], ['321', true], ['322', true], ['323', true], ['324', true], ['325', true], ['326', true], ['327', true], ['328', true], ['329', true], ['330', true], ['331', true], ['332', true], ['333', false], ['x', false]])(
+  it.each([['233', false], ['234', true], ['295', true], ['296', true], ['297', true], ['298', true], ['299', true], ['300', true], ['301', true], ['302', true], ['303', true], ['304', true], ['305', true], ['306', true], ['307', true], ['308', true], ['309', true], ['310', true], ['311', true], ['312', true], ['313', true], ['314', true], ['315', true], ['316', true], ['317', true], ['318', true], ['319', true], ['320', true], ['321', true], ['322', true], ['323', true], ['324', true], ['325', true], ['326', true], ['327', true], ['328', true], ['329', true], ['330', true], ['331', true], ['332', true], ['333', true], ['334', true], ['335', true], ['336', false], ['x', false]])(
     'admits source version %s: %s', (version, accepted) => {
       const start = runner.indexOf('[[ "$source_version" =~')
       const end = runner.indexOf('pnpm --dir "$root"', start)
@@ -21,11 +22,18 @@ describe('RepoLight offline replay source boundary', () => {
     },
   )
 
-  it('runs the actual preflight on the current inventory and gates billing proofs at their migrations', () => {
+  it('accepts historical332 and current335 preflights and gates billing proofs at their migrations', () => {
     const command = runner.match(/^pnpm --dir "\$root" exec tsx -e "([^"\n]+)"$/m)?.[1]
     expect(command).toBeDefined()
     const result = spawnSync(join(process.cwd(), 'node_modules/.bin/tsx'), ['-e', command!], { encoding: 'utf8' })
     expect(result.status, result.stderr).toBe(0)
+    const historical = createHistorical332PreflightRepository(process.cwd(), loadAssignmentListReviewedMigrations(process.cwd()))
+    try {
+      const accepted = spawnSync(join(process.cwd(), 'node_modules/.bin/tsx'), ['-e', command!], {
+        encoding: 'utf8', cwd: historical.repository,
+      })
+      expect(accepted.status, accepted.stderr).toBe(0)
+    } finally { historical.dispose() }
     expect(runner).toMatch(/if \(\(10#\$replay_version >= 303\)\); then\n  if ! sql < "\$root\/scripts\/check-billing-renewal-pending-database.sql"/)
     expect(runner).toMatch(/if \(\(10#\$replay_version >= 304\)\); then\n  if ! sql < "\$root\/scripts\/check-billing-expiry-conflicts-database.sql"/)
     expect(runner).toMatch(/if \(\(10#\$replay_version >= 307\)\); then\n  if ! sql < "\$root\/scripts\/check-billing-scheduled-plan-change-admission-database.sql"/)
@@ -44,6 +52,45 @@ describe('RepoLight offline replay source boundary', () => {
     }
   }, 60_000)
 
+  it.each([333, 334, 335].flatMap(version => ['tampered', 'renamed', ...(version < 335 ? ['missing'] : [])].map(defect => ({ version, defect }))))(
+    'rejects $defect migration $version before any clone', ({ version, defect }) => {
+      const inventory = loadAssignmentListReviewedMigrations(process.cwd())
+      const fixture = createHistorical332PreflightRepository(process.cwd(), inventory)
+      try {
+        for (const migration of inventory.slice(332)) {
+          copyFileSync(join(process.cwd(), 'supabase/migrations', migration.name), join(fixture.repository, 'supabase/migrations', migration.name))
+        }
+        const file = join(fixture.repository, 'supabase/migrations', inventory[version - 1].name)
+        if (defect === 'tampered') appendFileSync(file, '\n-- unreviewed substitution\n')
+        if (defect === 'renamed') renameSync(file, join(fixture.repository, 'supabase/migrations', `${version}_unknown.sql`))
+        if (defect === 'missing') rmSync(file)
+        const command = runner.match(/^pnpm --dir "\$root" exec tsx -e "([^"\n]+)"$/m)?.[1]
+        expect(command).toBeDefined()
+        const result = spawnSync(join(process.cwd(), 'node_modules/.bin/tsx'), ['-e', command!], {
+          encoding: 'utf8', cwd: fixture.repository,
+        })
+        expect(result.status, result.stderr).not.toBe(0)
+      } finally { fixture.dispose() }
+    }, 60_000,
+  )
+
+  it('rejects an unknown contiguous336 successor before any clone', () => {
+    const inventory = loadAssignmentListReviewedMigrations(process.cwd())
+    const fixture = createHistorical332PreflightRepository(process.cwd(), inventory)
+    try {
+      for (const migration of inventory.slice(332)) {
+        copyFileSync(join(process.cwd(), 'supabase/migrations', migration.name), join(fixture.repository, 'supabase/migrations', migration.name))
+      }
+      writeFileSync(join(fixture.repository, 'supabase/migrations/336_unknown.sql'), 'select 1;\n')
+      const command = runner.match(/^pnpm --dir "\$root" exec tsx -e "([^"\n]+)"$/m)?.[1]
+      expect(command).toBeDefined()
+      const result = spawnSync(join(process.cwd(), 'node_modules/.bin/tsx'), ['-e', command!], {
+        encoding: 'utf8', cwd: fixture.repository,
+      })
+      expect(result.status, result.stderr).not.toBe(0)
+    } finally { fixture.dispose() }
+  })
+
   it('checks the exact reviewed 296/297 bytes and leaves platform schemas outside their scope', () => {
     const chain = loadAssignmentListReviewedMigrations(process.cwd()).slice(0, 297)
     expect(runner).toContain('validateDisposableBillingReplayMigrations(migrations)')
@@ -54,6 +101,14 @@ describe('RepoLight offline replay source boundary', () => {
       const changed = chain.map(entry => ({ ...entry }))
       changed[index].sql += '\n'
       expect(() => validateLifecycleServicesReviewedMigrations(changed)).toThrow()
+    }
+  })
+
+  it('keeps the333–335 platform-source extension inside application schemas', () => {
+    const inventory = loadAssignmentListReviewedMigrations(process.cwd())
+    for (const migration of inventory.slice(332, 335)) {
+      expect(migration.sql).not.toMatch(/\b(?:auth|storage)\s*\./i)
+      expect(migration.sql).not.toMatch(/\b(?:create|alter|drop)\s+schema\s+(?:auth|storage)\b/i)
     }
   })
 })

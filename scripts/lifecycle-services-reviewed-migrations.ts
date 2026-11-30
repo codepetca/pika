@@ -88,7 +88,7 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
   validateLifecycleServicesReviewedMigrations(migrations.slice(0, 301))
   if (migrations.length <= 301) return
 
-  assert([303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332].includes(migrations.length), 'Expected a complete billing replay through migration 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331 or 332')
+  assert([303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335].includes(migrations.length), 'Expected a complete reviewed disposable replay through migration 335')
   assert.equal(createHash('sha256').update(JSON.stringify(disposableBillingReplayTail)).digest('hex'),
     '34300b3689fb206fba1ec60296d184c32024cdf2466e690ad9c4b0fb2821b80d', 'Unreviewed billing replay seal')
   assert.equal(disposableBillingReplayTail.length, 6)
@@ -156,10 +156,22 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
     assert.equal(createHash('sha256').update(migration.sql).digest('hex'), sha256)
   }
 
-  if (migrations.length === 332) {
+  if (migrations.length >= 332) {
     const migration = migrations[331]
     const sha256 = '75e74edf380dd1a7c308159ca3a12571731433ecd8fa924c2a549771cc01ed13'
     assert.equal(migration.name, '332_allow_started_test_title_corrections.sql')
+    assert.equal(migration.sha256, sha256)
+    assert.equal(createHash('sha256').update(migration.sql).digest('hex'), sha256)
+  }
+  // These service-only Test functions add no tables or lifecycle activation.
+  for (const [index, name, sha256] of [
+    [332, '333_contextual_test_member_session_read.sql', '954100a80e95af4f5e85817d4e76895c769affd6eeccdeb1c0a786cf8a4af484'],
+    [333, '334_contextual_test_self_mutation.sql', 'aabbf346902c933a1e0de7393b2a4a4ca28c248917fbb51f4c5cb8947c425c92'],
+    [334, '335_contextual_test_save_with_history.sql', 'fa06eb91ff0118d5e9363b00d18eedfb036dfcb332e97febd6d89edb7a63ce62'],
+  ] as const) {
+    if (migrations.length <= index) continue
+    const migration = migrations[index]
+    assert.equal(migration.name, name)
     assert.equal(migration.sha256, sha256)
     assert.equal(createHash('sha256').update(migration.sql).digest('hex'), sha256)
   }
