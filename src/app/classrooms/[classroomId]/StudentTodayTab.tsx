@@ -74,6 +74,8 @@ function resolveEntryContent(entry: Entry | null): TiptapContent {
 
 const DAILY_LOG_TITLE = 'Daily Log'
 
+type ClassroomAccessState = { denied: boolean }
+type QueuedSave = { content: string; access: ClassroomAccessState | undefined }
 
 interface StudentTodayTabProps {
   classroom: Classroom
@@ -154,7 +156,7 @@ function StudentTodayWorkspace({
   const throttledSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const lastSaveAttemptAtRef = useRef(0)
   const saveQueuesByDateRef = useRef(new Map<string, Promise<void>>())
-  const queuedContentByDateRef = useRef(new Map<string, string>())
+  const queuedContentByDateRef = useRef(new Map<string, QueuedSave>())
   const saveInFlightDatesRef = useRef(new Set<string>())
   const initialSaveRequestedRef = useRef(false)
   const olderDraftAttemptsRef = useRef(new Set<string>())
@@ -174,7 +176,7 @@ function StudentTodayWorkspace({
   const currentClassroomIdRef = useRef(classroom.id)
   const entriesSnapshotClassroomIdRef = useRef<string | null>(null)
   const entriesSnapshotDateRef = useRef<string | null>(null)
-  const classroomAccessRef = useRef(new Map<string, { denied: boolean }>())
+  const classroomAccessRef = useRef(new Map<string, ClassroomAccessState>())
   const conflictEntryRef = useRef<Entry | null>(null)
   const provisionalReadConflictRef = useRef(false)
   const resumeAfterOwnAcknowledgementRef = useRef(false)
@@ -814,28 +816,27 @@ function StudentTodayWorkspace({
       : readDailyLogDraft(studentId, classroom.id, entryDate)?.content
     if (!requestedContent) return
     const requestedContentStr = JSON.stringify(requestedContent)
-    if (queuedContentByDateRef.current.get(saveKey) === requestedContentStr) return
-    queuedContentByDateRef.current.set(saveKey, requestedContentStr)
+    const queued = queuedContentByDateRef.current.get(saveKey)
+    if (queued && queued.access === access && queued.content === requestedContentStr) return
+    const marker = { content: requestedContentStr, access }
+    queuedContentByDateRef.current.set(saveKey, marker)
     const previousSave = saveQueuesByDateRef.current.get(saveKey) ?? Promise.resolve()
     const nextSave = previousSave.catch(() => undefined).then(async () => {
       if (!mountedRef.current || classroomAccessRef.current.get(classroom.id) !== access) return
       const latest = isCurrentEditor()
         ? pendingContentRef.current
         : readDailyLogDraft(studentId, classroom.id, entryDate)?.content
-      if (!latest) {
-        if (queuedContentByDateRef.current.get(saveKey) === requestedContentStr) {
-          queuedContentByDateRef.current.delete(saveKey)
-        }
-        return
-      }
+      if (!latest) return
       saveInFlightDatesRef.current.add(saveKey)
       try {
         await saveContent(latest, entryDate)
       } finally {
         saveInFlightDatesRef.current.delete(saveKey)
-        if (queuedContentByDateRef.current.get(saveKey) === requestedContentStr) {
-          queuedContentByDateRef.current.delete(saveKey)
-        }
+      }
+    }).finally(() => {
+      // Every retired attempt releases its own marker, including stale work.
+      if (queuedContentByDateRef.current.get(saveKey) === marker) {
+        queuedContentByDateRef.current.delete(saveKey)
       }
     })
     saveQueuesByDateRef.current.set(saveKey, nextSave.catch(() => undefined))

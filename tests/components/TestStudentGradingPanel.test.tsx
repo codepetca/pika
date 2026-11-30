@@ -147,27 +147,89 @@ function makeMixedResultsPayload(
 }
 
 describe('TestStudentGradingPanel save-all grading', () => {
-  it('joins the shared roster read without a second full-query request', async () => {
+  function makeSharedResults(secondAnswer: string) {
+    const full = makeResultsPayload(4, 'Saved feedback')
+    const firstStudent = full.students[0]
+    const secondStudent = {
+      ...firstStudent,
+      student_id: 'student-2',
+      name: 'Another student',
+      answers: { 'q-open-1': {
+        ...firstStudent.answers['q-open-1'],
+        response_id: 'response-2',
+        response_text: secondAnswer,
+      } },
+    }
+    return { ...full, students: [firstStudent, secondStudent] }
+  }
+
+  it('joins the shared roster read and reuses the resolved snapshot across students', async () => {
     const reader = createTestResultsReader()
-    const pending = Promise.withResolvers<Response>()
+    const pending = deferred<Response>()
     const fetchResults = vi.fn((_url: RequestInfo | URL) => pending.promise)
     vi.stubGlobal('fetch', fetchResults)
-    const roster = reader.read('/api/teacher/tests/test-1/results')
-    const full = makeResultsPayload(4, 'Saved feedback')
-    const otherStudent = { ...full.students[0], student_id: 'student-2', name: 'Another student' }
-    render(<TestStudentGradingPanel
+    const rosterUrl = '/api/teacher/tests/test-1/results'
+    const roster = reader.read(rosterUrl)
+    const renderPanel = (studentId: string) => <TestStudentGradingPanel
       testId="test-1"
-      selectedStudentId="student-1"
+      selectedStudentId={studentId}
       resultsReader={reader}
       useScopedResults={false}
-    />)
+    />
+    const { rerender } = render(renderPanel('student-1'))
     await act(async () => {
-      pending.resolve(new Response(JSON.stringify({ ...full, students: [...full.students, otherStudent] })))
+      pending.resolve(Response.json(makeSharedResults('The other student answer.')))
       await roster
     })
     expect(await screen.findByText('Water moves to balance concentration.')).toBeInTheDocument()
-    expect(fetchResults).toHaveBeenCalledTimes(1)
-    expect(fetchResults.mock.calls[0][0]).toBe('/api/teacher/tests/test-1/results')
+    rerender(renderPanel('student-2'))
+    expect(screen.getByText('The other student answer.')).toBeInTheDocument()
+    expect(fetchResults.mock.calls.map(([url]) => url)).toEqual([rosterUrl])
+  })
+
+  it.each([200, 409])('reloads an invalidated shared refresh after another student save returns %s', async (status) => {
+    const pendingPatch = deferred<Response>()
+    const staleRefresh = deferred<Response>()
+    let readCount = 0
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockImplementation((_input, init) => {
+      if (init?.method === 'PATCH') return pendingPatch.promise
+      readCount += 1
+      if (readCount === 2) return staleRefresh.promise
+      const answer = readCount === 1 ? 'Initial second answer.' : 'Current second answer.'
+      return Promise.resolve(Response.json(makeSharedResults(answer)))
+    })
+    let saveHandler: (() => Promise<void>) | null = null
+    const renderPanel = (studentId: string, refreshToken = 0) => <TestStudentGradingPanel
+      testId="test-1"
+      selectedStudentId={studentId}
+      useScopedResults={false}
+      refreshToken={refreshToken}
+      onRegisterSaveHandler={handler => { saveHandler = handler }}
+    />
+    const { rerender } = render(renderPanel('student-1'))
+    fireEvent.change(await screen.findByRole('spinbutton', { name: 'Q1 score' }), { target: { value: '3' } })
+    let saving: Promise<void> | undefined
+    act(() => { saving = saveHandler?.() })
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true)
+
+    rerender(renderPanel('student-2'))
+    expect(screen.getByText('Initial second answer.')).toBeInTheDocument()
+    expect(readCount).toBe(1)
+    rerender(renderPanel('student-2', 1))
+    expect(readCount).toBe(2)
+
+    await act(async () => {
+      pendingPatch.resolve(Response.json(status === 200
+        ? { responses: [{ id: 'response-1', revision: 2 }] }
+        : { error: 'Grades changed' }, { status }))
+      await saving
+    })
+    expect(readCount).toBe(2)
+    await act(async () => { staleRefresh.resolve(Response.json(makeSharedResults('Stale second answer.'))) })
+    expect(screen.queryByText('Stale second answer.')).not.toBeInTheDocument()
+    expect(await screen.findByText('Current second answer.')).toBeInTheDocument()
+    expect(readCount).toBe(3)
   })
 
   beforeEach(() => {

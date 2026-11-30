@@ -2388,6 +2388,54 @@ describe('StudentTodayTab history section', () => {
     await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument())
   })
 
+  it.each([false, true])('autosaves a queued revision after access is restored (first save still pending=%s)', async firstSaveStillPending => {
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId: 's1', classroomId: classroom.id, limit: 11 })
+    window.sessionStorage.setItem(cacheKey, JSON.stringify([]))
+    const firstSave = deferred<Response>()
+    const firstRead = deferred<Response>()
+    const denial = () => Response.json({ error: 'Classroom access denied' }, { status: 403 })
+    const queuedText = 'Keep the queued revision.'
+    let reads = 0
+    const writes: Array<{ rich_content: Entry['rich_content'] }> = []
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/api/student/entries?')) {
+        return ++reads === 1 && firstSaveStillPending ? firstRead.promise : mockJson({ entries: [] })
+      }
+      if (url.includes('/lesson-plans')) return mockJson({ lesson_plans: [] })
+      if (url === '/api/student/entries' && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body))
+        writes.push(body)
+        if (writes.length === 1) return firstSave.promise
+        return mockJson({ entry: { ...entries[0], text: queuedText, rich_content: body.rich_content } })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    }))
+
+    render(<StudentTodayTab classroom={classroom} />)
+    const editor = await screen.findByRole('textbox', { name: 'Daily Log' })
+    fireEvent.change(editor, { target: { value: 'First revision.' } })
+    await waitFor(() => expect(writes).toHaveLength(1))
+    fireEvent.change(editor, { target: { value: queuedText } })
+    fireEvent.blur(editor)
+    expect(writes).toHaveLength(1)
+
+    await act(async () => (firstSaveStillPending ? firstRead : firstSave).resolve(denial()))
+    expect(await screen.findByText('Daily log unavailable')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Daily Log' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByDisplayValue(queuedText)).toBeInTheDocument()
+    if (firstSaveStillPending) {
+      expect(writes).toHaveLength(1)
+      await act(async () => firstSave.resolve(denial()))
+    }
+
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(JSON.stringify(writes[1].rich_content)).toContain(queuedText)
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(window.localStorage.getItem('daily-log-draft:v2:s1:c1:2025-12-16')).toBeNull()
+  })
+
   it('sends a clearing edit after an in-flight first save instead of leaving attendance content behind', async () => {
     const firstSave = deferred<any>()
     const requests: any[] = []

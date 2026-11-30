@@ -264,7 +264,7 @@ test('classroom content metrics wait for the latest active read and distinguish 
   await page.getByRole('link', { name: 'Classwork' }).click()
   const latestClasswork = await waitForTabFeedback(page, 'assignments', firstTests.generation)
   const pendingTests = await testsRead.promise
-  await pendingTests.fulfill({ json: { tests: [] } })
+  await pendingTests.fulfill(testsErrorResponse)
   // Hold the primary response across the latest switch's feedback frame.
   const responseDelayMs = 250
   await new Promise((resolve) => setTimeout(resolve, responseDelayMs))

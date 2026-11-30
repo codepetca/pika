@@ -190,22 +190,15 @@ function computeStudentGradingMetrics(
 function normalizeTestResultsPayload(
   data: TestResultsResponsePayload,
   testId: string,
-  studentId: string,
-  useScopedResults: boolean,
+  scopedStudentId: string | null,
 ): TestResultsPayload {
   const test = readTestFromPayload<TestResultSummary>(data)
-  if (test?.id !== testId || !Array.isArray(data.questions)
-    || !Array.isArray(data.students) || (useScopedResults && data.students.length !== 1)) {
+  if (test?.id !== testId || !Array.isArray(data.questions) || !Array.isArray(data.students)
+    || (scopedStudentId && (data.students.length !== 1 || data.students[0]?.student_id !== scopedStudentId))) {
     throw new Error('Failed to load test results')
   }
-  const student = data.students.find(item => item?.student_id === studentId)
-  if (!student) throw new Error('Failed to load test results')
 
-  return {
-    test,
-    questions: data.questions,
-    students: [student],
-  }
+  return { test, questions: data.questions, students: data.students }
 }
 
 interface Props {
@@ -303,7 +296,12 @@ export function TestStudentGradingPanel({
   const currentScopeRef = useRef(scope)
   currentScopeRef.current = scope
   const studentScope = useMemo(() => ({ scope, selectedStudentId }), [scope, selectedStudentId])
-  const viewScope = useMemo(() => ({ studentScope, refreshToken, mutationRefreshToken }), [studentScope, refreshToken, mutationRefreshToken])
+  const currentStudentScopeRef = useRef(studentScope)
+  currentStudentScopeRef.current = studentScope
+  // Shared results are a Test-wide snapshot. Only legacy detail reads change with selection.
+  const scopedStudentId = useScopedResults ? selectedStudentId : null
+  const readScope = useMemo(() => ({ scope, scopedStudentId }), [scope, scopedStudentId])
+  const viewScope = useMemo(() => ({ readScope, refreshToken, mutationRefreshToken }), [readScope, refreshToken, mutationRefreshToken])
   const currentViewScopeRef = useRef(viewScope)
   currentViewScopeRef.current = viewScope
   const loadingViewScopeRef = useRef(viewScope)
@@ -311,7 +309,7 @@ export function TestStudentGradingPanel({
   const loadedScopeRef = useRef<object | null>(null)
   const latestDraftsRef = useRef({ gradeDrafts, persistedDrafts })
   latestDraftsRef.current = { gradeDrafts, persistedDrafts }
-  const previousRefreshRef = useRef({ studentScope, refreshToken })
+  const previousRefreshRef = useRef({ readScope, refreshToken })
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
@@ -328,17 +326,16 @@ export function TestStudentGradingPanel({
 
   useEffect(() => {
     loadingViewScopeRef.current = viewScope
-    if (!selectedStudentId) {
+    if (useScopedResults && !scopedStudentId) {
       setLoading(false)
       setError('')
       return
     }
-    const studentId = selectedStudentId
-    const url = useScopedResults ? testStudentResultsUrl(apiBasePath, testId, studentId) : testResultsUrl(apiBasePath, testId)
+    const url = scopedStudentId ? testStudentResultsUrl(apiBasePath, testId, scopedStudentId) : testResultsUrl(apiBasePath, testId)
     // The workspace invalidates its shared views before publishing a refresh.
-    if (!resultsReader && previousRefreshRef.current.studentScope === studentScope
+    if (!resultsReader && previousRefreshRef.current.readScope === readScope
       && previousRefreshRef.current.refreshToken !== refreshToken) reader.invalidate(url)
-    previousRefreshRef.current = { studentScope, refreshToken }
+    previousRefreshRef.current = { readScope, refreshToken }
     const requestId = ++loadRequestRef.current
     const generation = reader.generation(url)
     let disposed = false
@@ -352,18 +349,19 @@ export function TestStudentGradingPanel({
         if (!isCurrent()) return
         const data = response.data as TestResultsResponsePayload & { error?: string }
         if (!response.ok) throw new Error(data.error || 'Failed to load test results')
-        const payload = normalizeTestResultsPayload(data, testId, studentId, useScopedResults)
+        const payload = normalizeTestResultsPayload(data, testId, scopedStudentId)
         const freshDrafts = buildGradeDrafts(payload)
         const previous = latestDraftsRef.current
         const sameTest = loadedScopeRef.current === scope
-        const nextDrafts = sameTest ? { ...previous.gradeDrafts } : {}
+        const keepOtherDrafts = useScopedResults && sameTest
+        const nextDrafts = keepOtherDrafts ? { ...previous.gradeDrafts } : {}
         for (const [id, fresh] of Object.entries(freshDrafts)) {
           const draft = sameTest ? previous.gradeDrafts[id] : undefined
           nextDrafts[id] = draft ? rebaseGradeDraft(draft, previous.persistedDrafts[id], fresh) : fresh
         }
         setResults(payload)
         setGradeDrafts(nextDrafts)
-        setPersistedDrafts(sameTest ? { ...previous.persistedDrafts, ...freshDrafts } : freshDrafts)
+        setPersistedDrafts(keepOtherDrafts ? { ...previous.persistedDrafts, ...freshDrafts } : freshDrafts)
         loadedScopeRef.current = scope
         setError('')
         setLastSavedStudentId(null)
@@ -377,7 +375,7 @@ export function TestStudentGradingPanel({
     }
     void load()
     return () => { disposed = true }
-  }, [apiBasePath, reader, refreshToken, resultsReader, scope, selectedStudentId, studentScope, testId, useScopedResults, viewScope])
+  }, [apiBasePath, readScope, reader, refreshToken, resultsReader, scope, scopedStudentId, testId, useScopedResults, viewScope])
 
   const selectedStudent = useMemo(() => {
     if (!results || !selectedStudentId || loading || loadedScopeRef.current !== scope
@@ -478,8 +476,8 @@ export function TestStudentGradingPanel({
     if (!selectedStudent || dirtyResponses.length === 0) return
     const isCurrentSave = () => mountedRef.current && currentScopeRef.current === scope
     const saveViewScope = currentViewScopeRef.current
-    const isCurrentStudent = () => currentViewScopeRef.current.studentScope === studentScope
-    const isSelectedStudent = () => currentViewScopeRef.current.studentScope.selectedStudentId === selectedStudent.student_id
+    const isCurrentStudent = () => currentStudentScopeRef.current === studentScope
+    const isSelectedStudent = () => currentStudentScopeRef.current.selectedStudentId === selectedStudent.student_id
     const resultsUrl = useScopedResults
       ? testStudentResultsUrl(apiBasePath, testId, selectedStudent.student_id)
       : testResultsUrl(apiBasePath, testId)
@@ -572,7 +570,12 @@ export function TestStudentGradingPanel({
       if (!res.ok && res.status === 409) {
         reader.invalidate(resultsUrl)
         invalidatedResults = true
-        if (!isCurrentStudent()) return
+        if (!isCurrentStudent()) {
+          if (!useScopedResults && currentViewScopeRef.current === saveViewScope) {
+            setMutationRefreshToken((previous) => previous + 1)
+          }
+          return
+        }
         const shouldRetryAutomatically = conflictRetryCountRef.current === 0
         conflictRetryCountRef.current += 1
         const generation = reader.generation(resultsUrl)
@@ -583,7 +586,7 @@ export function TestStudentGradingPanel({
         if (!refreshResponse.ok) {
           throw new Error(refreshData.error || 'Failed to reload grades after a conflict')
         }
-        const refreshedResults = normalizeTestResultsPayload(refreshData, testId, selectedStudent.student_id, useScopedResults)
+        const refreshedResults = normalizeTestResultsPayload(refreshData, testId, useScopedResults ? selectedStudent.student_id : null)
         setError('')
         if (currentViewScopeRef.current === saveViewScope) setLoading(false)
         const refreshedDrafts = buildGradeDrafts(refreshedResults)
@@ -733,7 +736,7 @@ export function TestStudentGradingPanel({
         setSavingAll(false)
         setSavingStudentId(null)
         if (currentViewScopeRef.current === saveViewScope) setLoading(false)
-        else if (invalidatedResults && isSelectedStudent()) setMutationRefreshToken((previous) => previous + 1)
+        else if (invalidatedResults && (!useScopedResults || isSelectedStudent())) setMutationRefreshToken((previous) => previous + 1)
       }
     }
   }, [
@@ -748,6 +751,7 @@ export function TestStudentGradingPanel({
     selectedStudent,
     studentScope,
     testId,
+    useScopedResults,
   ])
 
   const flushAutosave = useCallback(() => {
