@@ -217,7 +217,7 @@ export async function classifyAmbiguousRepoReviewChanges(
 ): Promise<Record<string, string>> {
   if (items.length === 0) return {}
 
-  const model = getGradingModel('repo-review')
+  const model = getGradingModel()
   const providerItems = createProviderRefMap(
     items.map((item) => ({
       localId: item.id,
@@ -254,7 +254,7 @@ export async function classifyAmbiguousRepoReviewChanges(
 }
 
 export async function gradeRepoReviewFeedback(input: RepoReviewFeedbackInput): Promise<RepoReviewFeedbackResult> {
-  const model = getGradingModel('repo-review')
+  const model = getGradingModel()
   const sanitizationContext = input.sanitizationContext
   const prompt = buildPikaRepoReviewFeedbackPrompt({
     assignmentTitle: sanitizeAiText(input.assignmentTitle, sanitizationContext),

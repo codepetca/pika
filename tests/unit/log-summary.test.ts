@@ -369,7 +369,7 @@ describe('callOpenAIForSummary', () => {
       ok: true,
       json: async () => ({
         status: 'completed',
-        model: 'gpt-6.1-sol',
+        model: 'gpt-6.2-sol',
         output_text: JSON.stringify(mockResponse),
       }),
     } as Response)
@@ -380,7 +380,7 @@ describe('callOpenAIForSummary', () => {
       { log_1: 'J.S.' }
     )
     expect(result.overview).toBe('Follow-ups identified.')
-    expect(result.provider_model).toBe('gpt-6.1-sol')
+    expect(result.provider_model).toBe('gpt-6.2-sol')
     expect(result.action_items).toEqual([
       {
         text: 'J.S. reported an urgent safety or abuse concern.',
@@ -394,9 +394,9 @@ describe('callOpenAIForSummary', () => {
     const requestInit = fetchMock.mock.calls[0][1] as RequestInit
     const body = JSON.parse(String(requestInit.body))
     expect(body).toMatchObject({
-      model: 'gpt-6.1-sol',
+      model: 'gpt-6.2-sol',
       store: false,
-      reasoning: { effort: 'low' },
+      reasoning: { effort: 'high' },
     })
     expect(body.text.format).toMatchObject({
       type: 'json_schema',

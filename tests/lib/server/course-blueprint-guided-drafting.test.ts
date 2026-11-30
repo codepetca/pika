@@ -55,9 +55,9 @@ describe('guided Blueprint drafting', () => {
     })
     const request = JSON.parse(fetchMock.mock.calls[0][1].body as string)
     expect(request).toMatchObject({
-      model: 'gpt-6.1-sol',
+      model: 'gpt-6.2-sol',
       store: false,
-      reasoning: { effort: 'low' },
+      reasoning: { effort: 'high' },
       max_output_tokens: 5000,
       text: { format: { type: 'json_schema', strict: true } },
     })

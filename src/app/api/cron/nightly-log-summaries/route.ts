@@ -36,7 +36,7 @@ const TIMEZONE = 'America/Toronto'
 const CONCURRENCY_LIMIT = 5
 const JOB_BUDGET_MS = 50_000
 const SUMMARY_REQUEST_MS = 20_000
-const FEEDBACK_BUDGET_MS = 5_000
+const FEEDBACK_BUDGET_MS = 15_000
 const WRITE_RESERVE_MS = 2_000
 
 type PendingFeedback = Parameters<typeof extractAndStoreDeveloperFeedbackCandidates>[1]

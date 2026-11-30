@@ -1,3 +1,4 @@
+import { DEFAULT_OPENAI_MODEL, defaultOpenAiReasoning } from '@/lib/openai-defaults'
 import { assertAIOutboundEnabled } from '@/lib/ai-outbound-gate'
 import { withAIRequestDeadline, type AIRequestDeadlineOptions } from '@/lib/ai-request-deadline'
 import type { LogSummaryActionItem } from '@/types'
@@ -10,7 +11,6 @@ import {
   type AiSanitizationContext,
 } from '@/lib/ai-sanitization'
 
-const DEFAULT_MODEL = 'gpt-6.1-sol'
 export const LOG_SUMMARY_POLICY_VERSION = 'follow-ups-v3'
 const MAX_ACTION_ITEMS = 50
 const MAX_DETAIL_LENGTH = 240
@@ -169,7 +169,7 @@ export async function callOpenAIForSummary(
       body: JSON.stringify({
         model,
         store: false,
-        ...(model === DEFAULT_MODEL ? { reasoning: { effort: 'low' } } : {}),
+        ...defaultOpenAiReasoning(model),
         input: [
           {
             role: 'system',
@@ -352,5 +352,5 @@ function responseContainsRefusal(payload: any): boolean {
  * Return the model name used for summaries.
  */
 export function getSummaryModel(): string {
-  return process.env.OPENAI_SUMMARY_MODEL?.trim() || DEFAULT_MODEL
+  return process.env.OPENAI_SUMMARY_MODEL?.trim() || DEFAULT_OPENAI_MODEL
 }
