@@ -54673,3 +54673,10 @@ Plans and billing explains the seven-day first-purchase refund window, where to 
 ## 2026-11-12 — RepoLight report summary
 
 - Simplified the teacher repository report, retained coverage caveats and detailed evidence, and distinguished feedback availability checks from unavailable imports. Reused the existing report dialog, timeline, metrics and evidence view; no student surface changed. Verification: focused report and work-panel tests passed; broader checks and visual matrix are in progress.
+
+<!-- pika-session-log-archive-batch:b2cb39fb796938960c91fe411407923bf4f127f923b71aec333c8cdd9ae45650 -->
+## 2026-11-14 — Proofless room QR
+
+- Worktree `codex/room-qr-when-closed`, base `0a7372f41`: proofless scans clear prior capture and show closed state; teacher continuation uses existing move flow. No schema or production changes.
+- UI brief: student closed state and teacher move; reuse room check-in Card/status composition and existing MoveRoom, extend only the room state copy. Desktop/mobile and light/dark are relevant; no composite control changes. Reference: existing room check-in card and shared page-state conventions; no new shared pattern. Pattern Lab comparison remains outstanding.
+- Verified room browser fixtures and the student closed and teacher move paths at desktop and mobile widths in light and dark.
