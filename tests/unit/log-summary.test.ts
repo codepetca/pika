@@ -408,8 +408,11 @@ describe('callOpenAIForSummary', () => {
     expect(body.text.format.schema.properties.action_items.items.properties.detail).toMatchObject({ maxLength: 240, minLength: 1 })
   })
 
-  it('preserves an explicit summary model without forcing Sol reasoning settings', async () => {
-    process.env.OPENAI_SUMMARY_MODEL = ' gpt-5-nano '
+  it.each([
+    { model: 'gpt-6.1-sol', reasoning: { effort: 'low' } },
+    { model: 'gpt-5-nano', reasoning: undefined },
+  ])('preserves the request settings for the $model override', async ({ model, reasoning }) => {
+    process.env.OPENAI_SUMMARY_MODEL = ` ${model} `
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,
       json: async () => ({ status: 'completed', output_text: JSON.stringify({ action_items: [] }) }),
@@ -418,8 +421,8 @@ describe('callOpenAIForSummary', () => {
     await callOpenAIForSummary('system', 'user', {})
 
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
-    expect(body.model).toBe('gpt-5-nano')
-    expect(body).not.toHaveProperty('reasoning')
+    expect(body.model).toBe(model)
+    expect(body.reasoning).toEqual(reasoning)
   })
 
   it('rejects markdown-wrapped output', async () => {

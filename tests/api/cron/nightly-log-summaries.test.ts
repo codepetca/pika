@@ -1088,6 +1088,19 @@ describe('nightly summary runtime and continuation', () => {
     expect(extractAndStoreDeveloperFeedbackCandidates).toHaveBeenCalledTimes(6)
   })
 
+  it('uses the remaining job time for optional feedback when the full feedback budget no longer fits', async () => {
+    fixture(6)
+    vi.mocked(callOpenAIForSummary).mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(summary), 17_500)))
+    const pending = GET(request())
+    await vi.advanceTimersByTimeAsync(35_000)
+    const response = await pending
+
+    expect(await response.json()).toEqual({ status: 'ok', generated: 6, skipped: 0 })
+    const calls = vi.mocked(extractAndStoreDeveloperFeedbackCandidates).mock.calls
+    expect(calls).toHaveLength(6)
+    expect(calls.map(([, , options]) => options?.timeoutMs)).toEqual(Array(6).fill(13_000))
+  })
+
   it('bounds a stalled discovery query with the whole-job deadline', async () => {
     const entries = mockPagedTable([])
     entries.select = vi.fn(() => {

@@ -36,7 +36,8 @@ const TIMEZONE = 'America/Toronto'
 const CONCURRENCY_LIMIT = 5
 const JOB_BUDGET_MS = 50_000
 const SUMMARY_REQUEST_MS = 20_000
-const FEEDBACK_BUDGET_MS = 15_000
+const MIN_FEEDBACK_BUDGET_MS = 5_000
+const MAX_FEEDBACK_BUDGET_MS = 15_000
 const WRITE_RESERVE_MS = 2_000
 
 type PendingFeedback = Parameters<typeof extractAndStoreDeveloperFeedbackCandidates>[1]
@@ -145,13 +146,14 @@ async function handle(request: NextRequest) {
       const incomplete = generated + skipped < total || failed > 0
       if (!incomplete) {
         for (let i = 0; i < feedback.length; i += CONCURRENCY_LIMIT) {
-          if (remainingMs() < FEEDBACK_BUDGET_MS + WRITE_RESERVE_MS) break
+          const feedbackBudgetMs = Math.min(MAX_FEEDBACK_BUDGET_MS, remainingMs() - WRITE_RESERVE_MS)
+          if (feedbackBudgetMs < MIN_FEEDBACK_BUDGET_MS) break
           await Promise.all(feedback.slice(i, i + CONCURRENCY_LIMIT).map(async (context) => {
             try {
               const result = await withAIRequestDeadline((feedbackSignal) =>
                 extractAndStoreDeveloperFeedbackCandidates(createDeadlineClient(feedbackSignal), context, {
-                  signal: feedbackSignal, timeoutMs: FEEDBACK_BUDGET_MS,
-                }), { signal, timeoutMs: FEEDBACK_BUDGET_MS })
+                  signal: feedbackSignal, timeoutMs: feedbackBudgetMs,
+                }), { signal, timeoutMs: feedbackBudgetMs })
               if (result.tableMissing) {
                 console.warn('Developer feedback candidates table is not available; skipping extraction storage.')
               }
