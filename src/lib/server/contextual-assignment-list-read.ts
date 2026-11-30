@@ -16,7 +16,7 @@ import {
   contextualAssignmentListStatsDocSchema, contextualAssignmentListMemberDocSchema, contextualAssignmentListReturnedGradeSchema,
   contextualAssignmentListReleasedFeedbackSchema,
 } from '@/lib/validations/contextual-assignment-list-read'
-import type { Assignment, AssignmentDoc, AuthenticatedUser } from '@/types'
+import type { Assignment, AuthenticatedUser } from '@/types'
 
 type Client = ReturnType<typeof getServiceRoleClient>
 type Payload = NonNullable<z.infer<typeof contextualAssignmentListPayloadEnvelopeSchema>['data']>
@@ -222,15 +222,14 @@ export async function readContextualAssignmentList(input: {
           const rows = docs.get(a.id)!
           if (rows.length > 1) throw unavailable()
           const base = rows[0]
-          let doc: AssignmentDoc | null = null
+          let doc: ReturnType<typeof sanitizeDocForStudent> | null = null
           if (base) {
             const gradeRows = grades.get(a.id) ?? []; const feedbackRows = feedback.get(a.id) ?? []
             if (gradeRows.length !== (base.returned_at ? 1 : 0) || feedbackRows.length !== (base.returned_at || base.feedback_returned_at ? 1 : 0)) throw unavailable()
             const grade = gradeRows[0]; const release = feedbackRows[0]
             if ((grade && (grade.id !== base.id || grade.returned_at !== base.returned_at))
               || (release && (release.id !== base.id || release.returned_at !== base.returned_at || release.feedback_returned_at !== base.feedback_returned_at))) throw unavailable()
-            doc = sanitizeDocForStudent({ ...base, score_completion: null, score_thinking: null, score_workflow: null, graded_at: null, graded_by: null,
-              authenticity_score: null, authenticity_flags: null, feedback: null, ...(grade ?? {}), ...(release ?? {}) }) as AssignmentDoc
+            doc = sanitizeDocForStudent({ ...grade, ...release, ...base })
           }
           result.push({ ...a, status: calculateStudentAssignmentStatus(a as Assignment, doc), doc })
         }

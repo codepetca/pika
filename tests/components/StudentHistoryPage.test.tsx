@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import HistoryPage from '@/app/student/history/page'
+import HistoryPageComponent from '@/app/student/history/page'
 import { fetchClassDaysForClassroom, invalidateClassDaysForClassroom } from '@/lib/class-days-client'
 import { fetchStudentClassrooms, invalidateStudentClassrooms } from '@/lib/student-classrooms-client'
 import { fetchStudentEntriesForClassroom, invalidateStudentEntriesForClassroom } from '@/lib/student-entries-client'
 import type { Classroom } from '@/types'
 import JoinClassroomPage from '@/app/join/[code]/page'
+import { StudentSessionProvider } from '@/app/student/StudentSessionProvider'
+
+function HistoryPage() {
+  return (
+    <StudentSessionProvider studentId="student-1">
+      <HistoryPageComponent />
+    </StudentSessionProvider>
+  )
+}
 
 const push = vi.fn()
 const navigation = { code: 'OPEN42', profileRequired: false }
@@ -96,7 +105,7 @@ describe('HistoryPage', () => {
     expect(fetchStudentClassrooms).toHaveBeenCalledOnce()
     await waitFor(() => {
       expect(fetchClassDaysForClassroom).toHaveBeenCalledWith(classroom.id)
-      expect(fetchStudentEntriesForClassroom).toHaveBeenCalledWith(classroom.id)
+      expect(fetchStudentEntriesForClassroom).toHaveBeenCalledWith(classroom.id, { studentId: 'student-1', revalidate: true })
     })
   })
 
@@ -135,7 +144,7 @@ describe('HistoryPage', () => {
     expect(screen.queryByText('Could not load attendance history')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Student attendance' })).toHaveFocus()
     expect(invalidateClassDaysForClassroom).toHaveBeenCalledWith(classroom.id)
-    expect(invalidateStudentEntriesForClassroom).toHaveBeenCalledWith(classroom.id)
+    expect(invalidateStudentEntriesForClassroom).toHaveBeenCalledWith(classroom.id, 'student-1')
     expect(consoleError).toHaveBeenCalled()
   })
 

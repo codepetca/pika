@@ -76,6 +76,8 @@ describe('contextual PATCH /api/assignment-docs/[id]', () => {
         assignment_id: assignmentId,
         student_id: actorId,
         content,
+        save_session_id: saveSessionId,
+        save_sequence: 2,
         teacher_feedback_draft: 'private',
         authenticity_score: 99,
       } as any,
@@ -104,9 +106,11 @@ describe('contextual PATCH /api/assignment-docs/[id]', () => {
       id: docId,
       assignment_id: assignmentId,
       student_id: actorId,
-      teacher_feedback_draft: null,
+      save_session_id: saveSessionId,
+      save_sequence: 2,
       authenticity_score: null,
     })
+    expect(body.doc).not.toHaveProperty('teacher_feedback_draft')
     expect(saveContextualAssignmentDoc).toHaveBeenCalledWith(expect.objectContaining({
       actorId,
       assignmentId,

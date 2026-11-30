@@ -14,6 +14,7 @@ import {
 } from '@/lib/tests'
 import { blockExamBrowserFind } from '@/lib/exam-mode-browser-find'
 import { observeExamDocuments } from '@/lib/exam-mode-documents'
+import type { OnClassroomTabContentSettled } from '@/lib/classroom-ux-metrics'
 import { fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
 import { StudentTestForm } from '@/components/StudentTestForm'
 import { StudentTestResults } from '@/components/StudentTestResults'
@@ -48,7 +49,9 @@ import type {
 
 interface Props {
   classroom: Classroom
+  studentId?: string
   isActive?: boolean
+  onContentSettled?: OnClassroomTabContentSettled
   selectedTestId?: string | null
 }
 
@@ -281,7 +284,13 @@ function getRemoteClosureDescription(
   return 'This test is no longer available.'
 }
 
-export function StudentTestsTab({ classroom, isActive = true, selectedTestId: requestedTestId = null }: Props) {
+export function StudentTestsTab({
+  classroom,
+  studentId,
+  isActive = true,
+  onContentSettled,
+  selectedTestId: requestedTestId = null,
+}: Props) {
   const notifications = useStudentNotifications()
   const [tests, setTests] = useState<StudentTestView[]>([])
   const [loading, setLoading] = useState(true)
@@ -1484,6 +1493,22 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
   )
 
   const hasSelectedTest = selectedTestId !== null && selectedTest !== null
+  useEffect(() => {
+    if (!isActive) return
+    if (selectedTestId && (loadingTest || detailError || hasSelectedTest)) {
+      if (!hasCurrentTestsSnapshot || loadingTest) return
+      onContentSettled?.(detailError ? 'error' : 'data')
+      return
+    }
+    if (scheduledSelection) {
+      onContentSettled?.('data')
+      return
+    }
+    if (loading) return
+    if (listError) onContentSettled?.('error')
+    else if (hasCurrentTestsSnapshot) onContentSettled?.(visibleTests.length > 0 ? 'data' : 'empty')
+  }, [detailError, hasCurrentTestsSnapshot, hasSelectedTest, isActive, listError, loading, loadingTest, onContentSettled, scheduledSelection, selectedTestId, visibleTests.length])
+
   const hasResponded = hasSelectedTest && selectedTest.test.student_status !== 'not_started'
   const requiresStart =
     hasSelectedTest &&
@@ -1678,6 +1703,8 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
                           </div>
                         ) : (
                           <StudentTestForm
+                            key={studentId}
+                            studentId={studentId}
                             testId={selectedTestId!}
                             questions={selectedTest.questions}
                             initialResponses={selectedTest.studentResponses}
@@ -1870,6 +1897,8 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
                     </Card>
                   ) : (
                     <StudentTestForm
+                      key={studentId}
+                      studentId={studentId}
                       testId={selectedTestId!}
                       questions={selectedTest.questions}
                       initialResponses={selectedTest.studentResponses}

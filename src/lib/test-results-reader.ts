@@ -1,3 +1,15 @@
+export function testResultsUrl(apiBasePath: string, testId: string) {
+  return `${apiBasePath}/${testId}/results`
+}
+
+export function testRosterResultsUrl(apiBasePath: string, testId: string) {
+  return `${testResultsUrl(apiBasePath, testId)}?view=roster`
+}
+
+export function testStudentResultsUrl(apiBasePath: string, testId: string, studentId: string) {
+  return `${testResultsUrl(apiBasePath, testId)}?${new URLSearchParams({ view: 'student', student_id: studentId })}`
+}
+
 type ResultsResponse = { ok: boolean; data: unknown }
 type PendingRead = { generation: number; promise: Promise<ResultsResponse> }
 type ReadState = { generation: number; pending?: PendingRead }
@@ -20,6 +32,11 @@ export function createTestResultsReader() {
     },
     invalidate(url: string) {
       stateFor(url).generation += 1
+    },
+    invalidateViews(resultsUrl: string) {
+      for (const [url, state] of states) {
+        if (url === resultsUrl || url.startsWith(`${resultsUrl}?`)) state.generation += 1
+      }
     },
     read(url: string): Promise<ResultsResponse> {
       const state = stateFor(url)

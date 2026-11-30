@@ -9,6 +9,7 @@ import { getEffectiveStudentTestAccess } from '@/lib/server/tests'
 import { aggregateTestResults, summarizeTestFocusEvents } from '@/lib/tests'
 import { normalizeTestResponses } from '@/lib/test-attempts'
 import { saveTestResponseGradeSchema } from '@/lib/validations/test-grading'
+import { parseTeacherTestResultsQuery } from '@/lib/validations/teacher-test-results'
 import { ownerGradingParamsSchema, ownerStudentGradesSchema, ownerClearGradesSchema, ownerReturnInputSchema,
   ownerSaveResultSchema, ownerClearResultSchema, ownerReturnResultSchema, ownerResultsSourceSchema, type OwnerResultsSource } from '@/lib/validations/contextual-test-owner-grading'
 import { readContextualTestOwnerBody, resolveContextualTestOwnerParams, TEST_OWNER_WORKFLOW_DEADLINE_MS,
@@ -53,8 +54,23 @@ export async function handleContextualTestOwnerGradingRequest(operation: Operati
   const flow = createContextualTestOwnerWorkflow({ supabase: getServiceRoleClient(), actorId: actor.id, testId: identity.id, deadline, signal: request.signal })
   if (operation === 'results') {
     await flow.inspect()
+    const query = parseTeacherTestResultsQuery(request)
     const witness = await flow.run('results')
-    return NextResponse.json(projectOwnerTestResults(witness.test, witness.result, actor.id))
+    const results = projectOwnerTestResults(witness.test, witness.result, actor.id)
+    if (query.view === 'roster') {
+      return NextResponse.json({
+        test: results.test,
+        questions: results.questions.map(({ id, question_type, response_monospace }) => ({ id, question_type, response_monospace })),
+        students: results.students.map(({ answers: _answers, ...student }) => student),
+        active_ai_grading_run: results.active_ai_grading_run,
+      })
+    }
+    if (query.view === 'student') {
+      const student = results.students.find(({ student_id }) => student_id === query.student_id)
+      if (!student) throw new ApiError(404, 'Student not found in this classroom')
+      return NextResponse.json({ test: results.test, questions: results.questions, students: [student] })
+    }
+    return NextResponse.json(results)
   }
   if (operation === 'response-save' || operation === 'student-save') {
     if (operation === 'response-save' && !identity.responseId || operation === 'student-save' && !identity.studentId) throw new ApiError(400, 'Invalid grade target')

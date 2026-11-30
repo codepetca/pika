@@ -190,9 +190,9 @@ describe('contextual assignment submit and unsubmit routes', () => {
     expect(body.doc).toMatchObject({
       id: docId,
       student_id: actorId,
-      teacher_feedback_draft: null,
       authenticity_score: null,
     })
+    expect(body.doc).not.toHaveProperty('teacher_feedback_draft')
     expect(submitContextualAssignmentDoc).toHaveBeenCalledWith(expect.objectContaining({
       actorId,
       assignmentId,
@@ -329,7 +329,8 @@ describe('contextual assignment submit and unsubmit routes', () => {
     const body = await response.json()
 
     expect(response.status).toBe(200)
-    expect(body.doc).toMatchObject({ is_submitted: false, teacher_feedback_draft: null })
+    expect(body.doc).toMatchObject({ is_submitted: false })
+    expect(body.doc).not.toHaveProperty('teacher_feedback_draft')
     expect(unsubmitContextualAssignmentDoc).toHaveBeenCalledWith(expect.objectContaining({
       actorId,
       assignmentId,

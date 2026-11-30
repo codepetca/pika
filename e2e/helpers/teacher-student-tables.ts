@@ -103,16 +103,27 @@ export async function mockLongTeacherTable(page: Page, surface: TeacherStudentTa
     } else if (surface === 'test' && url.pathname === '/api/teacher/tests') {
       body = { tests: [assessment] }
     } else if (surface === 'test' && url.pathname === `/api/teacher/tests/${testId}/results`) {
-      body = { test: assessment, questions: [{ id: 'question-1', question_type: 'open_response',
-        question_text: 'Explain your approach.', options: [], correct_option: null, points: 10 }],
-        active_ai_grading_run: null, students: students.map(student => ({
-          student_id: student.id, name: `${student.first} ${student.last}`,
-          first_name: student.first, last_name: student.last, email: student.email,
-          status: 'not_started', submitted_at: null, returned_at: null, last_activity_at: null,
-          points_earned: 0, points_possible: 10, percent: null, graded_open_responses: 0,
-          ungraded_open_responses: 0, answers: {}, access_state: null, effective_access: 'open', access_source: 'test',
-          focus_summary: { away_count: 0, away_total_seconds: 0, route_exit_attempts: 0, window_unmaximize_attempts: 0 },
-        })),
+      const view = url.searchParams.get('view')
+      const results = students.map(student => ({
+        student_id: student.id, name: `${student.first} ${student.last}`,
+        first_name: student.first, last_name: student.last, email: student.email,
+        status: 'not_started', submitted_at: null, returned_at: null, last_activity_at: null,
+        points_earned: 0, points_possible: 10, percent: null, graded_open_responses: 0,
+        ungraded_open_responses: 0, access_state: null, effective_access: 'open', access_source: 'test',
+        focus_summary: { away_count: 0, away_total_seconds: 0, route_exit_attempts: 0, window_unmaximize_attempts: 0 },
+      }))
+      const question = { id: 'question-1', question_type: 'open_response', response_monospace: false }
+      if (view === 'roster') {
+        body = { test: assessment, questions: [question], students: results, active_ai_grading_run: null }
+      } else {
+        const studentId = url.searchParams.get('student_id')
+        body = {
+          test: assessment,
+          questions: [{ ...question, question_text: 'Explain your approach.', options: [], correct_option: null, points: 10 }],
+          students: results.filter(student => view !== 'student' || student.student_id === studentId)
+            .map(student => ({ ...student, answers: {} })),
+          ...(view === 'student' ? {} : { active_ai_grading_run: null }),
+        }
       }
     } else if (surface === 'attendance' && url.pathname === '/api/teacher/attendance/session') {
       body = { classroomId: attendanceClassroomId, classDate: '2026-08-17', integration: 'ready',

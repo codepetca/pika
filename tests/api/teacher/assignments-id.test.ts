@@ -125,12 +125,13 @@ function makeImageArtifactsTable(paths: string[]) {
 type QueryLog = {
   eqCalls: Array<{ table: string; column: string; value: string }>
   inCalls: Array<{ table: string; column: string; values: string[] }>
-  orderCalls: Array<{ table: string; column: string }>
+  orderCalls: Array<{ table: string; column: string; options?: { ascending?: boolean; referencedTable?: string } }>
+  limitCalls: Array<{ table: string; count: number; referencedTable?: string }>
   rangeCalls: Array<{ table: string; from: number; to: number }>
 }
 
 function createQueryLog(): QueryLog {
-  return { eqCalls: [], inCalls: [], orderCalls: [], rangeCalls: [] }
+  return { eqCalls: [], inCalls: [], orderCalls: [], limitCalls: [], rangeCalls: [] }
 }
 
 function mockPagedTable(
@@ -165,9 +166,15 @@ function mockPagedTable(
           }
           return query
         }),
-        order: vi.fn((column: string) => {
+        order: vi.fn((column: string, orderOptions?: { ascending?: boolean; referencedTable?: string }) => {
           if (options.table) {
-            options.log?.orderCalls.push({ table: options.table, column })
+            options.log?.orderCalls.push({ table: options.table, column, options: orderOptions })
+          }
+          return query
+        }),
+        limit: vi.fn((count: number, { referencedTable }: { referencedTable?: string } = {}) => {
+          if (options.table) {
+            options.log?.limitCalls.push({ table: options.table, count, referencedTable })
           }
           return query
         }),
@@ -252,16 +259,18 @@ function mockAssignmentDetailTables(options: {
       return mockPagedTable(profiles, { table, log: options.log, error: options.errors?.[table] })
     }
     if (table === 'assignment_docs') {
-      return mockPagedTable(docs, { table, log: options.log, error: options.errors?.[table] })
+      return mockPagedTable(docs.map(doc => ({
+        ...doc,
+        history: historyRows.filter(row => row.assignment_doc_id === doc.id)
+          .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))
+          .slice(0, 1),
+      })), { table, log: options.log, error: options.errors?.[table] })
     }
     if (table === 'assignment_submission_requirements') {
       return makeRequirementsTable(requirements)
     }
     if (table === 'assignment_submission_artifacts') {
       return mockPagedTable(artifacts, { table, log: options.log, error: options.errors?.[table] })
-    }
-    if (table === 'assignment_doc_history') {
-      return mockPagedTable(historyRows, { table, log: options.log, error: options.errors?.[table] })
     }
     throw new Error(`Unexpected table: ${table}`)
   })
@@ -389,12 +398,9 @@ describe('GET /api/teacher/assignments/[id]', () => {
             score_workflow: 7,
             graded_at: '2026-03-10T12:00:00.000Z',
             returned_at: null,
+            history: [{ assignment_doc_id: 'doc-1', created_at: historyCreatedAt }],
           },
         ])
-      }
-
-      if (table === 'assignment_doc_history') {
-        return mockPagedTable([{ assignment_doc_id: 'doc-1', created_at: historyCreatedAt }])
       }
 
       if (table === 'assignment_submission_requirements') {
@@ -618,16 +624,17 @@ describe('GET /api/teacher/assignments/[id]', () => {
     expect(docStudentIds).toContain('student-1000')
     expect(docStudentIds).not.toContain('removed-student')
 
-    expect(log.rangeCalls.filter((call) => call.table === 'assignment_doc_history').slice(0, 2)).toEqual([
-      { table: 'assignment_doc_history', from: 0, to: 999 },
-      { table: 'assignment_doc_history', from: 1000, to: 1999 },
-    ])
+    expect(log.limitCalls).toHaveLength(21)
+    expect(log.limitCalls.every(call => call.table === 'assignment_docs' && call.count === 1 && call.referencedTable === 'history')).toBe(true)
+    expect(log.orderCalls).toContainEqual({ table: 'assignment_docs', column: 'created_at', options: { ascending: false, referencedTable: 'history' } })
+    expect(data.students.find((student: any) => student.student_id === 'student-0')?.student_updated_at)
+      .toBe('2026-03-10T10:59:00.000Z')
+    expect(data.students.find((student: any) => student.student_id === 'student-1000')?.student_updated_at).toBeNull()
   })
 
   it.each([
     ['student_profiles', 'Failed to fetch student profiles'],
     ['assignment_docs', 'Failed to fetch assignment docs'],
-    ['assignment_doc_history', 'Failed to fetch assignment doc history'],
   ])('returns 500 when %s cannot be read', async (failingTable, expectedError) => {
     ;(mockSupabaseClient.from as any) = mockAssignmentDetailTables({
       errors: {

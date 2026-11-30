@@ -36,7 +36,7 @@ import {
   invalidateTeacherBlueprints,
 } from '@/lib/teacher-blueprints-client'
 import {
-  courseBlueprintImportRequestInit,
+  importCourseBlueprintPackage,
   resolveCourseBlueprintImportOperation,
   type CourseBlueprintImportOperation,
 } from '@/lib/course-blueprint-import-client'
@@ -1107,17 +1107,10 @@ export default function TeacherBlueprintsPage() {
     try {
       const operation = await resolveCourseBlueprintImportOperation(file, importOperationRef.current)
       importOperationRef.current = operation
-      const response = await fetch(
-        '/api/teacher/course-blueprints/import',
-        courseBlueprintImportRequestInit(operation),
-      )
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        throw new Error(data.errors?.join('\n') || data.error || 'Failed to import course package')
-      }
+      const blueprint = await importCourseBlueprintPackage(operation)
       importOperationRef.current = null
       invalidateTeacherBlueprints()
-      await loadBlueprints(data.blueprint.id)
+      await loadBlueprints(blueprint.id)
     } catch (err: any) {
       setError(err.message || 'Failed to import course package')
     } finally {

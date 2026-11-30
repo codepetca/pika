@@ -10,6 +10,7 @@ import {
   isMissingTestAttemptClosureColumnsError,
   isMissingTestAttemptReturnColumnsError,
   isMissingTestStudentAvailabilityError,
+  validateSelectedTestStudentEnrollment,
 } from '@/lib/server/tests'
 import { getClassroomStudentIds } from '@/lib/server/classrooms'
 import { loadChunkedRows } from '@/lib/server/query-chunks'
@@ -22,6 +23,7 @@ import type {
   TestStudentAvailabilityState,
 } from '@/types'
 import { withErrorHandler } from '@/lib/api-handler'
+import { parseTeacherTestResultsQuery } from '@/lib/validations/teacher-test-results'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -30,16 +32,16 @@ const TEST_RESULTS_PAGE_SIZE = 1000
 
 type TestResponseResultRow = {
   id: string
-  revision: number
+  revision?: number
   test_id: string
   question_id: string
   student_id: string
-  selected_option: number | null
-  response_text: string | null
+  selected_option?: number | null
+  response_text?: string | null
   score: number | null
-  feedback: string | null
-  graded_at: string | null
-  graded_by: string | null
+  feedback?: string | null
+  graded_at?: string | null
+  graded_by?: string | null
   submitted_at: string
 }
 
@@ -52,7 +54,7 @@ type TestAttemptResultRow = {
   closed_for_grading_at: string | null
   closed_for_grading_by: string | null
   updated_at: string
-  responses: unknown
+  responses?: unknown
 }
 
 type UserResultRow = {
@@ -109,11 +111,14 @@ async function loadTestResponses(
   supabase: any,
   testId: string,
   studentIds: string[],
+  includeAnswers: boolean,
 ): Promise<{ rows: TestResponseResultRow[]; error: any }> {
   return loadStudentScopedRows<TestResponseResultRow>(
     supabase,
     'test_responses',
-    'id, revision, test_id, question_id, student_id, selected_option, response_text, score, feedback, graded_at, graded_by, submitted_at',
+    includeAnswers
+      ? 'id, revision, test_id, question_id, student_id, selected_option, response_text, score, feedback, graded_at, graded_by, submitted_at'
+      : 'id, question_id, student_id, score, submitted_at',
     testId,
     studentIds,
   )
@@ -123,18 +128,21 @@ async function loadTestAttempts(
   supabase: any,
   testId: string,
   studentIds: string[],
+  includeAnswers: boolean,
 ): Promise<{ rows: TestAttemptResultRow[]; error: any }> {
+  const answerColumn = includeAnswers ? ', responses' : ''
+
   async function loadAttemptsWithoutReturnOrClosure() {
     const legacyResult = await loadStudentScopedRows<{
       student_id: string
       is_submitted: boolean
       submitted_at: string | null
       updated_at: string
-      responses: unknown
+      responses?: unknown
     }>(
       supabase,
       'test_attempts',
-      'id, student_id, is_submitted, submitted_at, updated_at, responses',
+      `id, student_id, is_submitted, submitted_at, updated_at${answerColumn}`,
       testId,
       studentIds,
     )
@@ -154,7 +162,7 @@ async function loadTestAttempts(
   const primaryResult = await loadStudentScopedRows<TestAttemptResultRow>(
     supabase,
     'test_attempts',
-    'id, student_id, is_submitted, submitted_at, returned_at, returned_by, closed_for_grading_at, closed_for_grading_by, updated_at, responses',
+    `id, student_id, is_submitted, submitted_at, returned_at, returned_by, closed_for_grading_at, closed_for_grading_by, updated_at${answerColumn}`,
     testId,
     studentIds,
   )
@@ -175,11 +183,11 @@ async function loadTestAttempts(
       returned_at: string | null
       returned_by: string | null
       updated_at: string
-      responses: unknown
+      responses?: unknown
     }>(
       supabase,
       'test_attempts',
-      'id, student_id, is_submitted, submitted_at, returned_at, returned_by, updated_at, responses',
+      `id, student_id, is_submitted, submitted_at, returned_at, returned_by, updated_at${answerColumn}`,
       testId,
       studentIds,
     )
@@ -301,31 +309,54 @@ export const GET = withErrorHandler('GetTeacherTestResults', async (request, con
     return NextResponse.json({ error: access.error }, { status: access.status })
   }
   const test = access.test
+  const query = parseTeacherTestResultsQuery(request)
+  const includeAnswers = query.view !== 'roster'
   const supabase = getServiceRoleClient()
-  const activeAiGradingRun = await getActiveTestAiGradingRunSummary(testId)
+  const activeAiGradingRun = query.view === 'student' ? null : await getActiveTestAiGradingRunSummary(testId)
 
-  const { data: questions, error: questionsError } = await supabase
-    .from('test_questions')
-    .select('*')
-    .eq('test_id', testId)
-    .order('position', { ascending: true })
+  const questionQuery = supabase.from('test_questions')
+  const fullQuestionResult = includeAnswers
+    ? await questionQuery.select('*').eq('test_id', testId).order('position', { ascending: true })
+    : null
+  const rosterQuestionResult = includeAnswers
+    ? null
+    : await questionQuery.select('id, question_type, points, response_monospace')
+      .eq('test_id', testId).order('position', { ascending: true })
+  const questions = fullQuestionResult?.data ?? rosterQuestionResult?.data ?? []
+  const questionsError = fullQuestionResult?.error ?? rosterQuestionResult?.error
 
   if (questionsError) {
     logServerError('test.results_questions', questionsError)
     return NextResponse.json({ error: 'Failed to fetch questions' }, { status: 500 })
   }
 
-  const classroomStudentsResult = await getClassroomStudentIds(supabase, test.classroom_id)
-  if (classroomStudentsResult.error) {
-    logServerError('test.results_enrollments', classroomStudentsResult.error)
-    return NextResponse.json({ error: 'Failed to fetch enrollments' }, { status: 500 })
+  let classroomStudentIds: string[]
+  let totalStudents: number
+  if (query.view === 'student') {
+    const enrollment = await validateSelectedTestStudentEnrollment(supabase, test.classroom_id, [query.student_id])
+    if (!enrollment.ok) {
+      logServerError('test.results_enrollments', enrollment.error)
+      return NextResponse.json({ error: 'Failed to fetch enrollments' }, { status: 500 })
+    }
+    if (!enrollment.enrolledStudentIds.has(query.student_id)) {
+      return NextResponse.json({ error: 'Student not found in this classroom' }, { status: 404 })
+    }
+    classroomStudentIds = [query.student_id]
+    totalStudents = 1
+  } else {
+    const roster = await getClassroomStudentIds(supabase, test.classroom_id)
+    if (roster.error) {
+      logServerError('test.results_enrollments', roster.error)
+      return NextResponse.json({ error: 'Failed to fetch enrollments' }, { status: 500 })
+    }
+    classroomStudentIds = roster.studentIds
+    totalStudents = roster.totalStudents
   }
 
-  const classroomStudentIds = classroomStudentsResult.studentIds
-  const classroomStudentIdSet = classroomStudentsResult.studentIdSet
+  const classroomStudentIdSet = new Set(classroomStudentIds)
   const { rows: responses, error: responsesError } =
     classroomStudentIds.length > 0
-      ? await loadTestResponses(supabase, testId, classroomStudentIds)
+      ? await loadTestResponses(supabase, testId, classroomStudentIds, includeAnswers)
       : { rows: [], error: null }
 
   if (responsesError) {
@@ -361,23 +392,27 @@ export const GET = withErrorHandler('GetTeacherTestResults', async (request, con
   }>> = {}
   const pointsEarnedByStudent = new Map<string, number>()
   const submittedAtByStudent = new Map<string, string>()
+  const studentsWithSubmittedAnswers = new Set<string>()
   const openGradedCounts = new Map<string, number>()
   const openUngradedCounts = new Map<string, number>()
 
   for (const response of enrolledResponses) {
     const question = questionById.get(response.question_id)
     if (!question) continue
-    if (!studentAnswers[response.student_id]) studentAnswers[response.student_id] = {}
-    studentAnswers[response.student_id][response.question_id] = {
-      response_id: response.id,
-      response_revision: response.revision,
-      question_type: question.question_type === 'open_response' ? 'open_response' : 'multiple_choice',
-      selected_option: response.selected_option,
-      response_text: response.response_text,
-      score: response.score,
-      feedback: response.feedback,
-      graded_at: response.graded_at,
-      is_draft: false,
+    studentsWithSubmittedAnswers.add(response.student_id)
+    if (includeAnswers) {
+      studentAnswers[response.student_id] ??= {}
+      studentAnswers[response.student_id][response.question_id] = {
+        response_id: response.id,
+        response_revision: response.revision ?? null,
+        question_type: question.question_type === 'open_response' ? 'open_response' : 'multiple_choice',
+        selected_option: response.selected_option ?? null,
+        response_text: response.response_text ?? null,
+        score: response.score,
+        feedback: response.feedback ?? null,
+        graded_at: response.graded_at ?? null,
+        is_draft: false,
+      }
     }
     if (typeof response.score === 'number') {
       pointsEarnedByStudent.set(
@@ -414,7 +449,7 @@ export const GET = withErrorHandler('GetTeacherTestResults', async (request, con
     }
   >()
   if (classroomStudentIds.length > 0) {
-    const { rows: attempts, error: attemptsError } = await loadTestAttempts(supabase, testId, classroomStudentIds)
+    const { rows: attempts, error: attemptsError } = await loadTestAttempts(supabase, testId, classroomStudentIds, includeAnswers)
 
     if (attemptsError && attemptsError.code !== 'PGRST205') {
       logServerError('test.results_attempts', attemptsError)
@@ -502,7 +537,7 @@ export const GET = withErrorHandler('GetTeacherTestResults', async (request, con
     const userInfo = userById.get(studentId)
     const attempt = attemptByStudent.get(studentId)
     const submittedAnswers = studentAnswers[studentId] || {}
-    const hasSubmittedAnswers = Object.keys(submittedAnswers).length > 0
+    const hasSubmittedAnswers = studentsWithSubmittedAnswers.has(studentId)
     const isClosedForGrading = !!attempt?.closed_for_grading_at
     const isSubmitted = !!attempt?.is_submitted || (hasSubmittedAnswers && !attempt)
     const isReturned = !!attempt?.returned_at
@@ -518,7 +553,7 @@ export const GET = withErrorHandler('GetTeacherTestResults', async (request, con
 
     // If the student has not submitted or been locked for grading, expose draft attempt answers for monitoring.
     let answersForStudent = submittedAnswers
-    if (!isSubmitted && !isClosedForGrading && attempt) {
+    if (includeAnswers && !isSubmitted && !isClosedForGrading && attempt) {
       const normalizedDraft = normalizeTestResponses(attempt.responses)
       const draftAnswers: Record<string, {
         response_id: string | null
@@ -612,6 +647,43 @@ export const GET = withErrorHandler('GetTeacherTestResults', async (request, con
     return left.localeCompare(right) || a.student_id.localeCompare(b.student_id)
   })
 
+  const responseTest = {
+    id: test.id,
+    title: test.title,
+    assessment_type: 'test' as const,
+    status: test.status,
+    show_results: test.show_results,
+  }
+
+  if (query.view === 'roster') {
+    return NextResponse.json({
+      test: responseTest,
+      questions: (questions || []).map((question) => ({
+        id: question.id,
+        question_type: question.question_type === 'open_response' ? 'open_response' : 'multiple_choice',
+        response_monospace: question.response_monospace === true,
+      })),
+      students: students.map(({ answers: _answers, ...student }) => student),
+      active_ai_grading_run: activeAiGradingRun,
+    })
+  }
+
+  const fullQuestions = fullQuestionResult?.data ?? []
+  const responseQuestions = fullQuestions.map((q) => ({
+    id: q.id,
+    question_type: q.question_type === 'open_response' ? 'open_response' : 'multiple_choice',
+    question_text: q.question_text,
+    options: q.options,
+    correct_option: q.correct_option,
+    points: q.points,
+    response_max_chars: q.response_max_chars,
+    response_monospace: q.response_monospace === true,
+    position: q.position,
+  }))
+  if (query.view === 'student') {
+    return NextResponse.json({ test: responseTest, questions: responseQuestions, students })
+  }
+
   const responders = students
     .filter((student) => student.status === 'submitted')
     .map((student) => ({
@@ -622,7 +694,7 @@ export const GET = withErrorHandler('GetTeacherTestResults', async (request, con
       focus_summary: student.focus_summary,
     }))
 
-  const multipleChoiceQuestions = (questions || []).filter(
+  const multipleChoiceQuestions = fullQuestions.filter(
     (question) => question.question_type !== 'open_response'
   )
   const multipleChoiceResponses = enrolledResponses.flatMap((response) => {
@@ -661,32 +733,14 @@ export const GET = withErrorHandler('GetTeacherTestResults', async (request, con
     }
   }
 
-  const responseTest = {
-    id: test.id,
-    title: test.title,
-    assessment_type: 'test' as const,
-    status: test.status,
-    show_results: test.show_results,
-  }
-
   return NextResponse.json({
     test: responseTest,
-    questions: (questions || []).map((q) => ({
-      id: q.id,
-      question_type: q.question_type === 'open_response' ? 'open_response' : 'multiple_choice',
-      question_text: q.question_text,
-      options: q.options,
-      correct_option: q.correct_option,
-      points: q.points,
-      response_max_chars: q.response_max_chars,
-      response_monospace: q.response_monospace === true,
-      position: q.position,
-    })),
+    questions: responseQuestions,
     results: aggregated,
     students,
     responders,
     stats: {
-      total_students: classroomStudentsResult.totalStudents,
+      total_students: totalStudents,
       responded: responders.length,
       open_questions_count: openQuestionIds.size,
       graded_open_responses: gradedOpenResponses,

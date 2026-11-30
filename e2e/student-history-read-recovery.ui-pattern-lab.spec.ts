@@ -1,5 +1,7 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mockTableShellReads, TABLE_CLASSROOM_ID } from './helpers/teacher-student-tables'
+import { STUDENT_HISTORY_FIXTURE_STUDENT_ID } from '../src/app/e2e-fixtures/student-history/identity'
+import { EXPECTED_DAILY_LOG_STUDENT_HEADER } from '../src/lib/contracts/daily-log-request'
 
 test.use({ video: 'on', trace: 'retain-on-failure' })
 
@@ -12,7 +14,7 @@ const beta = { ...alpha, id: '60000000-0000-4000-8000-000000000002', title: 'His
 const day = { id: '60000000-0000-4000-8000-000000000004', classroom_id: alpha.id,
   date: '2026-10-05', is_class_day: true, prompt_text: 'What did you learn?' }
 const entry = { id: '60000000-0000-4000-8000-000000000005', classroom_id: alpha.id,
-  student_id: '60000000-0000-4000-8000-000000000006', date: day.date,
+  student_id: STUDENT_HISTORY_FIXTURE_STUDENT_ID, date: day.date,
   text: 'Alpha log: I explained my evidence and planned the next step.',
   created_at: '2026-10-05T17:05:00Z', updated_at: '2026-10-05T17:05:00Z' }
 
@@ -55,6 +57,9 @@ for (const motion of ['no-preference', 'reduce'] as const) {
         const isList = url.pathname === '/api/student/classrooms'
         const isDays = url.pathname.endsWith('/class-days')
         const isEntries = url.pathname === '/api/student/entries'
+        if (isEntries) {
+          expect(request.headers()[EXPECTED_DAILY_LOG_STUDENT_HEADER]).toBe(STUDENT_HISTORY_FIXTURE_STUDENT_ID)
+        }
         const classroomId = isDays ? url.pathname.split('/')[3] : url.searchParams.get('classroom_id')
         const failing = (failedRead === 'classrooms' && isList)
           || (classroomId === alpha.id && ((failedRead === 'days' && isDays) || (failedRead === 'entries' && isEntries)))

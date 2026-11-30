@@ -16,6 +16,30 @@ describe('StudentTestForm', () => {
     localStorage.clear()
   })
 
+  it('uses current learner flags for storage events and keeps teacher preview ephemeral', () => {
+    const testId = 'review-test'
+    const firstKey = 'pika:flagged-questions:v2:student-1:review-test'
+    const secondKey = 'pika:flagged-questions:v2:student-2:review-test'
+    const questions = [createMockTestQuestion({ id: 'q1', question_type: 'open_response' })]
+    const onSubmitted = vi.fn()
+    const { rerender } = render(<StudentTestForm testId={testId} studentId="student-1" questions={questions} onSubmitted={onSubmitted} />)
+    const flag = () => screen.getByRole('button', { name: 'Flag question 1 for review' })
+    localStorage.setItem(firstKey, '["q1"]')
+    fireEvent(window, new StorageEvent('storage', { key: secondKey }))
+    expect(flag()).toHaveAttribute('aria-pressed', 'false')
+    fireEvent(window, new StorageEvent('storage', { key: firstKey }))
+    expect(flag()).toHaveAttribute('aria-pressed', 'true')
+
+    rerender(<StudentTestForm testId={testId} studentId="student-2" questions={questions} onSubmitted={onSubmitted} />)
+    expect(flag()).toHaveAttribute('aria-pressed', 'false')
+    rerender(<StudentTestForm testId={testId} studentId="student-1" previewMode questions={questions} onSubmitted={onSubmitted} />)
+    expect(flag()).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(flag())
+    expect(flag()).toHaveAttribute('aria-pressed', 'true')
+    expect(localStorage.getItem(firstKey)).toBe('["q1"]')
+    expect(localStorage.getItem(secondKey)).toBeNull()
+  })
+
   it('simulates submit without saving data', async () => {
     const onSubmitted = vi.fn()
 
@@ -107,6 +131,7 @@ describe('StudentTestForm', () => {
     render(
       <StudentTestForm
         initialDraftRevision={1}
+        studentId="student-1"
         testId="test-flag-id"
         questions={[
           createMockTestQuestion({
@@ -117,7 +142,6 @@ describe('StudentTestForm', () => {
             position: 0,
           }),
         ]}
-        previewMode
         onSubmitted={onSubmitted}
       />
     )
@@ -133,7 +157,7 @@ describe('StudentTestForm', () => {
 
     fireEvent.click(flagToggle)
 
-    const flaggedQuestions = JSON.parse(localStorage.getItem('pika:flagged-questions:test-flag-id') || '[]')
+    const flaggedQuestions = JSON.parse(localStorage.getItem('pika:flagged-questions:v2:student-1:test-flag-id') || '[]')
     expect(flaggedQuestions).toEqual(['q1'])
     expect(flagToggle).toHaveAttribute('aria-pressed', 'true')
     expect(flagStatus).toHaveTextContent('Question 1 flagged for review.')
@@ -141,7 +165,7 @@ describe('StudentTestForm', () => {
 
     fireEvent.click(flagToggle)
 
-    const updatedFlaggedQuestions = JSON.parse(localStorage.getItem('pika:flagged-questions:test-flag-id') || '[]')
+    const updatedFlaggedQuestions = JSON.parse(localStorage.getItem('pika:flagged-questions:v2:student-1:test-flag-id') || '[]')
     expect(updatedFlaggedQuestions).not.toContain('q1')
     expect(flagToggle).toHaveAttribute('aria-pressed', 'false')
     expect(flagStatus).toHaveTextContent('Question 1 removed from review.')
@@ -149,11 +173,12 @@ describe('StudentTestForm', () => {
   })
 
   it('does not announce flags loaded from local storage', () => {
-    localStorage.setItem('pika:flagged-questions:test-existing-flag-id', JSON.stringify(['q1']))
+    localStorage.setItem('pika:flagged-questions:v2:student-1:test-existing-flag-id', JSON.stringify(['q1']))
 
     render(
       <StudentTestForm
         initialDraftRevision={1}
+        studentId="student-1"
         testId="test-existing-flag-id"
         questions={[
           createMockTestQuestion({
@@ -164,7 +189,6 @@ describe('StudentTestForm', () => {
             position: 0,
           }),
         ]}
-        previewMode
         onSubmitted={vi.fn()}
       />
     )
@@ -180,6 +204,7 @@ describe('StudentTestForm', () => {
     render(
       <StudentTestForm
         initialDraftRevision={1}
+        studentId="student-1"
         testId="test-flag-keyboard-id"
         questions={[
           createMockTestQuestion({
@@ -190,7 +215,6 @@ describe('StudentTestForm', () => {
             position: 0,
           }),
         ]}
-        previewMode
         onSubmitted={vi.fn()}
       />
     )
@@ -202,7 +226,7 @@ describe('StudentTestForm', () => {
     fireEvent.keyUp(flagToggle, { key: 'Enter' })
 
     expect(flagToggle).toHaveAttribute('aria-pressed', 'true')
-    expect(JSON.parse(localStorage.getItem('pika:flagged-questions:test-flag-keyboard-id') || '[]')).toEqual(['q1'])
+    expect(JSON.parse(localStorage.getItem('pika:flagged-questions:v2:student-1:test-flag-keyboard-id') || '[]')).toEqual(['q1'])
     expect(flagStatus).toHaveTextContent('Question 1 flagged for review.')
     expect(screen.getAllByText('Question 1 flagged for review.')).toHaveLength(1)
 
@@ -210,7 +234,7 @@ describe('StudentTestForm', () => {
     fireEvent.keyUp(flagToggle, { key: ' ' })
 
     expect(flagToggle).toHaveAttribute('aria-pressed', 'false')
-    expect(JSON.parse(localStorage.getItem('pika:flagged-questions:test-flag-keyboard-id') || '[]')).toEqual([])
+    expect(JSON.parse(localStorage.getItem('pika:flagged-questions:v2:student-1:test-flag-keyboard-id') || '[]')).toEqual([])
     expect(flagStatus).toHaveTextContent('Question 1 removed from review.')
     expect(screen.getAllByText('Question 1 removed from review.')).toHaveLength(1)
   })
@@ -534,6 +558,7 @@ describe('StudentTestForm', () => {
     render(
       <StudentTestForm
         initialDraftRevision={1}
+        studentId="student-1"
         testId="test-flag-locked-id"
         questions={[
           createMockTestQuestion({
@@ -544,7 +569,6 @@ describe('StudentTestForm', () => {
             position: 0,
           }),
         ]}
-        previewMode
         isInteractionLocked
         onSubmitted={vi.fn()}
       />
@@ -563,7 +587,7 @@ describe('StudentTestForm', () => {
     fireEvent.keyUp(flagToggle, { key: ' ' })
 
     expect(flagToggle).toHaveAttribute('aria-pressed', 'false')
-    expect(localStorage.getItem('pika:flagged-questions:test-flag-locked-id')).toBeNull()
+    expect(localStorage.getItem('pika:flagged-questions:v2:student-1:test-flag-locked-id')).toBeNull()
   })
 
   it('shows warning when submitting with flagged questions', async () => {

@@ -56,6 +56,7 @@ const mockSupabaseClient = { from: vi.fn() }
 type TestResponseFixture = { student_id: string } & Record<string, unknown>
 
 type QueryLog = {
+  selectCalls: Array<{ table: string; columns: string }>
   inCalls: Array<{ table: string; column: string; values: string[] }>
   orderCalls: Array<{ table: string; column: string }>
   rangeCalls: Array<{ table: string; from: number; to: number }>
@@ -69,7 +70,7 @@ type ChunkedTableOptions = {
 }
 
 function createQueryLog(): QueryLog {
-  return { inCalls: [], orderCalls: [], rangeCalls: [] }
+  return { selectCalls: [], inCalls: [], orderCalls: [], rangeCalls: [] }
 }
 
 function mockChunkedTable(
@@ -78,6 +79,7 @@ function mockChunkedTable(
 ) {
   return {
     select: vi.fn((columns: string) => {
+      if (options.table) options.log?.selectCalls.push({ table: options.table, columns })
       const filters: Array<{ column: string; values: string[] }> = []
       const query: any = {
         in: vi.fn((column: string, values: string[]) => {
@@ -147,6 +149,13 @@ function mockEnrollmentQuery(studentIds: string[], log?: QueryLog) {
     select: vi.fn(() => {
       const query: any = {
         eq: vi.fn(() => query),
+        in: vi.fn((column: string, values: string[]) => {
+          log?.inCalls.push({ table: 'classroom_enrollments', column, values })
+          return Promise.resolve({
+            data: studentIds.filter((id) => values.includes(id)).map((student_id) => ({ student_id })),
+            error: null,
+          })
+        }),
         order: vi.fn((column: string) => {
           log?.orderCalls.push({ table: 'classroom_enrollments', column })
           return query
@@ -631,6 +640,83 @@ describe('GET /api/teacher/tests/[id]/results', () => {
     expect(data.students.some((student: { student_id: string }) => student.student_id === 'student-1001')).toBe(true)
     expect(log.rangeCalls).toContainEqual({ table: 'classroom_enrollments', from: 0, to: 999 })
     expect(log.rangeCalls).toContainEqual({ table: 'classroom_enrollments', from: 1000, to: 1999 })
+  })
+
+  it('polls only grade metadata and roster status and reads answers for the enrolled selection', async () => {
+    const log = createQueryLog()
+    const students = Array.from({ length: 30 }, (_, index) => `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`)
+    const [selectedStudentId, otherStudentId] = students
+    const stamp = '2026-01-01T00:00:00.000Z'
+    const questions = Array.from({ length: 20 }, (_, index) => ({
+      id: `question-${index}`, question_type: 'open_response', question_text: `Question ${index}`,
+      points: 1, response_monospace: false, position: index,
+    }))
+    const responses = students.slice(0, 29).flatMap((student_id) => questions.map(({ id: question_id }) => ({
+      id: `${student_id}-${question_id}`, test_id: 'test-1', student_id, question_id, revision: 7,
+      response_text: `${student_id} ${'answer '.repeat(30)}`, score: 0, feedback: 'Private grading feedback', submitted_at: stamp,
+    })))
+    const attempts = students.slice(1).map((student_id) => ({
+      id: student_id, test_id: 'test-1', student_id, is_submitted: student_id !== students[29],
+      submitted_at: student_id !== students[29] ? stamp : null, updated_at: stamp,
+      responses: { 'question-0': { question_type: 'open_response', response_text: 'Unsubmitted answer' } },
+    }))
+    const tables: Record<string, Array<Record<string, unknown>>> = {
+      test_responses: responses,
+      test_attempts: attempts,
+      test_student_availability: [],
+      test_focus_events: [{ id: 'exit', test_id: 'test-1', student_id: selectedStudentId, event_type: 'route_exit_attempt', occurred_at: stamp }],
+      users: students.map((id) => ({ id, email: `${id}@example.com` })),
+      student_profiles: [],
+    }
+    mockSupabaseClient.from.mockImplementation((table: string) => {
+      if (table === 'classroom_enrollments') return mockEnrollmentQuery(students, log)
+      if (table === 'test_questions') return { select: vi.fn((columns: string) => {
+        log.selectCalls.push({ table, columns })
+        return { eq: vi.fn().mockReturnThis(), order: vi.fn().mockResolvedValue({ data: questions, error: null }) }
+      }) }
+      if (!tables[table]) throw new Error(`Unexpected table: ${table}`)
+      return mockChunkedTable(tables[table], { table, log })
+    })
+    const read = (query = '') => GET(new NextRequest(`http://localhost/api/teacher/tests/test-1/results${query}`), {
+      params: Promise.resolve({ id: 'test-1' }),
+    })
+
+    const rosterResponse = await read('?view=roster')
+    expect(rosterResponse.status).toBe(200)
+    const rosterText = await rosterResponse.text()
+    const roster = JSON.parse(rosterText)
+    expect(roster.students).toHaveLength(30)
+    expect(roster.questions).toHaveLength(20)
+    expect(roster.students[0]).toMatchObject({ student_id: selectedStudentId, status: 'submitted', points_earned: 0,
+      graded_open_responses: 20, focus_summary: { route_exit_attempts: 1 } })
+    expect(roster.students[29].status).toBe('in_progress')
+    expect(rosterText).not.toMatch(/"answers"|"responders"|"response_text"|"feedback"|"question_text"/)
+    expect(log.selectCalls).toEqual(expect.arrayContaining([
+      { table: 'test_responses', columns: 'id, question_id, student_id, score, submitted_at' },
+      { table: 'test_attempts', columns: 'id, student_id, is_submitted, submitted_at, returned_at, returned_by, closed_for_grading_at, closed_for_grading_by, updated_at' },
+      { table: 'test_questions', columns: 'id, question_type, points, response_monospace' },
+    ]))
+
+    log.inCalls.length = 0
+    const detailResponse = await read(`?view=student&student_id=${selectedStudentId}`)
+    expect(detailResponse.status).toBe(200)
+    const detailText = await detailResponse.text()
+    const detail = JSON.parse(detailText)
+    expect(detail.students).toHaveLength(1)
+    expect(detail.students[0].answers['question-0']).toMatchObject({
+      response_id: `${selectedStudentId}-question-0`, response_revision: 7, score: 0,
+    })
+    expect(detailText).not.toContain(otherStudentId)
+    const studentReads = log.inCalls.filter(({ column }) => ['student_id', 'user_id', 'id'].includes(column))
+    expect(studentReads).toHaveLength(7)
+    expect(studentReads.every(({ values }) => values.length === 1 && values[0] === selectedStudentId)).toBe(true)
+    const outsider = await read('?view=student&student_id=00000000-0000-4000-8000-000000000099')
+    expect(outsider.status).toBe(404)
+
+    const fullResponse = await read()
+    const fullText = await fullResponse.text()
+    expect(JSON.parse(fullText).responders).toHaveLength(29)
+    expect(Buffer.byteLength(rosterText)).toBeLessThan(Buffer.byteLength(fullText) * 0.05)
   })
 
   it('chunks and paginates test result reads for large rosters', async () => {

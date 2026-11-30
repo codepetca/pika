@@ -3,7 +3,7 @@ import { ApiError } from '@/lib/api-error'
 import type { getServiceRoleClient } from '@/lib/supabase'
 import { getAssignmentInstructionsMarkdown } from '@/lib/assignment-instructions'
 import { parseContentField } from '@/lib/tiptap-content'
-import { isAssignmentVisibleToStudents } from '@/lib/assignments'
+import { isAssignmentVisibleToStudents, sanitizeDocForStudent } from '@/lib/assignments'
 import { normalizeClassroomFeatureVisibility } from '@/lib/classroom-feature-visibility'
 import { courseGuideReadJsonFingerprint } from '@/lib/validations/contextual-course-guide-read'
 import { contextualAssignmentOverviewEnvelopeSchema } from '@/lib/validations/contextual-assignment-overview-read'
@@ -132,8 +132,7 @@ export async function openSharedAssignmentLearnerDoc(input: { supabase: Client; 
     }
     const docRoot = await decode(exactDocQuery(fields(learnerOpenDocSchema)).maybeSingle(), learnerOpenRootSchema.extend({ docs: z.array(learnerOpenDocSchema).length(1) }).strict())
     const baseDoc = docRoot.docs[0]; assertDoc(baseDoc)
-    const gradeDefaults = { score_completion: null, score_thinking: null, score_workflow: null, graded_at: null, graded_by: null, authenticity_score: null, authenticity_flags: null }
-    let grading: z.infer<typeof learnerOpenGradeSchema> | typeof gradeDefaults = gradeDefaults
+    let grading: z.infer<typeof learnerOpenGradeSchema> | undefined
     if (baseDoc.returned_at) {
       const root = await decode(exactDocQuery(fields(learnerOpenGradeSchema), 'grades').eq('grades.returned_at', baseDoc.returned_at).maybeSingle(),
         learnerOpenRootSchema.extend({ grades: z.array(learnerOpenGradeSchema).length(1) }).strict())
@@ -247,13 +246,12 @@ export async function openSharedAssignmentLearnerDoc(input: { supabase: Client; 
     assertDoc(finalRoot.docs[0])
     if (finalRoot.docs[0].returned_at !== baseDoc.returned_at || finalRoot.docs[0].feedback_returned_at !== baseDoc.feedback_returned_at) throw unavailable()
     const { classrooms: _classrooms, ...assignmentFields } = assignment
-    const { id: _gradeId, assignment_id: _gradeAssignment, student_id: _gradeActor, returned_at: _gradeReturn, ...gradeFields } = 'id' in grading ? grading : { ...grading, id: null, assignment_id: null, student_id: null, returned_at: null }
     const parsedContent = parseContentField(baseDoc.content)
     if (!boundedAssignmentListJson(parsedContent, 2 * 1024 * 1024)) throw unavailable()
     requirements.sort((a, b) => a.position - b.position || Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id))
     feedback.sort((a, b) => Date.parse(a.returned_at) - Date.parse(b.returned_at) || Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id))
     const result = { assignment: { ...assignmentFields, instructions_markdown: getAssignmentInstructionsMarkdown(assignmentFields).markdown },
-      doc: { ...baseDoc, content: parsedContent, ...gradeFields, feedback: feedbackBody }, feedback_entries: feedback,
+      doc: sanitizeDocForStudent({ ...grading, ...baseDoc, content: parsedContent, feedback: feedbackBody }), feedback_entries: feedback,
       submission_requirements: requirements, submission_artifacts: publicArtifacts,
       github_identity: user.github_identity, wasFirstView: opened.viewed_at_changed, ...(palDelivery === undefined ? {} : { pal_delivery: palDelivery }) }
     if (!boundedAssignmentListJson(result, ASSIGNMENT_LIST_DTO_BYTES)) throw unavailable(); check(); return result

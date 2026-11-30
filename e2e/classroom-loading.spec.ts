@@ -6,11 +6,41 @@
  * - Smooth transition from skeleton to content
  * - Not-found page for invalid classroom IDs
  */
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page, type Route } from '@playwright/test'
+import { mockTableShellReads } from './helpers/teacher-student-tables'
 
 const TEACHER_STORAGE = '.auth/teacher.json'
 const STUDENT_STORAGE = '.auth/student.json'
-const TAB_READY_THRESHOLD_MS = 1200
+const TAB_FEEDBACK_THRESHOLD_MS = 1200
+
+async function waitForTabFeedback(page: Page, tab: string, afterGeneration = 0) {
+  const result = await page.waitForFunction(
+    ({ tab, afterGeneration }) => window.__classroomTabMetrics?.find(
+      (metric) => metric.tab === tab && metric.generation > afterGeneration,
+    ),
+    { tab, afterGeneration },
+    { timeout: 15_000 },
+  )
+  const feedback = await result.jsonValue()
+  if (!feedback) throw new Error(`No feedback recorded for ${tab}`)
+  return feedback
+}
+
+async function waitForTabContent(page: Page, generation: number) {
+  const result = await page.waitForFunction(
+    (generation) => window.__classroomTabContentMetrics?.find((metric) => metric.generation === generation),
+    generation,
+    { timeout: 15_000 },
+  )
+  const content = await result.jsonValue()
+  if (!content) throw new Error(`No content outcome recorded for switch ${generation}`)
+  return content
+}
+
+async function preserveHistoryEntry(page: Page) {
+  // Plain tab clicks replace the current in-classroom history entry.
+  await page.evaluate(() => window.history.pushState(window.history.state, '', window.location.href))
+}
 
 test.describe('classroom loading - teacher', () => {
   test.use({ storageState: TEACHER_STORAGE })
@@ -111,42 +141,29 @@ test.describe('classroom loading - teacher', () => {
     const skeleton = page.locator('[data-testid="classroom-skeleton"]')
     await expect(skeleton).not.toBeVisible()
 
-    await page.getByRole('link', { name: 'Assignments' }).click()
+    await page.getByRole('link', { name: 'Classwork' }).click()
     await expect(skeleton).not.toBeVisible()
     await expect(page).toHaveURL(/tab=assignments/)
-    await page.waitForFunction(
-      () => {
-        const metrics = (window as any).__classroomTabMetrics || []
-        return metrics.length > 0 && metrics[metrics.length - 1]?.tab === 'assignments'
-      },
-      { timeout: 15_000 },
-    )
-    const teacherAssignmentMetrics = await page.evaluate(() => {
-      const metrics = (window as any).__classroomTabMetrics || []
-      return metrics[metrics.length - 1] || null
-    })
-    expect(teacherAssignmentMetrics?.tab).toBe('assignments')
-    expect(teacherAssignmentMetrics?.durationMs ?? Number.POSITIVE_INFINITY).toBeLessThan(TAB_READY_THRESHOLD_MS)
+    const classwork = await waitForTabFeedback(page, 'assignments')
+    expect(classwork.durationMs).toBeLessThan(TAB_FEEDBACK_THRESHOLD_MS)
+    expect(['data', 'empty']).toContain((await waitForTabContent(page, classwork.generation)).outcome)
+    await preserveHistoryEntry(page)
 
     await page.getByRole('link', { name: 'Tests' }).click()
     await expect(skeleton).not.toBeVisible()
     await expect(page).toHaveURL(/tab=tests/)
-    await page.waitForFunction(
-      () => {
-        const metrics = (window as any).__classroomTabMetrics || []
-        return metrics.length > 0 && metrics[metrics.length - 1]?.tab === 'tests'
-      },
-      { timeout: 15_000 },
-    )
-    const teacherTestMetrics = await page.evaluate(() => {
-      const metrics = (window as any).__classroomTabMetrics || []
-      return metrics[metrics.length - 1] || null
-    })
-    expect(teacherTestMetrics?.tab).toBe('tests')
-    expect(teacherTestMetrics?.durationMs ?? Number.POSITIVE_INFINITY).toBeLessThan(TAB_READY_THRESHOLD_MS)
+    const tests = await waitForTabFeedback(page, 'tests', classwork.generation)
+    expect(tests.durationMs).toBeLessThan(TAB_FEEDBACK_THRESHOLD_MS)
+    expect(['data', 'empty']).toContain((await waitForTabContent(page, tests.generation)).outcome)
 
     await page.evaluate(() => window.history.back())
     await expect(page).toHaveURL(/tab=assignments/)
+    await expect(page.getByRole('link', { name: 'Classwork' })).toHaveAttribute('aria-current', 'page')
+    await expect(skeleton).not.toBeVisible()
+
+    await page.evaluate(() => window.history.forward())
+    await expect(page).toHaveURL(/tab=tests/)
+    await expect(page.getByRole('link', { name: 'Tests' })).toHaveAttribute('aria-current', 'page')
     await expect(skeleton).not.toBeVisible()
   })
 })
@@ -195,44 +212,78 @@ test.describe('classroom loading - student', () => {
     const skeleton = page.locator('[data-testid="classroom-skeleton"]')
     await expect(skeleton).not.toBeVisible()
 
-    await page.getByRole('link', { name: 'Assignments' }).click()
+    await page.getByRole('link', { name: 'Classwork' }).click()
     await expect(skeleton).not.toBeVisible()
     await expect(page).toHaveURL(/tab=assignments/)
-    await page.waitForFunction(
-      () => {
-        const metrics = (window as any).__classroomTabMetrics || []
-        return metrics.length > 0 && metrics[metrics.length - 1]?.tab === 'assignments'
-      },
-      { timeout: 15_000 },
-    )
-    const studentAssignmentMetrics = await page.evaluate(() => {
-      const metrics = (window as any).__classroomTabMetrics || []
-      return metrics[metrics.length - 1] || null
-    })
-    expect(studentAssignmentMetrics?.tab).toBe('assignments')
-    expect(studentAssignmentMetrics?.durationMs ?? Number.POSITIVE_INFINITY).toBeLessThan(TAB_READY_THRESHOLD_MS)
+    const classwork = await waitForTabFeedback(page, 'assignments')
+    expect(classwork.durationMs).toBeLessThan(TAB_FEEDBACK_THRESHOLD_MS)
+    expect(['data', 'empty']).toContain((await waitForTabContent(page, classwork.generation)).outcome)
+    await preserveHistoryEntry(page)
 
     await page.getByRole('link', { name: 'Calendar' }).click()
     await expect(skeleton).not.toBeVisible()
     await expect(page).toHaveURL(/tab=calendar/)
-    await page.waitForFunction(
-      () => {
-        const metrics = (window as any).__classroomTabMetrics || []
-        return metrics.length > 0 && metrics[metrics.length - 1]?.tab === 'calendar'
-      },
-      { timeout: 15_000 },
-    )
-    const studentCalendarMetrics = await page.evaluate(() => {
-      const metrics = (window as any).__classroomTabMetrics || []
-      return metrics[metrics.length - 1] || null
-    })
-    expect(studentCalendarMetrics?.tab).toBe('calendar')
-    expect(studentCalendarMetrics?.durationMs ?? Number.POSITIVE_INFINITY).toBeLessThan(TAB_READY_THRESHOLD_MS)
+    const calendar = await waitForTabFeedback(page, 'calendar', classwork.generation)
+    expect(calendar.durationMs).toBeLessThan(TAB_FEEDBACK_THRESHOLD_MS)
 
     await page.evaluate(() => window.history.back())
     await expect(page).toHaveURL(/tab=assignments/)
+    await expect(page.getByRole('link', { name: 'Classwork' })).toHaveAttribute('aria-current', 'page')
     await expect(skeleton).not.toBeVisible()
   })
+})
+
+test('classroom content metrics wait for the latest active read and distinguish errors', async ({ page }) => {
+  test.setTimeout(60_000)
+  await mockTableShellReads(page, 'student')
+  await page.route('**/api/student/classrooms/*/gradebook-items', route => route.fulfill({ json: { items: [] } }))
+  const materialsRead = Promise.withResolvers<Route>()
+  const testsRead = Promise.withResolvers<Route>()
+  await page.route(/\/api\/student\/classrooms\/[^/]+\/materials$/, (route) => materialsRead.resolve(route))
+  const testsErrorResponse = { status: 503, json: { error: 'Fixture test list unavailable' } }
+  let heldFirstTestsRead = false
+  await page.route('**/api/student/tests?**', (route) => {
+    if (heldFirstTestsRead) return route.fulfill(testsErrorResponse)
+    heldFirstTestsRead = true
+    testsRead.resolve(route)
+  })
+  await page.goto('/e2e-fixtures/teacher-student-tables?role=student&tab=today', {
+    timeout: 60_000,
+    waitUntil: 'domcontentloaded',
+  })
+
+  await expect(page.getByRole('button', { name: 'User menu', exact: true })).toHaveAttribute('id', /.+-trigger$/)
+  await page.getByRole('link', { name: 'Classwork' }).click()
+  const firstClasswork = await waitForTabFeedback(page, 'assignments')
+  await expect(page.getByText('Loading classwork', { exact: true })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Tests' }).click()
+  const firstTests = await waitForTabFeedback(page, 'tests', firstClasswork.generation)
+  await expect(page.getByText('Loading tests', { exact: true })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Classwork' }).click()
+  const latestClasswork = await waitForTabFeedback(page, 'assignments', firstTests.generation)
+  const pendingTests = await testsRead.promise
+  await pendingTests.fulfill(testsErrorResponse)
+  // Hold the primary response across the latest switch's feedback frame.
+  const responseDelayMs = 250
+  await new Promise((resolve) => setTimeout(resolve, responseDelayMs))
+  expect(await page.evaluate(() => window.__classroomTabContentMetrics ?? [])).toEqual([])
+
+  const pendingMaterials = await materialsRead.promise
+  await pendingMaterials.fulfill({ json: { materials: [] } })
+  await expect(page.getByText('No classwork yet', { exact: true })).toBeVisible()
+  const emptyClasswork = await waitForTabContent(page, latestClasswork.generation)
+  expect(emptyClasswork).toMatchObject({ tab: 'assignments', outcome: 'empty' })
+  expect(emptyClasswork.durationMs).toBeGreaterThanOrEqual(responseDelayMs)
+  expect(emptyClasswork.durationMs).toBeGreaterThan(latestClasswork.durationMs)
+
+  await page.getByRole('link', { name: 'Tests' }).click()
+  const latestTests = await waitForTabFeedback(page, 'tests', latestClasswork.generation)
+  await expect(page.getByText('Tests unavailable', { exact: true })).toBeVisible()
+  const testsError = await waitForTabContent(page, latestTests.generation)
+  expect(testsError).toMatchObject({ tab: 'tests', outcome: 'error' })
+  expect(await page.evaluate(() => window.__classroomTabContentMetrics)).toEqual([emptyClasswork, testsError])
 })
 
 test.describe('classroom loading - visual regression', () => {

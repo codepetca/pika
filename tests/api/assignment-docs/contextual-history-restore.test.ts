@@ -163,9 +163,9 @@ describe('contextual assignment history and restore routes', () => {
     expect(body.doc).toMatchObject({
       id: docId,
       student_id: actorId,
-      teacher_feedback_draft: null,
       authenticity_score: null,
     })
+    expect(body.doc).not.toHaveProperty('teacher_feedback_draft')
     expect(getContextualAssignmentDocHistory).toHaveBeenCalledWith(expect.objectContaining({
       actorId,
       assignmentId,

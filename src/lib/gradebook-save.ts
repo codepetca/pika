@@ -1,6 +1,7 @@
 import type { GradebookAssessmentColumn } from '@/types'
 import { invalidateCachedJSONMatching } from '@/lib/request-cache'
 import { TEACHER_TESTS_UPDATED_EVENT } from '@/lib/events'
+import { invalidateTeacherAssignmentList } from '@/lib/teacher-assignment-list-client'
 
 async function requestJSON(url: string, body?: unknown) {
   const response = await fetch(url, body === undefined ? { cache: 'no-store' } : {
@@ -52,7 +53,7 @@ export async function saveGradebookAssessment({ classroomId, assessment, title, 
   } finally {
     // Also invalidate after an uncertain response: a write may have committed.
     invalidateCachedJSONMatching(`gradebook:${classroomId}:`)
-    invalidateCachedJSONMatching(`teacher-assignments:${classroomId}`)
+    invalidateTeacherAssignmentList(classroomId)
     invalidateCachedJSONMatching(`student-assignments:${classroomId}`)
     invalidateCachedJSONMatching(`teacher-test-results:${assessment.assessment_id}:`)
     invalidateCachedJSONMatching(`test:${assessment.assessment_id}`)

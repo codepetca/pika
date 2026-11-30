@@ -46,17 +46,24 @@ function fixture(options: { assignment?: Record<string, unknown>; count?: number
     else if (select.includes('requirements:')) row.requirements = (options.requirements ?? []).filter(r => r.id > after('requirements.id')).slice(0, 1000)
     else if (select.includes('docs:')) {
       const parents = options.docs ?? []
-      if (select.includes('artifacts:') || select.includes('history:')) {
-        const kind = select.includes('artifacts:') ? 'artifacts' : 'history'
+      if (select.includes('artifacts:')) {
         const ids = (url.searchParams.get('docs.id') ?? '').slice(4, -1).split(',')
         const scoped = url.searchParams.get('docs.artifacts.id')
         const scopedIds = scoped?.startsWith('in.') ? scoped.slice(4, -1).split(',') : undefined
-        const alternatives = url.searchParams.get(`docs.${kind}.or`)
-        const parentCursor = (id: string) => alternatives?.match(new RegExp(`and\\(assignment_doc_id\\.eq\\.${id},id\\.gt\\.([0-9a-f-]+)\\)`))?.[1] ?? after(`docs.${kind}.id`)
+        const alternatives = url.searchParams.get('docs.artifacts.or')
+        const parentCursor = (id: string) => alternatives?.match(new RegExp(`and\\(assignment_doc_id\\.eq\\.${id},id\\.gt\\.([0-9a-f-]+)\\)`))?.[1] ?? after('docs.artifacts.id')
         row.docs = parents.filter(d => ids.includes(d.id)).map(d => ({ id: d.id, assignment_id: d.assignment_id, student_id: d.student_id, participant: d.participant,
-          [kind]: (options[kind] ?? []).filter(c => c.assignment_doc_id === d.id && c.id > parentCursor(d.id) && (!scopedIds || scopedIds.includes(c.id)))
-            .slice(0, Math.min(Number(url.searchParams.get(`docs.${kind}.limit`)), options.childServerCap ?? Infinity)) }))
-      } else row.docs = parents.filter(d => d.id > after('docs.id')).slice(0, 1000)
+          artifacts: (options.artifacts ?? []).filter(c => c.assignment_doc_id === d.id && c.id > parentCursor(d.id) && (!scopedIds || scopedIds.includes(c.id)))
+            .slice(0, Math.min(Number(url.searchParams.get('docs.artifacts.limit')), options.childServerCap ?? Infinity)) }))
+      } else {
+        const limit = Number(url.searchParams.get('docs.history.limit'))
+        row.docs = parents.filter(d => d.id > after('docs.id')).slice(0, 1000).map(d => ({
+          ...d,
+          history: (options.history ?? []).filter(revision => revision.assignment_doc_id === d.id)
+            .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))
+            .slice(0, limit),
+        }))
+      }
     } else if (select.includes('runs:')) row.runs = options.run ? [select.includes('items:') ? { id: options.run.id, assignment_id: options.run.assignment_id, status: options.run.status,
       items: (options.items ?? []).filter(i => i.id > after('runs.items.id')).slice(0, 1000) } : options.run] : []
     if (options.intercept) row = options.intercept(row, url, urls.length - 1)
@@ -165,7 +172,7 @@ describe('statement-bound assignment overview with installed SDK', () => {
       const result = expect(f.read()).rejects.toMatchObject({ statusCode: 503 }); await vi.advanceTimersByTimeAsync(20000); await result
     } finally { vi.useRealTimers() }
   })
-  it('paginates >1000 docs, requirements, histories, artifacts and run items', async () => {
+  it('paginates >1000 docs, requirements, artifacts and run items', async () => {
     const docs = Array.from({ length: 1001 }, (_, n) => doc(n))
     const requirements = Array.from({ length: 1001 }, (_, n) => requirement(n))
     const artifacts = Array.from({ length: 1001 }, (_, n) => artifact(n))
@@ -182,15 +189,25 @@ describe('statement-bound assignment overview with installed SDK', () => {
       if (url.searchParams.get('select')?.includes('artifacts:')) expect(url.searchParams.get('docs.artifacts.requirement.assignment_id')).toBe(`eq.${assignmentId}`)
     }
   })
-  it('retains every nested sibling when child tails differ', async () => {
-    const docs = [doc(0), doc(1)]; const history = Array.from({ length: 201 }, (_, n) => ({ id: uuid(n + 70000), assignment_doc_id: n % 2 ? docs[0].id : docs[1].id, created_at: new Date(Date.parse(stamp) + n * 1000).toISOString() }))
-    const f = fixture({ count: 2, docs, history }); const result = await f.read()
-    expect(result.students.find(s => s.student_id === docs[0].student_id)?.student_updated_at).toBe(history[199].created_at)
-    expect(result.students.find(s => s.student_id === docs[1].student_id)?.student_updated_at).toBe(history[200].created_at)
+  it('returns the latest per document across more than 10,000 unevenly distributed revisions', async () => {
+    const docs = [doc(0), doc(1), doc(2)]
+    const history = Array.from({ length: 10001 }, (_, n) => ({
+      id: uuid(n + 70000),
+      assignment_doc_id: n === 4 ? docs[1].id : docs[0].id,
+      created_at: new Date(Date.parse(stamp) + (10001 - n) * 1000).toISOString(),
+    }))
+    const f = fixture({ count: 4, docs, history })
+    const result = await f.read()
+    expect(result.students.map(student => student.student_updated_at)).toEqual([
+      history[0].created_at, history[4].created_at, null, null,
+    ])
     const pages = f.urls.filter(u => u.searchParams.get('select')?.includes('history:'))
-    expect(pages).toHaveLength(3)
-    expect(pages[1].searchParams.get('docs.history.or')).toContain(`and(assignment_doc_id.eq.${docs[0].id},id.gt.${uuid(70199)})`)
-    expect(pages[1].searchParams.get('docs.history.or')).toContain(`and(assignment_doc_id.eq.${docs[1].id},id.gt.${uuid(70198)})`)
+    expect(pages).toHaveLength(2)
+    for (const page of pages) {
+      expect(page.searchParams.get('docs.history.limit')).toBe('1')
+      expect(page.searchParams.get('docs.history.order')).toBe('created_at.desc')
+      expect(page.searchParams.get('select')).toContain('assignment_doc_history_assignment_doc_id_fkey(id,assignment_doc_id,created_at)')
+    }
   })
   it('reads sparse per-document histories without exhausting the fixed statement budget', async () => {
     const docs = Array.from({ length: 1001 }, (_, n) => doc(n))
@@ -198,19 +215,18 @@ describe('statement-bound assignment overview with installed SDK', () => {
     const f = fixture({ count: 1001, docs, history }); const result = await f.read()
     expect(result.students).toHaveLength(1001)
     expect(result.students.every(s => s.student_updated_at === stamp)).toBe(true)
-    expect(f.urls.filter(u => u.searchParams.get('select')?.includes('history:'))).toHaveLength(82)
+    expect(f.urls.filter(u => u.searchParams.get('select')?.includes('history:'))).toHaveLength(3)
     expect(f.urls.length).toBeLessThan(150)
     expect(f.urls.every(url => url.href.length < 8000)).toBe(true)
   })
   it('preserves independent cursor progress when the server returns shorter child pages', async () => {
     const docs = [doc(0), doc(1)]
-    const history = Array.from({ length: 5 }, (_, n) => ({ id: uuid(n + 70000), assignment_doc_id: docs[0].id,
-      created_at: new Date(Date.parse(stamp) + n * 1000).toISOString() }))
-    history.push({ id: uuid(90000), assignment_doc_id: docs[1].id, created_at: stamp })
-    const f = fixture({ count: 2, docs, history, childServerCap: 2 }); const result = await f.read()
-    expect(result.students.find(s => s.student_id === docs[0].student_id)?.student_updated_at).toBe(history[4].created_at)
-    expect(result.students.find(s => s.student_id === docs[1].student_id)?.student_updated_at).toBe(stamp)
-    expect(f.urls.filter(u => u.searchParams.get('select')?.includes('history:'))).toHaveLength(4)
+    const artifacts = Array.from({ length: 6 }, (_, n) => artifact(n, n === 5 ? docs[1] : docs[0]))
+    const requirements = artifacts.map((_, n) => requirement(n))
+    const f = fixture({ count: 2, docs, requirements, artifacts, childServerCap: 2 })
+    const result = await f.read()
+    expect(result.students.map(student => student.submission_artifacts.length)).toEqual([5, 1])
+    expect(f.urls.filter(u => u.searchParams.get('select')?.includes('artifacts:'))).toHaveLength(4)
   })
   it.each(['roster', 'doc', 'parent', 'requirement', 'history', 'artifact', 'run', 'item'])('rejects exact identity substitutions for %s', async kind => {
     const d = doc(0); const a = artifact(0)
@@ -243,7 +259,7 @@ describe('statement-bound assignment overview with installed SDK', () => {
   it('does not start a signing POST when the fresh proof consumes statement1024', async () => {
     const d = doc(0)
     const a = { ...artifact(0, d, 'image'), storage_path: `${d.student_id}/${assignmentId}/${uuid(30000)}-123-${uuid(999)}.png` }
-    const requirements = Array.from({ length: 1012 }, (_, n) => requirement(n, n === 0 ? 'image' : 'link'))
+    const requirements = Array.from({ length: 1013 }, (_, n) => requirement(n, n === 0 ? 'image' : 'link'))
     const f = fixture({ docs: [d], requirements, artifacts: [a], intercept: (row, url) => {
       if (url.searchParams.get('select')?.includes('requirements:')) row.requirements = row.requirements.slice(0, 1)
       return row

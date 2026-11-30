@@ -151,7 +151,7 @@ export function AppHeader({
       >
         {/* Mobile sidebar trigger (classroom pages) */}
         {onOpenSidebar && (
-          <Tooltip content="Open navigation">
+          <Tooltip content="Open navigation" focusVisibleOnly>
             <button
               type="button"
               onClick={onOpenSidebar}

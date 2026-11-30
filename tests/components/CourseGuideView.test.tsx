@@ -33,6 +33,12 @@ const guide: CourseGuideData = {
 }
 
 describe('CourseGuideView', () => {
+  it('uses the enclosing classroom landmark when embedded', () => {
+    render(<main aria-label="Classroom"><CourseGuideView guide={guide} embedded /></main>)
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.getByRole('main', { name: 'Classroom' })).toBeInTheDocument()
+  })
+
   it('renders orientation content with compact title-only assessment lists', () => {
     render(<CourseGuideView guide={guide} />)
 

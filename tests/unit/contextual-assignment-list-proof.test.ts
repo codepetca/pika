@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   decodeAssignmentListProofManifest, validateAssignmentListProofTarget, containedAssignmentListProofFetch,
-  assignmentListProofDiagnostic,
+  assignmentListProofDiagnostic, assertLearnerAssignmentListDocument,
 } from '../../scripts/check-contextual-assignment-list-reads'
+import { sanitizeDocForStudent } from '../../src/lib/assignments'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const token = (claims: unknown) => `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`
@@ -18,6 +19,27 @@ const manifest = () => {
 }
 
 describe('assignment-list proof contracts (no commands, database or network)', () => {
+  it('accepts the current learner projection and rejects private fields even when null', () => {
+    const source = {
+      id: uuid(15),
+      score_completion: 8,
+      teacher_feedback_draft: 'Synthetic draft',
+      feedback: 'Synthetic feedback',
+    }
+    const projected = sanitizeDocForStudent(source)
+
+    expect(() => assertLearnerAssignmentListDocument(projected)).not.toThrow()
+    expect(() => assertLearnerAssignmentListDocument({ ...projected, teacher_feedback_draft: null }))
+      .toThrow('Learner assignment list exposed teacher_feedback_draft')
+    expect(() => assertLearnerAssignmentListDocument({ ...projected, score_completion: 8 }))
+      .toThrow('Learner assignment list exposed unreleased score_completion')
+    expect(() => assertLearnerAssignmentListDocument({ ...projected, feedback: source.feedback }))
+      .toThrow('Learner assignment list exposed unreleased feedback')
+    const feedbackOnly = sanitizeDocForStudent({ ...source, feedback_returned_at: '2026-10-03T12:00:00Z' })
+    expect(feedbackOnly.feedback).toBe(source.feedback)
+    expect(() => assertLearnerAssignmentListDocument(feedbackOnly)).not.toThrow()
+  })
+
   it('accepts only the exact local target and demo service identity', () => {
     expect(validateAssignmentListProofTarget(target())).toMatchObject({ API_URL: 'http://127.0.0.1:54321' })
   })

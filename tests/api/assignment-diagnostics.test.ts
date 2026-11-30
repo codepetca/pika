@@ -182,7 +182,6 @@ describe('assignment route diagnostic privacy', () => {
     ['classroom_enrollments', 'Failed to fetch students', 'assignment.detail_enrollments'],
     ['student_profiles', 'Failed to fetch student profiles', 'assignment.detail_profiles'],
     ['assignment_docs', 'Failed to fetch assignment docs', 'assignment.detail_documents'],
-    ['assignment_doc_history', 'Failed to fetch assignment doc history', 'assignment.detail_history'],
   ])('keeps assignment detail query failures content-free: %s', async (table, error, event) => {
     queue('classroom_enrollments', ok([{ student_id: 'student-1', users: { id: 'student-1', email: 'synthetic@example.invalid' } }]))
     queue('student_profiles', ok([]))

@@ -59,8 +59,9 @@ import { invalidateGradebookForClassroom } from '@/lib/gradebook-cache'
 import { getTestExitCount } from '@/lib/tests'
 import { compareTestGradingStatusGroups, getTestGradingStatusGroup, type TestGradingStatusGroup, type TestGradingStatusSort } from '@/lib/test-grading-status-sort'
 import { getDisplayAssessmentTitle, isGeneratedAssessmentTitle } from '@/lib/assessment-titles'
+import type { OnClassroomTabContentSettled } from '@/lib/classroom-ux-metrics'
 import { fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
-import { createTestResultsReader } from '@/lib/test-results-reader'
+import { createTestResultsReader, testResultsUrl, testRosterResultsUrl } from '@/lib/test-results-reader'
 import { validateTestQuestionCreate } from '@/lib/test-questions'
 import {
   readTeacherTestResultsFromPayload,
@@ -123,6 +124,7 @@ interface Props {
   testExperienceMode?: 'existing' | 'shared'
   summaryCacheKey?: string
   testsTabClickToken?: number
+  onContentSettled?: OnClassroomTabContentSettled
   selectedTestId?: string | null
   selectedTestMode?: WorkspaceTab | null
   selectedTestStudentId?: string | null
@@ -435,6 +437,7 @@ export function TeacherTestsTab({
   testExperienceMode = 'existing',
   summaryCacheKey,
   testsTabClickToken = 0,
+  onContentSettled,
   selectedTestId: selectedTestIdProp,
   selectedTestMode,
   selectedTestStudentId,
@@ -1085,8 +1088,13 @@ export function TeacherTestsTab({
     if (!unpublishMountedRef.current || currentResultsReaderRef.current !== resultsReader
       || selection.workspaceState !== 'selected' || selection.selectedWorkspaceTab !== 'grading'
       || selection.selectedTestId !== requestedTestId) return
-    const resultsUrl = `${apiBasePath}/${requestedTestId}/results`
-    if (options?.fresh) resultsReader.invalidate(resultsUrl)
+    const fullResultsUrl = testResultsUrl(apiBasePath, requestedTestId)
+    // Shared Tests still get an atomic full-class snapshot. Keep both readers
+    // on one URL until the database can project their distinct result sets.
+    const resultsUrl = testExperienceMode === 'shared'
+      ? fullResultsUrl
+      : testRosterResultsUrl(apiBasePath, requestedTestId)
+    if (options?.fresh) resultsReader.invalidateViews(fullResultsUrl)
     const generation = resultsReader.generation(resultsUrl)
     const requestId = ++latestGradingRequestIdRef.current
     const isStaleRequest = (includeGeneration = true) => {
@@ -1150,7 +1158,7 @@ export function TeacherTestsTab({
       setGradingLoading(false)
       setGradingRefreshing(false)
     }
-  }, [apiBasePath, recordGradingExitCountChanges, resultsReader, selectedTestId, setTests])
+  }, [apiBasePath, recordGradingExitCountChanges, resultsReader, selectedTestId, setTests, testExperienceMode])
 
   useEffect(() => {
     onSelectTest?.(workspaceState === 'selected' ? selectedTestWorkspace : null)
@@ -3114,6 +3122,12 @@ export function TeacherTestsTab({
     </DndContext>
   )
 
+  useEffect(() => {
+    if (loading || workspaceState !== 'list') return
+    if (testsLoadError) onContentSettled?.('error')
+    else if (hasTestsSnapshot) onContentSettled?.(visibleTests.length > 0 ? 'data' : 'empty')
+  }, [hasTestsSnapshot, loading, onContentSettled, testsLoadError, visibleTests.length, workspaceState])
+
   const summaryContent = !hasTestsSnapshot && summaryTests && summaryTests.length > 0 ? (
     <div className="space-y-3">
       {testsLoadError ? (
@@ -3169,6 +3183,7 @@ export function TeacherTestsTab({
       testId={selectedTest.id}
       selectedStudentId={selectedStudentId}
       apiBasePath={apiBasePath}
+      useScopedResults={testExperienceMode === 'existing'}
       refreshToken={testGradingPanelRefreshToken}
       resultsReader={resultsReader}
       onSaveStateChange={handleTestGradingSaveStateChange}

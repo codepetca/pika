@@ -72,9 +72,8 @@ type AssignmentStudentProfileRow = {
   last_name: string | null
 }
 
-type AssignmentDocHistoryRow = {
-  assignment_doc_id: string
-  created_at: string
+type AssignmentDocOverviewRow = AssignmentDoc & {
+  history: Pick<TableRow<'assignment_doc_history'>, 'assignment_doc_id' | 'created_at'>[]
 }
 
 async function loadAssignmentEnrollments(
@@ -122,19 +121,21 @@ async function loadAssignmentDocsForStudents(
   assignmentId: string,
   studentIds: string[],
   options: { requireDataArray?: boolean } = {},
-): Promise<{ rows: AssignmentDoc[]; error: any }> {
+): Promise<{ rows: AssignmentDocOverviewRow[]; error: any }> {
   if (studentIds.length === 0) {
     return { rows: [], error: null }
   }
 
-  const rows: AssignmentDoc[] = []
+  const rows: AssignmentDocOverviewRow[] = []
   for (const studentIdChunk of chunkValues(studentIds)) {
-    const result = await loadPagedRows<AssignmentDoc>(() =>
+    const result = await loadPagedRows<AssignmentDocOverviewRow>(() =>
       supabase
         .from('assignment_docs')
-        .select('*')
+        .select('*,history:assignment_doc_history!assignment_doc_history_assignment_doc_id_fkey(assignment_doc_id,created_at)')
         .eq('assignment_id', assignmentId)
-        .in('student_id', studentIdChunk),
+        .in('student_id', studentIdChunk)
+        .order('created_at', { ascending: false, referencedTable: 'history' })
+        .limit(1, { referencedTable: 'history' }),
       ASSIGNMENT_DETAIL_PAGE_SIZE,
       'id',
       options.requireDataArray,
@@ -147,21 +148,6 @@ async function loadAssignmentDocsForStudents(
   }
 
   return { rows, error: null }
-}
-
-async function loadAssignmentDocHistoryRows(
-  supabase: any,
-  assignmentDocIds: string[],
-  options: { requireDataArray?: boolean } = {},
-): Promise<{ rows: AssignmentDocHistoryRow[]; error: any }> {
-  return loadChunkedRows<AssignmentDocHistoryRow>({
-    supabase,
-    table: 'assignment_doc_history',
-    select: 'assignment_doc_id, created_at',
-    filters: [{ column: 'assignment_doc_id', values: assignmentDocIds }],
-    pageSize: ASSIGNMENT_DETAIL_PAGE_SIZE,
-    requireDataArray: options.requireDataArray,
-  })
 }
 
 function mergeAssignmentArtifacts(
@@ -315,6 +301,11 @@ export const GET = withErrorHandler('GetTeacherAssignment', async (request, cont
 
   if (assignmentAccess.mode === 'contextual') {
     assertContextualAssignmentDetailDocs(id, studentIds, docs)
+    if (docs.some(doc => !Array.isArray(doc.history) || doc.history.length > 1 ||
+      doc.history.some(row => row?.assignment_doc_id !== doc.id))) {
+      throw new ApiError(503, 'Unable to verify assignment detail history')
+    }
+    assertContextualAssignmentDetailHistory(docs.map(doc => doc.id), docs.flatMap(doc => doc.history))
   }
 
   const docMap = new Map(docs?.map((doc) => [doc.student_id, doc]) || [])
@@ -362,37 +353,6 @@ export const GET = withErrorHandler('GetTeacherAssignment', async (request, cont
     structuredArtifactsByDocId.set(artifact.assignment_doc_id, current)
   }
 
-  const studentUpdatedAtByDocId = new Map<string, string>()
-  if (docIds.length > 0) {
-    const { rows: historyRows, error: historyError } = await loadAssignmentDocHistoryRows(
-      supabase,
-      docIds,
-      { requireDataArray: assignmentAccess.mode === 'contextual' },
-    )
-
-    if (historyError) {
-      if (assignmentAccess.mode === 'contextual') {
-        throw new ApiError(503, 'Unable to verify assignment detail history')
-      }
-      logServerError('assignment.detail_history', historyError)
-      return NextResponse.json(
-        { error: 'Failed to fetch assignment doc history' },
-        { status: 500 }
-      )
-    }
-
-    if (assignmentAccess.mode === 'contextual') {
-      assertContextualAssignmentDetailHistory(docIds, historyRows)
-    }
-
-    for (const row of historyRows || []) {
-      const existing = studentUpdatedAtByDocId.get(row.assignment_doc_id)
-      if (!existing || row.created_at > existing) {
-        studentUpdatedAtByDocId.set(row.assignment_doc_id, row.created_at)
-      }
-    }
-  }
-
   const students = (enrollments || []).map((enrollment) => {
     const doc = docMap.get(enrollment.student_id)
     const status = calculateAssignmentStatus(assignment, doc)
@@ -412,7 +372,7 @@ export const GET = withErrorHandler('GetTeacherAssignment', async (request, cont
       student_last_name: profile?.last_name ?? null,
       student_name: profile?.full_name || null,
       status,
-      student_updated_at: doc ? (studentUpdatedAtByDocId.get(doc.id) ?? null) : null,
+      student_updated_at: doc?.history?.[0]?.created_at ?? null,
       doc: doc
         ? {
             is_submitted: doc.is_submitted,

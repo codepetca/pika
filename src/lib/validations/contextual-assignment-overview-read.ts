@@ -28,12 +28,13 @@ export const contextualAssignmentOverviewDocIdentitySchema = z.object({
   id: uuid, assignment_id: uuid, student_id: uuid,
   participant: z.object({ id: uuid, enrollment: z.array(z.object({ classroom_id: uuid, student_id: uuid }).strict()).length(1) }).strict(),
 }).strict()
+const contextualAssignmentOverviewHistorySchema = z.object({ id: uuid, assignment_doc_id: uuid, created_at: timestamp }).strict()
 export const contextualAssignmentOverviewDocSchema = contextualAssignmentOverviewDocIdentitySchema.extend({
   content: json, is_submitted: z.boolean(), submitted_at: timestamp.nullable(), updated_at: timestamp,
   score_completion: z.number().finite().nullable(), score_thinking: z.number().finite().nullable(), score_workflow: z.number().finite().nullable(),
   graded_at: timestamp.nullable(), returned_at: timestamp.nullable(), teacher_cleared_at: timestamp.nullable(), feedback_returned_at: timestamp.nullable(),
+  history: z.array(contextualAssignmentOverviewHistorySchema).max(1),
 }).strict()
-export const contextualAssignmentOverviewHistorySchema = z.object({ id: uuid, assignment_doc_id: uuid, created_at: timestamp }).strict()
 export const contextualAssignmentOverviewArtifactSchema = z.object({
   id: uuid, assignment_doc_id: uuid, requirement_id: uuid, student_id: uuid, type: z.enum(['repo_link', 'link', 'image']),
   url: z.string().nullable(), storage_path: z.string().nullable(), managed_object_id: uuid.nullable(), metadata_json: json.pipe(z.record(z.string(), z.json())),

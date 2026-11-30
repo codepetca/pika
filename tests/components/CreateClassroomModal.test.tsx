@@ -5,6 +5,7 @@ import { CreateClassroomModal } from '@/components/CreateClassroomModal'
 import { fetchTeacherBlueprints, invalidateTeacherBlueprints } from '@/lib/teacher-blueprints-client'
 import type { CourseBlueprint } from '@/types'
 import { readBlueprintClassroomOverflow } from '@/lib/blueprint-classroom-handoff'
+import { COURSE_BLUEPRINT_PACKAGE_MAX_BYTES } from '@/lib/contracts/course-blueprint-package'
 
 const mockPush = vi.fn()
 
@@ -694,6 +695,47 @@ describe('CreateClassroomModal', () => {
       },
       body: JSON.stringify(bundle),
     })
+  })
+
+  it('rejects oversized JSON before reading it and leaves the current blueprint selected', async () => {
+    renderModal()
+    await openBlueprintSourceStep()
+    fireEvent.change(getBlueprintSelect(), { target: { value: mockBlueprint.id } })
+    const file = new File([], 'oversized.json', { type: 'application/json' })
+    const read = vi.fn(async () => '{}')
+    Object.defineProperties(file, {
+      size: { value: COURSE_BLUEPRINT_PACKAGE_MAX_BYTES + 1 },
+      text: { value: read },
+    })
+    fireEvent.change(getBlueprintSelect(), { target: { value: '__choose-file__' } })
+    fireEvent.change(screen.getByLabelText('Import course package file'), { target: { files: [file] } })
+
+    expect(await screen.findByText(/exceeds the 8 MiB format limit/)).toBeInTheDocument()
+    expect(read).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(getBlueprintSelect()).toHaveValue(mockBlueprint.id)
+    expect(getBlueprintSelect()).toBeEnabled()
+  })
+
+  it('reports a non-JSON 413 without losing the existing blueprint selection', async () => {
+    renderModal()
+    await openBlueprintSourceStep()
+    fireEvent.change(getBlueprintSelect(), { target: { value: mockBlueprint.id } })
+    const bytes = new Uint8Array(COURSE_BLUEPRINT_PACKAGE_MAX_BYTES)
+    const file = new File([bytes], 'within-format.course-package.tar', { type: 'application/x-tar' })
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer })
+    fetchMock.mockResolvedValueOnce(new Response('<html>Payload too large</html>', { status: 413 }))
+
+    fireEvent.change(getBlueprintSelect(), { target: { value: '__choose-file__' } })
+    fireEvent.change(screen.getByLabelText('Import course package file'), { target: { files: [file] } })
+
+    expect(await screen.findByText(/too large to upload directly/)).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledOnce()
+    const [url, request] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/teacher/course-blueprints/import')
+    expect(request.body).toBe(bytes.buffer)
+    expect(getBlueprintSelect()).toHaveValue(mockBlueprint.id)
+    expect(getBlueprintSelect()).toBeEnabled()
   })
 
   it('reuses the import key for semantically unchanged JSON retries', async () => {

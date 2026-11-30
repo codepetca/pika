@@ -31,6 +31,30 @@ function source() { return { student_ids: [student], questions: [{ id: questionI
 
 describe('contextual Test owner grading', () => {
   beforeEach(() => { vi.clearAllMocks(); mocks.configured.mockReturnValue(true); mocks.admission.mockReturnValue({ status: 'admitted' }); mocks.auth.mockResolvedValue({ id: actor, role: 'student' }); mocks.inspect.mockResolvedValue({ id: testId }); mocks.run.mockResolvedValue({ result: { student_ids: [student], returned_count: 1, already_returned_count: 0, skipped_count: 0, test_closed: false } }) })
+  it('narrows admitted roster and student HTTP views from the authorized results snapshot', async () => {
+    const snapshot = source()
+    mocks.run.mockResolvedValue({ test, result: snapshot })
+    const read = (query: string) => handleContextualTestOwnerGradingRequest(
+      'results', new Request(`https://example.test/api${query}`), Promise.resolve({ id: testId }),
+    )
+    const roster = await (await read('?view=roster'))!.json()
+    expect(roster).toEqual({
+      test: expect.objectContaining({ id: testId, status: 'active', show_results: false }),
+      questions: [{ id: questionId, question_type: 'open_response', response_monospace: false }],
+      students: [expect.objectContaining({ student_id: student, status: 'submitted', graded_open_responses: 1 })],
+      active_ai_grading_run: null,
+    })
+    expect(roster.students[0]).not.toHaveProperty('answers')
+    const detail = await (await read(`?view=student&student_id=${student}`))!.json()
+    expect(detail.students).toHaveLength(1)
+    expect(detail.students[0].answers[questionId]).toMatchObject({
+      response_id: responseId, response_revision: 3, response_text: 'Final answer', score: 0,
+    })
+    expect(detail).not.toHaveProperty('responders')
+    await expect(read(`?view=student&student_id=${actor}`)).rejects.toMatchObject({ statusCode: 404 })
+    expect(mocks.inspect).toHaveBeenCalledTimes(3)
+    expect(mocks.run.mock.calls).toEqual([['results'], ['results'], ['results']])
+  })
   it('keeps absent and unmatched admission on the legacy branch', async () => {
     mocks.configured.mockReturnValue(false)
     expect(await handleContextualTestOwnerGradingRequest('return', request(), Promise.resolve({}))).toBeNull()

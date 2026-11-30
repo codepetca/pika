@@ -27,6 +27,7 @@ import { verifyAnnouncementMutationFeedback } from './helpers/announcement-mutat
 import { verifyGradebookRetryFocus } from './helpers/gradebook-retry-focus'
 import { verifyStudentGradesContinuity } from './helpers/student-grades-continuity'
 import { getTodayInToronto } from '../src/lib/timezone'
+import { STUDENT_HISTORY_FIXTURE_STUDENT_ID } from '../src/app/e2e-fixtures/student-history/identity'
 
 const TEACHER_STORAGE = '.auth/teacher.json'
 const STUDENT_STORAGE = '.auth/student.json'
@@ -375,16 +376,26 @@ async function captureCourseGuideState(page: Page, testInfo: TestInfo, state: st
 
 async function verifyActiveClassroomTab(page: Page, testInfo: TestInfo, label: 'Daily') {
   const { viewport } = getExperienceMetadata(testInfo)
+  const opener = page.getByRole('button', { name: 'Open classroom navigation' })
+  const tab = page.getByRole('link', { name: label })
+
+  await expect(page.getByRole('main')).toHaveCount(1)
 
   if (viewport === 'mobile') {
-    await page.getByRole('button', { name: 'Open classroom navigation' }).click()
+    await opener.click()
   }
 
-  await expect(page.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page')
+  await expect(tab).toHaveAttribute('aria-current', 'page')
 
   if (viewport === 'mobile') {
+    await tab.click()
+    await expect(opener).toBeFocused()
+    await expect(page.getByRole('tooltip', { name: 'Open navigation' })).toBeHidden()
+    await opener.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Navigation menu' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: 'Open classroom navigation' })).toBeVisible()
+    await expect(opener).toBeFocused()
+    await expect.poll(() => opener.evaluate(element => element.matches(':focus-visible'))).toBe(true)
   }
 }
 
@@ -1534,6 +1545,10 @@ test.describe('Teacher student-table scroll containment', () => {
         } else {
           await scrollPane.getByText('Student 01', { exact: true }).first().click()
         }
+        if (surface === 'test') {
+          const inspector = page.getByTestId('test-grading-inspector-scroll-pane')
+          await expect(inspector.getByText('Explain your approach.', { exact: true })).toBeVisible()
+        }
         await verifyContainment('selected')
         if (surface === 'assignment' || surface === 'test') {
           // A selected inspector must leave enough table space to browse several students.
@@ -2281,7 +2296,7 @@ test('keeps classroom joining visually distinct from attendance check-in', async
 test('shows the History join retry delay in empty and enrolled states', async ({ page }, testInfo) => {
   await applyProjectTheme(page, testInfo)
   let hasClassrooms = false
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { id: 'history-student', role: 'student' } } }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { id: STUDENT_HISTORY_FIXTURE_STUDENT_ID, role: 'student' } } }))
   await page.route('**/api/student/classrooms', (route) => route.fulfill({
     json: { classrooms: hasClassrooms ? [{ id: ATTENDANCE_FIXTURE_CLASSROOM_ID, title: 'Computer Science 11', class_code: 'ICS3U2' }] : [] },
   }))
@@ -3508,6 +3523,7 @@ test.describe('teacher experience matrix', () => {
     await expect(studentRow).toBeVisible()
     await verifyActiveClassroomTab(page, testInfo, 'Daily')
     await verifyProjectContract(page, testInfo)
+    await page.screenshot({ path: testInfo.outputPath('teacher-daily.png'), animations: 'disabled' })
   })
 
   test('opens the shared teacher utility shell', async ({ page }, testInfo) => {

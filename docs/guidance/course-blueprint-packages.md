@@ -251,6 +251,54 @@ The contract check injects child-write failures, verifies complete domain rollba
 
 Application logs emit one structured `[blueprint-operation]` event with operation type, status, duration, replay state, resource counts, and stable error code. They do not emit package content or student data.
 
+### Import size and hosted delivery
+
+Course Blueprints and the Create Classroom wizard check the 8 MiB package limit
+before reading the selected file. They send the original TAR bytes or the
+normalized legacy JSON and retain the operation key across identical retries.
+The web host can reject smaller packages before they reach the import route.
+Both pickers explain a direct-upload size rejection and keep the current
+Blueprint selection available. The default Vercel Functions request limit is
+4.5 MB. Its larger-request beta is a project-wide opt-in with additional
+runtime and plan requirements. [Vercel Functions limits](https://vercel.com/docs/functions/limitations#request-body-size)
+
+For private staging, add a dedicated package bucket and service-role-only
+reservation records. Existing signed-upload paths authorize images, Test
+documents, and assignment files within their feature-specific lifecycles.
+Classroom archive storage has its own lifecycle and accepts compressed archive
+objects. A package import needs a reservation before a Blueprint exists.
+
+1. Require teacher authentication and the import capability before issuing an
+   upload reservation. Bind the teacher, caller operation UUID, byte size
+   from 1 through 8 MiB, content type, SHA-256, and expiry to a server-generated
+   upload UUID. Bound outstanding reservations per teacher and globally.
+   Sign one private, write-only object path derived from the reservation with
+   overwrite disabled. Allow only `application/x-tar` and `application/json` in
+   the bucket and route. Keep object listings and reads service-role only.
+2. Finalize through a small authenticated request carrying the staged protocol
+   version, upload UUID and the same operation key. Atomically claim the owner's
+   unexpired reservation with a bounded lease.
+   Reject caller-supplied paths, URLs and buckets. Check the stored MIME and
+   size, stream at most 8 MiB from the expected path, and verify the exact
+   byte count and SHA-256 before invoking the existing package verifier and
+   atomic import operation. Failed uploads or validation never create a
+   Blueprint. Replays use the existing operation ledger and return the same
+   Blueprint after an identical retry.
+3. Close finalization 30 minutes after reservation. Record the upload
+   credential's expiry separately. Supabase signed upload URLs last two hours.
+   A bounded cleanup worker claims expired or completed reservations after the
+   credential expires and any in-flight writes have settled. It verifies the
+   exact object is absent after removal, retries failed cleanup, and keeps the
+   import ledger for later replays. Reconcile abandoned uploads using the
+   dedicated bucket and reservation records. [Supabase signed upload URLs](https://supabase.com/docs/reference/javascript/file-buckets-createsigneduploadurl)
+4. Deploy the private bucket, grants and cleanup contract before enabling the
+   staged transport. Gate both reservation issuance and client use until the
+   server supports staged protocol version 1. Package manifest versions 2–6,
+   direct JSON, and direct TAR retain their existing contracts. Before
+   enabling, verify 5 MiB and 8 MiB valid packages, an
+   identical successful retry, expired and cross-owner denials, wrong MIME,
+   size, path and hash denials, and cleanup after interruption.
+
 ## Classroom Rollover
 
 When a teacher saves an existing classroom as a blueprint, assignment due dates are converted into offsets from the source classroom start date using `America/Toronto`. Creating a classroom from that blueprint applies those offsets to the new classroom start date.

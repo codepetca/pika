@@ -332,6 +332,7 @@ interface TooltipProps {
   delayDuration?: number
   interactive?: boolean
   openOnClick?: boolean
+  focusVisibleOnly?: boolean
   disabled?: boolean
   className?: string
 }

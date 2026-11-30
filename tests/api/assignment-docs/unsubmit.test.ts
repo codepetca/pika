@@ -138,10 +138,10 @@ describe('POST /api/assignment-docs/[id]/unsubmit', () => {
     const data = await response.json()
     expect(response.status).toBe(200)
     expect(data.doc).toEqual(expect.objectContaining({
-      teacher_feedback_draft: null,
-      ai_feedback_suggestion: null,
       authenticity_score: null,
     }))
+    expect(data.doc).not.toHaveProperty('teacher_feedback_draft')
+    expect(data.doc).not.toHaveProperty('ai_feedback_suggestion')
     expect(mockUnsubmitAssignmentDocAtomic).toHaveBeenCalledWith(expect.objectContaining({
       assignmentId: 'assign-1',
       studentId: 'student-1',

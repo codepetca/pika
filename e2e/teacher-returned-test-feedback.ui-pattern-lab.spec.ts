@@ -19,7 +19,7 @@ test('returned Test feedback stays visible beside an empty composer and a new lo
   await page.addInitScript(theme => localStorage.setItem('theme', theme), info.project.metadata.theme as string)
   await mockTableShellReads(page, 'teacher')
   await mockLongTeacherTable(page, 'test', TABLE_CLASSROOM_ID)
-  await page.route(`**/api/teacher/tests/${testId}/results`, route => route.fulfill({ json: {
+  await page.route(url => url.pathname === `/api/teacher/tests/${testId}/results`, route => route.fulfill({ json: {
     test: { id: testId, title: 'Long roster test', status: 'active' },
     questions: [{ id: 'q-open-1', question_text: 'Explain osmosis.', question_type: 'open_response',
       options: [], correct_option: null, points: 5 }],

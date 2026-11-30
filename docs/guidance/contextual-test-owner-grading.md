@@ -105,6 +105,21 @@ Learner disclosure remains the accepted workflow's existing availability/status
 and returned-work rule. There is no new `show_results` gate. Clearing an incomplete
 returned grade retracts item/aggregate eligibility under existing rules.
 
+## Shared roster and selected learner reads
+
+Legacy grading can poll roster summaries and load answers for a selected
+learner. Shared grading keeps one deduplicated full owner read for both consumers
+while the shared results RPC produces the complete class snapshot. Explicit
+HTTP views reduce response size after the transaction.
+
+A database-side projection should reuse the current owner, archive, purge,
+maintenance and roster fences. Apply the roster or selected-learner projection
+before building the result and revision witness. Preserve the full-read fallback
+for a confirmed missing projection RPC during additive rollout. Verify exact
+selected answers and revisions, roster aggregates, scoped identities, response
+and database source sizes, and lock time under concurrent polling before moving
+the shared UI to separate requests.
+
 ## Acceptance and holds
 
 Source tests must cover admission dispatch, every historical account role,

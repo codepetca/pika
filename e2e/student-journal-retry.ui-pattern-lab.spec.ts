@@ -39,7 +39,7 @@ for (const blockedStorage of [false, true]) for (const recovery of ['confirmed-d
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]))
     const today = `${parts.year}-${parts.month}-${parts.day}`
     const entry = { id: '50000000-0000-4000-8000-000000000099', classroom_id: classroomId, student_id: studentId, date: today, text: 'Saved baseline', rich_content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Saved baseline' }] }] }, version: 1, on_time: true, minutes_reported: null, mood: null, feedback: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId, classroomId, limit: 11 })
     await page.addInitScript(({ entry, cacheKey, blockedStorage }) => {
       sessionStorage.setItem(cacheKey, JSON.stringify([entry]))
       if (blockedStorage) {
@@ -156,7 +156,7 @@ for (const blockedStorage of [false, true]) for (const motion of ['no-preference
     const pastEntries = Array.from({ length: 10 }, (_, index) => ({ ...entry, id: `50000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, date: new Date(Date.parse(`${today}T12:00:00Z`) - (index + 1) * 86_400_000).toISOString().slice(0, 10), text: `Past log ${index + 1}`, rich_content: null }))
     pastEntries[0].text = Array.from({ length: 30 }, (_, index) => `Past log detail line ${index + 1}`).join('\n')
     const entries = [entry, ...pastEntries]
-    const cacheKey = getStudentEntryHistoryCacheKey({ classroomId, limit: 11 })
+    const cacheKey = getStudentEntryHistoryCacheKey({ studentId, classroomId, limit: 11 })
     await page.addInitScript(({ entries, cacheKey, blockedStorage }) => {
       sessionStorage.setItem(cacheKey, JSON.stringify(entries))
       if (blockedStorage) {

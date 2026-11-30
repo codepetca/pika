@@ -6,7 +6,7 @@ import ClassroomLoading from '@/app/classrooms/[classroomId]/loading'
 import ClassroomNotFound from '@/app/classrooms/[classroomId]/not-found'
 
 vi.mock('@/components/AppShell', () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  AppShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }))
 
 describe('classroom route page states', () => {
@@ -14,6 +14,7 @@ describe('classroom route page states', () => {
     render(<ClassroomLoading />)
 
     expect(screen.getByTestId('classroom-skeleton')).toBeInTheDocument()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
     expect(screen.getByRole('status')).toHaveAttribute('data-page-state', 'loading')
     expect(screen.getByRole('heading', { level: 1, name: 'Loading classroom' })).toBeInTheDocument()
   })

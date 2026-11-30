@@ -20,6 +20,24 @@ import { readContextualAssignmentList } from '../src/lib/server/contextual-assig
 import { ApiError } from '../src/lib/api-error'
 import type { Database } from '../src/types/database'
 
+export function assertLearnerAssignmentListDocument(doc: Record<string, unknown>) {
+  for (const key of ['teacher_feedback_draft', 'teacher_feedback_draft_updated_at', 'ai_feedback_suggestion',
+    'ai_feedback_suggested_at', 'ai_feedback_model', 'ai_grading_provenance', 'ai_grading_review']) {
+    assert(!Object.hasOwn(doc, key), `Learner assignment list exposed ${key}`)
+  }
+  for (const key of ['authenticity_score', 'authenticity_flags']) {
+    assert(doc[key] === null, `Learner assignment list exposed ${key}`)
+  }
+  if (!doc.returned_at) {
+    for (const key of ['score_completion', 'score_thinking', 'score_workflow', 'graded_at', 'graded_by']) {
+      assert(doc[key] === null, `Learner assignment list exposed unreleased ${key}`)
+    }
+  }
+  if (!doc.returned_at && !doc.feedback_returned_at) {
+    assert(doc.feedback === null, 'Learner assignment list exposed unreleased feedback')
+  }
+}
+
 const uuid = z.string().uuid()
 const rowExpectation = z.object({ id: uuid, totalStudents: z.number().int().nonnegative(), submitted: z.number().int().nonnegative(),
   requirementIds: z.array(uuid), }).strict()
@@ -185,10 +203,7 @@ export async function assignmentListProofMain() {
       }
       for (const row of result.assignments) {
         if (scenario.permission !== 'member' || !row.doc) continue
-        const doc = row.doc as Record<string, unknown>
-        for (const key of ['authenticity_score', 'authenticity_flags', 'teacher_feedback_draft', 'ai_feedback_suggestion', 'ai_feedback_model']) assert.equal(doc[key], null)
-        assert(!('ai_grading_provenance' in doc)); assert(!('ai_grading_review' in doc))
-        if (!doc.returned_at) for (const key of ['score_completion', 'score_thinking', 'score_workflow', 'graded_at', 'graded_by']) assert.equal(doc[key], null)
+        assertLearnerAssignmentListDocument(row.doc as Record<string, unknown>)
       }
       assert(!urls.at(-1)?.searchParams.get('select')?.includes('assignments:'))
     }

@@ -3,6 +3,7 @@ import { getServiceRoleClient } from '@/lib/supabase'
 import { requireRole } from '@/lib/auth'
 import { assertTeacherCanMutateClassroom } from '@/lib/server/classrooms'
 import { withErrorHandler } from '@/lib/api-handler'
+import { logServerError } from '@/lib/server/diagnostics'
 import { assertStudentsCanBeAddedToRoster, throwIfRemovedStudentRosterError } from '@/lib/server/classroom-student-removal'
 import { authorizeSharedRosterMutationActor, upsertContextualRoster } from '@/lib/server/contextual-roster-mutation'
 import { rosterClassParamsSchema, rosterManualBodySchema } from '@/lib/validations/roster-mutations'
@@ -79,7 +80,7 @@ export const POST = withErrorHandler('PostAddRosterStudents', async (request, co
 
   if (upsertError) {
     throwIfRemovedStudentRosterError(upsertError)
-    console.error('Add roster error:', upsertError)
+    logServerError('roster.manual_upsert', upsertError)
     return NextResponse.json(
       { error: 'Failed to add students' },
       { status: 500 }

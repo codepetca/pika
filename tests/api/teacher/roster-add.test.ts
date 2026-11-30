@@ -7,6 +7,7 @@ import { POST } from '@/app/api/teacher/classrooms/[id]/roster/add/route'
 import { NextRequest } from 'next/server'
 import { assertStudentsCanBeAddedToRoster } from '@/lib/server/classroom-student-removal'
 import { ApiError } from '@/lib/api-error'
+import { expectContentFreeDiagnostic, privateDiagnosticError } from '../../helpers/diagnostics'
 
 vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: vi.fn(() => mockSupabaseClient) }))
 vi.mock('@/lib/auth', () => ({ requireRole: vi.fn(async () => ({ id: 'teacher-1' })) }))
@@ -43,6 +44,26 @@ describe('POST /api/teacher/classrooms/[id]/roster/add', () => {
     const response = await POST(request, { params: { id: 'c-1' } })
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({ error: expect.stringContaining('cannot be re-added') })
+  })
+
+  it('reports a roster write failure without recording submitted values', async () => {
+    mockSupabaseClient.from.mockReturnValue({ upsert: vi.fn(() => ({
+      select: vi.fn().mockResolvedValue({ data: null, error: privateDiagnosticError }),
+    })) })
+    const request = new NextRequest('http://localhost/roster/add', {
+      method: 'POST',
+      body: JSON.stringify({ students: [{ email: 'synthetic@example.invalid', firstName: 'A', lastName: 'B' }] }),
+    })
+
+    const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const response = await POST(request, { params: { id: 'c-1' } })
+      expect(response.status).toBe(500)
+      expect(await response.json()).toEqual({ error: 'Failed to add students' })
+      expectContentFreeDiagnostic(diagnostic.mock.calls, 'roster.manual_upsert')
+    } finally {
+      diagnostic.mockRestore()
+    }
   })
 
   it('should return 400 when students array is missing', async () => {

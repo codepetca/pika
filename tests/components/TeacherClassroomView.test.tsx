@@ -1,4 +1,5 @@
 import { ApiError } from '@/lib/api-error'
+import { invalidateTeacherAssignmentList, teacherAssignmentSummaryRead } from '@/lib/teacher-assignment-list-client'
 import { forwardRef, useEffect, useState } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -454,19 +455,24 @@ vi.mock('@/lib/request-cache', async (importOriginal) => {
     }
     return actual.fetchJSON(input, options)
   },
-  fetchCachedJSON: (key: string, input: RequestInfo | URL, options?: { ttlMs?: number; errorMessage?: string }) =>
-    useRealCache ? actual.fetchCachedJSON(key, input, options) : mockFetchJSONWithCache(
+  fetchCachedJSON: (key: string, input: RequestInfo | URL, options?: { ttlMs?: number; errorMessage?: string }) => {
+    if (useRealCache) return actual.fetchCachedJSON(key, input, options)
+    const isAssignmentSummary = key.startsWith('teacher-assignments-summary:')
+    if (isAssignmentSummary && !useSummaryKeys) return Promise.resolve({ summary_only: true, assignments: [] })
+    return mockFetchJSONWithCache(
       key,
       async () => {
         const response = await fetch(input)
         const payload = await response.json()
         if (!response.ok) {
+          if (isAssignmentSummary) throw new ApiError(response.status, payload?.error || 'Request failed')
           throw new Error(payload?.error || options?.errorMessage || 'Request failed')
         }
         return payload
       },
       options?.ttlMs,
-    ),
+    )
+  },
   peekCachedJSON: (key: string) => useRealCache ? actual.peekCachedJSON(key) : undefined,
   peekPendingCachedJSON: (key: string) => useRealCache ? actual.peekPendingCachedJSON(key) : undefined,
   primeCachedJSON: (...args: Parameters<typeof actual.primeCachedJSON>) => { if (useRealCache) actual.primeCachedJSON(...args) },
@@ -1213,7 +1219,7 @@ describe('TeacherClassroomView', () => {
     useRealCache = true
     const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
     const key = `teacher-assignments:${classroom.id}`
-    cache.invalidateCachedJSON(key)
+    invalidateTeacherAssignmentList(classroom.id)
     cache.invalidateCachedJSON(`teacher-surveys:${classroom.id}`)
     cache.invalidateCachedJSON(`teacher-materials:${classroom.id}`)
     let resolveOld!: (response: Response) => void
@@ -1234,11 +1240,11 @@ describe('TeacherClassroomView', () => {
     const view = render(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} isActive />)
     try {
       await screen.findByRole('button', { name: 'Initial item' })
-      cache.invalidateCachedJSON(key)
+      invalidateTeacherAssignmentList(classroom.id)
       view.rerender(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} isActive={false} />)
       view.rerender(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} isActive />)
       await waitFor(() => expect(assignmentReads).toBe(2))
-      cache.invalidateCachedJSON(key)
+      invalidateTeacherAssignmentList(classroom.id)
       view.rerender(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} isActive={false} />)
       view.rerender(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} isActive />)
       await screen.findByRole('button', { name: 'New item' })
@@ -1248,14 +1254,43 @@ describe('TeacherClassroomView', () => {
       expect(assignmentReads).toBe(3)
     } finally {
       view.unmount(); fetchSpy.mockRestore()
-      cache.invalidateCachedJSON(key); cache.invalidateCachedJSON(`teacher-surveys:${classroom.id}`); cache.invalidateCachedJSON(`teacher-materials:${classroom.id}`)
+      invalidateTeacherAssignmentList(classroom.id); cache.invalidateCachedJSON(`teacher-surveys:${classroom.id}`); cache.invalidateCachedJSON(`teacher-materials:${classroom.id}`)
+    }
+  })
+
+  it('uses the prefetched assignment summary and requests full stats once', async () => {
+    useRealCache = true
+    const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
+    const summary = teacherAssignmentSummaryRead(classroom.id)
+    invalidateTeacherAssignmentList(classroom.id)
+    const assignment = makeAssignmentSummary('warmed', 'Warmed assignment')
+    const prefetch = vi.fn().mockResolvedValue({ summary_only: true, assignments: [assignment] })
+    await cache.fetchJSONWithCache(summary.key, prefetch, summary.ttlMs)
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/teacher/assignments?')) {
+        expect(url).not.toContain('summary=1')
+        return new Response(JSON.stringify({ assignments: [assignment] }))
+      }
+      return new Response(JSON.stringify({ materials: [], surveys: [], class_days: [] }))
+    })
+    const view = render(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} />)
+    try {
+      await screen.findByRole('button', { name: 'Warmed assignment' })
+      await waitFor(() => expect(screen.getByRole('button', { name: 'New classwork' })).toBeEnabled())
+      expect(prefetch).toHaveBeenCalledOnce()
+      expect(fetchSpy.mock.calls.filter(([input]) => String(input).includes('/api/teacher/assignments?'))).toHaveLength(1)
+    } finally {
+      view.unmount()
+      fetchSpy.mockRestore()
+      invalidateTeacherAssignmentList(classroom.id)
     }
   })
 
   it.each(['assignments', 'surveys'] as const)('joins an in-flight %s full prefetch without requesting its summary', async (kind) => {
     useRealCache = true
     const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
-    const keys = ['assignments', 'surveys', 'materials'].map(table => `teacher-${table}:${classroom.id}`)
+    const keys = ['assignments', 'assignments-summary', 'surveys', 'materials'].map(table => `teacher-${table}:${classroom.id}`)
     keys.forEach(cache.invalidateCachedJSON)
     const key = `teacher-${kind}:${classroom.id}`
     let resolvePrefetch!: (value: unknown) => void
@@ -1285,7 +1320,7 @@ describe('TeacherClassroomView', () => {
   it('falls back to the ordinary full list after a non-authorization summary failure', async () => {
     useRealCache = true
     const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
-    const keys = ['assignments', 'surveys', 'materials'].map(kind => `teacher-${kind}:${classroom.id}`)
+    const keys = ['assignments', 'assignments-summary', 'surveys', 'materials'].map(kind => `teacher-${kind}:${classroom.id}`)
     keys.forEach(cache.invalidateCachedJSON)
     let summaryReads = 0; let fullReads = 0
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -1310,7 +1345,7 @@ describe('TeacherClassroomView', () => {
     useRealCache = true
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
-    const keys = ['assignments', 'surveys', 'materials'].map(kind => `teacher-${kind}:${classroom.id}`)
+    const keys = ['assignments', 'assignments-summary', 'surveys', 'materials'].map(kind => `teacher-${kind}:${classroom.id}`)
     keys.forEach(cache.invalidateCachedJSON)
     let fullReads = 0
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {

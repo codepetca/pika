@@ -1268,36 +1268,68 @@ describe('assignment utilities', () => {
   // ==========================================================================
 
   describe('sanitizeDocForStudent', () => {
-    it('should preserve returned grade fields while stripping draft-only fields', () => {
-      const doc = createMockAssignmentDoc({
-        score_completion: 8,
+    it('returns exactly the student fields with released grades and authenticity', () => {
+      const viewedAt = '2024-10-21T15:00:00Z'
+      const returnedAt = '2024-10-21T14:00:00Z'
+      const gradedAt = '2024-10-21T10:00:00Z'
+      const repoUrl = 'https://github.com/learner/work'
+      const saveSessionId = '10000000-0000-4000-8000-000000000001'
+      const saved = createMockAssignmentDoc({
+        score_completion: 0,
         score_thinking: 7,
         score_workflow: 9,
         feedback: 'Good work',
+        authenticity_score: 80,
+        authenticity_flags: [{ timestamp: gradedAt, wordDelta: 54, seconds: 1, wps: 54, reason: 'paste' }],
         teacher_feedback_draft: 'Do not show this draft',
         teacher_feedback_draft_updated_at: '2024-10-21T11:00:00Z',
         ai_feedback_suggestion: 'Suggested feedback',
         ai_feedback_suggested_at: '2024-10-21T11:30:00Z',
         ai_feedback_model: 'gpt-5-nano',
-        graded_at: '2024-10-21T10:00:00Z',
+        graded_at: gradedAt,
         graded_by: 'teacher',
-        returned_at: '2024-10-21T14:00:00Z',
+        returned_at: returnedAt,
+        viewed_at: viewedAt,
+        repo_url: repoUrl,
+        github_username: 'learner',
       })
+      const row = {
+        ...saved,
+        content_legacy: 'Legacy work',
+        save_sequence: 2,
+        save_session_id: saveSessionId,
+        ai_grading_review: { criteria: [{ suggested_score: 4, final_score: 0 }] },
+        ai_grading_provenance: { provider: 'private' },
+        future_private_column: 'private',
+      }
 
-      const result = sanitizeDocForStudent(doc)
-
-      expect(result.score_completion).toBe(8)
-      expect(result.score_thinking).toBe(7)
-      expect(result.score_workflow).toBe(9)
-      expect(result.feedback).toBe('Good work')
-      expect(result.graded_at).toBe('2024-10-21T10:00:00Z')
-      expect(result.graded_by).toBe('teacher')
-      expect(result.returned_at).toBe('2024-10-21T14:00:00Z')
-      expect(result.teacher_feedback_draft).toBeNull()
-      expect(result.teacher_feedback_draft_updated_at).toBeNull()
-      expect(result.ai_feedback_suggestion).toBeNull()
-      expect(result.ai_feedback_suggested_at).toBeNull()
-      expect(result.ai_feedback_model).toBeNull()
+      expect(sanitizeDocForStudent(row)).toStrictEqual({
+        id: saved.id,
+        assignment_id: saved.assignment_id,
+        student_id: saved.student_id,
+        content: saved.content,
+        content_legacy: 'Legacy work',
+        repo_url: repoUrl,
+        github_username: 'learner',
+        is_submitted: saved.is_submitted,
+        submitted_at: saved.submitted_at,
+        viewed_at: viewedAt,
+        teacher_cleared_at: saved.teacher_cleared_at,
+        created_at: saved.created_at,
+        updated_at: saved.updated_at,
+        save_sequence: 2,
+        save_session_id: saveSessionId,
+        returned_at: returnedAt,
+        feedback_returned_at: null,
+        score_completion: 0,
+        score_thinking: 7,
+        score_workflow: 9,
+        feedback: 'Good work',
+        graded_at: gradedAt,
+        graded_by: 'teacher',
+        authenticity_score: 80,
+        authenticity_flags: saved.authenticity_flags,
+      })
     })
 
     it('should strip all grade fields when returned_at is null', () => {
@@ -1365,6 +1397,41 @@ describe('assignment utilities', () => {
       expect(result.returned_at).toBeNull()
     })
 
+    it('uses nulls for unavailable grades on a returned legacy document', () => {
+      const returnedAt = '2024-10-21T14:00:00Z'
+      const output = sanitizeDocForStudent({ id: 'legacy-returned', returned_at: returnedAt })
+
+      expect(output).toMatchObject({
+        returned_at: returnedAt,
+        score_completion: null,
+        score_thinking: null,
+        score_workflow: null,
+        graded_at: null,
+        graded_by: null,
+        authenticity_score: null,
+        authenticity_flags: null,
+        feedback: null,
+      })
+      expect(output.feedback_returned_at).toBeUndefined()
+    })
+
+    it('keeps work private when legacy release timestamps are empty strings', () => {
+      const output = sanitizeDocForStudent({
+        id: 'legacy-unreleased',
+        returned_at: '',
+        feedback_returned_at: '',
+        score_completion: 9,
+        feedback: 'Unreleased feedback',
+      })
+
+      expect(output).toMatchObject({
+        returned_at: null,
+        feedback_returned_at: null,
+        score_completion: null,
+        feedback: null,
+      })
+    })
+
     it('should preserve feedback when feedback_returned_at is set before returned_at', () => {
       const doc = createMockAssignmentDoc({
         score_completion: 8,
@@ -1373,6 +1440,8 @@ describe('assignment utilities', () => {
         feedback: 'Keep this visible to the student',
         feedback_returned_at: '2024-10-21T12:00:00Z',
         graded_at: '2024-10-21T10:00:00Z',
+        authenticity_score: 80,
+        authenticity_flags: [],
         returned_at: null,
       })
 
@@ -1381,13 +1450,11 @@ describe('assignment utilities', () => {
       expect(result.score_completion).toBeNull()
       expect(result.score_thinking).toBeNull()
       expect(result.score_workflow).toBeNull()
+      expect(result.graded_at).toBeNull()
+      expect(result.authenticity_score).toBeNull()
+      expect(result.authenticity_flags).toBeNull()
       expect(result.feedback).toBe('Keep this visible to the student')
       expect(result.feedback_returned_at).toBe('2024-10-21T12:00:00Z')
-    })
-
-    it('should handle falsy doc gracefully', () => {
-      const result = sanitizeDocForStudent(null as any)
-      expect(result).toBeNull()
     })
   })
 })

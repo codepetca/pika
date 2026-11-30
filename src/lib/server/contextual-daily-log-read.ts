@@ -3,6 +3,7 @@ import { ApiError } from '@/lib/api-error'
 import { AuthorizationError, requireAuth, requireRole } from '@/lib/auth'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { resolveClassroomAccess } from '@/lib/server/classroom-access'
+import { assertExpectedDailyLogStudent } from '@/lib/server/contextual-daily-log-access'
 import {
   isClassroomExperienceAdmissionConfigured,
   resolveClassroomExperienceAdmission,
@@ -20,11 +21,14 @@ const readRowSchema = z.object({
 }).passthrough()
 
 /** Authentication precedes admission parsing and query parsing, including broad reads. */
-export async function authorizeDailyLogReadActor(): Promise<DailyLogReadActor> {
+export async function authorizeDailyLogReadActor(expectedStudentId?: string | null): Promise<DailyLogReadActor> {
   if (!isClassroomExperienceAdmissionConfigured()) {
-    return { mode: 'legacy', user: await requireRole('student') }
+    const user = await requireRole('student')
+    assertExpectedDailyLogStudent(user, expectedStudentId)
+    return { mode: 'legacy', user }
   }
   const user = await requireAuth()
+  assertExpectedDailyLogStudent(user, expectedStudentId)
   if ((await resolveClassroomExperienceAdmission(user)).status === 'not-admitted') {
     if (user.role !== 'student') throw new AuthorizationError('Forbidden: student role required')
     return { mode: 'legacy', user }
@@ -43,8 +47,9 @@ export async function readContextualDailyLogs(input: {
   actorId: string
   classroomId: string | null
   limit: number | null
+  dates?: readonly string[]
 }) {
-  const { supabase, actorId, limit } = input
+  const { supabase, actorId, limit, dates } = input
   const requestedId = input.classroomId === null ? null : uuid.safeParse(input.classroomId)
   if (requestedId && !requestedId.success) throw new ApiError(400, 'Invalid classroom identifier')
   const classroomId = requestedId?.success ? requestedId.data.toLowerCase() : null
@@ -61,12 +66,14 @@ export async function readContextualDailyLogs(input: {
     .is('classroom.archived_at', null)
     .neq('classroom.teacher_id', actorId)
   if (classroomId !== null) query = query.eq('classroom_id', classroomId)
+  if (dates) query = query.in('date', dates)
   if (limit !== null) query = query.limit(limit)
   const { data, error } = await query.order('date', { ascending: false })
   const rows = z.array(readRowSchema).safeParse(data)
   if (error || !rows.success || rows.data.some((row) => (
     row.student_id !== actorId
     || (classroomId !== null && row.classroom_id !== classroomId)
+    || (dates !== undefined && !dates.includes(row.date))
     || row.classroom.id !== row.classroom_id
     || row.classroom.teacher_id === actorId
     || row.classroom.membership.some((membership) => (

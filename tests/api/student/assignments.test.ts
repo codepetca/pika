@@ -422,7 +422,35 @@ describe('GET /api/student/assignments', () => {
       expect(data.assignments[0].doc.id).toBe('doc-1')
     })
 
-    it('should sanitize returned docs before sending them to students', async () => {
+    it('returns only the learner document fields for a returned assignment', async () => {
+      const returnedAt = '2024-10-21T12:00:00Z'
+      const learnerDoc = {
+        id: 'doc-1',
+        assignment_id: 'assignment-1',
+        student_id: 'student-1',
+        content: { type: 'doc', content: [] },
+        content_legacy: '',
+        repo_url: 'https://github.com/learner/work',
+        github_username: 'learner',
+        is_submitted: true,
+        submitted_at: '2024-10-20T12:00:00Z',
+        viewed_at: returnedAt,
+        teacher_cleared_at: null,
+        created_at: '2024-10-20T11:00:00Z',
+        updated_at: returnedAt,
+        save_sequence: 1,
+        save_session_id: '10000000-0000-4000-8000-000000000001',
+        returned_at: returnedAt,
+        feedback_returned_at: null,
+        score_completion: 0,
+        score_thinking: 7,
+        score_workflow: 9,
+        graded_at: returnedAt,
+        graded_by: 'teacher',
+        authenticity_score: 80,
+        authenticity_flags: [],
+        feedback: 'Released feedback',
+      }
       const mockFrom = vi.fn((table: string) => {
         if (table === 'classroom_enrollments') {
           return {
@@ -454,21 +482,15 @@ describe('GET /api/student/assignments', () => {
                 in: vi.fn().mockResolvedValue({
                   data: [
                     {
-                      id: 'doc-1',
-                      assignment_id: 'assignment-1',
-                      student_id: 'student-1',
-                      is_submitted: true,
-                      submitted_at: '2024-10-20T12:00:00Z',
-                      returned_at: '2024-10-21T12:00:00Z',
-                      score_completion: 8,
-                      score_thinking: 7,
-                      score_workflow: 9,
-                      feedback: 'Released feedback',
+                      ...learnerDoc,
                       teacher_feedback_draft: 'Teacher-only draft',
                       teacher_feedback_draft_updated_at: '2024-10-21T11:00:00Z',
                       ai_feedback_suggestion: 'AI suggestion',
                       ai_feedback_suggested_at: '2024-10-21T11:30:00Z',
                       ai_feedback_model: 'gpt-5-nano',
+                      ai_grading_review: { criteria: [{ suggested_score: 4, final_score: 0 }] },
+                      ai_grading_provenance: { provider: 'private' },
+                      future_private_column: 'private',
                     },
                   ],
                   error: null,
@@ -486,20 +508,7 @@ describe('GET /api/student/assignments', () => {
       const data = await response.json()
 
       expect(response.status).toBe(200)
-      expect(data.assignments[0].doc).toEqual(
-        expect.objectContaining({
-          score_completion: 8,
-          score_thinking: 7,
-          score_workflow: 9,
-          feedback: 'Released feedback',
-          returned_at: '2024-10-21T12:00:00Z',
-          teacher_feedback_draft: null,
-          teacher_feedback_draft_updated_at: null,
-          ai_feedback_suggestion: null,
-          ai_feedback_suggested_at: null,
-          ai_feedback_model: null,
-        })
-      )
+      expect(data.assignments[0].doc).toStrictEqual(learnerDoc)
     })
 
     it('should include null doc when none exists', async () => {

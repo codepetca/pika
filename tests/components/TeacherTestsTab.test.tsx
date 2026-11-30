@@ -222,15 +222,15 @@ vi.mock('@/components/TestStudentGradingPanel', () => ({
   }) => {
     const [inspectorScore, setInspectorScore] = useState<number | null>(null)
     useEffect(() => {
-      if (inspectorReads.enabled) {
+      if (inspectorReads.enabled && selectedStudentId) {
         if (!resultsReader) throw new Error('Missing workspace results reader')
         let disposed = false
-        void resultsReader.read(`/api/teacher/tests/${testId}/results`).then(({ data }) => {
+        void resultsReader.read(`/api/teacher/tests/${testId}/results?view=student&student_id=${selectedStudentId}`).then(({ data }) => {
           if (!disposed) setInspectorScore((data as { students: Array<{ points_earned: number }> }).students[0]?.points_earned ?? null)
         })
         return () => { disposed = true }
       }
-    }, [refreshToken, resultsReader, testId])
+    }, [refreshToken, resultsReader, selectedStudentId, testId])
     useEffect(() => {
       if (!selectedStudentId || !onSaveStateChange) return
       gradingSaveCallbacks.set(selectedStudentId, onSaveStateChange)
@@ -325,7 +325,7 @@ function listFetchCalls(fetchMock: ReturnType<typeof vi.fn>) {
 
 function resultsFetchCalls(fetchMock: ReturnType<typeof vi.fn>) {
   return fetchMock.mock.calls.filter(
-    ([url]: [string]) => typeof url === 'string' && url.includes('/api/teacher/tests/') && url.endsWith('/results')
+    ([url]: [string]) => typeof url === 'string' && url.includes('/api/teacher/tests/') && url.endsWith('/results?view=roster')
   )
 }
 
@@ -589,7 +589,7 @@ describe('TeacherTestsTab', () => {
     )
   }
 
-  it('shares StrictMode roster reads and a focus poll overlapping inspector selection', async () => {
+  it('polls only the roster and loads selected-student detail even during a pending roster poll', async () => {
     inspectorReads.enabled = true
     vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     let resolveInitial!: (response: ReturnType<typeof makeResultsResponse>) => void
@@ -598,7 +598,8 @@ describe('TeacherTestsTab', () => {
     const poll = new Promise<ReturnType<typeof makeResultsResponse>>((resolve) => { resolvePoll = resolve })
     let reads = 0
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
-      if (String(input).endsWith('/results')) return ++reads === 1 ? initial : poll
+      if (String(input).endsWith('/results?view=roster')) return ++reads === 1 ? initial : poll
+      if (String(input).endsWith('/results?view=student&student_id=student-1')) return Promise.resolve(makeResultsResponse())
       return Promise.resolve({ ok: true, json: async () => ({ tests: [makeTest({ id: 'test-1', title: 'Unit Test' })] }) })
     })
     render(<StrictMode><TeacherTestsTab classroom={classroom} selectedTestId="test-1" selectedTestMode="grading" /></StrictMode>, { wrapper: Wrapper })
@@ -608,11 +609,14 @@ describe('TeacherTestsTab', () => {
     act(() => { window.dispatchEvent(new Event('focus')) })
     await waitFor(() => expect(resultsFetchCalls(fetchMock)).toHaveLength(2))
     fireEvent.click(screen.getByText('Alice Zephyr'))
-    expect(await screen.findByTestId('mock-test-grading-panel')).toBeInTheDocument()
+    expect(await screen.findByText('Inspector points: 3')).toBeInTheDocument()
     expect(resultsFetchCalls(fetchMock)).toHaveLength(2)
-    await act(async () => { resolvePoll(makeResultsResponse()) })
-    expect(screen.getByText('Alice Zephyr')).toBeInTheDocument()
+    await act(async () => {
+      resolvePoll(makeResultsResponse({ students: [makeGradingStudent({ status: 'returned' })] }))
+    })
+    expect(screen.getByLabelText('Status Returned')).toBeInTheDocument()
     expect(resultsFetchCalls(fetchMock)).toHaveLength(2)
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('view=student'))).toHaveLength(1)
   })
 
   async function openEditModalFromSelectedTest(title = 'Unit Test') {
@@ -784,7 +788,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (init?.method) return writeResult()
       if (url.includes('?classroom_id=')) return Promise.resolve({ ok: true, json: async () => ({ tests: [first, second] }) })
-      if (url.endsWith('/results')) return Promise.resolve(makeResultsResponse({ testStatus: 'draft' }))
+      if (url.endsWith(mode === 'shared' ? '/results' : '/results?view=roster')) return Promise.resolve(makeResultsResponse({ testStatus: 'draft' }))
       return Promise.resolve({ ok: true, json: async () => ({ test: first, draft_version: 7, questions: [{ id: 'q1', question_type: 'multiple_choice', question_text: 'Ready?', options: ['Yes', 'No'], correct_option: 0, points: 1 }] }) })
     })
     const view = renderTab({ testExperienceMode: mode, selectedTestId: first.id, selectedTestMode: 'grading' })
@@ -1594,7 +1598,7 @@ describe('TeacherTestsTab', () => {
           json: async () => ({ tests: [createdTest, ...existingTests] }),
         })
       }
-      if (url === '/api/teacher/tests/created-test-id/results') {
+      if (url === '/api/teacher/tests/created-test-id/results?view=roster') {
         return Promise.resolve(makeResultsResponse({
           testId: 'created-test-id',
           testTitle: 'Untitled 2026-05-14 10:45:00',
@@ -1703,7 +1707,7 @@ describe('TeacherTestsTab', () => {
           json: async () => ({ discarded: false, test: concurrentlyEditedTest }),
         })
       }
-      if (url === '/api/teacher/tests/created-test-id/results') {
+      if (url === '/api/teacher/tests/created-test-id/results?view=roster') {
         return Promise.resolve(makeResultsResponse())
       }
       if (typeof url === 'string' && url.includes('/api/teacher/tests?classroom_id=')) {
@@ -1942,7 +1946,7 @@ describe('TeacherTestsTab', () => {
       if (url.includes('/api/teacher/tests?classroom_id=')) {
         return Promise.resolve({ ok: true, json: async () => ({ tests: [{ ...first, status: 'draft' }, second] }) })
       }
-      if (url.endsWith('/results')) {
+      if (url.endsWith('/results?view=roster')) {
         return Promise.resolve(makeResultsResponse({
           testId: url.includes('/test-2/') ? 'test-2' : 'test-1',
           testStatus: url.includes('/test-2/') ? 'closed' : firstServerStatus,
@@ -4204,7 +4208,7 @@ describe('TeacherTestsTab', () => {
       if (url === `/api/teacher/tests?classroom_id=${classroom.id}`) {
         return Promise.resolve({ ok: true, json: async () => ({ tests: [makeTest({ id: 'test-1', title: 'Unit Test', status: 'active' })] }) })
       }
-      if (url === '/api/teacher/tests/test-1/results') {
+      if (url === '/api/teacher/tests/test-1/results?view=roster') {
         return Promise.resolve(makeResultsResponse({ activeRun }))
       }
       return Promise.resolve({ ok: true, json: async () => ({ run: { ...activeRun, status: 'invalid' } }) })
@@ -4223,7 +4227,7 @@ describe('TeacherTestsTab', () => {
       if (url === `/api/teacher/tests?classroom_id=${classroom.id}`) {
         return Promise.resolve({ ok: true, json: async () => ({ tests: [makeTest({ id: 'test-1', title: 'Unit Test', status: 'active' })] }) })
       }
-      if (url === '/api/teacher/tests/test-1/results') {
+      if (url === '/api/teacher/tests/test-1/results?view=roster') {
         return Promise.resolve(makeResultsResponse({ activeRun }))
       }
       return new Promise(() => {})
@@ -4316,8 +4320,8 @@ describe('TeacherTestsTab', () => {
       const url = String(input)
       if (url.includes('/api/teacher/tests?classroom_id=')) return Promise.resolve({ ok: true, json: async () => ({ tests: [first, second] }) })
       if (url === '/api/teacher/tests/test-1/auto-grade' && init?.method === 'POST') return new Promise(resolve => { resolveStart = resolve })
-      if (url.endsWith('/test-1/results')) return Promise.resolve(makeResultsResponse({ testId: 'test-1', testTitle: 'First Test' }))
-      if (url.endsWith('/test-2/results')) return Promise.resolve(makeResultsResponse({ testId: 'test-2', testTitle: 'Second Test', students: [makeGradingStudent({ student_id: 'student-2', name: 'Bob Baker', first_name: 'Bob', last_name: 'Baker' })] }))
+      if (url.endsWith('/test-1/results?view=roster')) return Promise.resolve(makeResultsResponse({ testId: 'test-1', testTitle: 'First Test' }))
+      if (url.endsWith('/test-2/results?view=roster')) return Promise.resolve(makeResultsResponse({ testId: 'test-2', testTitle: 'Second Test', students: [makeGradingStudent({ student_id: 'student-2', name: 'Bob Baker', first_name: 'Bob', last_name: 'Baker' })] }))
       return Promise.reject(new Error(`Unexpected fetch ${url}`))
     })
     const view = renderTab({ selectedTestId: 'test-1', selectedTestMode: 'grading' })
@@ -4348,7 +4352,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.includes('/api/teacher/tests?classroom_id=')) return Promise.resolve({ ok: true, json: async () => ({ tests: [makeTest({ id: 'test-1', title: 'Unit Test', status: 'active' })] }) })
-      if (url === '/api/teacher/tests/test-1/results') return Promise.resolve(makeResultsResponse({ students }))
+      if (url === '/api/teacher/tests/test-1/results?view=roster') return Promise.resolve(makeResultsResponse({ students }))
       if (url === '/api/teacher/tests/test-1/auto-grade' && init?.method === 'POST') return new Promise(resolve => { resolveStart = resolve })
       if (url === '/api/teacher/tests/test-1/auto-grade-runs/run-selection') return Promise.resolve({ ok: true, json: async () => ({ run: { ...run, status: 'completed', processed_count: 1, completed_count: 1, pending_count: 0 } }) })
       return Promise.reject(new Error(`Unexpected fetch ${url}`))
@@ -4404,7 +4408,8 @@ describe('TeacherTestsTab', () => {
           })
         }
 
-        if (url === '/api/teacher/tests/test-1/results') {
+        if (url === '/api/teacher/tests/test-1/results?view=roster'
+          || url === '/api/teacher/tests/test-1/results?view=student&student_id=student-1') {
           return Promise.resolve(makeResultsResponse({ activeRun: null,
             students: [makeGradingStudent({ points_earned: completed ? 5 : 3,
               percent: completed ? 100 : 60, graded_open_responses: completed ? 1 : 0,

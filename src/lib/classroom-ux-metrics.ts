@@ -1,50 +1,60 @@
-type TabSwitchMetric = {
+type TabSwitchTiming = {
   tab: string
+  generation: number
   startedAt: number
-  readyAt: number
   durationMs: number
 }
 
-type PendingMark = {
-  tab: string
-  startedAt: number
+export type ClassroomTabContentOutcome = 'data' | 'empty' | 'error'
+export type OnClassroomTabContentSettled = (outcome: ClassroomTabContentOutcome) => void
+
+type TabSwitchFeedbackMetric = TabSwitchTiming & { feedbackAt: number }
+type TabSwitchContentMetric = TabSwitchTiming & {
+  settledAt: number
+  outcome: ClassroomTabContentOutcome
 }
 
 declare global {
   interface Window {
-    __classroomTabMetrics?: TabSwitchMetric[]
-    __classroomPendingTabMark?: PendingMark | null
+    // First frame after a committed tab switch. Content can still be loading.
+    __classroomTabMetrics?: TabSwitchFeedbackMetric[]
+    __classroomTabContentMetrics?: TabSwitchContentMetric[]
   }
 }
 
-function nowMs() {
-  return typeof performance !== 'undefined' ? performance.now() : Date.now()
-}
+let latestGeneration = 0
 
-export function markClassroomTabSwitchStart(tab: string) {
-  if (typeof window === 'undefined') return
-  window.__classroomPendingTabMark = { tab, startedAt: nowMs() }
-}
+export function startClassroomTabSwitch(tab: string, startedAt = performance.now()) {
+  const generation = ++latestGeneration
+  let cancelled = false
+  let feedbackRecorded = false
+  let contentRecorded = false
+  const isCurrent = () => !cancelled && generation === latestGeneration
 
-export function markClassroomTabSwitchReady(tab: string) {
-  if (typeof window === 'undefined') return
-  const pending = window.__classroomPendingTabMark
-  if (!pending || pending.tab !== tab) return
-
-  const readyAt = nowMs()
-  const durationMs = Math.max(0, readyAt - pending.startedAt)
-  const next: TabSwitchMetric = {
+  return {
     tab,
-    startedAt: pending.startedAt,
-    readyAt,
-    durationMs,
+    cancel() {
+      cancelled = true
+    },
+    recordFeedback() {
+      if (!isCurrent() || feedbackRecorded) return
+      feedbackRecorded = true
+      const feedbackAt = performance.now()
+      window.__classroomTabMetrics = [
+        ...(window.__classroomTabMetrics ?? []).slice(-19),
+        { tab, generation, startedAt, feedbackAt, durationMs: Math.max(0, feedbackAt - startedAt) },
+      ]
+    },
+    recordContent(outcome: ClassroomTabContentOutcome) {
+      if (!isCurrent() || contentRecorded) return
+      contentRecorded = true
+      const settledAt = performance.now()
+      window.__classroomTabContentMetrics = [
+        ...(window.__classroomTabContentMetrics ?? []).slice(-19),
+        { tab, generation, startedAt, settledAt, outcome, durationMs: Math.max(0, settledAt - startedAt) },
+      ]
+    },
   }
-  const existing = window.__classroomTabMetrics || []
-  window.__classroomTabMetrics = [...existing.slice(-19), next]
-  window.__classroomPendingTabMark = null
 }
 
-export function getRecentClassroomTabMetrics() {
-  if (typeof window === 'undefined') return []
-  return window.__classroomTabMetrics || []
-}
+export type ClassroomTabSwitch = ReturnType<typeof startClassroomTabSwitch>

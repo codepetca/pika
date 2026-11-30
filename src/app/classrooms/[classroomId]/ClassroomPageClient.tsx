@@ -1,5 +1,6 @@
 'use client'
 
+import { invalidateTeacherAssignmentList, teacherAssignmentSummaryRead } from '@/lib/teacher-assignment-list-client'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { CalendarDays } from 'lucide-react'
@@ -65,7 +66,7 @@ import { useMarkdownPreference } from '@/contexts/MarkdownPreferenceContext'
 import { ApiError } from '@/lib/api-error'
 import { fetchJSONWithCache, invalidateCachedJSON, prefetchJSON } from '@/lib/request-cache'
 import { fetchTeacherRoster } from '@/lib/teacher-roster-read'
-import { markClassroomTabSwitchReady, markClassroomTabSwitchStart } from '@/lib/classroom-ux-metrics'
+import { startClassroomTabSwitch, type ClassroomTabSwitch } from '@/lib/classroom-ux-metrics'
 import { getCalendarAnnouncementDate, getCalendarAssignmentDate } from '@/lib/calendar-items'
 import { getTodayInToronto } from '@/lib/timezone'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
@@ -118,12 +119,20 @@ interface ClassroomPageClientProps {
 
 type UpdateSearchOptions = {
   replace?: boolean
+  tabSwitchStartedAt?: number
 }
 
 type UpdateSearchParamsFn = (
   updater: (params: URLSearchParams) => void,
   options?: UpdateSearchOptions
 ) => void
+
+function hasConstrainedConnection() {
+  const connection = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string }
+  }).connection
+  return connection?.saveData || connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g'
+}
 
 interface StudentTestExamModeDetail {
   classroomId?: string
@@ -214,7 +223,7 @@ export function ClassroomPageClient({
   const isArchived = isTeacher && !!effectiveClassroom.archived_at
   const basePath = `/classrooms/${effectiveClassroom.id}`
   const defaultTab = isTeacher ? 'daily' : 'today'
-  const validTabs = useMemo(
+  const validTabs = useMemo<readonly string[]>(
     () => getAvailableClassroomTabs(experienceRole, featureVisibility, palAvailable),
     [experienceRole, featureVisibility, palAvailable],
   )
@@ -222,6 +231,17 @@ export function ClassroomPageClient({
   const initialQueryString = buildInitialQueryString(initialSearchParams, initialTab)
   const routeQueryKey = `${effectiveClassroom.id}\n${initialQueryString}`
   const [queryString, setQueryString] = useState(initialQueryString)
+  const metricsOwner = `${user.id}\n${experienceRole}\n${routeQueryKey}`
+  const [tabSwitch, setTabSwitch] = useState<{
+    owner: string
+    query: string
+    timing: ClassroomTabSwitch
+  } | null>(null)
+  const pendingTabSwitch = useRef<ClassroomTabSwitch | null>(null)
+  const cancelTabSwitch = useCallback(() => {
+    pendingTabSwitch.current?.cancel()
+    pendingTabSwitch.current = null
+  }, [])
   const queryStringRef = useRef(queryString)
   const routeQueryKeyRef = useRef(routeQueryKey)
   const effectiveQueryString =
@@ -257,21 +277,28 @@ export function ClassroomPageClient({
     setQueryString(initialQueryString)
   }, [initialQueryString, routeQueryKey])
 
+  useLayoutEffect(() => cancelTabSwitch, [cancelTabSwitch, metricsOwner])
+
   useEffect(() => {
     const syncFromLocation = () => {
       const fromLocation = new URLSearchParams(window.location.search)
       const next = fromLocation.toString()
+      if (next !== queryStringRef.current) {
+        cancelTabSwitch()
+        setTabSwitch(null)
+      }
       queryStringRef.current = next
       setQueryString(next)
     }
     syncFromLocation()
     window.addEventListener('popstate', syncFromLocation)
     return () => window.removeEventListener('popstate', syncFromLocation)
-  }, [])
+  }, [cancelTabSwitch])
 
   const updateSearchParams = useCallback<UpdateSearchParamsFn>(
     (updater, options = {}) => {
       const params = new URLSearchParams(queryStringRef.current)
+      const previousTab = params.get('tab')
       updater(params)
       const next = params.toString()
       if (next === queryStringRef.current) return
@@ -283,19 +310,39 @@ export function ClassroomPageClient({
       } else {
         window.history.pushState(nextState, '', nextUrl)
       }
+      cancelTabSwitch()
+      const nextTab = params.get('tab')
+      const fromTab = previousTab && validTabs.includes(previousTab) ? previousTab : defaultTab
+      if (options.tabSwitchStartedAt !== undefined && nextTab && validTabs.includes(nextTab) && nextTab !== fromTab) {
+        const timing = startClassroomTabSwitch(nextTab, options.tabSwitchStartedAt)
+        pendingTabSwitch.current = timing
+        setTabSwitch({ owner: metricsOwner, query: next, timing })
+      } else {
+        setTabSwitch(null)
+      }
       notifyPikaLocationChange()
       queryStringRef.current = next
       setQueryString(next)
     },
-    [basePath]
+    [basePath, cancelTabSwitch, defaultTab, metricsOwner, validTabs]
   )
 
   const activeSearchParams = useMemo(() => new URLSearchParams(effectiveQueryString), [effectiveQueryString])
   const tab = activeSearchParams.get('tab')
-  const activeTab = (validTabs as readonly string[]).includes(tab ?? '') ? (tab as string) : defaultTab
+  const activeTab = validTabs.includes(tab ?? '') ? (tab as string) : defaultTab
+  const activeTabSwitch =
+    tabSwitch?.owner === metricsOwner && tabSwitch.query === effectiveQueryString && tabSwitch.timing.tab === activeTab
+      ? tabSwitch.timing
+      : null
+
+  useLayoutEffect(() => {
+    if (!activeTabSwitch) return
+    const frame = window.requestAnimationFrame(activeTabSwitch.recordFeedback)
+    return () => window.cancelAnimationFrame(frame)
+  }, [activeTabSwitch])
 
   useEffect(() => {
-    if ((validTabs as readonly string[]).includes(tab ?? '')) return
+    if (validTabs.includes(tab ?? '')) return
     updateSearchParams((params) => {
       params.set('tab', defaultTab)
       params.delete('assignmentId')
@@ -328,6 +375,7 @@ export function ClassroomPageClient({
           testExperienceMode={testExperienceMode}
           teacherClassrooms={clientTeacherClassrooms}
           activeTab={activeTab}
+          tabSwitch={activeTabSwitch}
           isArchived={isArchived}
           searchParams={activeSearchParams}
           updateSearchParams={updateSearchParams}
@@ -589,6 +637,7 @@ function ClassroomPageContent({
   testExperienceMode,
   teacherClassrooms,
   activeTab,
+  tabSwitch,
   isArchived,
   searchParams,
   updateSearchParams,
@@ -606,6 +655,7 @@ function ClassroomPageContent({
   testExperienceMode: 'existing' | 'shared'
   teacherClassrooms: Classroom[]
   activeTab: string
+  tabSwitch: ClassroomTabSwitch | null
   isArchived: boolean
   searchParams: URLSearchParams
   updateSearchParams: UpdateSearchParamsFn
@@ -1451,7 +1501,7 @@ function ClassroomPageContent({
         return
       }
 
-      invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+      invalidateTeacherAssignmentList(classroom.id)
       markdownStaleRef.current = true
       setIsAssignmentMarkdownDialogOpen(false)
       setMarkdownWarning(null)
@@ -1520,7 +1570,7 @@ function ClassroomPageContent({
   }, [classroom.id, isTeacher, testsSummaryCacheKey])
 
   const prefetchTabData = useCallback((tab: string) => {
-    if (!availableTabs.includes(tab)) return
+    if (!availableTabs.includes(tab) || hasConstrainedConnection()) return
     const now = Date.now()
     const lastIntentAt = lastTabIntentRef.current[tab] || 0
     if (now - lastIntentAt < 500) return
@@ -1528,34 +1578,29 @@ function ClassroomPageContent({
 
     const runPrefetch = () => {
       if (tab === 'roster' && isTeacher && !mountedTabsRef.current.roster) {
-        const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-        if (!connection?.saveData && connection?.effectiveType !== 'slow-2g' && connection?.effectiveType !== '2g') {
-          prefetchJSON(`teacher-roster:${classroom.id}`, () => fetchTeacherRoster(classroom.id), 20_000)
-        }
+        prefetchJSON(`teacher-roster:${classroom.id}`, () => fetchTeacherRoster(classroom.id), 20_000)
       }
       if (tab === 'tests' && isTeacher && !mountedTabsRef.current.tests && (testExperienceMode === 'existing' || !prefetchedTeacherTestsRef.current.has(classroom.id))) {
-        const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-        if (!connection?.saveData && connection?.effectiveType !== 'slow-2g' && connection?.effectiveType !== '2g') {
-          if (testExperienceMode !== 'existing') prefetchedTeacherTestsRef.current.add(classroom.id)
-          const query = new URLSearchParams({ classroom_id: classroom.id })
-          const summary = testExperienceMode === 'existing'
-          prefetchJSON(summary ? testsSummaryCacheKey : `teacher-tests:${classroom.id}`, async () => {
-            const response = await fetch(`/api/teacher/tests${summary ? '/summary' : ''}?${query.toString()}`)
-            if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
-            return response.json()
-          }, summary ? 5_000 : 0)
-        }
+        if (testExperienceMode !== 'existing') prefetchedTeacherTestsRef.current.add(classroom.id)
+        const query = new URLSearchParams({ classroom_id: classroom.id })
+        const summary = testExperienceMode === 'existing'
+        prefetchJSON(summary ? testsSummaryCacheKey : `teacher-tests:${classroom.id}`, async () => {
+          const response = await fetch(`/api/teacher/tests${summary ? '/summary' : ''}?${query.toString()}`)
+          if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
+          return response.json()
+        }, summary ? 5_000 : 0)
       }
       if (tab === 'assignments') {
         if (isTeacher) {
+          const summary = teacherAssignmentSummaryRead(classroom.id)
           prefetchJSON(
-            `teacher-assignments:${classroom.id}`,
+            summary.key,
             async () => {
-              const response = await fetch(`/api/teacher/assignments?classroom_id=${classroom.id}`)
+              const response = await fetch(summary.url)
               if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
               return response.json()
             },
-            20_000,
+            summary.ttlMs,
           )
           prefetchJSON(
             `teacher-materials:${classroom.id}`,
@@ -1638,11 +1683,7 @@ function ClassroomPageContent({
 
   const handleTabIntent = useCallback((tab: string) => {
     prefetchTabData(tab)
-    if (tab !== 'assignments' || !availableTabs.includes(tab)) return
-    const connection = (navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string }
-    }).connection
-    if (connection?.saveData || connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g') return
+    if (tab !== 'assignments' || !availableTabs.includes(tab) || hasConstrainedConnection()) return
 
     const role = isTeacher ? 'teacher' : 'student'
     prefetchJSON(
@@ -1657,6 +1698,7 @@ function ClassroomPageContent({
   }, [availableTabs, classroom.id, isTeacher, prefetchTabData])
 
   useEffect(() => {
+    if (hasConstrainedConnection()) return
     const idleCallback = (window as any).requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => number) | undefined
     if (idleCallback) {
       const id = idleCallback(
@@ -1681,10 +1723,10 @@ function ClassroomPageContent({
 
   const handleTabChange = useCallback(
     (tab: string) => {
+      const tabSwitchStartedAt = performance.now()
       if (tab === 'tests') {
         setTestsTabClickToken((prev) => prev + 1)
       }
-      markClassroomTabSwitchStart(tab)
       navigateInClassroom((params) => {
         params.set('tab', tab)
         if (tab !== 'assignments') {
@@ -1702,20 +1744,10 @@ function ClassroomPageContent({
           params.delete('testStudentId')
         }
         params.delete('quizId')
-      }, { replace: true })
-      window.requestAnimationFrame(() => {
-        markClassroomTabSwitchReady(tab)
-      })
+      }, { replace: true, tabSwitchStartedAt })
     },
     [activeTab, navigateInClassroom]
   )
-
-  useEffect(() => {
-    const rafId = window.requestAnimationFrame(() => {
-      markClassroomTabSwitchReady(activeTab)
-    })
-    return () => window.cancelAnimationFrame(rafId)
-  }, [activeTab])
 
   const isAssessmentTab = activeTab === 'tests'
   const assessmentLabel = 'test'
@@ -2039,6 +2071,7 @@ function ClassroomPageContent({
                         onOpenMarkdownEditor={openAssignmentsMarkdownDialog}
                         showMarkdownEditorOption={showMarkdown && assignmentViewMode === 'summary'}
                         isActive={activeTab === 'assignments'}
+                        onContentSettled={tabSwitch?.tab === 'assignments' ? tabSwitch.recordContent : undefined}
                         selectedAssignmentId={assignmentIdParam}
                         selectedMaterialId={materialIdParam}
                         selectedSurveyId={surveyIdParam}
@@ -2055,6 +2088,7 @@ function ClassroomPageContent({
                         summaryCacheKey={testsSummaryCacheKey}
                         classroom={classroom}
                         testsTabClickToken={testsTabClickToken}
+                        onContentSettled={tabSwitch?.tab === 'tests' ? tabSwitch.recordContent : undefined}
                         selectedTestId={testIdParam}
                         selectedTestMode={testModeParam}
                         selectedTestStudentId={testStudentIdParam}
@@ -2085,6 +2119,8 @@ function ClassroomPageContent({
                   {mountedTabs.calendar && (
                     <TabContentTransition isActive={activeTab === 'calendar'}>
                       <TeacherLessonCalendarTab
+                        key={user.id}
+                        recoveryUserId={user.id}
                         classroom={classroom}
                         showClasswork={availableTabs.includes('assignments')}
                         showAnnouncements={availableTabs.includes('announcements')}
@@ -2211,13 +2247,20 @@ function ClassroomPageContent({
                         selectedMaterialId={materialIdParam}
                         selectedSurveyId={surveyIdParam}
                         isActive={activeTab === 'assignments'}
+                        onContentSettled={tabSwitch?.tab === 'assignments' ? tabSwitch.recordContent : undefined}
                         updateSearchParams={navigateInClassroom}
                       />
                     </TabContentTransition>
                   )}
                   {mountedTabs.tests && (
                     <TabContentTransition isActive={activeTab === 'tests'}>
-                      <StudentTestsTab classroom={classroom} isActive={activeTab === 'tests'} selectedTestId={testIdParam} />
+                      <StudentTestsTab
+                        classroom={classroom}
+                        studentId={user.id}
+                        isActive={activeTab === 'tests'}
+                        selectedTestId={testIdParam}
+                        onContentSettled={tabSwitch?.tab === 'tests' ? tabSwitch.recordContent : undefined}
+                      />
                     </TabContentTransition>
                   )}
                   {mountedTabs.grades && (

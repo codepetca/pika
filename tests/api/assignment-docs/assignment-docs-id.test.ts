@@ -78,6 +78,7 @@ describe('GET /api/assignment-docs/[id]', () => {
           assignment_id: 'assign-1',
           student_id: 'student-1',
           content: { type: 'doc', content: [] },
+          ai_grading_review: { criteria: [{ suggested_score: 4 }] },
         },
       },
       error: null,
@@ -146,6 +147,7 @@ describe('GET /api/assignment-docs/[id]', () => {
     const data = await response.json()
     expect(response.status).toBe(200)
     expect(data.doc.id).toBe('doc-new')
+    expect(data.doc).not.toHaveProperty('ai_grading_review')
     expect(data.pal_delivery).toBe('delivered')
     expect(mockRpc).toHaveBeenCalledWith(
       'create_assignment_doc_with_pal_event_atomic',
@@ -160,6 +162,53 @@ describe('GET /api/assignment-docs/[id]', () => {
       event: classroomRequested ? null : expect.objectContaining({ event_type: 'learning_item.viewed' }),
       supabase: mockSupabaseClient,
     })
+  })
+
+  it.each([false, true])('projects a newly opened learner document after a direct create (raced=%s)', async raced => {
+    vi.stubEnv('PAL_ENABLED', 'false')
+    const createdRow = {
+      id: 'doc-new',
+      assignment_id: 'assign-1',
+      student_id: 'student-1',
+      content: JSON.stringify({ type: 'doc', content: [] }),
+      content_legacy: 'Legacy work',
+      ai_grading_provenance: { source: 'private' },
+      future_private_column: 'private',
+    }
+    const missing = { data: null, error: { code: 'PGRST116' } }
+    const created = { data: createdRow, error: null }
+    const assignment = { id: 'assign-1', classroom_id: 'class-1', is_draft: false }
+    const selectDoc = vi.fn().mockResolvedValueOnce(missing).mockResolvedValueOnce(created)
+    const insertDoc = vi.fn().mockResolvedValue(raced ? { data: null, error: { code: '23505' } } : created)
+    mockSupabaseClient.from.mockImplementation(table => {
+      if (table === 'assignments') {
+        return { select: () => ({ eq: () => ({ single: async () => ({ data: assignment, error: null }) }) }) }
+      }
+      if (table === 'assignment_docs') {
+        return {
+          select: () => ({ eq: () => ({ eq: () => ({ single: selectDoc }) }) }),
+          insert: () => ({ select: () => ({ single: insertDoc }) }),
+        }
+      }
+      if (table === 'assignment_feedback_entries') {
+        const query = {
+          eq: vi.fn().mockReturnThis(),
+          order: () => ({ order: async () => ({ data: [], error: null }) }),
+        }
+        return { select: () => query }
+      }
+    })
+
+    const request = new NextRequest('http://localhost:3000/api/assignment-docs/assign-1')
+    const response = await GET(request, { params: { id: 'assign-1' } })
+    const { doc, wasFirstView } = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(wasFirstView).toBe(!raced)
+    expect(selectDoc).toHaveBeenCalledTimes(raced ? 2 : 1)
+    expect(doc).toMatchObject({ id: 'doc-new', content: { type: 'doc', content: [] }, content_legacy: 'Legacy work' })
+    expect(doc).not.toHaveProperty('ai_grading_provenance')
+    expect(doc).not.toHaveProperty('future_private_column')
   })
 
   it('refreshes viewed_at when returned feedback is newer than the last view', async () => {
@@ -182,6 +231,10 @@ describe('GET /api/assignment-docs/[id]', () => {
       viewed_at: '2026-01-01T00:00:00.000Z',
       returned_at: null,
       feedback_returned_at: '2026-01-02T00:00:00.000Z',
+      feedback: 'Released note',
+      score_completion: 4,
+      ai_grading_review: { criteria: [{ suggested_score: 4 }] },
+      ai_grading_provenance: { source: 'private' },
     }
     const mockFrom = vi.fn((table: string) => {
       if (table === 'assignments') {
@@ -224,6 +277,10 @@ describe('GET /api/assignment-docs/[id]', () => {
     expect(response.status).toBe(200)
     expect(data.wasFirstView).toBe(true)
     expect(data.doc.updated_at).toBe(refreshedRevision)
+    expect(data.doc.feedback).toBe('Released note')
+    expect(data.doc.score_completion).toBeNull()
+    expect(data.doc).not.toHaveProperty('ai_grading_review')
+    expect(data.doc).not.toHaveProperty('ai_grading_provenance')
     expect(viewedUpdate).toHaveBeenCalledWith({
       viewed_at: expect.stringMatching(/^20/),
     })
@@ -242,6 +299,7 @@ describe('GET /api/assignment-docs/[id]', () => {
       viewed_at: null,
       returned_at: null,
       feedback_returned_at: null,
+      teacher_feedback_draft: 'Private teacher draft',
     }
     const mockFrom = vi.fn((table: string) => {
       if (table === 'assignments') {
@@ -305,6 +363,7 @@ describe('GET /api/assignment-docs/[id]', () => {
     expect(response.status).toBe(200)
     expect(data.doc.id).toBe('doc-1')
     expect(data.doc.content).toEqual({ type: 'doc', content: [] })
+    expect(data.doc.teacher_feedback_draft).toBe('Private teacher draft')
     expect(data.wasFirstView).toBe(false)
     expect(viewedUpdate).not.toHaveBeenCalled()
     expect(enrollmentFilters).toEqual([
@@ -516,8 +575,11 @@ describe('PATCH /api/assignment-docs/[id]', () => {
         id: 'doc-1',
         content: newContent,
         updated_at: '2025-01-01T00:00:05.000Z',
+        save_session_id: '10000000-0000-4000-8000-000000000001',
+        save_sequence: 1,
         teacher_feedback_draft: 'Private teacher draft',
         ai_feedback_suggestion: 'Private AI suggestion',
+        ai_grading_review: { criteria: [{ final_score: 9 }] },
         authenticity_score: 91,
       } as any,
       historyEntry: historyEntry as any,
@@ -574,10 +636,13 @@ describe('PATCH /api/assignment-docs/[id]', () => {
     expect(response.status).toBe(200)
     expect(data.historyEntry).toEqual(historyEntry)
     expect(data.doc).toEqual(expect.objectContaining({
-      teacher_feedback_draft: null,
-      ai_feedback_suggestion: null,
+      save_session_id: '10000000-0000-4000-8000-000000000001',
+      save_sequence: 1,
       authenticity_score: null,
     }))
+    expect(data.doc).not.toHaveProperty('teacher_feedback_draft')
+    expect(data.doc).not.toHaveProperty('ai_feedback_suggestion')
+    expect(data.doc).not.toHaveProperty('ai_grading_review')
     expect(saveAssignmentDocAtomic).toHaveBeenCalledWith(expect.objectContaining({
       assignmentId: 'assign-1',
       studentId: 'student-1',

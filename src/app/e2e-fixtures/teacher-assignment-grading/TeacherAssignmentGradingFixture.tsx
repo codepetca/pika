@@ -1,8 +1,9 @@
 'use client'
 
+import { invalidateTeacherAssignmentList } from '@/lib/teacher-assignment-list-client'
+import { invalidateCachedJSON } from '@/lib/request-cache'
 import { useEffect, useState } from 'react'
 import { TeacherClassroomView } from '@/app/classrooms/[classroomId]/TeacherClassroomView'
-import { invalidateCachedJSON } from '@/lib/request-cache'
 import type { Classroom } from '@/types'
 
 // This client is only mounted by the development-only, gated fixture route.
@@ -13,7 +14,7 @@ export function TeacherAssignmentGradingFixture({ classroom }: { classroom: Clas
   )
   useEffect(() => {
     const reactivate = () => {
-      invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+      invalidateTeacherAssignmentList(classroom.id)
       invalidateCachedJSON(`teacher-materials:${classroom.id}`)
       invalidateCachedJSON(`teacher-surveys:${classroom.id}`)
       setIsActive(false)

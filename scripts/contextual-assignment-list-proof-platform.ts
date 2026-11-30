@@ -11,7 +11,7 @@ import { createServer } from 'node:net'
 import { createClient } from '@supabase/supabase-js'
 import { ApiError } from '../src/lib/api-error'
 import { readContextualAssignmentList } from '../src/lib/server/contextual-assignment-list-read'
-import { containedAssignmentListProofFetch } from './check-contextual-assignment-list-reads'
+import { assertLearnerAssignmentListDocument, containedAssignmentListProofFetch } from './check-contextual-assignment-list-reads'
 import { observeAssignmentListRevocation, assignmentListRevocationPlans } from './contextual-assignment-list-proof-revocations'
 import { validateAssignmentListEphemeralIdentity, validateAssignmentListMigrationChain } from './contextual-assignment-list-proof-lifecycle'
 import { assignmentListProofWorkdir } from './contextual-assignment-list-proof-path'
@@ -328,10 +328,7 @@ export function createAssignmentListNativeAdapters(fixture: AssignmentListProofF
           assert.equal((row.stats as { total_students: number }).total_students, expected.totalStudents); assert.equal((row.stats as { submitted: number }).submitted, expected.submitted)
           assert.deepEqual((row.submission_requirements as Array<{ id: string }>).map(r => r.id), expected.requirementIds) }
         for (const row of result.assignments) if (proofCase.permission === 'member' && row.doc) {
-          const doc = row.doc as Record<string, unknown>
-          for (const key of ['authenticity_score', 'authenticity_flags', 'teacher_feedback_draft', 'ai_feedback_suggestion', 'ai_feedback_model']) assert.equal(doc[key], null)
-          assert(!('ai_grading_provenance' in doc) && !('ai_grading_review' in doc))
-          if (!doc.returned_at) for (const key of ['score_completion', 'score_thinking', 'score_workflow', 'graded_at', 'graded_by']) assert.equal(doc[key], null)
+          assertLearnerAssignmentListDocument(row.doc as Record<string, unknown>)
         }
         assert(!urls.at(-1)?.searchParams.get('select')?.includes('assignments:'))
       }

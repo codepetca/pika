@@ -1,23 +1,29 @@
 /**
  * Utilities for managing flagged questions during test taking.
- * Flagged questions are stored client-side in localStorage, keyed by test ID.
+ * Flagged questions are stored client-side in localStorage, keyed by authenticated student and test.
  */
 
 /**
  * Get the localStorage key for a test's flagged questions
  */
-function getFlaggedQuestionsKey(testId: string): string {
-  return `pika:flagged-questions:${testId}`
+export interface FlaggedQuestionsScope {
+  studentId: string
+  testId: string
+}
+
+export function getFlaggedQuestionsKey({ studentId, testId }: FlaggedQuestionsScope): string {
+  return `pika:flagged-questions:v2:${encodeURIComponent(studentId)}:${encodeURIComponent(testId)}`
 }
 
 /**
  * Get the array of flagged question IDs for a test
  */
-export function getFlaggedQuestions(testId: string): string[] {
+export function getFlaggedQuestions(scope: FlaggedQuestionsScope): string[] {
   if (typeof window === 'undefined') return []
   try {
-    const stored = localStorage.getItem(getFlaggedQuestionsKey(testId))
-    return stored ? JSON.parse(stored) : []
+    const stored = localStorage.getItem(getFlaggedQuestionsKey(scope))
+    const ids: unknown = stored ? JSON.parse(stored) : []
+    return Array.isArray(ids) && ids.every(id => typeof id === 'string') ? ids : []
   } catch (error) {
     console.error('Error reading flagged questions from localStorage:', error)
     return []
@@ -27,15 +33,15 @@ export function getFlaggedQuestions(testId: string): string[] {
 /**
  * Check if a specific question is flagged
  */
-export function isQuestionFlagged(testId: string, questionId: string): boolean {
-  return getFlaggedQuestions(testId).includes(questionId)
+export function isQuestionFlagged(scope: FlaggedQuestionsScope, questionId: string): boolean {
+  return getFlaggedQuestions(scope).includes(questionId)
 }
 
 /**
  * Toggle the flagged state of a question
  */
-export function toggleFlaggedQuestion(testId: string, questionId: string): boolean {
-  const flagged = getFlaggedQuestions(testId)
+export function toggleFlaggedQuestion(scope: FlaggedQuestionsScope, questionId: string): boolean {
+  const flagged = getFlaggedQuestions(scope)
   const index = flagged.indexOf(questionId)
 
   let updated: string[]
@@ -49,9 +55,9 @@ export function toggleFlaggedQuestion(testId: string, questionId: string): boole
 
   try {
     if (updated.length === 0) {
-      localStorage.removeItem(getFlaggedQuestionsKey(testId))
+      localStorage.removeItem(getFlaggedQuestionsKey(scope))
     } else {
-      localStorage.setItem(getFlaggedQuestionsKey(testId), JSON.stringify(updated))
+      localStorage.setItem(getFlaggedQuestionsKey(scope), JSON.stringify(updated))
     }
     return !flagged.includes(questionId) // Return new flagged state
   } catch (error) {
@@ -63,9 +69,9 @@ export function toggleFlaggedQuestion(testId: string, questionId: string): boole
 /**
  * Clear all flagged questions for a test
  */
-export function clearFlaggedQuestions(testId: string): void {
+export function clearFlaggedQuestions(scope: FlaggedQuestionsScope): void {
   try {
-    localStorage.removeItem(getFlaggedQuestionsKey(testId))
+    localStorage.removeItem(getFlaggedQuestionsKey(scope))
   } catch (error) {
     console.error('Error clearing flagged questions from localStorage:', error)
   }
@@ -76,10 +82,10 @@ export function clearFlaggedQuestions(testId: string): void {
  * Returns undefined if no flagged questions or no next question found
  */
 export function getNextFlaggedQuestion(
-  testId: string,
+  scope: FlaggedQuestionsScope,
   currentQuestionId: string | null
 ): string | undefined {
-  const flagged = getFlaggedQuestions(testId)
+  const flagged = getFlaggedQuestions(scope)
   if (flagged.length === 0) return undefined
 
   if (!currentQuestionId) {
