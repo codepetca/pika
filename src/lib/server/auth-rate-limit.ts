@@ -30,6 +30,12 @@ export type AuthRateLimitScope =
 
 type RateLimitClient = Pick<ReturnType<typeof getServiceRoleClient>, 'rpc'>
 
+export class AuthRateLimitError extends ApiError {
+  constructor(readonly retryAfterSeconds: number) {
+    super(429, 'Too many attempts. Please try again later.')
+  }
+}
+
 function getRateLimitSecret(): string {
   const secret = process.env.SESSION_SECRET
   if (!secret || secret.length < 32) {
@@ -96,7 +102,7 @@ async function consumeAuthGlobalRateLimit(args: {
     throw new ApiError(503, 'Authentication is temporarily unavailable')
   }
   if (!parsed.data.ok) {
-    throw new ApiError(429, 'Too many attempts. Please try again later.')
+    throw new AuthRateLimitError(parsed.data.retry_after_seconds)
   }
 }
 
@@ -122,7 +128,7 @@ export async function consumeAuthRateLimit(args: {
     throw new ApiError(503, 'Authentication is temporarily unavailable')
   }
   if (!parsed.data.ok) {
-    throw new ApiError(429, 'Too many attempts. Please try again later.')
+    throw new AuthRateLimitError(parsed.data.retry_after_seconds)
   }
 }
 

@@ -89,12 +89,12 @@ describe('POST /api/auth/workos/magic/start', () => {
     expect(mockStart).not.toHaveBeenCalled()
   })
 
-  it('shares the normalized recipient limit across signup and sign-in and blocks the sixth delivery', async () => {
+  it('shares the normalized recipient limit across signup and sign-in and blocks the eleventh request', async () => {
     const recipientAttempts = new Map<string, number>()
     mockRpc.mockImplementation(async (name, args) => {
       if (args.p_scope !== 'workos_code_identifier') return { data: { ok: true }, error: null }
       expect(name).toBe('consume_auth_rate_limit')
-      expect(args.p_max_attempts).toBe(5)
+      expect(args.p_max_attempts).toBe(10)
       expect(args.p_window_seconds).toBe(3600)
       const count = recipientAttempts.get(args.p_key_hash) ?? 0
       if (count >= args.p_max_attempts) {
@@ -104,17 +104,37 @@ describe('POST /api/auth/workos/magic/start', () => {
       return { data: { ok: true }, error: null }
     })
 
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
       const response = await POST(request({ email: 'student@example.com', intent: 'sign-up' }))
       expect(response.status).toBe(200)
     }
     const excess = await POST(request({ email: ' Student@Example.com ', intent: 'sign-in' }))
 
     expect(excess.status).toBe(429)
+    expect(excess.headers.get('retry-after')).toBe('300')
+    expect(await excess.json()).toEqual({ error: 'Too many code requests. Try again in 5 minutes.' })
     expect(recipientAttempts.size).toBe(1)
-    expect(mockStart).toHaveBeenCalledTimes(5)
-    expect(mockSavePending).toHaveBeenCalledTimes(5)
+    expect(mockStart).toHaveBeenCalledTimes(10)
+    expect(mockSavePending).toHaveBeenCalledTimes(10)
     expect(mockScheduleAlert).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [30, '30 seconds'],
+    [60, '1 minute'],
+  ])('reports a recipient cooldown of %i seconds without requesting another code', async (seconds, wait) => {
+    mockRpc.mockResolvedValueOnce({ data: { ok: true }, error: null })
+    mockRpc.mockResolvedValueOnce({ data: { ok: true }, error: null })
+    mockRpc.mockResolvedValueOnce({ data: { ok: false, retry_after_seconds: seconds }, error: null })
+
+    const response = await POST(request({ email: 'student@example.com' }))
+
+    expect(response.status).toBe(429)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('retry-after')).toBe(String(seconds))
+    expect(await response.json()).toEqual({ error: `Too many code requests. Try again in ${wait}.` })
+    expect(mockStart).not.toHaveBeenCalled()
+    expect(mockSavePending).not.toHaveBeenCalled()
   })
 
   it('stops at an exhausted client budget before touching the recipient budget or provider', async () => {
