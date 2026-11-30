@@ -356,9 +356,9 @@ describe('callOpenAIForDeveloperFeedback', () => {
     const requestInit = fetchMock.mock.calls[0][1] as RequestInit
     const body = JSON.parse(String(requestInit.body))
     expect(body).toMatchObject({
-      model: 'gpt-6.1-sol',
+      model: 'gpt-6.2-sol',
       store: false,
-      reasoning: { effort: 'low' },
+      reasoning: { effort: 'high' },
     })
   })
 

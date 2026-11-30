@@ -119,7 +119,7 @@ interface GradedRow {
   maxPoints: number
   teacherScore: number
   runs: RunResult[]
-  /** Highest effort on the bulk profile — what production would have produced. */
+  /** Highest requested effort on the bulk profile. Use --effort high to match the default OpenAI path. */
   primaryNormalizedDelta: number
   /** Score change from the cheapest to the dearest effort, bulk profile. */
   effortScoreDelta?: number

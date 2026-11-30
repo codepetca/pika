@@ -1,3 +1,4 @@
+import { DEFAULT_OPENAI_MODEL, defaultOpenAiReasoning } from '@/lib/openai-defaults'
 import { assertAIOutboundEnabled } from '@/lib/ai-outbound-gate'
 import { withAIRequestDeadline, type AIRequestDeadlineOptions } from '@/lib/ai-request-deadline'
 import { randomUUID } from 'node:crypto'
@@ -5,7 +6,6 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { redactDirectIdentifiers } from '@/lib/log-summary'
 import type { Database } from '@/types/database'
 
-const DEFAULT_MODEL = 'gpt-6.1-sol'
 const MIN_CONFIDENCE = 0.55
 
 export type DeveloperFeedbackAgent = 'codex' | 'claude' | 'either'
@@ -140,7 +140,7 @@ export async function callOpenAIForDeveloperFeedback(
       body: JSON.stringify({
         model,
         store: false,
-        ...(model === DEFAULT_MODEL ? { reasoning: { effort: 'low' } } : {}),
+        ...defaultOpenAiReasoning(model),
         input: [
           {
             role: 'system',
@@ -327,7 +327,7 @@ export function getDeveloperFeedbackModel(): string {
   return (
     process.env.OPENAI_DEVELOPER_FEEDBACK_MODEL?.trim() ||
     process.env.OPENAI_SUMMARY_MODEL?.trim() ||
-    DEFAULT_MODEL
+    DEFAULT_OPENAI_MODEL
   )
 }
 

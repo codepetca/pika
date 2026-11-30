@@ -163,7 +163,7 @@ describe('repo-review AI egress', () => {
       schemaVersion: 'assignment-grading-provenance-v1',
       provider: 'deepseek',
       model: 'deepseek-flash',
-      policyVersion: 'pika-repo-review-feedback-policy-v3',
+      policyVersion: 'pika-repo-review-feedback-policy-v4',
       promptVersion: 'pika-repo-review-feedback-prompt-v1',
       gradingProfileVersion: 'pika-repo-review-feedback-v1',
       rubricVersion: 'pika-repo-review-rubric-v1',

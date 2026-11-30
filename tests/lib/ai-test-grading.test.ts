@@ -71,7 +71,7 @@ describe('getTestOpenResponseGradingModel', () => {
     vi.stubEnv('PIKA_AI_GRADING_PROVIDER', '')
     vi.stubEnv('OPENAI_GRADING_MODEL', '')
     vi.stubEnv('DEEPSEEK_GRADING_MODEL', '')
-    expect(getTestOpenResponseGradingModel()).toBe('gpt-6.1-sol')
+    expect(getTestOpenResponseGradingModel()).toBe('gpt-6.2-sol')
     expect(getTestOpenResponseReferenceFallbackModel()).toBe('deepseek-flash')
   })
 

@@ -50,7 +50,7 @@ import {
 } from '@/lib/grading/providers/types'
 
 const MAX_REFERENCE_ANSWERS = 3
-const TEST_AI_REASONING_EFFORT = 'medium'
+const TEST_AI_FALLBACK_REASONING_EFFORT = 'medium'
 // 25s was set when a test grade was capped at 220 output tokens. DeepSeek now thinks at
 // its 'high' tier and a single grade can legitimately emit ~4.5k reasoning tokens, which
 // does not fit in 25s. An 80-response calibration run failed repeatedly around response 41
@@ -218,7 +218,7 @@ async function callProviderForJson(opts: {
   requestTimeoutMs?: number
   deadlineMs?: number
   // Calibration tooling varies this to measure what reasoning effort buys.
-  // Production leaves it unset and gets TEST_AI_REASONING_EFFORT.
+  // Production leaves it unset so the router can apply the selected model’s default.
   reasoningEffort?: StructuredOutputRequest['reasoningEffort']
 }): Promise<{
   parsed: any
@@ -227,13 +227,13 @@ async function callProviderForJson(opts: {
 }> {
   try {
     const result = await executeStructuredOutput({
-      provider: createGradingProvider(),
+      provider: createGradingProvider('classroom', opts.reasoningEffort),
       policy: {
         version: PIKA_TEST_OPEN_RESPONSE_POLICY_VERSION,
         model: opts.model,
         requestTimeoutMs: opts.requestTimeoutMs ?? TEST_AI_REQUEST_TIMEOUT_MS,
         deadlineMs: opts.deadlineMs,
-        reasoningEffort: opts.reasoningEffort ?? TEST_AI_REASONING_EFFORT,
+        reasoningEffort: opts.reasoningEffort ?? TEST_AI_FALLBACK_REASONING_EFFORT,
         allowEffortDowngrade: false,
       },
       prompt: {
