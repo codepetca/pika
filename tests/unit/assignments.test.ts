@@ -1397,6 +1397,41 @@ describe('assignment utilities', () => {
       expect(result.returned_at).toBeNull()
     })
 
+    it('uses nulls for unavailable grades on a returned legacy document', () => {
+      const returnedAt = '2024-10-21T14:00:00Z'
+      const output = sanitizeDocForStudent({ id: 'legacy-returned', returned_at: returnedAt })
+
+      expect(output).toMatchObject({
+        returned_at: returnedAt,
+        score_completion: null,
+        score_thinking: null,
+        score_workflow: null,
+        graded_at: null,
+        graded_by: null,
+        authenticity_score: null,
+        authenticity_flags: null,
+        feedback: null,
+      })
+      expect(output.feedback_returned_at).toBeUndefined()
+    })
+
+    it('keeps work private when legacy release timestamps are empty strings', () => {
+      const output = sanitizeDocForStudent({
+        id: 'legacy-unreleased',
+        returned_at: '',
+        feedback_returned_at: '',
+        score_completion: 9,
+        feedback: 'Unreleased feedback',
+      })
+
+      expect(output).toMatchObject({
+        returned_at: null,
+        feedback_returned_at: null,
+        score_completion: null,
+        feedback: null,
+      })
+    })
+
     it('should preserve feedback when feedback_returned_at is set before returned_at', () => {
       const doc = createMockAssignmentDoc({
         score_completion: 8,
