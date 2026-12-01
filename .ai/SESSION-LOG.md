@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-15 — Contextual cold restore actor identity
-
-- Contextual cold restore verifies actor and managed-file subject UUIDs against the exact classroom's cold ledger. Legacy restore and compaction keep role matching. Disposable schema replay and native Storage exercise both owner labels, changed learner label, nonowner denial, and same-key recovery after a request interrupted before SQL and a lost reply after commit. The archive checksum and restored bytes match. Historical Test files whose subject UUID is absent from the ledger retain role-checked recovery.
-
 ## 2026-11-15 — Prepare stored classroom deletion preview for classroom roles
 
 - Squash-merged #1815 into `main`. Replaced the account-label count in the stored classroom deletion preview with a note that the student count is unavailable. Reused the existing ContentDialog, confirmation controls, impact cards, and muted detail. Reference: existing dialog and Pattern Lab confirmation. No new composite widget.
@@ -205,3 +201,7 @@ Use GPT-6.2 Sol with high reasoning for assignment and test grading, repository 
 ## 2026-11-30 — Back off repeated email sign-in code requests
 
 Sign-in, signup, and resend share a rolling limit of ten code requests per email. Migration 336 adds waits of 30 and 60 seconds, then two and four minutes, capped at five minutes. Early retries leave the email budget intact and return the retry time. Reuse the Pattern Lab FormField error on the shared signed-out surfaces. Disposable Postgres verified timing, expiry, concurrent requests, and grants. Local browser fixtures covered sign-in and signup at desktop and mobile sizes in both themes. Apply the migration before deploying the application cap.
+
+## 2026-12-01 — Diagnose attendance refresh failures
+
+The teacher attendance-hours read classifies failed HTTP requests, transport errors, malformed JSON, and invalid policy responses. The next successful authorized read in the same tab sends one short-lived, allowlisted diagnostic to Vercel. No new requests or data writes are needed for Pika. Compare its observed timestamp with Bara Display’s connection recovery and QR-open observations. Risk profile runtime-platform.

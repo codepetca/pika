@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server'
 import { GET, PUT } from '@/app/api/teacher/attendance/policy/route'
 import { TeacherAttendancePolicyError } from '@/lib/server/bara-attendance-policy'
 import { BaraAttendanceCanaryError } from '@/lib/server/bara-attendance-canary'
+import { attendanceRefreshDiagnosticHeader } from '@/lib/validations/attendance-refresh-diagnostic'
 
 const {
   requireRole,
@@ -86,6 +87,30 @@ describe('/api/teacher/attendance/policy', () => {
     expect(assertBaraAttendanceCanaryClassroom).toHaveBeenCalledWith({
       teacherId: 'teacher-1', classroomId,
     })
+  })
+
+  it('logs only an allowlisted attendance diagnostic after a successful authorized read', async () => {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const diagnostic = { observedAt: Date.now(), elapsedMs: 150, online: false, reason: 'transport' }
+    const request = (data: unknown) => new NextRequest(
+      `http://localhost/api/teacher/attendance/policy?classroom_id=${classroomId}`,
+      { headers: { [attendanceRefreshDiagnosticHeader]: JSON.stringify(data) } },
+    )
+    try {
+      expect((await GET(request({ ...diagnostic, untrusted: 'sensitive' }))).status).toBe(200)
+      expect(log).not.toHaveBeenCalled()
+      expect((await GET(request(diagnostic))).status).toBe(200)
+      expect(log).toHaveBeenCalledExactlyOnceWith('[attendance-diagnostics]', expect.any(String))
+      expect(JSON.parse(log.mock.calls[0][1])).toEqual({
+        surface: 'pika', event: 'hours_refresh_failed', policyServedAt: expect.any(Number), ...diagnostic,
+      })
+
+      assertTeacherOwnsClassroom.mockResolvedValue({ ok: false, status: 403, error: 'Forbidden' })
+      expect((await GET(request(diagnostic))).status).toBe(403)
+      expect(log).toHaveBeenCalledTimes(1)
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it('validates and saves a same-day policy with an expected revision', async () => {

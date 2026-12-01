@@ -54680,3 +54680,8 @@ Plans and billing explains the seven-day first-purchase refund window, where to 
 - Worktree `codex/room-qr-when-closed`, base `0a7372f41`: proofless scans clear prior capture and show closed state; teacher continuation uses existing move flow. No schema or production changes.
 - UI brief: student closed state and teacher move; reuse room check-in Card/status composition and existing MoveRoom, extend only the room state copy. Desktop/mobile and light/dark are relevant; no composite control changes. Reference: existing room check-in card and shared page-state conventions; no new shared pattern. Pattern Lab comparison remains outstanding.
 - Verified room browser fixtures and the student closed and teacher move paths at desktop and mobile widths in light and dark.
+
+<!-- pika-session-log-archive-batch:cfaba69b597ed2e9fee9deba2a016e97e355bf7e86eeb7f699c9d2feedffc932 -->
+## 2026-11-15 — Contextual cold restore actor identity
+
+- Contextual cold restore verifies actor and managed-file subject UUIDs against the exact classroom's cold ledger. Legacy restore and compaction keep role matching. Disposable schema replay and native Storage exercise both owner labels, changed learner label, nonowner denial, and same-key recovery after a request interrupted before SQL and a lost reply after commit. The archive checksum and restored bytes match. Historical Test files whose subject UUID is absent from the ledger retain role-checked recovery.
