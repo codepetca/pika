@@ -208,6 +208,7 @@ export default async function ClassroomPage({ params, searchParams }: PageProps)
       }}
       classroomRole={classroomRole}
       testExperienceMode={testExperienceMode}
+      deferTodayMaterials={process.env.PIKA_DEFER_TODAY_MATERIALS === 'true'}
       teacherClassrooms={[]} // Students don't need this
       initialTab={tab}
       initialSearchParams={initialSearchParams}
