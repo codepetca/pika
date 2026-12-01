@@ -25,11 +25,11 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 function policyResponse(request: Request, policy: TeacherAttendancePolicy | null) {
-  const recoveredAt = Date.now()
-  const diagnostic = readAttendanceRefreshDiagnostic(request.headers.get(attendanceRefreshDiagnosticHeader), recoveredAt)
+  const policyServedAt = Date.now()
+  const diagnostic = readAttendanceRefreshDiagnostic(request.headers.get(attendanceRefreshDiagnosticHeader), policyServedAt)
   if (diagnostic) {
     console.info('[attendance-diagnostics]', JSON.stringify({
-      surface: 'pika', event: 'hours_refresh_failed', ...diagnostic, recoveredAt,
+      surface: 'pika', event: 'hours_refresh_failed', ...diagnostic, policyServedAt,
     }))
   }
   return NextResponse.json({ policy })

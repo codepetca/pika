@@ -37,6 +37,7 @@ export function isTeacherAttendanceScheduleAcknowledged(value: unknown, policy: 
 }
 
 const policyCacheKey = (classroomId: string) => `teacher-attendance-policy:${classroomId}`
+let diagnosticInFlight = false
 
 export function parseTeacherAttendancePolicy(value: unknown, classroomId: string): TeacherAttendancePolicy | null {
   const result = z.object({ policy: policySchema.nullable() }).safeParse(value)
@@ -53,7 +54,10 @@ export function invalidateTeacherAttendancePolicy(classroomId: string) {
 // A tab can report a failed request even if it was offline or reloaded before retrying.
 function pendingDiagnostic() {
   try {
-    return readAttendanceRefreshDiagnostic(sessionStorage.getItem(attendanceRefreshDiagnosticHeader), Date.now())
+    const stored = sessionStorage.getItem(attendanceRefreshDiagnosticHeader)
+    const parsed = readAttendanceRefreshDiagnostic(stored, Date.now())
+    if (stored && !parsed) sessionStorage.removeItem(attendanceRefreshDiagnosticHeader)
+    return parsed
   } catch {
     return null
   }
@@ -71,12 +75,16 @@ function writeDiagnostic(diagnostic: AttendanceRefreshDiagnostic | null) {
 export async function readTeacherAttendancePolicy(classroomId: string) {
   return fetchJSONWithCache(policyCacheKey(classroomId), async () => {
     const params = new URLSearchParams({ classroom_id: classroomId })
-    const pending = pendingDiagnostic()
+    const pending = diagnosticInFlight ? null : pendingDiagnostic()
+    if (pending) diagnosticInFlight = true
     const startedAt = performance.now()
     let receivedJson = false
     try {
       const value = await fetchJSON<unknown>(`/api/teacher/attendance/policy?${params}`, {
-        init: pending ? { cache: 'no-store', headers: { [attendanceRefreshDiagnosticHeader]: JSON.stringify(pending) } } : undefined,
+        init: pending ? {
+          cache: 'no-store', referrerPolicy: 'no-referrer',
+          headers: { [attendanceRefreshDiagnosticHeader]: JSON.stringify(pending) },
+        } : undefined,
         errorMessage: 'Attendance settings are temporarily unavailable',
       })
       receivedJson = true
@@ -84,15 +92,19 @@ export async function readTeacherAttendancePolicy(classroomId: string) {
       if (pending && pendingDiagnostic()?.observedAt === pending.observedAt) writeDiagnostic(null)
       return policy
     } catch (error) {
-      const observation = {
-        observedAt: Date.now(),
-        elapsedMs: Math.min(1_800_000, Math.round(performance.now() - startedAt)),
-        online: navigator.onLine !== false,
+      if (!pendingDiagnostic()) {
+        const observation = {
+          observedAt: Date.now(),
+          elapsedMs: Math.min(1_800_000, Math.round(performance.now() - startedAt)),
+          online: navigator.onLine !== false,
+        }
+        writeDiagnostic(error instanceof ApiError
+          ? { ...observation, reason: 'http', status: error.statusCode }
+          : { ...observation, reason: receivedJson ? 'invalid_policy' : error instanceof SyntaxError ? 'invalid_json' : 'transport' })
       }
-      writeDiagnostic(error instanceof ApiError
-        ? { ...observation, reason: 'http', status: error.statusCode }
-        : { ...observation, reason: receivedJson ? 'invalid_policy' : error instanceof SyntaxError ? 'invalid_json' : 'transport' })
       throw error
+    } finally {
+      if (pending) diagnosticInFlight = false
     }
   })
 }

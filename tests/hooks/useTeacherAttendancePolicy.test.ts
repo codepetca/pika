@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useTeacherAttendancePolicy } from '@/hooks/useTeacherAttendancePolicy'
 import { invalidateCachedJSONMatching } from '@/lib/request-cache'
-import type { TeacherAttendancePolicy } from '@/lib/teacher-attendance-policy'
+import { readTeacherAttendancePolicy, type TeacherAttendancePolicy } from '@/lib/teacher-attendance-policy'
 import { attendanceRefreshDiagnosticHeader } from '@/lib/validations/attendance-refresh-diagnostic'
 
 function policy(classroomId = 'classroom-a', overrides: Partial<TeacherAttendancePolicy> = {}): TeacherAttendancePolicy {
@@ -121,5 +121,29 @@ describe('classroom-owned attendance policy', () => {
     expect(sessionStorage.getItem(attendanceRefreshDiagnosticHeader)).toBeNull()
     await act(async () => { await second.result.current.refresh() })
     expect(fetchMock.mock.calls[3][1]).toBeUndefined()
+  })
+
+  it('keeps the initial failure through failed retries and attaches it to only one in-flight read', async () => {
+    let finishRetry!: (value: Response) => void
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(new Response('{}', { status: 401 }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { finishRetry = resolve }))
+      .mockImplementationOnce(async () => response({ policy: policy('classroom-b') }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(readTeacherAttendancePolicy('classroom-a')).rejects.toThrow('offline')
+    const firstFailure = sessionStorage.getItem(attendanceRefreshDiagnosticHeader)
+    expect(firstFailure).toContain('"reason":"transport"')
+    await expect(readTeacherAttendancePolicy('classroom-a')).rejects.toThrow()
+    expect(sessionStorage.getItem(attendanceRefreshDiagnosticHeader)).toBe(firstFailure)
+
+    const recovery = readTeacherAttendancePolicy('classroom-a')
+    await expect(readTeacherAttendancePolicy('classroom-b')).resolves.toEqual(policy('classroom-b'))
+    expect(fetchMock.mock.calls[2][1].headers[attendanceRefreshDiagnosticHeader]).toBe(firstFailure)
+    expect(fetchMock.mock.calls[3][1]).toBeUndefined()
+    finishRetry(response({ policy: policy() }))
+    await expect(recovery).resolves.toEqual(policy())
+    expect(sessionStorage.getItem(attendanceRefreshDiagnosticHeader)).toBeNull()
   })
 })

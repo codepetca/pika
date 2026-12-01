@@ -102,7 +102,7 @@ describe('/api/teacher/attendance/policy', () => {
       expect((await GET(request(diagnostic))).status).toBe(200)
       expect(log).toHaveBeenCalledExactlyOnceWith('[attendance-diagnostics]', expect.any(String))
       expect(JSON.parse(log.mock.calls[0][1])).toEqual({
-        surface: 'pika', event: 'hours_refresh_failed', recoveredAt: expect.any(Number), ...diagnostic,
+        surface: 'pika', event: 'hours_refresh_failed', policyServedAt: expect.any(Number), ...diagnostic,
       })
 
       assertTeacherOwnsClassroom.mockResolvedValue({ ok: false, status: 403, error: 'Forbidden' })
