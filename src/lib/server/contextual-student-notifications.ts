@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
-import { requireAuth } from '@/lib/auth'
+import { AuthorizationError, requireAuth, requireRole } from '@/lib/auth'
 import type { getServiceRoleClient } from '@/lib/supabase'
 import { isClassroomExperienceAdmissionConfigured, resolveClassroomExperienceAdmission } from '@/lib/server/classroom-experience-admission'
 import { normalizeClassroomFeatureVisibility } from '@/lib/classroom-feature-visibility'
@@ -43,11 +43,16 @@ const fields = {
 }
 const schemas = { assignments: assignmentSchema, tests: testSchema, announcements: announcementSchema }
 
-export async function authorizeSharedNotificationsActor() {
-  if (!isClassroomExperienceAdmissionConfigured()) return { mode: 'existing' as const }
+export async function authorizeStudentNotificationsActor() {
+  if (!isClassroomExperienceAdmissionConfigured()) {
+    return { mode: 'existing' as const, user: await requireRole('student') }
+  }
   const user = await requireAuth()
-  return (await resolveClassroomExperienceAdmission(user)).status === 'admitted'
-    ? { mode: 'shared' as const, user } : { mode: 'existing' as const }
+  if ((await resolveClassroomExperienceAdmission(user)).status === 'admitted') {
+    return { mode: 'shared' as const, user }
+  }
+  if (user.role !== 'student') throw new AuthorizationError('Forbidden: student role required')
+  return { mode: 'existing' as const, user }
 }
 
 const countsSchema = z.object({

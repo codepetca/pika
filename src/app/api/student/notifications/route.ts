@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServiceRoleClient } from '@/lib/supabase'
-import { requireRole } from '@/lib/auth'
 import { getTodayInToronto } from '@/lib/timezone'
 import { assertStudentCanAccessClassroom } from '@/lib/server/classrooms'
 import { hasMeaningfulTestResponse } from '@/lib/test-responses'
@@ -13,7 +12,7 @@ import {
   isMissingTestStudentAvailabilityError,
 } from '@/lib/server/tests'
 import { normalizeClassroomFeatureVisibility } from '@/lib/classroom-feature-visibility'
-import { authorizeSharedNotificationsActor, readContextualStudentNotifications } from '@/lib/server/contextual-student-notifications'
+import { authorizeStudentNotificationsActor, readContextualStudentNotifications } from '@/lib/server/contextual-student-notifications'
 import { studentNotificationsQuerySchema } from '@/lib/validations/student-notifications'
 
 export const dynamic = 'force-dynamic'
@@ -302,14 +301,13 @@ async function loadAnnouncementReadsForAnnouncements(
  * - unviewedAssignmentsCount: count of assignments not yet viewed
  */
 export const GET = withErrorHandler('GetStudentNotifications', async (request, context) => {
-  const admission = await authorizeSharedNotificationsActor()
-  if (admission.mode === 'shared') {
+  const { mode, user } = await authorizeStudentNotificationsActor()
+  if (mode === 'shared') {
     const input = studentNotificationsQuerySchema.parse([...new URL(request.url).searchParams])
     return NextResponse.json(await readContextualStudentNotifications({
-      supabase: getServiceRoleClient(), actorId: admission.user.id, classroomId: input.classroom_id,
+      supabase: getServiceRoleClient(), actorId: user.id, classroomId: input.classroom_id,
     }))
   }
-  const user = await requireRole('student')
   const { searchParams } = new URL(request.url)
   const classroomId = searchParams.get('classroom_id')
 
