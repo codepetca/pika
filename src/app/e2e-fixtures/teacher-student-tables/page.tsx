@@ -45,6 +45,7 @@ export default async function TeacherStudentTablesFixture({
   }
   const fixtureClassroom = {
     ...classroom,
+    ...(query.attendanceScanner === 'on' && classroomRole === 'student' ? { title: 'Biology 11' } : {}),
     ...(query.calendarTerm === 'true' ? { start_date: '2026-09-08', end_date: '2027-01-29' } : {}),
     ...(classroomRole === 'student' && query.grades === 'true'
       ? { feature_visibility: { ...classroom.feature_visibility, student_grades: true } } : {}),
@@ -62,6 +63,9 @@ export default async function TeacherStudentTablesFixture({
         initialSearchParams={query}
         attendanceAvailable
         classroomQrAvailable
+        attendanceScannerPilot={query.attendanceScanner === 'on' && classroomRole === 'student'
+          ? { studentId: '30000000-0000-4000-8000-000000000015', baraOrigin: 'https://bara.example' }
+          : undefined}
       />
     </LayoutInitialStateProvider>
   )

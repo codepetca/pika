@@ -17,6 +17,7 @@ import {
   normalizeClassroomFeatureVisibility,
 } from '@/lib/classroom-feature-visibility'
 import { getBaraAttendanceClassroomAccess } from '@/lib/server/bara-attendance-scope'
+import { getAttendanceScannerPilot } from '@/lib/server/attendance-scanner-pilot'
 import { ApiError } from '@/lib/api-error'
 import { resolveClassroomExperienceAdmission } from '@/lib/server/classroom-experience-admission'
 import {
@@ -213,6 +214,7 @@ export default async function ClassroomPage({ params, searchParams }: PageProps)
       initialTab={tab}
       initialSearchParams={initialSearchParams}
       palEnabled={palEnabled}
+      attendanceScannerPilot={getAttendanceScannerPilot(user)}
     />
   )
   if (palApiUrl && membershipContext) {

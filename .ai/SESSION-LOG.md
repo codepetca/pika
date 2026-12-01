@@ -11,11 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-15 — Verify actor UUIDs before archive writer staging
-
-- Squash-merged #1816 after independent review and full CI. Export now checks captured actor IDs against the exact resource references before Storage, and compaction checks the verified IDs before role reads and staging. Existing archive labels and compaction authorization stay compatible.
-- The v2 reader accepts archives that predate RepoLight and still rejects partial RepoLight resource families. Disposable export, compaction, managed Storage, and recovery passed with both owner labels through migrations 292 and 329. Existing rollout holds stay in force.
-
 ## 2026-11-16 — Account deletion for admitted users
 
 Migration 330 removes live classroom admission when its Pika account is deleted. Batch receipts retain their original counts and digests. Protected exclusions and unresolved classroom ownership still block deletion.
@@ -204,3 +199,11 @@ The teacher attendance-hours read classifies failed HTTP requests, transport err
 ## 2026-12-01 — Student Today Materials prefetch pilot
 
 The student classroom page reads the default-off server setting `PIKA_DEFER_TODAY_MATERIALS`. Its exact value `true` defers the idle Materials read on Today until navigation intent or demand. The existing Classwork and Calendar owners, 20-second cache, and update invalidation still serve the read. The development fixture can exercise treatment with `deferTodayMaterials=true`. Four synthetic cache traces cover Today control and treatment, a non-Today entry, and leaving Today before the idle callback fires. In one local Playwright pair per input with 180 ms of injected Materials delay, Today starts fell from one to zero and both profiles made one request after opening Classwork. Content appeared in 35/205 ms on desktop and 52/215 ms on emulated touch (control/treatment). Keep the pilot off pending five comparable teaching days of consumption and content-ready latency evidence. Risk profile runtime-platform.
+
+## 2026-12-01 Mobile attendance scanner and Daily
+
+Classrooms opens the allowlisted student's scanner for a new eligible check-in when camera permission is granted. Eligible classroom cards have a separate scan action. Mobile Daily has a manual scan action above Daily Log, independent disclosures for past logs and class dates, and up to five previous class days. The expanded date cards touch.
+
+Manual camera sessions follow the selected check-in. Canonical student QR result documents preserve camera access and the in-memory confirmation on return while the pilot is configured. Desktop past logs recalculate when the editor grows. Independent review and targeted re-review found no remaining blockers. TypeScript and 140 focused tests passed. All 26 browser cases passed across the initial run and a warmed rerun of four Daily timeouts in Chromium and WebKit.
+
+The release preflight found a tooltip-provider dependency in the new Daily disclosures. Both now use shared ghost buttons with the same touch target and accessible labels. The classroom component tests exercise the mobile default and expanded states, including retry through a stale lesson snapshot. All 176 tests in the two affected suites passed.

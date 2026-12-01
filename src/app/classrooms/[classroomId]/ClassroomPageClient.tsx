@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronUp } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { ClassroomTabBranding } from '@/components/BrowserTabBranding'
 import { TeacherClassroomView, TeacherAssignmentsMarkdownEditor, type AssignmentViewMode } from './TeacherClassroomView'
 import { assignmentsToMarkdown, markdownToAssignments } from '@/lib/assignment-markdown'
 import { StudentTodayTab } from './StudentTodayTab'
+import { StudentPreviousClassCards } from './StudentPreviousClassCards'
+import { AttendanceScanButton, StudentAttendanceScanner, type AttendanceScannerPilot } from '../StudentAttendanceScanner'
 import { StudentAssignmentsTab } from './StudentAssignmentsTab'
 import { TeacherAttendanceTab } from './TeacherAttendanceTab'
 import { TeacherRosterTab } from './TeacherRosterTab'
@@ -34,7 +36,7 @@ import {
 } from '@/components/StudentAttendanceStatus'
 import type { StudentAttendanceClassroomState } from '@/lib/validations/student-attendance'
 import { ClassDaysProvider, useClassDaysContext } from '@/hooks/useClassDays'
-import { getMostRecentClassDayBefore } from '@/lib/class-days'
+import { getMostRecentClassDayBefore, getPreviousClassDates } from '@/lib/class-days'
 import {
   ThreePanelProvider,
   ThreePanelShell,
@@ -111,6 +113,7 @@ interface ClassroomPageClientProps {
   initialSearchParams?: Record<string, string | undefined>
   palEnabled?: boolean
   attendanceAvailable?: boolean
+  attendanceScannerPilot?: AttendanceScannerPilot
   classroomQrAvailable?: boolean
   roomAttendanceAvailable?: boolean
   deferTodayMaterials?: boolean
@@ -188,6 +191,7 @@ export function ClassroomPageClient({
   initialSearchParams,
   palEnabled = false,
   attendanceAvailable = true,
+  attendanceScannerPilot,
   classroomQrAvailable = false,
   roomAttendanceAvailable = false,
   deferTodayMaterials = false,
@@ -338,6 +342,7 @@ export function ClassroomPageClient({
           palEnabled={palAvailable}
           availableTabs={validTabs}
           featureVisibility={featureVisibility}
+          attendanceScannerPilot={attendanceScannerPilot}
           classroomQrAvailable={classroomQrAvailable}
           roomAttendanceAvailable={roomAttendanceAvailable}
         />
@@ -368,6 +373,7 @@ function getLastClassHeading(lastClassDate: string | null, todayDate: string) {
 }
 
 function StudentTodayPlanSidebar({
+  mobileHistory,
   attendanceState,
   attendanceRefreshing,
   attendanceNow,
@@ -386,6 +392,12 @@ function StudentTodayPlanSidebar({
   onAssignmentClick,
   onAnnouncementClick,
 }: {
+  mobileHistory?: {
+    classroomId: string
+    dates: string[]
+    assignments: Assignment[]
+    announcements: Announcement[]
+  }
   attendanceState: StudentAttendanceClassroomState | undefined
   attendanceRefreshing: boolean
   attendanceNow: Date
@@ -404,27 +416,47 @@ function StudentTodayPlanSidebar({
   onAssignmentClick: (assignment: Assignment) => void
   onAnnouncementClick: () => void
 }) {
+  const historyId = mobileHistory ? `student-previous-class-days-${mobileHistory.classroomId}` : undefined
+  const [previousDaysOpen, setPreviousDaysOpen] = useState(false)
   const lastClassHeading = getLastClassHeading(lastClassDate, todayDate)
+  const mobileCalendar = Boolean(mobileHistory)
+  const hasPreviousDays = Boolean(mobileHistory?.dates.length)
+  const matchingLatestPlan = lastClassLessonPlan?.classroom_id === mobileHistory?.classroomId
+    && lastClassLessonPlan?.date === mobileHistory?.dates[0]
+    ? lastClassLessonPlan
+    : null
+  const DateHeading = mobileCalendar ? 'h2' : 'h3'
+  const visibleFailures = mobileCalendar && !previousDaysOpen
+    ? calendarFailures.filter(failure => failure.id !== 'last-class-lesson-plan')
+    : calendarFailures
 
   return (
     <div
       data-student-today-plan-region
       tabIndex={-1}
-      className="flex h-full min-h-0 flex-col"
+      className={mobileCalendar
+        ? `flex min-h-0 flex-col ${previousDaysOpen ? 'gap-0' : 'gap-2'}`
+        : 'flex h-full min-h-0 flex-col'}
     >
       {calendarRefreshing ? (
-        <div role="status" className="flex items-center gap-2 px-4 pt-4 text-sm text-text-muted">
+        <div role="status" className={`flex items-center gap-2 text-sm text-text-muted${mobileCalendar ? '' : ' px-4 pt-4'}`}>
           <Spinner size="sm" />
           <span>Refreshing calendar information</span>
         </div>
       ) : null}
-      {calendarFailures.length > 0 ? (
-        <div className="px-4 pt-4">
-          <CalendarSourceErrors failures={calendarFailures} />
+      {visibleFailures.length > 0 ? (
+        <div className={mobileCalendar ? undefined : 'px-4 pt-4'}>
+          <CalendarSourceErrors failures={visibleFailures} />
         </div>
       ) : null}
-      <section className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-        <h3 className="text-sm font-semibold text-text-default">Today</h3>
+      <section className={mobileCalendar
+        ? `flex flex-col gap-1 rounded-lg bg-surface-selected px-6 pt-4 ${hasPreviousDays ? 'pb-2' : 'pb-4'}`
+        : 'flex min-h-0 flex-1 flex-col gap-3 p-4'}>
+        <DateHeading className={mobileCalendar ? 'text-sm font-semibold text-primary' : 'text-sm font-semibold text-text-default'}>
+          {mobileCalendar
+            ? <time dateTime={todayDate} aria-current="date">{format(parseISO(todayDate), 'EEE MMM d')}</time>
+            : 'Today'}
+        </DateHeading>
         <StudentAttendanceStatus
           state={attendanceState}
           refreshing={attendanceRefreshing}
@@ -438,35 +470,67 @@ function StudentTodayPlanSidebar({
           onAssignmentClick={onAssignmentClick}
           onAnnouncementClick={onAnnouncementClick}
         />
-      </section>
-
-      <section className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-        <div className="flex items-baseline gap-2">
-          <h3 className="text-sm font-semibold text-text-default">{lastClassHeading}</h3>
-          {lastClassDate ? (
-            <span className="text-xs text-text-muted">
-              {format(parseISO(lastClassDate), 'EEE MMM d')}
-            </span>
-          ) : null}
-        </div>
-        {!lastClassDate ? (
-          <p className="text-sm text-text-muted">
-            No previous class day yet.
-          </p>
-        ) : lastClassLoading && !lastClassHasSnapshot ? (
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            <Spinner />
+        {hasPreviousDays && (
+          <div className="flex justify-center">
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 w-11 p-0"
+              aria-label={previousDaysOpen ? 'Hide previous class days' : 'Show previous class days'}
+              aria-expanded={previousDaysOpen}
+              aria-controls={historyId}
+              onClick={() => setPreviousDaysOpen(open => !open)}
+            >
+              {previousDaysOpen ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+            </Button>
           </div>
-        ) : (
-          <StudentCalendarDateContent
-            lessonPlan={lastClassLessonPlan}
-            assignments={lastClassAssignments}
-            announcements={lastClassAnnouncements}
-            onAssignmentClick={onAssignmentClick}
-            onAnnouncementClick={onAnnouncementClick}
-          />
         )}
       </section>
+
+      {mobileHistory ? (
+        hasPreviousDays && (
+          <div id={historyId} hidden={!previousDaysOpen}>
+            {previousDaysOpen && (
+              <StudentPreviousClassCards
+                key={`${mobileHistory.classroomId}:${mobileHistory.dates.join(',')}`}
+                {...mobileHistory}
+                latestPlan={matchingLatestPlan}
+                latestLoading={lastClassLoading && !lastClassHasSnapshot}
+                onAssignmentClick={onAssignmentClick}
+                onAnnouncementClick={onAnnouncementClick}
+              />
+            )}
+          </div>
+        )
+      ) : (
+        <section className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+          <div className="flex items-baseline gap-2">
+            <h3 className="text-sm font-semibold text-text-default">{lastClassHeading}</h3>
+            {lastClassDate && (
+              <time dateTime={lastClassDate} className="text-xs text-text-muted">
+                {format(parseISO(lastClassDate), 'EEE MMM d')}
+              </time>
+            )}
+          </div>
+          {!lastClassDate ? (
+            <p className="text-sm text-text-muted">
+              No previous class day yet.
+            </p>
+          ) : lastClassLoading && !lastClassHasSnapshot ? (
+            <div className="flex min-h-0 flex-1 items-center justify-center">
+              <Spinner />
+            </div>
+          ) : (
+            <StudentCalendarDateContent
+              lessonPlan={lastClassLessonPlan}
+              assignments={lastClassAssignments}
+              announcements={lastClassAnnouncements}
+              onAssignmentClick={onAssignmentClick}
+              onAnnouncementClick={onAnnouncementClick}
+            />
+          )}
+        </section>
+      )}
     </div>
   )
 }
@@ -475,6 +539,7 @@ function StudentTodayWorkspace({
   classroom,
   studentId,
   isActive,
+  attendanceScannerPilot,
   todayDate,
   todayLessonPlan,
   lastClassLessonPlan,
@@ -495,6 +560,7 @@ function StudentTodayWorkspace({
   classroom: Classroom
   studentId: string
   isActive: boolean
+  attendanceScannerPilot?: AttendanceScannerPilot
   todayDate: string
   todayLessonPlan: LessonPlan | null
   lastClassLessonPlan: LessonPlan | null
@@ -513,6 +579,8 @@ function StudentTodayWorkspace({
   lessonPlanRequestVersion: number
 }) {
   const [planPaneWidth, setPlanPaneWidth] = useState(34)
+  const { classDays } = useClassDaysContext()
+  const previousClassDates = useMemo(() => getPreviousClassDates(classDays, todayDate, 5), [classDays, todayDate])
   const { view: attendanceView, refreshing: attendanceRefreshing, now: attendanceNow } =
     useStudentAttendanceStatusView(studentId, isActive)
   const attendanceState = attendanceView?.classrooms.find(
@@ -530,56 +598,84 @@ function StudentTodayWorkspace({
   const lastClassAnnouncements = lastClassDate
     ? calendarAnnouncements.filter((announcement) => getCalendarAnnouncementDate(announcement) === lastClassDate)
     : []
-  const planSidebar = (
-    <StudentTodayPlanSidebar
-      attendanceState={attendanceState}
-      attendanceRefreshing={attendanceRefreshing}
-      attendanceNow={attendanceNow}
-      todayDate={todayDate}
-      todayLessonPlan={todayLessonPlan}
-      lastClassLessonPlan={lastClassLessonPlan}
-      lastClassDate={lastClassDate}
-      lastClassLoading={lastClassLoading}
-      lastClassHasSnapshot={lastClassHasSnapshot}
-      todayAssignments={todayAssignments}
-      todayAnnouncements={todayAnnouncements}
-      lastClassAssignments={lastClassAssignments}
-      lastClassAnnouncements={lastClassAnnouncements}
-      calendarFailures={calendarFailures}
-      calendarRefreshing={calendarRefreshing}
-      onAssignmentClick={onAssignmentClick}
-      onAnnouncementClick={onAnnouncementClick}
-    />
-  )
-
   return (
-    <TeacherWorkspaceSplit
-      className="flex-1 pt-2"
-      splitVariant="gapped"
-      primaryClassName="min-h-0"
-      inspectorClassName="hidden min-h-0 rounded-lg bg-surface lg:block"
-      inspectorCollapsed={false}
-      inspectorWidth={planPaneWidth}
-      minInspectorPx={300}
-      minPrimaryPx={480}
-      minInspectorPercent={28}
-      maxInspectorPercent={46}
-      onInspectorWidthChange={setPlanPaneWidth}
-      dividerLabel="Resize today and plan panes"
-      primary={
-        <StudentTodayTab
-          classroom={classroom}
-          studentId={studentId}
-          layout="pane"
-          mobilePlan={planSidebar}
-          onLessonPlanLoad={onLessonPlanLoad}
-          onLessonPlanLoading={onLessonPlanLoading}
-          onLessonPlanError={onLessonPlanError}
-          lessonPlanRequestVersion={lessonPlanRequestVersion}
-        />
-      }
-      inspector={planSidebar}
-    />
+    <StudentAttendanceScanner
+      pilot={attendanceScannerPilot}
+      classroomIds={isActive ? [classroom.id] : []}
+      view={attendanceView}
+      now={attendanceNow}
+      surface="daily"
+    >
+      {scanAction => {
+        const onScan = scanAction(classroom.id)
+        const planProps = {
+          attendanceState: onScan ? undefined : attendanceState,
+          attendanceRefreshing,
+          attendanceNow,
+          todayDate,
+          todayLessonPlan,
+          lastClassLessonPlan,
+          lastClassDate,
+          lastClassLoading,
+          lastClassHasSnapshot,
+          todayAssignments,
+          todayAnnouncements,
+          lastClassAssignments,
+          lastClassAnnouncements,
+          calendarFailures,
+          calendarRefreshing,
+          onAssignmentClick,
+          onAnnouncementClick,
+        }
+        return (
+          <>
+            {onScan && (
+              <div className="mt-2 shrink-0">
+                <AttendanceScanButton classroomTitle={classroom.title} onScan={onScan} fullWidth />
+              </div>
+            )}
+            <TeacherWorkspaceSplit
+              className="flex-1 pt-2"
+              splitVariant="gapped"
+              primaryClassName="min-h-0"
+              inspectorClassName="hidden min-h-0 rounded-lg bg-surface lg:block"
+              inspectorCollapsed={false}
+              inspectorWidth={planPaneWidth}
+              minInspectorPx={300}
+              minPrimaryPx={480}
+              minInspectorPercent={28}
+              maxInspectorPercent={46}
+              onInspectorWidthChange={setPlanPaneWidth}
+              dividerLabel="Resize today and plan panes"
+              primary={
+                <StudentTodayTab
+                  classroom={classroom}
+                  studentId={studentId}
+                  layout="pane"
+                  mobilePlan={
+                    <StudentTodayPlanSidebar
+                      key={classroom.id}
+                      {...planProps}
+                      mobileHistory={{
+                        classroomId: classroom.id,
+                        dates: previousClassDates,
+                        assignments: calendarAssignments,
+                        announcements: calendarAnnouncements,
+                      }}
+                    />
+                  }
+                  onLessonPlanLoad={onLessonPlanLoad}
+                  onLessonPlanLoading={onLessonPlanLoading}
+                  onLessonPlanError={onLessonPlanError}
+                  lessonPlanRequestVersion={lessonPlanRequestVersion}
+                />
+              }
+              inspector={<StudentTodayPlanSidebar {...planProps} />}
+            />
+          </>
+        )
+      }}
+    </StudentAttendanceScanner>
   )
 }
 
@@ -600,6 +696,7 @@ function ClassroomPageContent({
   palEnabled,
   availableTabs,
   featureVisibility,
+  attendanceScannerPilot,
   classroomQrAvailable,
   roomAttendanceAvailable,
 }: {
@@ -618,6 +715,7 @@ function ClassroomPageContent({
   palEnabled: boolean
   availableTabs: readonly string[]
   featureVisibility: ClassroomFeatureVisibility
+  attendanceScannerPilot?: AttendanceScannerPilot
   classroomQrAvailable: boolean
   roomAttendanceAvailable: boolean
 }) {
@@ -2178,6 +2276,7 @@ function ClassroomPageContent({
                         classroom={classroom}
                         studentId={user.id}
                         isActive={activeTab === 'today'}
+                        attendanceScannerPilot={isArchived ? undefined : attendanceScannerPilot}
                         todayDate={currentTorontoDate}
                         todayLessonPlan={todayLessonPlan}
                         lastClassLessonPlan={lastClassLessonPlan}
