@@ -5,7 +5,11 @@ import { mockAuthenticationError, mockAuthorizationError } from '../setup'
 import { getTodayInToronto } from '@/lib/timezone'
 
 const f = vi.hoisted(() => ({ auth: vi.fn(), role: vi.fn(), from: vi.fn(), rpc: vi.fn(), abortSignal: vi.fn() }))
-vi.mock('@/lib/auth', () => ({ requireAuth: f.auth, requireRole: f.role }))
+vi.mock('@/lib/auth', async (importOriginal) => ({
+  AuthorizationError: (await importOriginal<typeof import('@/lib/auth')>()).AuthorizationError,
+  requireAuth: f.auth,
+  requireRole: f.role,
+}))
 vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ from: f.from, rpc: f.rpc }) }))
 const actor = '76000000-0000-4000-8000-000000000011'
 const owner = '76000000-0000-4000-8000-000000000012'
@@ -184,7 +188,13 @@ describe('contextual student notifications', () => {
   it.each([undefined, JSON.stringify({version:1,admittedUserIds:[]})])('preserves legacy role denial when absent or unadmitted %#', async config => {
     vi.stubEnv('PIKA_CLASSROOM_EXPERIENCE_ADMISSION',config)
     expect((await GET(request())).status).toBe(403)
-    expect(f.role).toHaveBeenCalledWith('student')
+    if (config === undefined) {
+      expect(f.role).toHaveBeenCalledExactlyOnceWith('student')
+      expect(f.auth).not.toHaveBeenCalled()
+    } else {
+      expect(f.auth).toHaveBeenCalledOnce()
+      expect(f.role).not.toHaveBeenCalled()
+    }
     expect(f.rpc).not.toHaveBeenCalled()
     expect(f.from).not.toHaveBeenCalled()
   })
