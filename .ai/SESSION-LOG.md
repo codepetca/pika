@@ -209,3 +209,5 @@ Manual camera sessions follow the selected check-in. Canonical student QR result
 The release preflight found a tooltip-provider dependency in the new Daily disclosures. Both now use shared ghost buttons with the same touch target and accessible labels. The classroom component tests exercise the mobile default and expanded states, including retry through a stale lesson snapshot. All 176 tests in the two affected suites passed.
 
 Updated the long-log Browser Experience Matrix contract to open mobile Past logs from its collapsed default and verify the expanded layout. Desktop still verifies the heading and initially visible log. The test passed on mobile and desktop in both themes.
+
+The classroom-opening matrix now checks the Daily Log editor and the collapsed mobile history control. Both Daily matrix contracts passed on desktop and mobile in light and dark themes. The separate read-recovery and journal-retry fixtures now open mobile history and scope assertions to the active history panel. The journal test classifies the exact controlled read error using its current API error type.

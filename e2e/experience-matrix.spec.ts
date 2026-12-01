@@ -3784,7 +3784,13 @@ test.describe('student experience matrix', () => {
   test('opens the classroom daily workspace', async ({ page }, testInfo) => {
     await enterSeededClassroom(page, 'student')
 
-    await expect(page.getByRole('heading', { name: 'Past logs' })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Daily Log', exact: true })).toBeVisible()
+    const pastLogs = page.getByRole('region', { name: 'Past logs', exact: true })
+    if (getExperienceMetadata(testInfo).viewport === 'mobile') {
+      await expect(pastLogs.getByRole('button', { name: 'Show past logs', exact: true })).toHaveAttribute('aria-expanded', 'false')
+    } else {
+      await expect(pastLogs.getByRole('heading', { name: 'Past logs', exact: true })).toBeVisible()
+    }
     await verifyActiveClassroomTab(page, testInfo, 'Daily')
     await verifyProjectContract(page, testInfo)
     await page.screenshot({ path: testInfo.outputPath('student-today.png'), animations: 'disabled' })
