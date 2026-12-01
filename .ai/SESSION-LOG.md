@@ -11,11 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-15 — Prepare stored classroom deletion preview for classroom roles
-
-- Squash-merged #1815 into `main`. Replaced the account-label count in the stored classroom deletion preview with a note that the student count is unavailable. Reused the existing ContentDialog, confirmation controls, impact cards, and muted detail. Reference: existing dialog and Pattern Lab confirmation. No new composite widget.
-- Verified owner confirmation and retry states and learner exclusion on desktop and mobile in light and dark with the cold purge Playwright matrix. Existing purge request and resume tests passed. The API accepts inventories with or without the legacy count. Inventory digests and the operation protocol stay compatible.
-
 ## 2026-11-15 — Verify actor UUIDs before archive writer staging
 
 - Squash-merged #1816 after independent review and full CI. Export now checks captured actor IDs against the exact resource references before Storage, and compaction checks the verified IDs before role reads and staging. Existing archive labels and compaction authorization stay compatible.
@@ -205,3 +200,7 @@ Sign-in, signup, and resend share a rolling limit of ten code requests per email
 ## 2026-12-01 — Diagnose attendance refresh failures
 
 The teacher attendance-hours read classifies failed HTTP requests, transport errors, malformed JSON, and invalid policy responses. The next successful authorized read in the same tab sends one short-lived, allowlisted diagnostic to Vercel. No new requests or data writes are needed for Pika. Compare its observed timestamp with Bara Display’s connection recovery and QR-open observations. Risk profile runtime-platform.
+
+## 2026-12-01 — Student Today Materials prefetch pilot
+
+The student classroom page reads the default-off server setting `PIKA_DEFER_TODAY_MATERIALS`. Its exact value `true` defers the idle Materials read on Today until navigation intent or demand. The existing Classwork and Calendar owners, 20-second cache, and update invalidation still serve the read. The development fixture can exercise treatment with `deferTodayMaterials=true`. Four synthetic cache traces cover Today control and treatment, a non-Today entry, and leaving Today before the idle callback fires. In one local Playwright pair per input with 180 ms of injected Materials delay, Today starts fell from one to zero and both profiles made one request after opening Classwork. Content appeared in 35/205 ms on desktop and 52/215 ms on emulated touch (control/treatment). Keep the pilot off pending five comparable teaching days of consumption and content-ready latency evidence. Risk profile runtime-platform.

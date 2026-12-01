@@ -113,6 +113,7 @@ interface ClassroomPageClientProps {
   attendanceAvailable?: boolean
   classroomQrAvailable?: boolean
   roomAttendanceAvailable?: boolean
+  deferTodayMaterials?: boolean
   testExperienceMode?: 'existing' | 'shared'
 }
 
@@ -189,6 +190,7 @@ export function ClassroomPageClient({
   attendanceAvailable = true,
   classroomQrAvailable = false,
   roomAttendanceAvailable = false,
+  deferTodayMaterials = false,
   testExperienceMode = 'existing',
 }: ClassroomPageClientProps) {
   const { leftSidebarExpanded } = useLayoutInitialState()
@@ -328,6 +330,7 @@ export function ClassroomPageClient({
           testExperienceMode={testExperienceMode}
           teacherClassrooms={clientTeacherClassrooms}
           activeTab={activeTab}
+          deferTodayMaterials={deferTodayMaterials}
           isArchived={isArchived}
           searchParams={activeSearchParams}
           updateSearchParams={updateSearchParams}
@@ -589,6 +592,7 @@ function ClassroomPageContent({
   testExperienceMode,
   teacherClassrooms,
   activeTab,
+  deferTodayMaterials,
   isArchived,
   searchParams,
   updateSearchParams,
@@ -606,6 +610,7 @@ function ClassroomPageContent({
   testExperienceMode: 'existing' | 'shared'
   teacherClassrooms: Classroom[]
   activeTab: string
+  deferTodayMaterials: boolean
   isArchived: boolean
   searchParams: URLSearchParams
   updateSearchParams: UpdateSearchParamsFn
@@ -1519,12 +1524,13 @@ function ClassroomPageContent({
     }
   }, [classroom.id, isTeacher, testsSummaryCacheKey])
 
-  const prefetchTabData = useCallback((tab: string) => {
+  const prefetchTabData = useCallback((tab: string, deferMaterials = false) => {
     if (!availableTabs.includes(tab)) return
     const now = Date.now()
     const lastIntentAt = lastTabIntentRef.current[tab] || 0
     if (now - lastIntentAt < 500) return
-    lastTabIntentRef.current[tab] = now
+    // A partial idle warmup must not suppress a subsequent full navigation intent.
+    if (!deferMaterials) lastTabIntentRef.current[tab] = now
 
     const runPrefetch = () => {
       if (tab === 'roster' && isTeacher && !mountedTabsRef.current.roster) {
@@ -1576,6 +1582,7 @@ function ClassroomPageContent({
             },
             20_000,
           )
+          if (deferMaterials) return
           prefetchJSON(
             `student-materials:${classroom.id}`,
             async () => {
@@ -1657,27 +1664,22 @@ function ClassroomPageContent({
   }, [availableTabs, classroom.id, isTeacher, prefetchTabData])
 
   useEffect(() => {
+    const warmIdleTabs = () => {
+      prefetchTabData('assignments', deferTodayMaterials && !isTeacher && prevActiveTabRef.current === 'today')
+      prefetchTabData('announcements')
+    }
     const idleCallback = (window as any).requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => number) | undefined
     if (idleCallback) {
-      const id = idleCallback(
-        () => {
-          prefetchTabData('assignments')
-          prefetchTabData('announcements')
-        },
-        { timeout: 1200 },
-      )
+      const id = idleCallback(warmIdleTabs, { timeout: 1200 })
       return () => {
         const cancelIdleCallback = (window as any).cancelIdleCallback as ((idleId: number) => void) | undefined
         cancelIdleCallback?.(id)
       }
     }
 
-    const timer = window.setTimeout(() => {
-      prefetchTabData('assignments')
-      prefetchTabData('announcements')
-    }, 350)
+    const timer = window.setTimeout(warmIdleTabs, 350)
     return () => window.clearTimeout(timer)
-  }, [prefetchTabData])
+  }, [deferTodayMaterials, isTeacher, prefetchTabData])
 
   const handleTabChange = useCallback(
     (tab: string) => {

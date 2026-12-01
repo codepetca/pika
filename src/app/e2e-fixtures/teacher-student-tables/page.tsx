@@ -56,6 +56,7 @@ export default async function TeacherStudentTablesFixture({
         user={{ id: classroomRole === 'teacher' ? classroom.teacher_id : '30000000-0000-4000-8000-000000000015',
           email: `${role}@example.invalid`, role, first_name: 'Fixture', last_name: role }}
         classroomRole={classroomRole}
+        deferTodayMaterials={query.deferTodayMaterials === 'true'}
         testExperienceMode={testExperienceMode}
         teacherClassrooms={classroomRole === 'teacher' ? [classroom] : []}
         initialSearchParams={query}
