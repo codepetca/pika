@@ -11,16 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-14 — Proofless room QR
-
-- Worktree `codex/room-qr-when-closed`, base `0a7372f41`: proofless scans clear prior capture and show closed state; teacher continuation uses existing move flow. No schema or production changes.
-- UI brief: student closed state and teacher move; reuse room check-in Card/status composition and existing MoveRoom, extend only the room state copy. Desktop/mobile and light/dark are relevant; no composite control changes. Reference: existing room check-in card and shared page-state conventions; no new shared pattern. Pattern Lab comparison remains outstanding.
-- Verified room browser fixtures and the student closed and teacher move paths at desktop and mobile widths in light and dark.
-
-## 2026-11-15 — Contextual cold restore actor identity
-
-- Contextual cold restore verifies actor and managed-file subject UUIDs against the exact classroom's cold ledger. Legacy restore and compaction keep role matching. Disposable schema replay and native Storage exercise both owner labels, changed learner label, nonowner denial, and same-key recovery after a request interrupted before SQL and a lost reply after commit. The archive checksum and restored bytes match. Historical Test files whose subject UUID is absent from the ledger retain role-checked recovery.
-
 ## 2026-11-15 — Prepare stored classroom deletion preview for classroom roles
 
 - Squash-merged #1815 into `main`. Replaced the account-label count in the stored classroom deletion preview with a note that the student count is unavailable. Reused the existing ContentDialog, confirmation controls, impact cards, and muted detail. Reference: existing dialog and Pattern Lab confirmation. No new composite widget.
@@ -207,3 +197,11 @@ An unchanged revision after a lost save response leaves the original write unres
 ## 2026-11-30 — GPT-6.2 Sol across Pika
 
 Use GPT-6.2 Sol with high reasoning for assignment and test grading, repository reviews, daily summaries, developer feedback, curriculum imports, and guided drafting. Existing alternate model overrides and DeepSeek behavior remain available. Grading provenance policy versions distinguish the new defaults. A synthetic developer-feedback request hit the nightly five-second deadline. Its optional budget is now up to 15 seconds inside the existing 50-second cron budget, after required summaries. Live synthetic checks passed for the grading and authoring paths and all 13 daily-summary cases.
+
+## 2026-11-30 — Back off repeated email sign-in code requests
+
+Sign-in, signup, and resend share a rolling limit of ten code requests per email. Migration 336 adds waits of 30 and 60 seconds, then two and four minutes, capped at five minutes. Early retries leave the email budget intact and return the retry time. Reuse the Pattern Lab FormField error on the shared signed-out surfaces. Disposable Postgres verified timing, expiry, concurrent requests, and grants. Local browser fixtures covered sign-in and signup at desktop and mobile sizes in both themes. Apply the migration before deploying the application cap.
+
+## 2026-12-01 — Production email-code backoff migration
+
+Production Supabase applied migration 336 from main `baa08fb7a`. The workflow verified all 336 migration versions, and a read-only check matched the installed limiter function to the reviewed source and confirmed its service-role grant and browser-role denials. The production release PR carries the app change that raises the cap to ten. [Migration apply](https://github.com/codepetca/pika/actions/runs/46650442622) · [Release PR](https://github.com/codepetca/pika/pull/1874)

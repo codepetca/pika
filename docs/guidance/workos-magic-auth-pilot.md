@@ -65,6 +65,21 @@ six-digit passcode flow.
 8. A real school-board account receives and submits the code in a local
    smoke test before the pilot is considered viable.
 
+## Email code request limits
+
+Sign-in, signup, and resend share one rolling hourly budget per normalized
+email. The first three requests have no email-specific wait. Before the
+fourth request, wait 30 seconds from the most recent accepted request. The wait
+then doubles to 60 seconds, two minutes, and four minutes, and is capped at
+five minutes. At ten accepted requests, wait for an earlier request to age
+out of the hour. An early retry skips code generation and delivery, reports the
+remaining wait, and leaves the email's request history and cooldown intact.
+
+Apply migration 336 before deploying the application change that raises the
+hourly cap. The migration updates the existing RPC in place. An older
+application continues to pass its five-request cap and gains the cooldown.
+The shared client and global budgets still apply.
+
 ## Remembered-session contract
 
 Pika's remembered-login contract is 180 days (`15,552,000` seconds). The Pika
