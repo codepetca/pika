@@ -1,6 +1,6 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
 import { StudentTodayTab as StudentTodayTabComponent } from '@/app/classrooms/[classroomId]/StudentTodayTab'
 import type { ComponentProps } from 'react'
 
@@ -207,6 +207,29 @@ describe('StudentTodayTab history section', () => {
     cleanup()
   })
 
+  it('reveals mobile history inline in the Daily Log card without changing the editor', async () => {
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo) => {
+      if (String(input).startsWith('/api/student/entries?')) return mockJson({ entries })
+      if (String(input).includes('/lesson-plans')) return mockJson({ lessonPlans: [] })
+      throw new Error(`Unhandled fetch: ${String(input)}`)
+    }))
+    render(<StudentTodayTab classroom={classroom} />)
+    const editor = await screen.findByRole('textbox', { name: 'Daily Log' })
+    const toggle = screen.getByRole('button', { name: 'Show past logs' })
+    const card = editor.closest('.rounded-lg.bg-surface')!
+    expect(card).toContainElement(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(card as HTMLElement).queryByText('Past logs')).not.toBeInTheDocument()
+    expect(within(card as HTMLElement).queryByText('Mon Dec 15')).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(screen.getByRole('button', { name: 'Hide past logs' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(card as HTMLElement).getByText('Mon Dec 15')).toBeInTheDocument()
+    expect(within(card as HTMLElement).getByText(entries[1].text)).toBeInTheDocument()
+    expect(editor).toHaveValue(entries[0].text)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide past logs' }))
+    expect(within(card as HTMLElement).queryByText('Mon Dec 15')).not.toBeInTheDocument()
+  })
+
   it('shows past logs by default and expands each entry without refetching', async () => {
     const fetchMock = vi.fn((input: RequestInfo, _init?: RequestInit) => {
       const url = String(input)
@@ -309,6 +332,56 @@ describe('StudentTodayTab history section', () => {
     expect(screen.getByText('Past log 10')).toBeInTheDocument()
     expect(screen.queryByText('Past log 11')).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Expand log from/ })).toHaveLength(10)
+  })
+
+  it('remeasures desktop history when preceding content grows without a window resize', async () => {
+    const olderEntries = Array.from({ length: 10 }, (_, index) => ({
+      ...entries[1], id: `resize-${index}`, date: `2025-12-${String(15 - index).padStart(2, '0')}`,
+      text: `Resize log ${index + 1}`,
+    }))
+    classDaysContextMock.classDays = [
+      defaultClassDays[0],
+      ...olderEntries.map((entry, index) => ({
+        id: `resize-day-${index}`, classroom_id: 'c1', date: entry.date,
+        prompt_text: null, is_class_day: true,
+      })),
+    ]
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo) => {
+      if (String(input).startsWith('/api/student/entries?')) return mockJson({ entries: [entries[0], ...olderEntries] })
+      if (String(input).includes('/lesson-plans')) return mockJson({ lessonPlans: [] })
+      throw new Error(`Unhandled fetch: ${String(input)}`)
+    }))
+
+    let panelTop = 200
+    let notifyResize: ResizeObserverCallback | undefined
+    const observed = new Set<Element>()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { notifyResize = callback }
+      observe(target: Element) { observed.add(target) }
+      disconnect() { observed.clear() }
+      unobserve(target: Element) { observed.delete(target) }
+    })
+    const originalRect = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.tagName === 'SECTION' && this.getAttribute('aria-label') === 'Past logs') {
+        return { ...originalRect.call(this), top: panelTop } as DOMRect
+      }
+      return originalRect.call(this)
+    })
+
+    try {
+      render(<StudentTodayTab classroom={classroom} />)
+      await screen.findByText('Resize log 10')
+      const desktopPanel = screen.getByText('Past logs').closest('section')!
+      const layoutParent = desktopPanel.parentElement!
+      expect(layoutParent).toContainElement(screen.getByRole('heading', { name: 'Daily Log' }))
+      expect(observed.has(layoutParent)).toBe(true)
+      panelTop = window.innerHeight - 160
+      act(() => notifyResize?.([{ target: layoutParent } as ResizeObserverEntry], {} as ResizeObserver))
+      expect(within(desktopPanel).getAllByRole('button', { name: /Expand log from/ })).toHaveLength(3)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('does not let interleaved non-class entries displace the ten recent class-day logs', async () => {

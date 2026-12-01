@@ -133,7 +133,7 @@ for (const blockedStorage of [false, true]) for (const recovery of ['confirmed-d
     await capture(page, info, 'recovery-final')
     expect(await original!.evaluate(node => node.isConnected)).toBe(true)
     expect(errors).toEqual([])
-    const expectedConsoleErrors = consoleErrors.filter(message => message.startsWith('Failed to load resource: the server responded with a status of 503') || message.startsWith('Error loading today tab: Error: Controlled read failure') || message.startsWith('Error saving: Error: Controlled lost save response'))
+    const expectedConsoleErrors = consoleErrors.filter(message => message.startsWith('Failed to load resource: the server responded with a status of 503') || message.startsWith('Error loading today tab: ApiError: Controlled read failure') || message.startsWith('Error saving: Error: Controlled lost save response'))
     expect(consoleErrors.filter(message => !expectedConsoleErrors.includes(message))).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const path = info.outputPath('journal-recovery-receipt.json')
@@ -206,8 +206,12 @@ for (const blockedStorage of [false, true]) for (const motion of ['no-preference
       await expect(page.getByText('The latest daily log could not be loaded.', { exact: true })).toBeVisible()
       await expect(editor).toHaveText('Saved baseline')
       original = await editor.elementHandle()
-      const pastLogs = await page.getByRole('heading', { name: 'Past logs', exact: true }).elementHandle()
-      const pastLog = page.getByRole('region', { name: 'Past logs', exact: true }).getByRole('button').first()
+      const history = page.getByRole('region', { name: 'Past logs', exact: true })
+      const pastLogs = await history.elementHandle()
+      if (info.project.metadata.viewport === 'mobile') {
+        await history.getByRole('button', { name: 'Show past logs', exact: true }).click()
+      }
+      const pastLog = history.getByRole('button', { name: /^(Expand|Collapse) log from / }).first()
       await pastLog.click()
       await expect(pastLog).toHaveAttribute('aria-expanded', 'true')
       const scrollPane = await editor.evaluateHandle(node => {
@@ -258,7 +262,7 @@ for (const blockedStorage of [false, true]) for (const motion of ['no-preference
         else await expect(page.getByText('The latest daily log could not be loaded.', { exact: true })).toHaveCount(0)
         if (index === 1) {
           // Ensure the successful retry is reconciled before checking scroll.
-          await expect.poll(() => page.getByText('Past log detail line 30', { exact: false }).count()).toBe(1)
+          await expect(pastLog.getByText('Past log detail line 30', { exact: false })).toBeVisible()
           await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
           expect(await scrollPane.evaluate(node => node.isConnected)).toBe(true)
           scrollAfterRead = await scrollPane.evaluate(node => node.scrollTop)
@@ -291,7 +295,7 @@ for (const blockedStorage of [false, true]) for (const motion of ['no-preference
       await capture(page, info, 'continued-edit-save-failure')
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       expect(errors).toEqual([])
-      const expectedConsoleErrors = consoleErrors.filter(message => message.startsWith('Failed to load resource: the server responded with a status of 503') || message.startsWith('Error loading today tab: Error: Controlled read failure') || message.startsWith('Error saving: Error: Controlled save failure'))
+      const expectedConsoleErrors = consoleErrors.filter(message => message.startsWith('Failed to load resource: the server responded with a status of 503') || message.startsWith('Error loading today tab: ApiError: Controlled read failure') || message.startsWith('Error saving: Error: Controlled save failure'))
       expect(consoleErrors.filter(message => !expectedConsoleErrors.includes(message))).toEqual([])
       const path = info.outputPath('journal-retry-receipt.json')
       await writeFile(path, JSON.stringify({ role: 'student', viewport: page.viewportSize(), theme: info.project.metadata.theme, motion, blockedStorage, today, errors, consoleErrors, expectedConsoleErrors, requests, reads, originalEditorRetained: true, pastLogsRetained: true, retainedDraft: continuedDraft, continuedTypingAndUndo: true, scrollBeforeRead, scrollAfterRead, persistedBackendWrites: 0, limits: 'Actual production ClassroomPageClient and StudentTodayTab in existing development-only guarded fixture, intercepted read/save contracts. Teacher owner unchanged. Scroll checks cover an already-scrolled mounted pane during successful retry, after deliberate retry-button activation. No authenticated backend, production performance or full-family completion proof.' }, null, 2))

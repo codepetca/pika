@@ -168,8 +168,11 @@ for (const failedRead of ['days', 'entries'] as const) {
     malformed = false
     await page.getByRole('button', { name: 'Try again', exact: true }).focus()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('heading', { name: 'Past logs', exact: true })).toBeVisible()
-    await expect(page.getByText('Past daily log 1', { exact: true })).toBeVisible()
+    const pastLogs = page.getByRole('region', { name: 'Past logs', exact: true })
+    if (info.project.metadata.viewport === 'mobile') {
+      await pastLogs.getByRole('button', { name: 'Show past logs', exact: true }).click()
+    }
+    await expect(pastLogs.getByText('Past daily log 1', { exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0)
     await verifyWidth(page)
     await capture(page, info, 'today-recovered-past-logs')

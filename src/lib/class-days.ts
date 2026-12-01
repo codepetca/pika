@@ -9,12 +9,15 @@ export function getMostRecentClassDayBefore(
   classDays: ClassDay[],
   beforeDate: string
 ): string | null {
-  const candidates = classDays
-    .filter(day => day.is_class_day)
-    .map(day => day.date)
-    .filter(date => date < beforeDate)
-    .sort()
+  return getPreviousClassDates(classDays, beforeDate, 1)[0] ?? null
+}
 
-  return candidates.length ? candidates[candidates.length - 1] : null
+export function getPreviousClassDates(classDays: ClassDay[], beforeDate: string, limit: number): string[] {
+  return classDays
+    .filter(day => day.is_class_day && day.date < beforeDate)
+    .map(day => day.date)
+    .sort()
+    .reverse()
+    .slice(0, limit)
 }
 

@@ -513,6 +513,7 @@ function renderClient(options?: {
 }
 
 function renderStudentClient(options?: {
+  deferTodayMaterials?: boolean
   classroom?: Classroom
   initialTab?: string
   initialSearchParams?: Record<string, string | undefined>
@@ -530,6 +531,7 @@ function renderStudentClient(options?: {
         classroom={targetClassroom}
         user={{ id: 'student-1', email: 'student1@example.com', role: options?.sessionRole ?? 'student' }}
         classroomRole={options?.classroomRole}
+        deferTodayMaterials={options?.deferTodayMaterials}
         teacherClassrooms={[]}
         initialTab={initialTab}
         initialSearchParams={initialSearchParams}
@@ -680,10 +682,8 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       expect(mockUseStudentAttendanceStatusView).toHaveBeenCalledWith('student-1')
     })
 
-    const todaySections = screen.getAllByRole('heading', { name: 'Today' })
-      .map((heading) => heading.closest('section'))
-    const mobileTodaySection = todaySections[0]
-    const desktopTodaySection = todaySections[1]
+    const mobileTodaySection = screen.getByRole('heading', { name: 'Tue May 12' }).closest('section')
+    const desktopTodaySection = screen.getByRole('heading', { name: 'Today' }).closest('section')
     const primary = screen.getByTestId('student-today-primary')
     const dailyPlan = screen.getByTestId('student-daily-plan')
 
@@ -737,6 +737,8 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     })
 
     expect(await screen.findAllByText('Today announcement content.')).toHaveLength(2)
+    expect(screen.getAllByText('Last class announcement content.')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     expect(screen.getAllByText('Last class announcement content.')).toHaveLength(2)
     expect(screen.getAllByRole('button', { name: 'Open assignment Today assignment' })).toHaveLength(2)
     expect(screen.getAllByRole('button', { name: 'Open assignment Last class assignment' })).toHaveLength(2)
@@ -839,6 +841,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
 
     renderStudentClient({ initialTab: 'today', initialSearchParams: { tab: 'today' } })
 
+    fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     const retryButton = (await screen.findAllByRole('button', { name: 'Retry last class lesson plan' }))[0]
     fireEvent.click(retryButton)
 
@@ -887,6 +890,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     })
 
     renderStudentClient({ initialTab: 'today', initialSearchParams: { tab: 'today' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     expect(await screen.findAllByText('Saved last class plan')).toHaveLength(2)
 
     act(() => {
@@ -898,6 +902,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     await waitFor(() => expect(lastClassRequests).toBe(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     expect(screen.getAllByText('Saved last class plan')).toHaveLength(2)
 
     await act(async () => rejectRefresh(new Error('Refresh failed')))
@@ -1256,9 +1261,11 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
 
     renderStudentClient({ initialTab: 'today', initialSearchParams: { tab: 'today' } })
 
-    expect(await screen.findAllByRole('heading', { name: 'Today' })).toHaveLength(2)
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Tue May 12' })).toBeInTheDocument()
     expect(screen.getAllByText('Today calendar entry')).toHaveLength(2)
-    expect(screen.getAllByRole('heading', { name: 'Yesterday' })).toHaveLength(2)
+    expect(screen.getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     expect(screen.getAllByText('Mon May 11')).toHaveLength(2)
     expect(await screen.findAllByText('Last class calendar entry')).toHaveLength(2)
   })
@@ -1524,6 +1531,53 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       expect(mockPrefetchJSON.mock.calls.some(([key]) => String(key).includes('-surveys:'))).toBe(false)
     } finally {
       delete (navigator as Navigator & { connection?: unknown }).connection
+    }
+  })
+
+  it.each([
+    { initialTab: 'today', deferTodayMaterials: undefined, idleStarts: 1 },
+    { initialTab: 'today', deferTodayMaterials: true, idleStarts: 0 },
+    { initialTab: 'today', deferTodayMaterials: true, switchToTests: true, idleStarts: 1 },
+    { initialTab: 'tests', deferTodayMaterials: true, idleStarts: 1 },
+  ])('counts Materials starts on $initialTab with deferral=$deferTodayMaterials and switchToTests=$switchToTests', async ({
+    initialTab, deferTodayMaterials, switchToTests, idleStarts,
+  }) => {
+    const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
+    const key = 'student-materials:classroom-1'
+    const url = '/api/student/classrooms/classroom-1/materials'
+    const materials = { materials: [] }
+    const idle = vi.fn((_callback: () => void) => 1)
+    vi.stubGlobal('requestIdleCallback', idle)
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(materials))
+    const networkStarts = () => fetchSpy.mock.calls.filter(([input]) => input === url).length
+    mockPrefetchJSON.mockImplementation((prefetchKey, fetcher, ttl) => {
+      if (prefetchKey === key) cache.prefetchJSON(prefetchKey, fetcher, ttl)
+    })
+    cache.invalidateCachedJSON(key)
+    window.history.replaceState({}, '', `/classrooms/classroom-1?tab=${initialTab}`)
+    const view = renderStudentClient({ initialTab, deferTodayMaterials })
+    try {
+      if (switchToTests) {
+        fireEvent.click(screen.getByRole('button', { name: 'Go Tests' }))
+        await waitFor(() => expect(mockNavItemsProps).toHaveBeenLastCalledWith(expect.objectContaining({ activeTab: 'tests' })))
+        expect(idle).toHaveBeenCalledTimes(1)
+      }
+      await act(async () => idle.mock.calls[0][0]())
+      expect(networkStarts()).toBe(idleStarts)
+      expect(mockPrefetchJSON.mock.calls.map(([cacheKey]) => cacheKey)).toEqual(expect.arrayContaining([
+        'student-assignments:classroom-1', 'student-announcements:classroom-1',
+      ]))
+      fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
+      expect(networkStarts()).toBe(1)
+
+      // The Classwork and Calendar owners read with this same key, URL, and TTL.
+      await expect(cache.fetchCachedJSON(key, url, { ttlMs: 20_000 })).resolves.toEqual(materials)
+      expect(networkStarts()).toBe(1)
+    } finally {
+      view.unmount()
+      cache.invalidateCachedJSON(key)
+      fetchSpy.mockRestore()
+      vi.unstubAllGlobals()
     }
   })
 
