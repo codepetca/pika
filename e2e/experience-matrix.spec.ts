@@ -1557,8 +1557,18 @@ test('preserves student Daily layout with long past logs', async ({ page }, test
   await page.clock.setFixedTime(new Date('2026-08-17T15:00:00Z'))
   await mockTableShellReads(page, 'student')
   await page.goto('/e2e-fixtures/teacher-student-tables?role=student&tab=today')
-  await expect(page.getByRole('heading', { name: 'Past logs' })).toBeVisible()
-  await expect(page.getByText('Past daily log 1', { exact: true })).toBeVisible()
+  const pastLogs = page.getByRole('region', { name: 'Past logs', exact: true })
+  const latestLog = pastLogs.getByText('Past daily log 1', { exact: true })
+  if (getExperienceMetadata(testInfo).viewport === 'mobile') {
+    const showPastLogs = pastLogs.getByRole('button', { name: 'Show past logs', exact: true })
+    await expect(showPastLogs).toHaveAttribute('aria-expanded', 'false')
+    await expect(latestLog).toHaveCount(0)
+    await showPastLogs.click()
+    await expect(pastLogs.getByRole('button', { name: 'Hide past logs', exact: true })).toHaveAttribute('aria-expanded', 'true')
+  } else {
+    await expect(pastLogs.getByRole('heading', { name: 'Past logs', exact: true })).toBeVisible()
+  }
+  await expect(latestLog).toBeVisible()
   await verifyProjectContract(page, testInfo)
   await page.screenshot({ path: testInfo.outputPath('student-daily-long-history.png'), animations: 'disabled' })
 })

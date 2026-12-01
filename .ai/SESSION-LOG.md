@@ -207,3 +207,5 @@ Classrooms opens the allowlisted student's scanner for a new eligible check-in w
 Manual camera sessions follow the selected check-in. Canonical student QR result documents preserve camera access and the in-memory confirmation on return while the pilot is configured. Desktop past logs recalculate when the editor grows. Independent review and targeted re-review found no remaining blockers. TypeScript and 140 focused tests passed. All 26 browser cases passed across the initial run and a warmed rerun of four Daily timeouts in Chromium and WebKit.
 
 The release preflight found a tooltip-provider dependency in the new Daily disclosures. Both now use shared ghost buttons with the same touch target and accessible labels. The classroom component tests exercise the mobile default and expanded states, including retry through a stale lesson snapshot. All 176 tests in the two affected suites passed.
+
+Updated the long-log Browser Experience Matrix contract to open mobile Past logs from its collapsed default and verify the expanded layout. Desktop still verifies the heading and initially visible log. The test passed on mobile and desktop in both themes.
