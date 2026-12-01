@@ -202,6 +202,10 @@ Use GPT-6.2 Sol with high reasoning for assignment and test grading, repository 
 
 Sign-in, signup, and resend share a rolling limit of ten code requests per email. Migration 336 adds waits of 30 and 60 seconds, then two and four minutes, capped at five minutes. Early retries leave the email budget intact and return the retry time. Reuse the Pattern Lab FormField error on the shared signed-out surfaces. Disposable Postgres verified timing, expiry, concurrent requests, and grants. Local browser fixtures covered sign-in and signup at desktop and mobile sizes in both themes. Apply the migration before deploying the application cap.
 
+## 2026-12-01 — Diagnose attendance refresh failures
+
+The teacher attendance-hours read classifies failed HTTP requests, transport errors, malformed JSON, and invalid policy responses. The next successful authorized read in the same tab sends one short-lived, allowlisted diagnostic to Vercel. No new requests or data writes are needed for Pika. Compare its observed timestamp with Bara Display’s connection recovery and QR-open observations. Risk profile runtime-platform.
+
 ## 2026-12-01 — Production email-code backoff migration
 
 Production Supabase applied migration 336 from main `baa08fb7a`. The workflow verified all 336 migration versions, and a read-only check matched the installed limiter function to the reviewed source and confirmed its service-role grant and browser-role denials. The production release PR carries the app change that raises the cap to ten. [Migration apply](https://github.com/codepetca/pika/actions/runs/46650442622) · [Release PR](https://github.com/codepetca/pika/pull/1874)
