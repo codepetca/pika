@@ -8,6 +8,8 @@ import {
   saveTeacherAttendancePolicy,
   TeacherAttendancePolicyError,
 } from '@/lib/server/bara-attendance-policy'
+import type { TeacherAttendancePolicy } from '@/lib/teacher-attendance-policy'
+import { attendanceRefreshDiagnosticHeader, readAttendanceRefreshDiagnostic } from '@/lib/validations/attendance-refresh-diagnostic'
 import {
   teacherAttendancePolicyQuerySchema,
   teacherAttendancePolicyUpdateSchema,
@@ -21,6 +23,17 @@ import { saveContextualAttendancePolicy } from '@/lib/server/contextual-attendan
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
+
+function policyResponse(request: Request, policy: TeacherAttendancePolicy | null) {
+  const recoveredAt = Date.now()
+  const diagnostic = readAttendanceRefreshDiagnostic(request.headers.get(attendanceRefreshDiagnosticHeader), recoveredAt)
+  if (diagnostic) {
+    console.info('[attendance-diagnostics]', JSON.stringify({
+      surface: 'pika', event: 'hours_refresh_failed', ...diagnostic, recoveredAt,
+    }))
+  }
+  return NextResponse.json({ policy })
+}
 
 function mapPolicyError(error: unknown): never {
   if (error instanceof BaraAttendanceCanaryError) {
@@ -44,7 +57,7 @@ export const GET = withErrorHandler('GetTeacherAttendancePolicy', async (request
     const policy = await loadContextualAttendancePolicy({
       supabase: getServiceRoleClient(), actorId: admission.user.id, classroomId: input.classroom_id,
     })
-    return NextResponse.json({ policy })
+    return policyResponse(request, policy)
   }
   const user = await requireRole('teacher')
   const input = teacherAttendancePolicyQuerySchema.parse(
@@ -67,7 +80,7 @@ export const GET = withErrorHandler('GetTeacherAttendancePolicy', async (request
       supabase,
       classroomId: input.classroom_id,
     })
-    return NextResponse.json({ policy })
+    return policyResponse(request, policy)
   } catch (error) {
     mapPolicyError(error)
   }

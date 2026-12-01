@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useTeacherAttendancePolicy } from '@/hooks/useTeacherAttendancePolicy'
 import { invalidateCachedJSONMatching } from '@/lib/request-cache'
 import type { TeacherAttendancePolicy } from '@/lib/teacher-attendance-policy'
+import { attendanceRefreshDiagnosticHeader } from '@/lib/validations/attendance-refresh-diagnostic'
 
 function policy(classroomId = 'classroom-a', overrides: Partial<TeacherAttendancePolicy> = {}): TeacherAttendancePolicy {
   return {
@@ -21,6 +22,7 @@ describe('classroom-owned attendance policy', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     invalidateCachedJSONMatching('teacher-attendance-policy:')
+    sessionStorage.removeItem(attendanceRefreshDiagnosticHeader)
   })
 
   it('shows saved class hours, not QR offsets or a selected-date occurrence', async () => {
@@ -90,5 +92,34 @@ describe('classroom-owned attendance policy', () => {
     await act(async () => { await result.current.refresh() })
     expect(result.current.state).toBe('error')
     expect(result.current.label).toBe('2:00 PM - 3:00 PM')
+  })
+
+  it.each([
+    [() => Promise.reject(new Error('private error detail')), { reason: 'transport' }],
+    [() => Promise.resolve(new Response('private response text')), { reason: 'invalid_json' }],
+    [() => Promise.resolve(response({ policy: { private: 'private response text' } })), { reason: 'invalid_policy' }],
+    [() => Promise.resolve(new Response('{"error":"private error detail"}', { status: 503 })), { reason: 'http', status: 503 }],
+  ] as const)('reports a classified failure on the next hours read after remount', async (fail, details) => {
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => Promise.resolve(response({ policy: policy() })))
+      .mockImplementationOnce(fail)
+      .mockImplementation(() => Promise.resolve(response({ policy: policy() })))
+    vi.stubGlobal('fetch', fetchMock)
+    const first = renderHook(() => useTeacherAttendancePolicy('classroom-a', true))
+    await waitFor(() => expect(first.result.current.state).toBe('ready'))
+    await act(async () => { await first.result.current.refresh() })
+    expect(first.result.current.state).toBe('error')
+    first.unmount()
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const second = renderHook(() => useTeacherAttendancePolicy('classroom-a', true))
+    await waitFor(() => expect(second.result.current.state).toBe('ready'))
+    const header = fetchMock.mock.calls[2][1].headers[attendanceRefreshDiagnosticHeader]
+    expect(JSON.parse(header)).toEqual({
+      observedAt: expect.any(Number), elapsedMs: expect.any(Number), online: expect.any(Boolean), ...details,
+    })
+    expect(sessionStorage.getItem(attendanceRefreshDiagnosticHeader)).toBeNull()
+    await act(async () => { await second.result.current.refresh() })
+    expect(fetchMock.mock.calls[3][1]).toBeUndefined()
   })
 })
