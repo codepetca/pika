@@ -63,7 +63,7 @@ import { APP_HOME_SELECTED_EVENT } from '@/lib/events'
 import type { ClassroomHomePresentation } from '@/lib/contracts/classroom-home'
 import { setJoinedClassroomHidden } from '@/lib/classroom-home-client'
 import { JoinedHomeClassrooms } from './JoinedHomeClassrooms'
-import { ContextualStudentAttendanceScanner, type AttendanceScannerPilot } from './StudentAttendanceScanner'
+import type { AttendanceScannerPilot } from './StudentAttendanceScanner'
 
 interface Props {
   initialClassrooms: Classroom[]
@@ -736,10 +736,6 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
           />
         </div>
         <PageContent>
-          {attendanceScannerPilot && !initialReadError && view === 'active' && <ContextualStudentAttendanceScanner
-            pilot={attendanceScannerPilot}
-            classroomIds={joinedHome?.joined.map(classroom => classroom.id) ?? []}
-          />}
           {initialReadError ? <ClassroomsReadError compact onRetry={() => classroomsRef.current?.focus()} /> : null}
           {visibleError && !(view === 'archived' && archiveLoadError && !hasArchivedItems) && (
             <div role="alert" className="mb-3 rounded-md border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
@@ -1001,6 +997,7 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
           {joinedHome && <JoinedHomeClassrooms rows={view === 'active' ? joinedHome.joined : joinedHome.hidden}
             hidden={view === 'archived'} editing={isEditingClassrooms}
             busy={isSavingVisibility || openingClassroomId !== null}
+            attendanceScannerPilot={initialReadError ? undefined : attendanceScannerPilot}
             onOpen={id => { setOpeningClassroomId(id); router.push(`/classrooms/${id}`) }}
             onVisibility={(row, hidden) => void changeJoinedVisibility(row, hidden)} />}
           {visibilityMessage && <p role="status" className="mt-3 text-xs text-text-muted">{visibilityMessage}</p>}

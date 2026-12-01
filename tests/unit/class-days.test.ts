@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ClassDay } from '@/types'
-import { getMostRecentClassDayBefore, isClassDayOnDate } from '@/lib/class-days'
+import { getMostRecentClassDayBefore, getPreviousClassDates, isClassDayOnDate } from '@/lib/class-days'
 
 describe('class-days helpers', () => {
   const classDays: ClassDay[] = [
@@ -19,6 +19,13 @@ describe('class-days helpers', () => {
     expect(getMostRecentClassDayBefore(classDays, '2025-01-01')).toBe(null)
     expect(getMostRecentClassDayBefore(classDays, '2025-01-02')).toBe('2025-01-01')
     expect(getMostRecentClassDayBefore(classDays, '2025-01-04')).toBe('2025-01-03')
+  })
+
+  it('returns only prior class dates in newest-first order up to the limit', () => {
+    expect(getPreviousClassDates(classDays, '2025-01-01', 5)).toEqual([])
+    expect(getPreviousClassDates(classDays, '2025-01-03', 5)).toEqual(['2025-01-01'])
+    expect(getPreviousClassDates(classDays, '2025-01-04', 5)).toEqual(['2025-01-03', '2025-01-01'])
+    expect(getPreviousClassDates(classDays, '2025-01-04', 1)).toEqual(['2025-01-03'])
   })
 })
 

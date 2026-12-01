@@ -1070,7 +1070,7 @@ export function StudentTodayTab({
   ) : null
 
   const mobilePlanContent = mobilePlan ? (
-    <div className="min-h-0 w-full overflow-hidden rounded-lg bg-surface lg:hidden">
+    <div className="min-h-0 w-full lg:hidden">
       {mobilePlan}
     </div>
   ) : null
@@ -1161,7 +1161,7 @@ export function StudentTodayTab({
           </div>
         </div>
       ))}
-      <div className="bg-surface rounded-lg p-6">
+      <div className="rounded-lg bg-surface p-6 pb-2 lg:pb-6">
         {!isClassDay ? (
           <div className="bg-page border border-border rounded-lg p-4 text-center">
             <p className="text-text-muted">No class today</p>
@@ -1214,6 +1214,7 @@ export function StudentTodayTab({
             )}
           </div>
         )}
+        <StudentPastLogs key={classroom.id} logs={pastHistoryEntries} inline />
       </div>
 
       <StudentPastLogs key={classroom.id} logs={pastHistoryEntries} />

@@ -2,18 +2,21 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { format, parseISO } from 'date-fns'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/ui'
 import type { Entry } from '@/types'
 
 type PastLog = { date: string; entry: Entry | null }
 
 /** Daily history owns its viewport-sized list; expanding a log may grow the page. */
-export function StudentPastLogs({ logs }: { logs: PastLog[] }) {
+export function StudentPastLogs({ logs, inline = false }: { logs: PastLog[]; inline?: boolean }) {
   const panelRef = useRef<HTMLElement>(null)
   const [visibleCount, setVisibleCount] = useState(10)
   const [expandedDate, setExpandedDate] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
 
   useLayoutEffect(() => {
+    if (inline) return
     const panel = panelRef.current
     if (!panel) return
     const measure = () => {
@@ -41,18 +44,28 @@ export function StudentPastLogs({ logs }: { logs: PastLog[] }) {
       observer.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [logs.length])
+  }, [inline, logs.length])
 
-  const visibleLogs = logs.slice(0, visibleCount)
+  const visibleLogs = logs.slice(0, inline ? 10 : visibleCount)
 
   return (
-    <section ref={panelRef} aria-label="Past logs" className="rounded-lg bg-surface">
-      <header className="px-4 py-3">
-        <h2 className="text-sm font-semibold text-text-default">Past logs</h2>
-      </header>
-      <div>
+    <section ref={panelRef} aria-label="Past logs" className={inline ? 'lg:hidden' : 'hidden rounded-lg bg-surface lg:block'}>
+      {inline ? (
+        <div className="flex justify-center">
+          <Button type="button" variant="ghost" className="h-11 w-11 p-0"
+            aria-label={open ? 'Hide past logs' : 'Show past logs'}
+            aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+          </Button>
+        </div>
+      ) : (
+        <header className="px-4 py-3">
+          <h2 className="text-sm font-semibold text-text-default">Past logs</h2>
+        </header>
+      )}
+      {(!inline || open) && <div>
         {logs.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-text-muted">No past logs yet</p>
+          <p className={`${inline ? 'py-3' : 'px-4 py-6'} text-sm text-text-muted`}>No past logs yet</p>
         ) : visibleLogs.map(({ date, entry }) => {
           const dateLabel = format(parseISO(date), 'EEE MMM d')
           const expanded = expandedDate === date
@@ -71,7 +84,7 @@ export function StudentPastLogs({ logs }: { logs: PastLog[] }) {
               type="button"
               variant="ghost"
               size="sm"
-              className="flex w-full items-start justify-start gap-3 rounded-none border-0 px-4 py-3 text-left"
+              className={`flex w-full items-start justify-start gap-3 rounded-none border-0 ${inline ? 'px-0' : 'px-4'} py-3 text-left`}
               aria-expanded={expanded}
               aria-label={`${expanded ? 'Collapse' : 'Expand'} log from ${dateLabel}`}
               onClick={() => setExpandedDate(expanded ? null : date)}
@@ -79,10 +92,10 @@ export function StudentPastLogs({ logs }: { logs: PastLog[] }) {
               {content}
             </Button>
           ) : (
-            <div key={date} data-past-log-row className="flex min-h-control items-start gap-3 px-4 py-3">{content}</div>
+            <div key={date} data-past-log-row className={`flex min-h-control items-start gap-3 ${inline ? 'px-0' : 'px-4'} py-3`}>{content}</div>
           )
         })}
-      </div>
+      </div>}
 
     </section>
   )

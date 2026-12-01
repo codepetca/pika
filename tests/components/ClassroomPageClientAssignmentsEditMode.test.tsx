@@ -682,10 +682,8 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       expect(mockUseStudentAttendanceStatusView).toHaveBeenCalledWith('student-1')
     })
 
-    const todaySections = screen.getAllByRole('heading', { name: 'Today' })
-      .map((heading) => heading.closest('section'))
-    const mobileTodaySection = todaySections[0]
-    const desktopTodaySection = todaySections[1]
+    const mobileTodaySection = screen.getByRole('heading', { name: 'Tue May 12' }).closest('section')
+    const desktopTodaySection = screen.getByRole('heading', { name: 'Today' }).closest('section')
     const primary = screen.getByTestId('student-today-primary')
     const dailyPlan = screen.getByTestId('student-daily-plan')
 
@@ -739,6 +737,8 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     })
 
     expect(await screen.findAllByText('Today announcement content.')).toHaveLength(2)
+    expect(screen.getAllByText('Last class announcement content.')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     expect(screen.getAllByText('Last class announcement content.')).toHaveLength(2)
     expect(screen.getAllByRole('button', { name: 'Open assignment Today assignment' })).toHaveLength(2)
     expect(screen.getAllByRole('button', { name: 'Open assignment Last class assignment' })).toHaveLength(2)
@@ -841,6 +841,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
 
     renderStudentClient({ initialTab: 'today', initialSearchParams: { tab: 'today' } })
 
+    fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     const retryButton = (await screen.findAllByRole('button', { name: 'Retry last class lesson plan' }))[0]
     fireEvent.click(retryButton)
 
@@ -889,6 +890,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     })
 
     renderStudentClient({ initialTab: 'today', initialSearchParams: { tab: 'today' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     expect(await screen.findAllByText('Saved last class plan')).toHaveLength(2)
 
     act(() => {
@@ -900,6 +902,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     await waitFor(() => expect(lastClassRequests).toBe(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     expect(screen.getAllByText('Saved last class plan')).toHaveLength(2)
 
     await act(async () => rejectRefresh(new Error('Refresh failed')))
@@ -1258,9 +1261,11 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
 
     renderStudentClient({ initialTab: 'today', initialSearchParams: { tab: 'today' } })
 
-    expect(await screen.findAllByRole('heading', { name: 'Today' })).toHaveLength(2)
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Tue May 12' })).toBeInTheDocument()
     expect(screen.getAllByText('Today calendar entry')).toHaveLength(2)
-    expect(screen.getAllByRole('heading', { name: 'Yesterday' })).toHaveLength(2)
+    expect(screen.getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     expect(screen.getAllByText('Mon May 11')).toHaveLength(2)
     expect(await screen.findAllByText('Last class calendar entry')).toHaveLength(2)
   })
