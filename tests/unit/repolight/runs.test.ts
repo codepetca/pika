@@ -2,10 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: vi.fn(() => { throw new Error('No live database allowed') }) }))
 import wire from './fixture.json'
 import { sourceFixture } from './adapter-fixtures'
-import { digestRepoLightJson, prepareRepoLightCreate, RepoLightClientError, type RepoLightClient } from '@/lib/server/repolight-client'
+import { canonicalRepoLightJson, digestRepoLightJson, prepareRepoLightCreate, RepoLightClientError, type RepoLightClient } from '@/lib/server/repolight-client'
 import { beginAssignmentRepoLightRun, advanceAssignmentRepoLightRun, getAssignmentRepoLightContext, getAssignmentRepoLightReport, getAssignmentRepoLightRun, readRepoLightRequestJson, parseRepoLightRun, type RepoLightDependencies } from '@/lib/server/assignment-repolight-runs'
 import { importAssignmentRepoLightFeedback } from '@/lib/server/assignment-repolight-import'
 import { ManagedRepoLightError } from '@/lib/server/repolight-managed'
+import { calculateScopeFacts } from '@/lib/contracts/repolight/report/calculations'
+import { publicRepositoryBundleSchema } from '@/lib/contracts/repolight/report/bundle-contract'
+import { resolveAssignmentRepoLightSource } from '@/lib/server/assignment-repolight-source'
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`
 function setup() {
   const source = sourceFixture(); source.artifacts[0].url = wire.envelope.request.repositoryUrl
@@ -170,6 +173,34 @@ describe('report-only durable orchestration', () => {
     expect(args.p_request).not.toHaveProperty('studentId'); expect(args.p_request).not.toHaveProperty('githubUsername')
     expect(args.p_expected_source).toEqual(f.source)
   })
+  it.each(['omitted schedule', 'explicit null', 'different branch'] as const)('guards a lost Analyze response across the schedule default change (%s)', async scenario => {
+    const f = setup()
+    const legacyDates = ['2026-10-02']
+    const {request} = resolveAssignmentRepoLightSource(f.source, {analysisOptions:{scheduledProjectDates:legacyDates}})
+    const prepared = prepareRepoLightCreate({...f.prepared.envelope, request})
+    Object.assign(f.row, {request_json:prepared.envelope.request, create_envelope:prepared.envelope, request_fingerprint:prepared.requestFingerprint})
+    f.database.begin.mockImplementation(async args => {
+      // Model the existing SQL exact replay check for an already accepted intent.
+      if (canonicalRepoLightJson(args.p_request) !== canonicalRepoLightJson(prepared.envelope.request)) {
+        return {data:null, error:{code:'40001',message:'repolight_intent_conflict'}} as never
+      }
+      return {data:structuredClone(f.row), error:null}
+    })
+    const analysisOptions = scenario === 'explicit null' ? {scheduledProjectDates:null}
+      : scenario === 'different branch' ? {branch:'other-branch'} : undefined
+    const retry = beginAssignmentRepoLightRun(f.actor, f.target, {requestId:f.row.id, analysisOptions}, f.deps)
+    if (scenario === 'omitted schedule') {
+      await expect(retry).resolves.toMatchObject({id:f.row.id,status:'queued'})
+      expect(f.database.begin.mock.calls.map(([args]) => args.p_request.scheduledProjectDates)).toEqual([null,legacyDates])
+      expect(f.database.begin.mock.calls.at(-1)?.[0].p_request).toEqual(prepared.envelope.request)
+      expect(f.database.read).toHaveBeenCalledWith(expect.objectContaining({p_actor_id:f.actor,p_run_id:f.row.id,p_include_report:false}))
+    } else {
+      await expect(retry).rejects.toMatchObject({statusCode:409,message:'repolight_state_changed'})
+      expect(f.database.begin).toHaveBeenCalledOnce()
+      if (scenario === 'explicit null') expect(f.database.read).not.toHaveBeenCalled()
+    }
+    expect(f.factory).not.toHaveBeenCalled()
+  })
   it('claims and authorizes before submitting, and records the opaque remote ID', async () => {
     const f = setup()
     await advanceAssignmentRepoLightRun(f.actor, f.target, f.row.id, f.deps)
@@ -224,10 +255,55 @@ describe('report-only durable orchestration', () => {
     Object.assign(f.row,{source_json:f.source,source_fingerprint:sourceDigest,request_json:prepared.envelope.request,create_envelope:prepared.envelope,request_fingerprint:prepared.requestFingerprint,status:'completed',analysis_id:bundle.bundleRef,
       report:{schemaVersion:'1.0',analysisId:bundle.bundleRef,reportRef:bundle.bundleRef,requestFingerprint:prepared.requestFingerprint,clientBinding:prepared.envelope.clientBinding,reportDigest:digestRepoLightJson(bundle),bundle}})
     const output = await getAssignmentRepoLightReport(f.actor,f.target,f.row.id,f.deps)
-    expect(output.report.assignmentSummary).toMatchObject({scopeKey:'contributor:github-sample-student',text:expect.stringContaining('12 included commits')})
+    expect(output.report.assignmentSummary).toMatchObject({scopeKey:'contributor:github-sample-student',timelineComplete:false,
+      text:expect.stringContaining('• 12 observed commits across 6 days')})
+    expect(output.report.assignmentSummary?.text).toContain('• Activity through Oct 16')
     expect(output.report.assignmentDates).toEqual({releasedAt:new Date(f.source.assignment.released_at!).toISOString(),dueAt:new Date(f.source.assignment.due_at!).toISOString()})
     expect(output.report.bundle).toEqual(bundle)
     expect(output.report.reportDigest).toBe(digestRepoLightJson(bundle))
+  })
+  it.each(['1.1.0','1.2.0'] as const)('keeps a default Analyze report readable with scoped feedback %s', async rulesVersion => {
+    const f = setup()
+    f.source.assignment.released_at = wire.bundle.context.period.startAt
+    f.source.assignment.due_at = wire.bundle.context.period.endAt
+    f.source.artifacts[0].metadata_json.github_login = 'sample-student'
+    const sourceRevisionRef = digestRepoLightJson(f.source)
+    f.database.begin.mockImplementation(async args => {
+      const prepared = prepareRepoLightCreate({...wire.envelope, request:args.p_request,
+        clientBinding:{...wire.envelope.clientBinding,sourceRevisionRef}})
+      Object.assign(f.row,{source_json:f.source,source_fingerprint:sourceRevisionRef,request_json:prepared.envelope.request,
+        create_envelope:prepared.envelope,request_fingerprint:prepared.requestFingerprint})
+      return {data:structuredClone(f.row),error:null}
+    })
+    await beginAssignmentRepoLightRun(f.actor,f.target,{requestId:f.row.id},f.deps)
+    expect(f.row.request_json).toMatchObject({baselineReviewed:false,scheduledProjectDates:null,githubUsername:'sample-student'})
+
+    const fixture = publicRepositoryBundleSchema.parse(structuredClone(wire.bundle))
+    fixture.selection = {status:'matched',requestedGithubLogin:'sample-student',contributorId:'github-sample-student',notice:null}
+    fixture.context.baseline = {status:'not_supplied',reference:null}
+    fixture.context.scheduledProjectDates = null
+    for (const analysis of [fixture.overview,...fixture.contributors.map(entry => entry.analysis)]) {
+      // The old producer's full-message count misses this generic subject.
+      analysis.facts.commits[0].message = 'fix\n\nExplain how the start screen is initialized.'
+      analysis.facts = calculateScopeFacts({...fixture.context,repositoryUrl:fixture.context.repository.url,branch:fixture.context.repository.branch,
+        coverage:fixture.collectionCoverage,events:[]},analysis.facts.commits)
+      analysis.ruleFeedback.rulesVersion = rulesVersion
+      if (rulesVersion === '1.2.0') analysis.ruleFeedback.summary.genericMessageCount = 5
+      analysis.ruleFeedback.summary.longestScheduledGap = null
+    }
+    const bundle = publicRepositoryBundleSchema.parse(fixture)
+    const reportDigest = digestRepoLightJson(bundle)
+    Object.assign(f.row,{status:'completed',analysis_id:bundle.bundleRef,report:{
+      schemaVersion:'1.0',analysisId:bundle.bundleRef,reportRef:bundle.bundleRef,requestFingerprint:f.row.request_fingerprint,
+      clientBinding:f.row.create_envelope.clientBinding,reportDigest,bundle,
+    }})
+
+    const reopened = await getAssignmentRepoLightReport(f.actor,f.target,f.row.id,f.deps)
+    expect(reopened.report.assignmentSummary).toMatchObject({timelineComplete:false,text:expect.stringContaining('5 of 12 subjects (42%) matched generic labels')})
+    expect(reopened.report).toMatchObject({bundle,reportDigest})
+    expect(f.database.importFeedback).not.toHaveBeenCalled()
+    expect(f.database.advance).not.toHaveBeenCalled()
+    expect(f.factory).not.toHaveBeenCalled()
   })
   it('keeps an unavailable source safe in context and performs no external attestation', async () => {
     const f = setup(); f.source.artifacts = []
