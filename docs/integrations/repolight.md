@@ -104,9 +104,12 @@ and a blank bar. Unknown intervals use `?`. Early snapshots identify the
 observation date and show later intervals as upcoming. Bar widths share a
 single scale, with exact observed counts beside them.
 
-The preview is teacher-editable in the saved report. Its Learning notes section lists up
-to three actions, using assignment activity and applicable contributor rules
-from the saved RepoLight report. RepoLight's optional AI interpretation is
+The preview is teacher-editable in the saved report. Its Learning notes section
+lists up to five neutral, actionable tips in priority order, based on assignment
+activity and applicable contributor rules from the saved report. Consistently
+generic commit messages can rank ahead of other patterns. The section offers a
+general checkpoint tip when the evidence supports no specific recommendation.
+RepoLight's optional AI interpretation is
 available separately in its owner interface. When the
 service identifies a large change in that same assignment scope, the teacher’s
 report links the commit and suggests a short walkthrough. Choosing individual

@@ -27,11 +27,10 @@ describe('assignment summary', () => {
     expect(result.text).toContain('Oct 17 · due')
     expect(result.text).toMatch(/^Oct 9–10\s+0$/m)
     expect(result.text.split('Learning notes:\n')[1]?.split('\n')).toEqual([
-      '• Record a separate checkpoint after you test a feature.',
       '• Name the feature or fix in each commit message.',
     ])
   })
-  it('includes up to three actions from the matched assignment evidence', () => {
+  it('ranks supported changes and omits suggestions outside the matched assignment evidence', () => {
     const f = fixture()
     const { facts, ruleFeedback } = f.bundle.contributors[0].analysis
     ruleFeedback.observations.push({
@@ -39,9 +38,8 @@ describe('assignment summary', () => {
       evidence:[{commitSha:facts.commits[0].sha,path:null}],
     })
     expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning notes:\n')[1]?.split('\n')).toEqual([
-      '• Record a separate checkpoint after you test a feature.',
-      '• Name the feature or fix in each commit message.',
       '• Break large changes into smaller commits you can test one at a time.',
+      '• Name the feature or fix in each commit message.',
     ])
     facts.coverage.files = 'partial'
     expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text).not.toContain('Break large changes')
@@ -49,6 +47,40 @@ describe('assignment summary', () => {
     expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning notes:\n')[1]).toBe(
       '• Record a separate checkpoint after you test a feature.',
     )
+  })
+  it('puts consistently generic commit messages first and ranks less frequent cases below deadline concentration', () => {
+    const f = fixture()
+    const { facts, ruleFeedback } = f.bundle.contributors[0].analysis
+    facts.commits = facts.commits.map((commit, index) => ({
+      ...commit, authoredAt:index < 9 ? '2026-10-16T12:00:00Z' : '2026-10-10T12:00:00Z',
+    }))
+    ruleFeedback.summary.genericMessageCount = facts.commits.length
+    const notes = () => assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning notes:\n')[1]?.split('\n')
+    expect(notes()).toEqual([
+      '• Name the feature or fix in each commit message.',
+      '• Record a small working checkpoint earlier in the project.',
+    ])
+    ruleFeedback.summary.genericMessageCount = 4
+    expect(notes()).toEqual([
+      '• Record a small working checkpoint earlier in the project.',
+      '• Name the feature or fix in each commit message.',
+    ])
+  })
+  it('only uses a scheduled gap from the exact assignment window', () => {
+    const f = fixture()
+    const { facts, ruleFeedback } = f.bundle.contributors[0].analysis
+    ruleFeedback.summary.longestScheduledGap = 5
+    ruleFeedback.observations.push({
+      id:'rule-scheduled-gap', ruleId:'scheduled-gap', kind:'review_question', text:'Raw schedule observation.',
+      evidence:[{commitSha:facts.commits[0].sha,path:null}],
+    })
+    const notes = () => assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning notes:\n')[1]?.split('\n')
+    expect(notes()).toEqual([
+      '• Choose checkpoints on scheduled project days to record changes as they develop.',
+      '• Name the feature or fix in each commit message.',
+    ])
+    f.assignment.released_at = new Date(Date.parse(f.assignment.released_at) + 1).toISOString()
+    expect(notes()).toEqual(['• Name the feature or fix in each commit message.'])
   })
   it('accepts a full 366-day elapsed assignment spanning 368 Toronto dates', () => {
     const f = fixture()

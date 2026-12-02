@@ -1,6 +1,6 @@
 import { formatDayInZone } from '@/lib/contracts/repolight/engine/time'
 import { makeRepositoryTarget, normalizeGitHubLogin } from '@/lib/contracts/repolight/engine/repo'
-import type { PublicRepositoryBundle, PublicRepositoryRequest } from '@/lib/contracts/repolight/report/bundle-contract'
+import type { PublicRepositoryBundle, PublicRepositoryRequest, ScopeAnalysis } from '@/lib/contracts/repolight/report/bundle-contract'
 import { repoLightLargeChangeCommit } from '@/lib/repolight-comment-summary'
 import type { RepoLightAssignmentSummary } from '@/lib/validations/repolight'
 import { activityHistogram } from './repolight-activity-histogram'
@@ -65,32 +65,62 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
 
   const coverage = limitations.length ? `Provisional · ${limitations.join(', ')}.` : null
   const legend = activity.hasUnknown ? '? means activity is unknown for that interval.' : null
-  let checkpointAdvice = 'Record a separate checkpoint after you test a feature.'
-  if (complete && finished && hasFinalWindow) {
-    if (commits.length >= 4 && inFinalWindow * 2 >= commits.length) {
-      checkpointAdvice = 'Record a small working checkpoint earlier in the next project.'
-    } else if (daily.size <= 1) {
-      checkpointAdvice = 'Save separate checkpoints when a feature first works and after you test it.'
-    }
-  }
-
-  const learningNotes = [checkpointAdvice]
   // RepoLight's rules use the full contributor scope. The assignment must cover it before using those rules.
-  if (complete && finished && commits.length === facts.commits.length) {
-    if (selected.analysis.ruleFeedback.observations.some(rule => rule.ruleId === 'generic-messages' && rule.kind === 'improvement')) {
-      learningNotes.push('Name the feature or fix in each commit message.')
-    }
-    if (repoLightLargeChangeCommit(selected.analysis)) {
-      learningNotes.push('Break large changes into smaller commits you can test one at a time.')
-    }
-  }
-  const feedback = ['Learning notes:', ...learningNotes.map(note => `• ${note}`)].join('\n')
+  const feedback = learningFeedback({
+    timing: complete && finished && hasFinalWindow
+      ? { commits: commits.length, activeDays: daily.size, inFinalWindow }
+      : null,
+    analysis: complete && finished && commits.length === facts.commits.length ? selected.analysis : null,
+    scheduleMatchesAssignment: Date.parse(period.startAt) === start && Date.parse(period.endAt) === end,
+  })
 
   const timeline = [...daily].map(([date, commitCount]) => ({date, commitCount})).sort((a,b) => a.date.localeCompare(b.date))
   return {
     scopeKey, rulesVersion:'1.0.0', timeline, timelineComplete:complete && finished,
     text: [bullets.map(bullet => `• ${bullet}`).join('\n'), activity.text, [coverage, legend].filter(Boolean).join(' '), feedback].filter(Boolean).join('\n\n'),
   }
+}
+
+function learningFeedback({timing, analysis, scheduleMatchesAssignment}: {
+  timing: {commits: number; activeDays: number; inFinalWindow: number} | null
+  analysis: ScopeAnalysis | null
+  scheduleMatchesAssignment: boolean
+}) {
+  const notes: {priority: number; text: string}[] = []
+  const ruleFeedback = analysis?.ruleFeedback
+  const observations = ruleFeedback?.observations ?? []
+
+  if (timing && timing.commits >= 4 && timing.inFinalWindow * 2 >= timing.commits) {
+    notes.push({
+      priority: timing.inFinalWindow * 4 >= timing.commits * 3 ? 90 : 70,
+      text: 'Record a small working checkpoint earlier in the project.',
+    })
+  } else if (timing && timing.activeDays <= 1) {
+    notes.push({priority: 65, text: 'Save separate checkpoints when a feature first works and after you test it.'})
+  } else if (timing && observations.some(rule => rule.ruleId === 'concentration' && rule.kind === 'review_question')) {
+    notes.push({priority: 55, text: 'Record a checkpoint as each piece of work is ready to review.'})
+  }
+
+  if (analysis && ruleFeedback && observations.some(rule => rule.ruleId === 'generic-messages' && rule.kind === 'improvement')) {
+    const { genericMessageCount, messageCount } = ruleFeedback.summary
+    const validCounts = messageCount === analysis.facts.commits.length && genericMessageCount <= messageCount
+    const allMessages = validCounts && messageCount >= 2 && genericMessageCount === messageCount
+    const mostMessages = validCounts && messageCount > 0 && genericMessageCount * 2 >= messageCount
+    notes.push({priority: allMessages ? 100 : mostMessages ? 80 : 45, text: 'Name the feature or fix in each commit message.'})
+  }
+  if (analysis && repoLightLargeChangeCommit(analysis)) {
+    notes.push({priority: 50, text: 'Break large changes into smaller commits you can test one at a time.'})
+  }
+
+  const scheduledGap = ruleFeedback?.summary.longestScheduledGap ?? 0
+  if (scheduleMatchesAssignment && scheduledGap >= 3 &&
+    observations.some(rule => rule.ruleId === 'scheduled-gap' && rule.kind === 'review_question')) {
+    notes.push({priority: scheduledGap >= 5 ? 60 : 40, text: 'Choose checkpoints on scheduled project days to record changes as they develop.'})
+  }
+  if (!notes.length) notes.push({priority: 0, text: 'Record a separate checkpoint after you test a feature.'})
+
+  const rankedTips = notes.sort((first, second) => second.priority - first.priority).slice(0, 5)
+  return ['Learning notes:', ...rankedTips.map(note => `• ${note.text}`)].join('\n')
 }
 
 function checkpointTiming(elapsed: number) {
