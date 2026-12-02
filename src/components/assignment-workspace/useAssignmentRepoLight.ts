@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { repoLightCommentSummary } from '@/lib/repolight-comment-summary'
+import { hasRepoLightCommentBlock, repoLightCommentSummary } from '@/lib/repolight-comment-summary'
 import { fetchJSON, fetchJSONWithCache } from '@/lib/request-cache'
 import { repoLightContextReplySchema, repoLightImportResultSchema, repoLightReportReplySchema, repoLightRunReplySchema, type RepoLightContextReply, type RepoLightReportReply, type RepoLightRunView } from '@/lib/validations/repolight'
 import type { RepositoryFeedbackImportSession } from './useTeacherStudentWorkController'
@@ -16,8 +16,9 @@ const inProgress = (run: RepoLightRunView) => ['queued','submitting','running'].
 const message = (caught: unknown) => caught instanceof Error && !caught.message.startsWith('[') ? caught.message.replaceAll('_',' ') : 'Repository review is unavailable. Try refreshing its status.'
 const post = (body: unknown): RequestInit => ({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
 
-export function useAssignmentRepoLight({classroomId,assignmentId,studentId,active,discover = false,paused,selectedRequirementId,beginImport,canDraft = true,draftAvailable = true}: {
+export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle,studentId,active,discover = false,paused,selectedRequirementId,beginImport,canDraft = true,draftAvailable = true}: {
   classroomId: string; assignmentId: string; studentId: string; active: boolean; discover?: boolean; paused: boolean; selectedRequirementId?: string
+  assignmentTitle?: string
   beginImport: () => RepositoryFeedbackImportSession
   canDraft?: boolean; draftAvailable?: boolean
 }) {
@@ -173,7 +174,7 @@ export function useAssignmentRepoLight({classroomId,assignmentId,studentId,activ
       // Legacy feedback or a fresh grading suggestion can be visible before it
       // becomes part of the stored draft that the import endpoint appends to.
       if (session.hasUnstoredDraftText) return 'draft-not-saved'
-      if (automatic && session.savedDraft.split(/\r?\n[ \t]*\r?\n/).some(paragraph => paragraph.trim() === text.trim())) {
+      if (automatic && hasRepoLightCommentBlock(session.savedDraft, text)) {
         remember()
         return 'present'
       }
@@ -219,7 +220,7 @@ export function useAssignmentRepoLight({classroomId,assignmentId,studentId,activ
           settle('Summary could not be added to this comment draft.')
           return
         }
-        const {summary,reason} = repoLightCommentSummary(reply.report)
+        const {summary,reason} = repoLightCommentSummary(reply.report, assignmentTitle)
         if (!summary) { settle(`${reason} View the report for details.`); return }
         appending.current = pendingDraft
         const outcome = await saveFeedback(reply.run,reply.report,summary.scopeKey,summary.text,true)
@@ -236,7 +237,7 @@ export function useAssignmentRepoLight({classroomId,assignmentId,studentId,activ
     }
     void addSummary()
     return () => controller.abort()
-  },[pendingDraft,run,owner,base,paused,canDraft,draftAvailable,current.checking,current.error,saveFeedback,update])
+  },[pendingDraft,run,owner,base,paused,canDraft,draftAvailable,current.checking,current.error,saveFeedback,update,assignmentTitle])
 
   return {...current,run,busy,report,reportCanImport,reportError,drafting:Boolean(pendingDraft),analyze,openReport,importFeedback,isFeedbackImported,refreshStatus:() => setRefresh(value => value + 1)}
 }

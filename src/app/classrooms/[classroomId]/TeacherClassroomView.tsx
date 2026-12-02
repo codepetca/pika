@@ -1815,6 +1815,7 @@ export function TeacherClassroomView({
   const repoBatch = useRepoLightBatchController({
     classroomId: classroom.id,
     assignmentId: selectedAssignmentId,
+    assignmentTitle: selectedAssignmentSummary?.title,
     onError: setError,
     onComplete: () => {
       setRefreshCounter(count => count + 1)

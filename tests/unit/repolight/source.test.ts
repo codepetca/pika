@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices } from '@/lib/server/assignment-repolight-source'
+import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices, hasConfirmedRepoLightSchedule } from '@/lib/server/assignment-repolight-source'
 import { sourceFixture } from './adapter-fixtures'
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`
 describe('report-only submission source', () => {
@@ -7,9 +7,18 @@ describe('report-only submission source', () => {
     const source = sourceFixture()
     const resolved = resolveAssignmentRepoLightSource(source, {})
     expect(resolved.request.githubUsername).toBeUndefined()
-    expect(resolved.request.scheduledProjectDates).toEqual(['2026-10-02'])
+    expect(resolved.request.scheduledProjectDates).toBeNull()
     expect(JSON.stringify(resolved.request)).not.toContain(uuid(5))
     expect(resolved.summary.usernameProvenance).toBe('none')
+  })
+  it('requires selected project dates and treats the old full-calendar fallback as ambiguous', () => {
+    const source = sourceFixture()
+    source.class_days.push({id:uuid(11), date:'2026-10-05', is_class_day:true})
+    const { request } = resolveAssignmentRepoLightSource(source, {analysisOptions:{scheduledProjectDates:['2026-10-05']}})
+    expect(request.scheduledProjectDates).toEqual(['2026-10-05'])
+    expect(hasConfirmedRepoLightSchedule(source, request)).toBe(true)
+    expect(hasConfirmedRepoLightSchedule(source, {...request,scheduledProjectDates:['2026-10-05','2026-10-02']})).toBe(false)
+    expect(hasConfirmedRepoLightSchedule(source, {...request,scheduledProjectDates:[]})).toBe(false)
   })
   it('honors explicitly cleared and supplied usernames and saved teacher overrides', () => {
     const source = sourceFixture(); source.artifacts[0].metadata_json = { github_login: 'saved-login', github_login_selection: 'none' }
