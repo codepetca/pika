@@ -1,6 +1,7 @@
 import { formatDayInZone } from '@/lib/contracts/repolight/engine/time'
 import { makeRepositoryTarget, normalizeGitHubLogin } from '@/lib/contracts/repolight/engine/repo'
 import type { PublicRepositoryBundle, PublicRepositoryRequest } from '@/lib/contracts/repolight/report/bundle-contract'
+import { repoLightLargeChangeCommit } from '@/lib/repolight-comment-summary'
 import type { RepoLightAssignmentSummary } from '@/lib/validations/repolight'
 import { activityHistogram } from './repolight-activity-histogram'
 
@@ -64,14 +65,26 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
 
   const coverage = limitations.length ? `Provisional · ${limitations.join(', ')}.` : null
   const legend = activity.hasUnknown ? '? means activity is unknown for that interval.' : null
-  let feedback = 'Next step · Record a separate checkpoint after you test a feature.'
+  let checkpointAdvice = 'Record a separate checkpoint after you test a feature.'
   if (complete && finished && hasFinalWindow) {
     if (commits.length >= 4 && inFinalWindow * 2 >= commits.length) {
-      feedback = 'Next step · Record a small working checkpoint earlier in the next project.'
+      checkpointAdvice = 'Record a small working checkpoint earlier in the next project.'
     } else if (daily.size <= 1) {
-      feedback = 'Next step · Save separate checkpoints when a feature first works and after you test it.'
+      checkpointAdvice = 'Save separate checkpoints when a feature first works and after you test it.'
     }
   }
+
+  const learningNotes = [checkpointAdvice]
+  // RepoLight's rules use the full contributor scope. The assignment must cover it before using those rules.
+  if (complete && finished && commits.length === facts.commits.length) {
+    if (selected.analysis.ruleFeedback.observations.some(rule => rule.ruleId === 'generic-messages' && rule.kind === 'improvement')) {
+      learningNotes.push('Name the feature or fix in each commit message.')
+    }
+    if (repoLightLargeChangeCommit(selected.analysis)) {
+      learningNotes.push('Break large changes into smaller commits you can test one at a time.')
+    }
+  }
+  const feedback = ['Learning note:', ...learningNotes.map(note => `• ${note}`)].join('\n')
 
   const timeline = [...daily].map(([date, commitCount]) => ({date, commitCount})).sort((a,b) => a.date.localeCompare(b.date))
   return {

@@ -28,9 +28,13 @@ export function hasRepoLightCommentBlock(draft: string, summary: string) {
 export function repoLightWalkthroughCommit(summary: RepoLightAssignmentSummary | null, analysis: ScopeAnalysis) {
   // The service's large-change rule compares the whole contributor scope.
   // Only use it when every included commit is within this assignment.
-  if (!summary?.timelineComplete || analysis.facts.coverage.files !== 'complete' ||
+  if (!summary?.timelineComplete ||
     summary.timeline?.reduce((count, day) => count + day.commitCount, 0) !== analysis.facts.commits.length) return
+  return repoLightLargeChangeCommit(analysis)
+}
 
+export function repoLightLargeChangeCommit(analysis: ScopeAnalysis) {
+  if (analysis.facts.coverage.files !== 'complete') return
   const evidence = analysis.ruleFeedback.observations.find(rule => rule.ruleId === 'large-change' && rule.kind === 'review_question')?.evidence[0]
   return evidence && analysis.facts.commits.find(commit => commit.sha === evidence.commitSha)
 }

@@ -22,6 +22,9 @@ const assignmentSummary = {timeline,timelineComplete:false,scopeKey:'contributor
     'Oct 13–14  ██     2',
     'Oct 15–16  █████  5',
     'Oct 17 · due',
+    '',
+    'Learning note:',
+    '• Record a separate checkpoint after you test a feature.',
   ].join('\n')}
 
 /** Fixed, synthetic wire evidence; no API, authentication or provider calls. */

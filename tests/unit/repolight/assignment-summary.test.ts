@@ -26,7 +26,29 @@ describe('assignment summary', () => {
     expect(result.text).toContain('Oct 5 · release')
     expect(result.text).toContain('Oct 17 · due')
     expect(result.text).toMatch(/^Oct 9–10\s+0$/m)
-    expect(result.text).toContain('Next step')
+    expect(result.text.split('Learning note:\n')[1]?.split('\n')).toEqual([
+      '• Record a separate checkpoint after you test a feature.',
+      '• Name the feature or fix in each commit message.',
+    ])
+  })
+  it('includes up to three actions from the matched assignment evidence', () => {
+    const f = fixture()
+    const { facts, ruleFeedback } = f.bundle.contributors[0].analysis
+    ruleFeedback.observations.push({
+      id:'rule-large-change', ruleId:'large-change', kind:'review_question', text:'Raw walkthrough prompt.',
+      evidence:[{commitSha:facts.commits[0].sha,path:null}],
+    })
+    expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning note:\n')[1]?.split('\n')).toEqual([
+      '• Record a separate checkpoint after you test a feature.',
+      '• Name the feature or fix in each commit message.',
+      '• Break large changes into smaller commits you can test one at a time.',
+    ])
+    facts.coverage.files = 'partial'
+    expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text).not.toContain('Break large changes')
+    f.assignment.released_at = '2026-10-06T04:00:00Z'
+    expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning note:\n')[1]).toBe(
+      '• Record a separate checkpoint after you test a feature.',
+    )
   })
   it('accepts a full 366-day elapsed assignment spanning 368 Toronto dates', () => {
     const f = fixture()

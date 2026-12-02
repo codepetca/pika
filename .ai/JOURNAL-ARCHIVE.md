@@ -54714,3 +54714,8 @@ The sealed replay and native service-role deletion checks passed. Local email-co
 ## 2026-11-16 — Label general assessments in Gradebook
 
 Use G-prefixed compact codes for standalone assessments and “Add general assessment” in the Gradebook menu, create dialog and Pattern Lab. The mobile inspector labels the type “General assessment.” Reuse the existing Gradebook toolbar, compact table, mobile student inspector and dialog. Teacher desktop/mobile in light/dark cover compact labels, the open menu and create form. Student Grades displays titles. The API regression test covers numbering of existing general assessments.
+
+<!-- pika-session-log-archive-batch:383028aa0c61e6ef812c2e1133c64caef0bca4a798157b0f671219f7c6427204 -->
+## 2026-11-16 — Simplify the Attendance rooms picker
+
+The teacher dialog has a This meeting picker when attendance is open. Choosing a paired room moves that meeting immediately and offers Undo move. The separate Default room picker opens on the saved default or None; Save default applies the selection to future meetings. Reused the Pattern Lab dialog and the Gradebook picker. The browser fixture covers direct moves, undo, and default changes. The component test covers retry after a rejected move.
