@@ -11,27 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-17 Shared attendance room catalog
-
-- Added signed shared-room student poster preview using the existing classroom print composition. Focused transport, authorization and component tests passed; pilot print verification pending.
-
-- Follow-up: require explicit poster check-in confirmation and filter sticker destinations by per-class eligibility; focused tests and TypeScript passed.
-
-- Implemented Pika shared Bara room selection and verified-student poster capture; focused tests and policy checks passed. Mocked Playwright room fixtures passed (6), including shared catalog desktop/mobile; authenticated UI verification unavailable without local test accounts. No publication or database changes.
-
-# Pika Session Log
-
-Rolling recent session log for AI/human handoffs. Keep this file small; full historical session history lives in `.ai/JOURNAL-ARCHIVE.md`.
-
-**Rules:**
-- Append one concise entry for meaningful work, then immediately run `node scripts/trim-session-log.mjs` in the same change.
-- Start each entry heading with a valid ISO date (`## YYYY-MM-DD ...`) so retention can identify the latest entries.
-- CI allows at most 60 entries; the trim step compacts to the latest 40 entries by default so there is headroom for future appends.
-- Use `node scripts/trim-session-log.mjs --check` to reject empty entries and verify the log is chronological and within the 60-entry cap.
-- Keep enough recent entries for weekly automations to inspect roughly the last week of work.
-- The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
-- Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
-
 ## 2026-11-17 — Audit Pika product consistency and architecture
 
 Audited b61ab87d6 in an isolated worktree with three bounded reviewers and coordinator verification. Recorded 22 findings/opportunities, 14 accepted local teacher/student captures and the proposed sequence within the existing product-experience epic; no application code, migrations or hosted systems changed. Architecture/UI/design policy checks and 13 focused files/240 tests passed. History-error scoring and silent guardian-email loss reproduced locally; image-access finding narrowed to policy parity. See docs/guidance/ui/product-experience-audit-2026-11-17.md. Implementation and full Phase 6 verification remain outstanding.
@@ -205,3 +184,7 @@ RepoLight assignment comments list up to five neutrally worded tips in priority 
 ## 2026-12-02 — Apply ratio-based RepoLight coaching in Pika
 
 The default Analyze run can give commit-subject advice with a matched in-window scope and an unreviewed baseline. Timing uses the final quarter of elapsed assignment time and chooses one tip. Gap advice requires compatible reports and confirmed project dates. Existing scoped feedback and Pika previews remain readable. Opening a stored report keeps its digest and preserves teacher edits without writing to the draft. Risk profile workspace-state.
+
+## 2026-12-02 — Keep RepoLight feedback in Comments
+
+Individual and batch analyses append their summary to the selected student's private Comments draft. The teacher can edit and send it using the same controls as grading feedback. Repository shows analysis status and can recover a saved summary without reopening a report viewer. Batch append checks its captured revision, existing summary text and unsaved grading feedback. A selected repository stays bound to its own run across status refreshes. Reuse the teacher inspector and standard comment controls. Risk profile workspace-state.

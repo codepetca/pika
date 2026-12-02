@@ -13,17 +13,6 @@
       ]
     },
     {
-      "file": "src/components/assignment-workspace/AssignmentRepositoryReport.tsx",
-      "reviewBy": "phase-3-assignments",
-      "controls": [
-        {
-          "kind": "textarea",
-          "count": 1,
-          "reason": "native-textarea"
-        }
-      ]
-    },
-    {
       "file": "src/app/__ui/TestEditSplitPattern.tsx",
       "reviewBy": "phase-3-tests",
       "controls": [

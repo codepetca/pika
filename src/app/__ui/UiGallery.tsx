@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import { Spinner } from '@/components/Spinner'
 import { AppHeader } from '@/components/AppHeader'
-import { AssignmentRepoLightPattern } from './AssignmentRepoLightPattern'
 import { RepositoryReportCleanupPattern } from './RepositoryReportCleanupPattern'
 import { ClassroomsReadRecoveryPattern } from './ClassroomsReadRecoveryPattern'
 import { ClassroomAdmissionOfferPattern } from './ClassroomAdmissionOfferPattern'
@@ -796,7 +795,6 @@ export function UiGallery({ role, assignmentControllerFixture = false, testContr
             <ModalClosePattern />
             {role === 'teacher' && <MaterialCreationPattern />}
             {role === 'teacher' && <AssignmentEditSplitPattern />}
-            {role === 'teacher' && <AssignmentRepoLightPattern />}
             {role === 'teacher' && <RepositoryReportCleanupPattern />}
             {role === 'teacher' && <TestEditSplitPattern />}
             {role === 'teacher' && <SurveyEditSplitPattern />}

@@ -2339,6 +2339,7 @@ describe('TeacherStudentWorkPanel', () => {
     fireEvent.click(await screen.findByRole('button',{name:'Analyze repository'}))
     if (draftKind !== 'saved draft') {
       await screen.findByText('Save the current comment text before adding the repository summary.')
+      expect(screen.getByRole('button',{name:'Retry adding summary'})).toBeInTheDocument()
       expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue(
         draftKind === 'legacy feedback' ? 'Legacy feedback.' : 'Fresh grading suggestion.\n\nExisting comment.',
       )
@@ -2347,71 +2348,12 @@ describe('TeacherStudentWorkPanel', () => {
     }
     await screen.findByText('Summary added to the private comment draft.')
     expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue(draft)
-    fireEvent.click(screen.getByRole('button',{name:'View report'}))
-    expect(await screen.findByRole('button',{name:'Added to comment draft'})).toBeDisabled()
-    expect(fetchMock.mock.calls.filter(([,init])=>init?.method === 'POST').map(([url])=>String(url).split('/').at(-1))).toEqual(['runs','import'])
-  })
-
-  it.each(['ready', 'access_required', 'disabled', 'not_configured', 'unavailable'])('opens repository review and explicitly appends acknowledged feedback when state is %s',async state=>{
-    const assignmentId = '10000000-0000-4000-8000-000000000001'
-    const studentId = '20000000-0000-4000-8000-000000000001'
-    const docId = '30000000-0000-4000-8000-000000000001'
-    const runId = '40000000-0000-4000-8000-000000000001'
-    const work = makeStudentWork(studentId,{graded:false,repoUrl:'https://github.com/sample-student/sky-hop',teacherFeedbackDraft:'Existing comment.'})
-    work.assignment.id = assignmentId
-    work.doc.id = docId;work.doc.assignment_id = assignmentId
-    const run = {id:runId,status:'completed',sourceCurrent:true,canAdvance:false,canImport:true,reportAvailable:true,errorCode:null,nextRetryAt:null}
-    const source = {available:true,repositoryUrl:work.doc.repo_url,githubUsername:null,usernameProvenance:'none',requirementId:null,period:null,periodDefaulted:true,notice:null}
-    const pendingImport = createDeferred<{ok:boolean;json:()=>Promise<unknown>}>()
-    ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input:RequestInfo | URL,init?:RequestInit)=>{
-      const url = String(input)
-      if (url.endsWith('/repolight/runs')) return {ok:true,json:async()=>({state,source,run})}
-      if (url.endsWith('/report')) return {ok:true,json:async()=>({run,report:{reportDigest:'a'.repeat(64),bundle:repoLightFixture.bundle}})}
-      if (url.endsWith('/import')) {
-        const body = JSON.parse(String(init?.body))
-        expect(body).toMatchObject({scopeKey:'repository',expectedDocUpdatedAt:work.doc.updated_at,expectedReportDigest:'a'.repeat(64),feedbackText:'Explicit reviewed repository text.'})
-        return pendingImport.promise
-      }
-      if (url.includes('/history')) return {ok:true,json:async()=>({history:[]})}
-      return {ok:true,json:async()=>work}
-    })
-    render(<TeacherStudentWorkPanel classroomId="classroom-1" assignmentId={assignmentId} studentId={studentId} inspectorCollapsed={false} totalWidth={1200} />)
-    const disclosure = await screen.findByRole('button',{name:'Repository'})
-    expect(disclosure).toHaveAttribute('aria-expanded','false')
-    expect((global.fetch as ReturnType<typeof vi.fn>).mock.calls.some(([url])=>String(url).includes('/repolight/'))).toBe(false)
-    fireEvent.click(disclosure)
-    if (state === 'ready') {
-      await screen.findByRole('button',{name:'Analyze repository'})
-      expect(screen.getByText('No username supplied; repository overview.')).toBeInTheDocument()
-    } else {
-      await screen.findByText('Analysis completed')
-      expect(screen.queryByRole('button',{name:'Analyze repository'})).not.toBeInTheDocument()
-    }
-    fireEvent.click(screen.getByRole('button',{name:'View report'}))
-    const dialog = await screen.findByRole('dialog',{name:'Repository report'})
-    await within(dialog).findByLabelText('Report feedback')
-    fireEvent.change(within(dialog).getByLabelText('Report view'),{target:{value:'repository'}})
-    fireEvent.change(within(dialog).getByLabelText('Report feedback'),{target:{value:'Explicit reviewed repository text.'}})
-    fireEvent.click(within(dialog).getByRole('button',{name:'Add to comment draft'}))
-    await waitFor(()=>expect(screen.getByPlaceholderText('Leave a comment...')).toBeDisabled())
-    expect(within(dialog).getByRole('button',{name:'Adding to comment draft…'})).toBeDisabled()
-    await act(async()=>{pendingImport.resolve({ok:true,json:async()=>({imported:true,replayed:false,doc:{id:docId,assignment_id:assignmentId,student_id:studentId,updated_at:'2026-10-24T20:00:00Z',teacher_feedback_draft:'Existing comment.\n\nExplicit reviewed repository text.',teacher_feedback_draft_updated_at:'2026-10-24T20:00:00Z'}})})})
-    await within(dialog).findByText('Added to the comment draft. Review it in Pika before sending.')
-    fireEvent.click(within(dialog).getAllByRole('button',{name:'Close'})[0])
-    expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue('Existing comment.\n\nExplicit reviewed repository text.')
-    fireEvent.click(screen.getByRole('button',{name:'View report'}))
-    const reopened = await screen.findByRole('dialog',{name:'Repository report'})
-    await within(reopened).findByLabelText('Report feedback')
-    fireEvent.change(within(reopened).getByLabelText('Report view'),{target:{value:'repository'}})
-    fireEvent.change(within(reopened).getByLabelText('Report feedback'),{target:{value:'Explicit reviewed repository text.'}})
-    const added = within(reopened).getByRole('button',{name:'Added to comment draft'})
-    expect(added).toBeDisabled()
-    fireEvent.click(added)
-    expect((global.fetch as ReturnType<typeof vi.fn>).mock.calls.filter(([url])=>String(url).endsWith('/import'))).toHaveLength(1)
-    fireEvent.click(within(reopened).getAllByRole('button',{name:'Close'})[0])
-    const writes = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.filter(([url,init])=>init?.method === 'POST' && !String(url).endsWith('/import'))
-    expect(writes).toHaveLength(0)
+    fireEvent.change(screen.getByPlaceholderText('Leave a comment...'),{target:{value:`${draft}\n\nTeacher edit.`}})
+    expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue(`${draft}\n\nTeacher edit.`)
+    expect(screen.queryByRole('button',{name:'View report'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog',{name:'Repository report'})).not.toBeInTheDocument()
     expect(screen.getByLabelText('Completion score')).toHaveValue(null)
+    expect(fetchMock.mock.calls.filter(([,init])=>init?.method === 'POST').map(([url])=>String(url).split('/').at(-1))).toEqual(['runs','import'])
   })
 
   it.each([
@@ -2441,7 +2383,7 @@ describe('TeacherStudentWorkPanel', () => {
     expect(screen.queryByRole('button',{name:'Analyze repository'})).not.toBeInTheDocument()
   })
 
-  it.each([true, false])('discovers a saved report without a current repository link (saved=%s)', async saved => {
+  it.each([true, false])('shows saved analysis status without a current repository link (saved=%s)', async saved => {
     const work = makeStudentWork('student-1',{graded:false})
     const run = {id:'70000000-0000-4000-8000-000000000001',status:'stale',sourceCurrent:false,canAdvance:false,canImport:false,reportAvailable:true,errorCode:null,nextRetryAt:null}
     const source = {available:false,repositoryUrl:null,githubUsername:null,usernameProvenance:'none',requirementId:null,period:null,periodDefaulted:false,notice:'repolight_repository_required'}
@@ -2454,14 +2396,12 @@ describe('TeacherStudentWorkPanel', () => {
     if (!saved) { await act(async()=>{}); expect(screen.queryByRole('button',{name:'Repository'})).not.toBeInTheDocument(); return }
     fireEvent.click(await screen.findByRole('button',{name:'Repository'}))
     expect(await screen.findByText('Analysis stale')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button',{name:'View report'}))
-    const dialog = await screen.findByRole('dialog',{name:'Repository report'})
-    expect(await within(dialog).findByLabelText('Report feedback')).toBeInTheDocument()
-    expect(within(dialog).getByRole('button',{name:'Add to comment draft'})).toBeDisabled()
+    expect(screen.queryByRole('button',{name:'View report'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Retry adding summary'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Analyze repository'})).not.toBeInTheDocument()
   })
 
-  it('offers retry after saved-report discovery fails and reveals the recovered report', async () => {
+  it('offers retry after analysis status discovery fails', async () => {
     const work = makeStudentWork('student-1',{graded:false})
     const run = {id:'70000000-0000-4000-8000-000000000001',status:'stale',sourceCurrent:false,canAdvance:false,canImport:false,reportAvailable:true,errorCode:null,nextRetryAt:null}
     const source = {available:false,repositoryUrl:null,githubUsername:null,usernameProvenance:'none',requirementId:null,period:null,periodDefaulted:false,notice:'repolight_repository_required'}
@@ -2476,7 +2416,7 @@ describe('TeacherStudentWorkPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Discovery unavailable')
     fireEvent.click(screen.getByRole('button',{name:'Refresh repository status'}))
     expect(await screen.findByText('Analysis stale')).toBeInTheDocument()
-    expect(screen.getByRole('button',{name:'View report'})).toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'View report'})).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(reads).toBeGreaterThanOrEqual(3)
   })
@@ -2507,7 +2447,7 @@ describe('TeacherStudentWorkPanel', () => {
     expect(JSON.parse(String(post[1].body)).requirementId).toBe(second)
   })
 
-  it.each(['disabled','not_configured','ready'])('keeps a cached report readable in %s read-only conditions without POSTs',async state=>{
+  it.each(['disabled','not_configured','ready'])('shows analysis status in %s read-only conditions without fetching the full report',async state=>{
     const work = makeStudentWork('student-1',{graded:false,repoUrl:'https://github.com/fixture/project'})
     const run = {id:'70000000-0000-4000-8000-000000000001',status:'completed',sourceCurrent:true,canAdvance:false,canImport:true,reportAvailable:true,errorCode:null,nextRetryAt:null}
     const source = {available:true,repositoryUrl:work.doc.repo_url,githubUsername:null,usernameProvenance:'none',requirementId:null,period:null,periodDefaulted:false,notice:null}
@@ -2517,10 +2457,9 @@ describe('TeacherStudentWorkPanel', () => {
     })
     render(<TeacherStudentWorkPanel classroomId="classroom-1" assignmentId="assignment-1" studentId="student-1" inspectorCollapsed={false} totalWidth={1200} mutationsDisabled />)
     fireEvent.click(await screen.findByRole('button',{name:'Repository'}))
-    fireEvent.click(await screen.findByRole('button',{name:'View report'}))
-    const dialog = await screen.findByRole('dialog',{name:'Repository report'})
-    expect(await within(dialog).findByLabelText('Report feedback')).toBeInTheDocument()
-    expect(within(dialog).getByRole('button',{name:'Add to comment draft'})).toBeDisabled()
+    expect(await screen.findByText('Analysis completed')).toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'View report'})).not.toBeInTheDocument()
+    expect((global.fetch as ReturnType<typeof vi.fn>).mock.calls.some(([url])=>String(url).endsWith('/report'))).toBe(false)
     expect((global.fetch as ReturnType<typeof vi.fn>).mock.calls.some(([,init])=>init?.method === 'POST')).toBe(false)
   })
 
