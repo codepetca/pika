@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { getAssignmentFeedbackDraft } from '@/lib/assignment-feedback-draft'
 import {
   buildAssignmentHistoryPreview,
   type AssignmentHistoryChange,
@@ -122,48 +123,6 @@ function parseVisibleSections(rawValue: string | null | undefined): InspectorSec
 
 function serializeVisibleSections(sections: InspectorSectionId[]): string {
   return SECTION_ORDER.filter((section) => sections.includes(section)).join(',')
-}
-
-function parseOptionalTimestamp(value: string | null | undefined) {
-  if (!value) return null
-  const parsed = Date.parse(value)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-function isFreshAiFeedbackSuggestion({
-  draftUpdatedAt,
-  suggestionUpdatedAt,
-}: {
-  draftUpdatedAt: string | null | undefined
-  suggestionUpdatedAt: string | null | undefined
-}) {
-  const draftTime = parseOptionalTimestamp(draftUpdatedAt)
-  const suggestionTime = parseOptionalTimestamp(suggestionUpdatedAt)
-
-  if (draftTime === null || suggestionTime === null) return true
-
-  return draftTime <= suggestionTime
-}
-
-function mergeFeedbackDraft(
-  baseDraft: string | null | undefined,
-  aiSuggestion: string | null | undefined,
-  timestamps?: {
-    draftUpdatedAt: string | null | undefined
-    suggestionUpdatedAt: string | null | undefined
-  },
-) {
-  const base = (baseDraft ?? '').trim()
-  const suggestion = (aiSuggestion ?? '').trim()
-
-  if (!suggestion) return { value: baseDraft ?? '', hasFreshAI: false }
-  if (timestamps && !isFreshAiFeedbackSuggestion(timestamps)) {
-    return { value: baseDraft ?? '', hasFreshAI: false }
-  }
-  if (!base) return { value: suggestion, hasFreshAI: true }
-  if (base.includes(suggestion)) return { value: baseDraft ?? base, hasFreshAI: false }
-
-  return { value: `${suggestion}\n\n${base}`, hasFreshAI: true }
 }
 
 function getInitialGradeSaveMode(doc: AssignmentDoc | null | undefined): GradeSaveMode {
@@ -545,12 +504,7 @@ export function useTeacherStudentWorkController({
     const nextScoreCompletion = doc.score_completion?.toString() ?? ''
     const nextScoreThinking = doc.score_thinking?.toString() ?? ''
     const nextScoreWorkflow = doc.score_workflow?.toString() ?? ''
-    const baseDraft = mergeBaseDraft ?? doc.teacher_feedback_draft
-      ?? (doc.feedback_returned_at || doc.returned_at ? '' : doc.feedback ?? '')
-    const mergedDraft = mergeFeedbackDraft(baseDraft, doc.ai_feedback_suggestion, {
-      draftUpdatedAt: doc.teacher_feedback_draft_updated_at,
-      suggestionUpdatedAt: doc.ai_feedback_suggested_at,
-    })
+    const mergedDraft = getAssignmentFeedbackDraft(doc, mergeBaseDraft)
 
     setScoreCompletion(nextScoreCompletion)
     setScoreThinking(nextScoreThinking)

@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FolderGit2, Image as ImageIcon, Link2 } from 'lucide-react'
-import { Button, ContentDialog, FormField, PageState, Select } from '@/ui'
+import { Button, FormField, PageState, Select } from '@/ui'
 import { RichTextViewer } from '@/components/editor'
-import { AssignmentRepositoryReport } from '@/components/assignment-workspace/AssignmentRepositoryReport'
 import { useAssignmentRepoLight } from '@/components/assignment-workspace/useAssignmentRepoLight'
 import { TeacherWorkInspector } from '@/components/assignment-workspace/TeacherWorkInspector'
 import { useTeacherStudentWorkController } from '@/components/assignment-workspace/useTeacherStudentWorkController'
@@ -343,7 +342,6 @@ export function TeacherStudentWorkPanel({
     onWorkReadStateChange?.({ classroomId, assignmentId, studentId, writesPaused })
   }, [classroomId, assignmentId, studentId, writesPaused, onWorkReadStateChange])
   const repositoryOwner = JSON.stringify([classroomId,assignmentId,studentId])
-  const [reportDialogOwner,setReportDialogOwner] = useState<string | null>(null)
   const [repositoryChoice,setRepositoryChoice] = useState<{owner:string;requirementId:string} | null>(null)
   const selectedRequirementId = repositoryChoice?.owner === repositoryOwner ? repositoryChoice.requirementId : undefined
   const repositoryCandidate = Boolean(hasMatchingOwner && data && (
@@ -355,11 +353,11 @@ export function TeacherStudentWorkPanel({
     canDraft:canImportRepositoryFeedback,draftAvailable:Boolean(data?.doc && !data.doc.returned_at && !data.doc.feedback_returned_at)})
   const repositoryReview = (repositoryCandidate || repository.run || repository.error) ? <div className="space-y-3">
     {!repository.context ? (!repository.error && <p role="status" className="text-xs text-text-muted">Loading repository review…</p>) : repository.context.state !== 'ready' ? <p className="text-xs text-text-muted">{repository.context?.state === 'disabled' ? 'Repository analysis is disabled.' : repository.context?.state === 'not_configured' ? 'Repository analysis is not configured.' : repository.context?.state === 'access_required' ? 'Repository analysis requires an eligible plan or trial.' : 'Repository review is unavailable.'}</p> : <>
-      {repository.context.source.repositoryChoices.length > 1 && repository.context.source.notice === 'repolight_requirement_required' && <FormField label="Repository source" hint="Choose the submitted repository to analyze."><Select value={selectedRequirementId || ''} disabled={repository.busy || repository.drafting || repositoryImporting || writesPaused} onChange={event => {setReportDialogOwner(null);setRepositoryChoice({owner:repositoryOwner,requirementId:event.target.value})}} options={[{value:'',label:'Choose a repository',disabled:true},...repository.context.source.repositoryChoices.map(choice => ({value:choice.requirementId,label:`${choice.label} · ${choice.repositoryUrl}`}))]} /></FormField>}
+      {repository.context.source.repositoryChoices.length > 1 && repository.context.source.notice === 'repolight_requirement_required' && <FormField label="Repository source" hint="Choose the submitted repository to analyze."><Select value={selectedRequirementId || ''} disabled={repository.busy || repository.drafting || repositoryImporting || writesPaused} onChange={event => setRepositoryChoice({owner:repositoryOwner,requirementId:event.target.value})} options={[{value:'',label:'Choose a repository',disabled:true},...repository.context.source.repositoryChoices.map(choice => ({value:choice.requirementId,label:`${choice.label} · ${choice.repositoryUrl}`}))]} /></FormField>}
       {repository.context.source.repositoryUrl && <p className="break-all text-xs text-text-muted">{repository.context.source.repositoryUrl}</p>}
       {repository.context.source.notice && <p className="text-xs text-text-muted">{repositoryNotice(repository.context.source.notice)}</p>}
       {repository.context.source.periodDefaulted && <p className="text-xs text-text-muted">The analysis period defaults to the last 60 local dates.</p>}
-      <p className="text-xs text-text-muted">{repository.context.source.githubUsername ? `Requested username: ${repository.context.source.githubUsername}` : 'No username supplied; repository overview.'}</p>
+      <p className="text-xs text-text-muted">{repository.context.source.githubUsername ? `GitHub username: ${repository.context.source.githubUsername}` : 'A matching GitHub account is needed for a student summary.'}</p>
       <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={repository.busy || repository.drafting || repository.checking || mutationsDisabled || writesPaused || !(repository.context.source.available || (repository.context.source.notice === 'repolight_requirement_required' && repository.context.source.repositoryChoices.some(choice => choice.requirementId === selectedRequirementId)))} onClick={() => {void repository.analyze()}}>Analyze repository</Button>
         <span className="self-center text-xs text-text-muted">Adds a matching summary to the private comment draft.</span>
       </div>
@@ -367,12 +365,9 @@ export function TeacherStudentWorkPanel({
     {repository.run && <p role="status" className="text-xs text-text-muted">Analysis {repository.run.status}{repository.run.errorCode ? ` · ${repository.run.errorCode.replaceAll('_',' ')}` : ''}{repository.run.nextRetryAt ? ` · retry after ${repository.run.nextRetryAt}` : ''}</p>}
     {repository.draftNotice && <p role="status" className="text-xs text-text-muted">{repository.draftNotice}</p>}
     {repository.drafting && repository.run?.status === 'completed' && <p role="status" className="text-xs text-text-muted">Adding summary when the comment draft is ready…</p>}
-    {repository.run?.reportAvailable && <Button size="sm" variant="secondary" disabled={repository.busy || !hasMatchingOwner} onClick={() => {setReportDialogOwner(repositoryOwner);void repository.openReport()}}>View report</Button>}
+    {repository.canAddSummary && <Button size="sm" variant="secondary" disabled={repository.busy || repository.checking || Boolean(repository.error) || !canImportRepositoryFeedback} onClick={repository.addSavedSummary}>{repository.shouldRetrySummary ? 'Retry adding summary' : 'Add saved summary to Comments'}</Button>}
     {repository.error && <p role="alert" className="text-xs text-danger">{repository.error}</p>}
     {repository.error && <Button size="sm" variant="ghost" disabled={repository.busy || !hasMatchingOwner} onClick={repository.refreshStatus}>Refresh repository status</Button>}
-    <ContentDialog isOpen={reportDialogOwner === repositoryOwner} onClose={() => setReportDialogOwner(null)} title="Repository report">
-      {repository.report ? <AssignmentRepositoryReport bundle={repository.report.bundle} assignmentTitle={assignmentTitle} assignmentDates={repository.report.assignmentDates} assignmentSummary={repository.report.assignmentSummary} canImport={Boolean(repository.run?.canImport && repository.run.sourceCurrent && repository.reportCanImport && canImportRepositoryFeedback && !repository.drafting && !repository.busy && !repository.checking && !repository.error)} importChecking={repository.checking || repository.busy || repository.drafting} onImportFeedback={repository.importFeedback} isFeedbackImported={repository.isFeedbackImported} importing={repositoryImporting} importError={repository.error || (repository.run && !repository.run.sourceCurrent ? 'This report belongs to an older submission. Analyze the current source before importing.' : !canImportRepositoryFeedback && !repositoryImporting ? 'Wait for your draft to save before adding feedback. Returned or changed work must be reviewed first.' : undefined)} /> : repository.reportError ? <PageState compact kind="error" title="Could not load repository report" description={repository.reportError} action={<Button size="sm" onClick={() => {void repository.openReport()}}>Try again</Button>} /> : <PageState compact kind="loading" title="Loading repository report" />}
-    </ContentDialog>
   </div> : undefined
   const workRegionRef = useRef<HTMLDivElement>(null)
   const previousInspectorEditModeRef = useRef(inspectorEditMode)

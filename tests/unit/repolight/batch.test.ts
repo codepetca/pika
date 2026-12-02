@@ -12,6 +12,12 @@ const view = (status: 'queued' | 'completed') => ({ id: runId, status, sourceCur
 const context = () => ({ state:'ready', source:{ repositoryChoices:[], available:true, repositoryUrl:'https://github.com/example/repo', githubUsername:'sample-student', usernameProvenance:'artifact', requirementId:null, period:null, periodDefaulted:false, notice:null }, run:null })
 const bundle = () => ({ ...structuredClone(wire.bundle), selection:{status:'matched',requestedGithubLogin:'sample-student',contributorId:'github-sample-student',notice:null} })
 const report = () => ({ run:view('completed'), report:{ reportDigest:'a'.repeat(64), bundle:bundle(), assignmentSummary:{scopeKey:'contributor:github-sample-student',text:'Assignment summary.',rulesVersion:'1.0.0'} } })
+const draftDoc = (studentId = firstId) => ({
+  assignment_id:assignmentId, student_id:studentId, updated_at:revision,
+  teacher_feedback_draft:'Teacher text.' as string | null, teacher_feedback_draft_updated_at:revision,
+  feedback:null as string | null, feedback_returned_at:null, returned_at:null,
+  ai_feedback_suggestion:null as string | null, ai_feedback_suggested_at:revision,
+})
 
 describe('RepoLight batch execution', () => {
   it('processes each target sequentially and imports only its own summary with its captured revision', async () => {
@@ -23,6 +29,7 @@ describe('RepoLight batch execution', () => {
       if (url.endsWith('/report')) return report()
       if (url.endsWith('/advance')) return {run:view('completed')}
       if (url.endsWith(`/${runId}`)) return {run:view('queued')}
+      if (url.endsWith(`/${id}`)) return {doc:draftDoc(id)}
       if (init.method === 'POST') return {run:view('queued')}
       return context()
     })
@@ -32,6 +39,23 @@ describe('RepoLight batch execution', () => {
     expect(requests.findIndex(r => r.url.includes(secondId))).toBeGreaterThan(requests.findIndex(r => r.url.includes(firstId) && r.url.endsWith('/import')))
     for (const item of requests.filter(r => r.url.endsWith('/import'))) expect(JSON.parse(item.init.body as string)).toMatchObject({ expectedDocUpdatedAt:revision, expectedReportDigest:'a'.repeat(64), scopeKey:'contributor:github-sample-student', feedbackText:'Sky Hop Jam\n\nAssignment summary.' })
     expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({studentId:secondId,phase:'finished',result:expect.objectContaining({status:'imported'})}))
+  })
+
+  it.each([
+    [{teacher_feedback_draft:'Teacher text.\n\nAssignment summary.'}, 'Summary already in the private comment draft.'],
+    [{teacher_feedback_draft:null, feedback:'Legacy teacher text.'}, 'Save the current comment text'],
+    [{ai_feedback_suggestion:'New grading draft.'}, 'Save the current comment text'],
+    [{updated_at:'2026-10-25T11:00:00.000Z'}, 'Student work changed'],
+  ])('keeps the draft unchanged when it has prior feedback or a changed revision (%j)',async (change,reason)=>{
+    const request = vi.fn(async(url:string,init:RequestInit)=>{
+      if (url.endsWith(`/${firstId}`)) return {doc:{...draftDoc(),...change}}
+      if (url.endsWith('/report')) return report()
+      if (init.method === 'POST') return {run:view('completed')}
+      return context()
+    })
+    const result = await executeRepoLightBatch({assignmentId,students:[students[0]],signal:new AbortController().signal,request,newId:()=>runId})
+    expect(result[0]).toMatchObject({status:'skipped',reason:expect.stringContaining(reason)})
+    expect(request.mock.calls.some(([url])=>url.endsWith('/import'))).toBe(false)
   })
   it('skips unavailable connection, ambiguous source, invalid username, and missing revision without posting', async () => {
     for (const mutate of [
@@ -69,6 +93,7 @@ describe('RepoLight batch execution', () => {
   it('does not retry an import when the captured document revision is rejected', async () => {
     const request = vi.fn(async (url:string, init:RequestInit): Promise<unknown> => {
       if (url.endsWith('/import')) throw new Error('Revision conflict')
+      if (url.endsWith(`/${firstId}`)) return {doc:draftDoc()}
       if (url.endsWith('/report')) return report()
       if (init.method === 'POST') return {run:view('completed')}
       return context()

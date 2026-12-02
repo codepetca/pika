@@ -1,5 +1,26 @@
 # RepoLight assignment review — UI change brief
 
+## 2026-12-02 decision
+
+The teacher assignment workspace uses the grading Comments panel for RepoLight
+summaries. Individual and batch Analyze append matching feedback to each
+student's private draft. Teachers edit and send it using the regular comment
+controls. The Repository section shows analysis progress and outcome. Eligible
+completed runs offer a way to add the saved summary when an earlier append could
+not be completed. Saved analysis evidence continues to support the draft flow.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Review and edit analysis text | TeacherWorkInspector Comments and its controller | reuse | Teachers already review and edit grading feedback here. |
+| Analysis progress and recovery | Repository section and standard status text and Button | reuse | Feedback about running or retrying belongs beside the Analyze action. |
+| Append feedback safely | Existing revision-checked comment import | reuse | The acknowledged append preserves teacher text and stays private. |
+
+Verify the teacher assignment inspector on desktop and mobile in light and dark.
+Check Analyze, completed append, a required retry, and the absence of a report
+dialog. The student comment surface follows the existing send flow.
+
+## Historical preparation
+
 2026-10-24 · Preparation only · Pika base `c7ff0f1f0`
 
 No UI, API, schema or shared component implementation is authorized by this brief.

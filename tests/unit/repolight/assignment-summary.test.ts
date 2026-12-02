@@ -4,7 +4,6 @@ import { repoLightReportReplySchema } from '@/lib/validations/repolight'
 import { calculateScopeFacts } from '@/lib/contracts/repolight/report/calculations'
 import { formatDayInZone } from '@/lib/contracts/repolight/engine/time'
 import { assignmentSummary } from '@/lib/server/repolight-assignment-summary'
-import { repoLightWalkthroughCommit } from '@/lib/repolight-comment-summary'
 import wire from './fixture.json'
 
 function fixture() {
@@ -53,7 +52,7 @@ describe('assignment summary', () => {
       '• Record a separate checkpoint after you test a feature.',
     )
   })
-  it('keeps a legacy lockfile walkthrough available to the teacher without using it for student coaching', () => {
+  it('leaves a stored legacy lockfile observation out of student coaching', () => {
     const f = fixture()
     const analysis = f.bundle.contributors[0].analysis
     const commit = analysis.facts.commits[0]
@@ -65,7 +64,7 @@ describe('assignment summary', () => {
     })
     const summary = assignmentSummary(f.bundle,f.request,f.assignment)
     expect(summary?.text).not.toContain('Break large changes')
-    expect(repoLightWalkthroughCommit(summary, analysis)).toBe(commit)
+    expect(analysis.ruleFeedback.observations).toContainEqual(expect.objectContaining({ruleId:'large-change'}))
   })
   it('puts consistently generic commit messages first and ranks less frequent cases below deadline concentration', () => {
     const f = fixture()
