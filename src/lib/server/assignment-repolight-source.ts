@@ -41,7 +41,7 @@ function validatedRepositoryArtifacts(source: RepoLightSource) {
 export function assignmentRepoLightRepositoryChoices(source: RepoLightSource): RepoLightRepositoryChoice[] {
   return validatedRepositoryArtifacts(source).map(entry => entry.choice)
 }
-function repoLightClassDates(source: RepoLightSource, period: {startAt:string;endAt:string;timezone:string}) {
+export function repoLightClassDates(source: RepoLightSource, period: {startAt:string;endAt:string;timezone:string}) {
   const startDay = formatDayInZone(period.startAt, period.timezone)
   const endDay = formatDayInZone(new Date(Date.parse(period.endAt) - 1).toISOString(), period.timezone)
   return [...new Set(source.class_days.filter(day => day.is_class_day && day.date >= startDay && day.date <= endDay).map(day => day.date))].sort()

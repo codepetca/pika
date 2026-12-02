@@ -1,7 +1,7 @@
 import { ApiError } from '@/lib/api-error'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { repoLightRunRowSchema, repoLightSourceResponseSchema, repoLightTargetSchema, type RepoLightRunRow, type RepoLightTarget, type BeginRepoLightRequest, type RepoLightRunView, type RepoLightContextReply } from '@/lib/validations/repolight'
-import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices, hasConfirmedRepoLightSchedule, type RepoLightSourceSummary } from './assignment-repolight-source'
+import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices, hasConfirmedRepoLightSchedule, repoLightClassDates, type RepoLightSourceSummary } from './assignment-repolight-source'
 import { parseRepoLightConfig, resolveRepoLightConnection, type RepoLightConfig } from './repolight-config'
 import { createRepoLightClient, prepareRepoLightCreate, canonicalRepoLightJson, digestRepoLightJson, RepoLightClientError } from './repolight-client'
 import type { RepoLightRpcSourceContract } from '@/types/database'
@@ -38,7 +38,7 @@ export function toRepoLightRpcJson(value: unknown): Json {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([, child]) => child !== undefined).map(([key, child]) => [key, toRepoLightRpcJson(child)]))
   throw new ApiError(503, 'repolight_invalid_storage')
 }
-export async function repoLightRpc(reply: Reply): Promise<unknown> {
+export async function repoLightRpc(reply: Reply | Awaited<Reply>): Promise<unknown> {
   const { data, error } = await reply
   if (error) {
     if (error.code === 'P2961') throw new ApiError(403, 'repolight_analysis_access_required')
@@ -127,9 +127,28 @@ export async function beginAssignmentRepoLightRun(actorId: string, target: RepoL
     if (error instanceof ManagedRepoLightError && error.code === 'repolight_managed_ineligible') throw new ApiError(403, 'repolight_analysis_access_required')
     throw new ApiError(503, 'repolight_not_configured')
   }
-  const row = parseRepoLightRun(await repoLightRpc(repoLightDatabase(deps).begin({ p_actor_id: actorId, p_assignment_id: target.assignmentId, p_student_id: target.studentId, p_request_id: input.requestId,
-    p_connection: { connectionRef: connection.connectionRef, workspaceRef: connection.workspaceRef, installationRef: connection.installationRef }, p_request: toRepoLightRpcJson(selected.request), p_expected_source: toRepoLightRpcJson(loaded.source) })), actorId, target, input.requestId)
-  if (!same(row.request_json, selected.request) || !same(row.source_json, loaded.source) || !same(row.connection_json, { connectionRef: connection.connectionRef, workspaceRef: connection.workspaceRef, installationRef: connection.installationRef })) throw new ApiError(503, 'repolight_invalid_storage')
+  const connectionBinding = { connectionRef: connection.connectionRef, workspaceRef: connection.workspaceRef, installationRef: connection.installationRef }
+  const db = repoLightDatabase(deps)
+  let request = selected.request
+  const begin = (resolved: typeof request) => db.begin({ p_actor_id: actorId, p_assignment_id: target.assignmentId, p_student_id: target.studentId, p_request_id: input.requestId,
+    p_connection: connectionBinding, p_request: toRepoLightRpcJson(resolved), p_expected_source: toRepoLightRpcJson(loaded.source) })
+  let reply = await begin(request)
+  // A lost response can prompt a replay of an intent created before the schedule default changed.
+  if (reply.error?.code === '40001' && reply.error.message === 'repolight_intent_conflict' &&
+      input.analysisOptions?.scheduledProjectDates === undefined && loaded.source.class_days.length) {
+    const saved = await readAssignmentRepoLightRun(actorId, target, input.requestId, false, deps).catch(error => {
+      if (error instanceof ApiError && [403, 404].includes(error.statusCode)) return null
+      throw error
+    })
+    const historicalRequest = { ...request, scheduledProjectDates: repoLightClassDates(loaded.source, request.period) }
+    if (saved?.source_current && !saved.detached && same(saved.source_json, loaded.source) &&
+        same(saved.connection_json, connectionBinding) && same(saved.request_json, historicalRequest)) {
+      request = saved.request_json
+      reply = await begin(request)
+    }
+  }
+  const row = parseRepoLightRun(await repoLightRpc(reply), actorId, target, input.requestId)
+  if (!same(row.request_json, request) || !same(row.source_json, loaded.source) || !same(row.connection_json, connectionBinding)) throw new ApiError(503, 'repolight_invalid_storage')
   return repoLightRunView({ ...row, analysis_access: loaded.analysis_access }, true, deps.now?.())
 }
 export async function readAssignmentRepoLightRun(actorId: string, target: RepoLightTarget, runId: string, includeReport: boolean, deps: RepoLightDependencies = {}) {

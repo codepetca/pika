@@ -4,6 +4,7 @@ import { repoLightReportReplySchema } from '@/lib/validations/repolight'
 import { calculateScopeFacts } from '@/lib/contracts/repolight/report/calculations'
 import { formatDayInZone } from '@/lib/contracts/repolight/engine/time'
 import { assignmentSummary } from '@/lib/server/repolight-assignment-summary'
+import { repoLightWalkthroughCommit } from '@/lib/repolight-comment-summary'
 import wire from './fixture.json'
 
 function fixture() {
@@ -36,6 +37,7 @@ describe('assignment summary', () => {
   it('ranks supported changes and omits suggestions outside the matched assignment evidence', () => {
     const f = fixture()
     const { facts, ruleFeedback } = f.bundle.contributors[0].analysis
+    ruleFeedback.rulesVersion = '1.2.0'
     ruleFeedback.observations.push({
       id:'rule-large-change', ruleId:'large-change', kind:'review_question', text:'Raw walkthrough prompt.',
       evidence:[{commitSha:facts.commits[0].sha,path:null}],
@@ -50,6 +52,20 @@ describe('assignment summary', () => {
     expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning notes:\n')[1]).toBe(
       '• Record a separate checkpoint after you test a feature.',
     )
+  })
+  it('keeps a legacy lockfile walkthrough available to the teacher without using it for student coaching', () => {
+    const f = fixture()
+    const analysis = f.bundle.contributors[0].analysis
+    const commit = analysis.facts.commits[0]
+    commit.additions = 280
+    commit.files = [{path:'pnpm-lock.yaml',status:'modified',additions:280,deletions:0}]
+    analysis.ruleFeedback.observations.push({
+      id:'rule-large-change', ruleId:'large-change', kind:'review_question', text:'Legacy large-change observation.',
+      evidence:[{commitSha:commit.sha,path:'pnpm-lock.yaml'}],
+    })
+    const summary = assignmentSummary(f.bundle,f.request,f.assignment)
+    expect(summary?.text).not.toContain('Break large changes')
+    expect(repoLightWalkthroughCommit(summary, analysis)).toBe(commit)
   })
   it('puts consistently generic commit messages first and ranks less frequent cases below deadline concentration', () => {
     const f = fixture()

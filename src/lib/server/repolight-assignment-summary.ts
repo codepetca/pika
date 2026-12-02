@@ -119,7 +119,7 @@ function learningFeedback({timing, analysis, subjects, projectDates}: {
       })
     }
   }
-  if (analysis && repoLightLargeChangeCommit(analysis)) {
+  if (analysis && ruleFeedback?.rulesVersion === '1.2.0' && repoLightLargeChangeCommit(analysis)) {
     notes.push({priority: 50, text: 'Break large changes into smaller commits you can test one at a time.'})
   }
 

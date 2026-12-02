@@ -110,7 +110,8 @@ activity and applicable contributor rules from the saved report. Consistently
 generic commit subjects can rank ahead of other patterns. Pika uses matched
 in-window subject counts when the complete observed history covers that scope.
 This advice is available with an unreviewed starter baseline, while timing and
-change-size advice still require the baseline review. Pika sends a project
+change-size advice still require the baseline review. Change-size coaching
+requires the 1.2.0 source-only rule. Pika sends a project
 schedule only when specific class dates are selected for the analysis. A
 historical schedule matching every eligible class date has ambiguous provenance
 and is ineligible for gap advice. Gap advice requires matching requested and
@@ -121,6 +122,9 @@ no specific recommendation.
 Pika can read scoped report rules 1.1.0 and 1.2.0 alongside legacy and current
 assignment previews. Saved report bytes and digests stay intact. Opening a
 saved report recomputes its editable preview without appending to the draft.
+An Analyze retry with omitted schedule dates can reuse the historical calendar
+default from its saved request when that run still has the same source,
+connection, and other options. The replay keeps the saved request intact.
 RepoLight's optional AI interpretation is available separately in its owner
 interface. When the
 service identifies a large change in that same assignment scope, the teacher’s

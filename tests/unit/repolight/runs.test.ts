@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: vi.fn(() => { throw new Error('No live database allowed') }) }))
 import wire from './fixture.json'
 import { sourceFixture } from './adapter-fixtures'
-import { digestRepoLightJson, prepareRepoLightCreate, RepoLightClientError, type RepoLightClient } from '@/lib/server/repolight-client'
+import { canonicalRepoLightJson, digestRepoLightJson, prepareRepoLightCreate, RepoLightClientError, type RepoLightClient } from '@/lib/server/repolight-client'
 import { beginAssignmentRepoLightRun, advanceAssignmentRepoLightRun, getAssignmentRepoLightContext, getAssignmentRepoLightReport, getAssignmentRepoLightRun, readRepoLightRequestJson, parseRepoLightRun, type RepoLightDependencies } from '@/lib/server/assignment-repolight-runs'
 import { importAssignmentRepoLightFeedback } from '@/lib/server/assignment-repolight-import'
 import { ManagedRepoLightError } from '@/lib/server/repolight-managed'
 import { calculateScopeFacts } from '@/lib/contracts/repolight/report/calculations'
 import { publicRepositoryBundleSchema } from '@/lib/contracts/repolight/report/bundle-contract'
+import { resolveAssignmentRepoLightSource } from '@/lib/server/assignment-repolight-source'
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`
 function setup() {
   const source = sourceFixture(); source.artifacts[0].url = wire.envelope.request.repositoryUrl
@@ -171,6 +172,34 @@ describe('report-only durable orchestration', () => {
     expect(JSON.stringify(args.p_connection)).not.toContain('apiKey')
     expect(args.p_request).not.toHaveProperty('studentId'); expect(args.p_request).not.toHaveProperty('githubUsername')
     expect(args.p_expected_source).toEqual(f.source)
+  })
+  it.each(['omitted schedule', 'explicit null', 'different branch'] as const)('guards a lost Analyze response across the schedule default change (%s)', async scenario => {
+    const f = setup()
+    const legacyDates = ['2026-10-02']
+    const {request} = resolveAssignmentRepoLightSource(f.source, {analysisOptions:{scheduledProjectDates:legacyDates}})
+    const prepared = prepareRepoLightCreate({...f.prepared.envelope, request})
+    Object.assign(f.row, {request_json:prepared.envelope.request, create_envelope:prepared.envelope, request_fingerprint:prepared.requestFingerprint})
+    f.database.begin.mockImplementation(async args => {
+      // Model the existing SQL exact replay check for an already accepted intent.
+      if (canonicalRepoLightJson(args.p_request) !== canonicalRepoLightJson(prepared.envelope.request)) {
+        return {data:null, error:{code:'40001',message:'repolight_intent_conflict'}} as never
+      }
+      return {data:structuredClone(f.row), error:null}
+    })
+    const analysisOptions = scenario === 'explicit null' ? {scheduledProjectDates:null}
+      : scenario === 'different branch' ? {branch:'other-branch'} : undefined
+    const retry = beginAssignmentRepoLightRun(f.actor, f.target, {requestId:f.row.id, analysisOptions}, f.deps)
+    if (scenario === 'omitted schedule') {
+      await expect(retry).resolves.toMatchObject({id:f.row.id,status:'queued'})
+      expect(f.database.begin.mock.calls.map(([args]) => args.p_request.scheduledProjectDates)).toEqual([null,legacyDates])
+      expect(f.database.begin.mock.calls.at(-1)?.[0].p_request).toEqual(prepared.envelope.request)
+      expect(f.database.read).toHaveBeenCalledWith(expect.objectContaining({p_actor_id:f.actor,p_run_id:f.row.id,p_include_report:false}))
+    } else {
+      await expect(retry).rejects.toMatchObject({statusCode:409,message:'repolight_state_changed'})
+      expect(f.database.begin).toHaveBeenCalledOnce()
+      if (scenario === 'explicit null') expect(f.database.read).not.toHaveBeenCalled()
+    }
+    expect(f.factory).not.toHaveBeenCalled()
   })
   it('claims and authorizes before submitting, and records the opaque remote ID', async () => {
     const f = setup()
