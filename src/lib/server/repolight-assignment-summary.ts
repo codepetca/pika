@@ -84,7 +84,7 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
       learningNotes.push('Break large changes into smaller commits you can test one at a time.')
     }
   }
-  const feedback = ['Learning note:', ...learningNotes.map(note => `• ${note}`)].join('\n')
+  const feedback = ['Learning notes:', ...learningNotes.map(note => `• ${note}`)].join('\n')
 
   const timeline = [...daily].map(([date, commitCount]) => ({date, commitCount})).sort((a,b) => a.date.localeCompare(b.date))
   return {

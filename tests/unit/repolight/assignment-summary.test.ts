@@ -26,7 +26,7 @@ describe('assignment summary', () => {
     expect(result.text).toContain('Oct 5 · release')
     expect(result.text).toContain('Oct 17 · due')
     expect(result.text).toMatch(/^Oct 9–10\s+0$/m)
-    expect(result.text.split('Learning note:\n')[1]?.split('\n')).toEqual([
+    expect(result.text.split('Learning notes:\n')[1]?.split('\n')).toEqual([
       '• Record a separate checkpoint after you test a feature.',
       '• Name the feature or fix in each commit message.',
     ])
@@ -38,7 +38,7 @@ describe('assignment summary', () => {
       id:'rule-large-change', ruleId:'large-change', kind:'review_question', text:'Raw walkthrough prompt.',
       evidence:[{commitSha:facts.commits[0].sha,path:null}],
     })
-    expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning note:\n')[1]?.split('\n')).toEqual([
+    expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning notes:\n')[1]?.split('\n')).toEqual([
       '• Record a separate checkpoint after you test a feature.',
       '• Name the feature or fix in each commit message.',
       '• Break large changes into smaller commits you can test one at a time.',
@@ -46,7 +46,7 @@ describe('assignment summary', () => {
     facts.coverage.files = 'partial'
     expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text).not.toContain('Break large changes')
     f.assignment.released_at = '2026-10-06T04:00:00Z'
-    expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning note:\n')[1]).toBe(
+    expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning notes:\n')[1]).toBe(
       '• Record a separate checkpoint after you test a feature.',
     )
   })

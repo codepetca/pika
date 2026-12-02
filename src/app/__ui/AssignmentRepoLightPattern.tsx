@@ -23,7 +23,7 @@ const assignmentSummary = {timeline,timelineComplete:false,scopeKey:'contributor
     'Oct 15–16  █████  5',
     'Oct 17 · due',
     '',
-    'Learning note:',
+    'Learning notes:',
     '• Record a separate checkpoint after you test a feature.',
   ].join('\n')}
 

@@ -104,7 +104,7 @@ and a blank bar. Unknown intervals use `?`. Early snapshots identify the
 observation date and show later intervals as upcoming. Bar widths share a
 single scale, with exact observed counts beside them.
 
-The preview is teacher-editable in the saved report. Its Learning note lists up
+The preview is teacher-editable in the saved report. Its Learning notes section lists up
 to three actions, using assignment activity and applicable contributor rules
 from the saved RepoLight report. RepoLight's optional AI interpretation is
 available separately in its owner interface. When the
