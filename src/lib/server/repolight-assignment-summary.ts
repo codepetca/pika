@@ -5,6 +5,9 @@ import { repoLightLargeChangeCommit } from '@/lib/repolight-comment-summary'
 import type { RepoLightAssignmentSummary } from '@/lib/validations/repolight'
 import { activityHistogram } from './repolight-activity-histogram'
 
+// Legacy 1.1.0 matched the complete stored message against these exact labels.
+const genericSubject = /^(?:update(?:s| files?)?|fix(?:es| bugs?)?|changes?|work|wip|progress|done|final|polish|stuff|test|initial commit)[.!\s]*$/i
+
 /** Uses the fingerprint-bound assignment source and the selected linked account only. */
 export function assignmentSummary(bundle: PublicRepositoryBundle, request: PublicRepositoryRequest, assignment: { released_at: string | null; due_at: string | null }, confirmedSchedule = false): RepoLightAssignmentSummary | null {
   const login = request.githubUsername && normalizeGitHubLogin(request.githubUsername)
@@ -69,6 +72,11 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
   const wholeContributorScope = commits.length === facts.commits.length
   const subjectEvidence = wholeContributorScope && facts.coverage.history === 'complete' && !undated &&
     (!bundle.context.exclusions.pathPrefixes.length || facts.coverage.files === 'complete')
+  const ruleFeedback = selected.analysis.ruleFeedback
+  let subjects = subjectEvidence && ruleFeedback.summary.messageCount === commits.length ? ruleFeedback.summary : null
+  if (subjects && ruleFeedback.rulesVersion === '1.1.0' && commits.some(commit => commit.message.includes('\n'))) {
+    subjects = { ...subjects, genericMessageCount: commits.filter(commit => genericSubject.test(commit.message.split('\n', 1)[0].trim())).length }
+  }
   const projectDates = confirmedSchedule && request.scheduledProjectDates && bundle.context.scheduledProjectDates &&
     sameList(request.scheduledProjectDates, bundle.context.scheduledProjectDates) &&
     Date.parse(period.startAt) === start && Date.parse(period.endAt) === end
@@ -78,8 +86,7 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
       ? { commits: commits.length, inFinalQuarter }
       : null,
     analysis: complete && finished && wholeContributorScope ? selected.analysis : null,
-    subjects: subjectEvidence && selected.analysis.ruleFeedback.summary.messageCount === commits.length
-      ? selected.analysis.ruleFeedback.summary : null,
+    subjects,
     projectDates,
   })
 

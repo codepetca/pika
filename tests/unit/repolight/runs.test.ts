@@ -283,9 +283,12 @@ describe('report-only durable orchestration', () => {
     fixture.context.baseline = {status:'not_supplied',reference:null}
     fixture.context.scheduledProjectDates = null
     for (const analysis of [fixture.overview,...fixture.contributors.map(entry => entry.analysis)]) {
+      // The old producer's full-message count misses this generic subject.
+      analysis.facts.commits[0].message = 'fix\n\nExplain how the start screen is initialized.'
       analysis.facts = calculateScopeFacts({...fixture.context,repositoryUrl:fixture.context.repository.url,branch:fixture.context.repository.branch,
         coverage:fixture.collectionCoverage,events:[]},analysis.facts.commits)
       analysis.ruleFeedback.rulesVersion = rulesVersion
+      if (rulesVersion === '1.2.0') analysis.ruleFeedback.summary.genericMessageCount = 5
       analysis.ruleFeedback.summary.longestScheduledGap = null
     }
     const bundle = publicRepositoryBundleSchema.parse(fixture)
@@ -296,7 +299,7 @@ describe('report-only durable orchestration', () => {
     }})
 
     const reopened = await getAssignmentRepoLightReport(f.actor,f.target,f.row.id,f.deps)
-    expect(reopened.report.assignmentSummary).toMatchObject({timelineComplete:false,text:expect.stringContaining('4 of 12 subjects (33%) matched generic labels')})
+    expect(reopened.report.assignmentSummary).toMatchObject({timelineComplete:false,text:expect.stringContaining('5 of 12 subjects (42%) matched generic labels')})
     expect(reopened.report).toMatchObject({bundle,reportDigest})
     expect(f.database.importFeedback).not.toHaveBeenCalled()
     expect(f.database.advance).not.toHaveBeenCalled()
