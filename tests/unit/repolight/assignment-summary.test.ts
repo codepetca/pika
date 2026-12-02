@@ -15,6 +15,9 @@ function fixture() {
   return { bundle, request, assignment }
 }
 
+const messageTip = (count = 4, total = 12) =>
+  `• Name the feature or fix in each commit message. ${count} of ${total} subjects (${Math.round(count / total * 100)}%) matched generic labels.`
+
 describe('assignment summary', () => {
   it('uses the matched account and assignment dates, not repository totals', () => {
     const f = fixture()
@@ -27,7 +30,7 @@ describe('assignment summary', () => {
     expect(result.text).toContain('Oct 17 · due')
     expect(result.text).toMatch(/^Oct 9–10\s+0$/m)
     expect(result.text.split('Learning notes:\n')[1]?.split('\n')).toEqual([
-      '• Name the feature or fix in each commit message.',
+      messageTip(),
     ])
   })
   it('ranks supported changes and omits suggestions outside the matched assignment evidence', () => {
@@ -39,7 +42,7 @@ describe('assignment summary', () => {
     })
     expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning notes:\n')[1]?.split('\n')).toEqual([
       '• Break large changes into smaller commits you can test one at a time.',
-      '• Name the feature or fix in each commit message.',
+      messageTip(),
     ])
     facts.coverage.files = 'partial'
     expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text).not.toContain('Break large changes')
@@ -57,13 +60,13 @@ describe('assignment summary', () => {
     ruleFeedback.summary.genericMessageCount = facts.commits.length
     const notes = () => assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning notes:\n')[1]?.split('\n')
     expect(notes()).toEqual([
-      '• Name the feature or fix in each commit message.',
+      messageTip(12, 12),
       '• Record a small working checkpoint earlier in the project.',
     ])
     ruleFeedback.summary.genericMessageCount = 4
     expect(notes()).toEqual([
       '• Record a small working checkpoint earlier in the project.',
-      '• Name the feature or fix in each commit message.',
+      messageTip(),
     ])
   })
   it('only uses a scheduled gap from the exact assignment window', () => {
@@ -77,10 +80,21 @@ describe('assignment summary', () => {
     const notes = () => assignmentSummary(f.bundle,f.request,f.assignment)?.text.split('Learning notes:\n')[1]?.split('\n')
     expect(notes()).toEqual([
       '• Choose checkpoints on scheduled project days to record changes as they develop.',
-      '• Name the feature or fix in each commit message.',
+      messageTip(),
     ])
     f.assignment.released_at = new Date(Date.parse(f.assignment.released_at) + 1).toISOString()
-    expect(notes()).toEqual(['• Name the feature or fix in each commit message.'])
+    expect(notes()).toEqual([messageTip()])
+  })
+  it('coaches on observed subjects with the default unreviewed baseline, without widening the commit scope', () => {
+    const f = fixture()
+    f.bundle.context.baseline = {status:'not_supplied',reference:null}
+    f.request.baselineReviewed = false
+    f.bundle.contributors[0].analysis.facts.metrics.commits.status = 'partial'
+    const result = assignmentSummary(f.bundle,f.request,f.assignment)
+    expect(result?.timelineComplete).toBe(false)
+    expect(result?.text).toContain(messageTip())
+    f.assignment.released_at = '2026-10-09T04:00:00Z'
+    expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text).not.toContain('matched generic labels')
   })
   it('accepts a full 366-day elapsed assignment spanning 368 Toronto dates', () => {
     const f = fixture()

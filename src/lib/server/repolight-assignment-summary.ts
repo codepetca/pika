@@ -66,11 +66,16 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
   const coverage = limitations.length ? `Provisional · ${limitations.join(', ')}.` : null
   const legend = activity.hasUnknown ? '? means activity is unknown for that interval.' : null
   // RepoLight's rules use the full contributor scope. The assignment must cover it before using those rules.
+  const wholeContributorScope = commits.length === facts.commits.length
+  const subjectEvidence = wholeContributorScope && facts.coverage.history === 'complete' && !undated &&
+    (!bundle.context.exclusions.pathPrefixes.length || facts.coverage.files === 'complete')
   const feedback = learningFeedback({
     timing: complete && finished && hasFinalWindow
       ? { commits: commits.length, activeDays: daily.size, inFinalWindow }
       : null,
-    analysis: complete && finished && commits.length === facts.commits.length ? selected.analysis : null,
+    analysis: complete && finished && wholeContributorScope ? selected.analysis : null,
+    subjects: subjectEvidence && selected.analysis.ruleFeedback.summary.messageCount === commits.length
+      ? selected.analysis.ruleFeedback.summary : null,
     scheduleMatchesAssignment: Date.parse(period.startAt) === start && Date.parse(period.endAt) === end,
   })
 
@@ -81,9 +86,10 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
   }
 }
 
-function learningFeedback({timing, analysis, scheduleMatchesAssignment}: {
+function learningFeedback({timing, analysis, subjects, scheduleMatchesAssignment}: {
   timing: {commits: number; activeDays: number; inFinalWindow: number} | null
   analysis: ScopeAnalysis | null
+  subjects: ScopeAnalysis['ruleFeedback']['summary'] | null
   scheduleMatchesAssignment: boolean
 }) {
   const notes: {priority: number; text: string}[] = []
@@ -101,12 +107,17 @@ function learningFeedback({timing, analysis, scheduleMatchesAssignment}: {
     notes.push({priority: 55, text: 'Record a checkpoint as each piece of work is ready to review.'})
   }
 
-  if (analysis && ruleFeedback && observations.some(rule => rule.ruleId === 'generic-messages' && rule.kind === 'improvement')) {
-    const { genericMessageCount, messageCount } = ruleFeedback.summary
-    const validCounts = messageCount === analysis.facts.commits.length && genericMessageCount <= messageCount
-    const allMessages = validCounts && messageCount >= 2 && genericMessageCount === messageCount
-    const mostMessages = validCounts && messageCount > 0 && genericMessageCount * 2 >= messageCount
-    notes.push({priority: allMessages ? 100 : mostMessages ? 80 : 45, text: 'Name the feature or fix in each commit message.'})
+  if (subjects) {
+    const { genericMessageCount, messageCount } = subjects
+    if (genericMessageCount > 0 && genericMessageCount <= messageCount &&
+      (genericMessageCount >= 2 || messageCount === 1) && genericMessageCount * 4 >= messageCount) {
+      const share = genericMessageCount / messageCount
+      const priority = messageCount === 1 ? 25 : share === 1 ? 100 : share >= 0.5 ? 80 : 45
+      notes.push({
+        priority,
+        text: `Name the feature or fix in each commit message. ${genericMessageCount} of ${messageCount} subjects (${Math.round(share * 100)}%) matched generic labels.`,
+      })
+    }
   }
   if (analysis && repoLightLargeChangeCommit(analysis)) {
     notes.push({priority: 50, text: 'Break large changes into smaller commits you can test one at a time.'})
