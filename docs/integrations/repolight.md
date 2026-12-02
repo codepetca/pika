@@ -95,9 +95,13 @@ The deadline is exclusive. The final window uses 24 elapsed hours, clamped to th
 assignment start for shorter assignments. Partial history, missing author dates,
 unreviewed baseline, incomplete path-exclusion evidence or a snapshot captured
 before the deadline are disclosed as provisional. Undated commits do not receive
-an invented date or percentage. The preview is teacher-editable and import remains
-an explicit separate action; it never establishes who operated an account, push
-timing, effort, or AI use. Old reports and requests remain readable.
+an invented date or percentage. The preview is teacher-editable in the saved
+report. Choosing individual or batch analysis also requests a private comment
+draft append when a summary matches the student's GitHub account and the report
+still belongs to their current submission. Individual analysis continues while
+that student's work is open, even if the Repository section is collapsed. The
+summary never establishes who operated an account, push timing, effort, or AI
+use. Old reports and requests remain readable.
 
 The teacher inspector is
 `src/components/assignment-workspace/TeacherWorkInspector.tsx`. Its Repository
@@ -313,7 +317,7 @@ credentials or server state: `run`, `report`, `busy`, `error`, `onAnalyze`,
 `onRefreshStatus`, `onOpenReport`, `onImportFeedback`. Keep selection, dirty draft
 and navigation ownership in the existing assignment controller. Ignore old-owner
 responses after student/assignment navigation. Pause/flush existing autosave
-before an explicit import, then use its acknowledged document revision.
+before a draft append, then use its acknowledged document revision.
 Display a report summary and optional evidence view with repository/contributor
 selection, coverage and fallback notices. Analyze/status/report remain teacher
 only. Student UI requires a username for repo submissions; existing sent-comment

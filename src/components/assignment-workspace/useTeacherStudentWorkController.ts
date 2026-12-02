@@ -20,6 +20,8 @@ import type { InspectorSectionId, StudentWorkData } from './types'
 export type RepositoryFeedbackAcknowledgement = Pick<AssignmentDoc, 'id' | 'assignment_id' | 'student_id' | 'updated_at' | 'teacher_feedback_draft' | 'teacher_feedback_draft_updated_at'>
 export interface RepositoryFeedbackImportSession {
   expectedDocUpdatedAt: string
+  savedDraft: string
+  hasUnstoredDraftText: boolean
   accept: (doc: RepositoryFeedbackAcknowledgement) => void
   finish: () => void
 }
@@ -1040,12 +1042,15 @@ export function useTeacherStudentWorkController({
     const epoch = ownerEpochRef.current
     const snapshot = liveSnapshotRef.current
     const revision = confirmedRevisionRef.current
+    const savedDraft = data.doc.teacher_feedback_draft ?? ''
     const token = `${owner}:${epoch}`
     const finishMutation = beginMutation()
     if (gradeAutosaveTimeoutRef.current) {window.clearTimeout(gradeAutosaveTimeoutRef.current);gradeAutosaveTimeoutRef.current = null}
     setRepositoryImportOwner(token)
     return {
       expectedDocUpdatedAt:revision,
+      savedDraft,
+      hasUnstoredDraftText:feedbackDraft !== savedDraft,
       accept(doc) {
         if (ownerRef.current !== owner || ownerEpochRef.current !== epoch || loadedOwnerRef.current !== owner || readBlockedRef.current || confirmedRevisionRef.current !== revision || liveSnapshotRef.current !== snapshot || lastSavedGradeSnapshotRef.current !== snapshot || doc.id !== data.doc!.id || doc.assignment_id !== assignmentId || doc.student_id !== studentId || typeof doc.teacher_feedback_draft !== 'string') {
           throw new Error('Student work changed while feedback was added. Your local draft is kept. Refresh and reconcile before continuing.')
@@ -1058,7 +1063,7 @@ export function useTeacherStudentWorkController({
       },
       finish() {finishMutation();setRepositoryImportOwner(current => current === token ? null : current)},
     }
-  }, [assignmentId,autoGrading,beginMutation,canDispatch,data,feedbackReturning,gradeMode,gradeSaving,mutationsDisabled,owner,scoreCompletion,scoreThinking,scoreWorkflow,studentId])
+  }, [assignmentId,autoGrading,beginMutation,canDispatch,data,feedbackDraft,feedbackReturning,gradeMode,gradeSaving,mutationsDisabled,owner,scoreCompletion,scoreThinking,scoreWorkflow,studentId])
 
   useEffect(() => {
     onGradePersistenceStateChange?.({
