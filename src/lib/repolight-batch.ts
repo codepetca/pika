@@ -1,5 +1,6 @@
 import { normalizeGitHubLogin } from '@/lib/contracts/repolight/engine/repo'
 import { normalizeGitHubLogin as normalizeStudentGitHubLogin } from '@/lib/github-repos'
+import { repoLightCommentSummary } from '@/lib/repolight-comment-summary'
 import { fetchJSON, fetchJSONWithCache } from '@/lib/request-cache'
 import { repoLightContextReplySchema, repoLightImportResultSchema, repoLightReportReplySchema, repoLightRunReplySchema } from '@/lib/validations/repolight'
 
@@ -94,12 +95,11 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
       if (results.length > index) continue
       if (run.status !== 'completed' || !run.sourceCurrent || !run.reportAvailable || !run.canImport) { finish('failed', 'Analysis failed or became stale. Open the student report for details.'); continue }
       const reply = repoLightReportReplySchema.parse(await get(`${base}/${runId}/report`))
-      const summary = reply.report.assignmentSummary
-      const selected = reply.report.bundle.selection
-      if (reply.run.id !== runId || !reply.run.sourceCurrent || !reply.run.canImport || !summary || selected.status !== 'matched' || selected.requestedGithubLogin !== login || summary.scopeKey !== `contributor:${selected.contributorId}`) { finish('skipped', 'A current matching student summary is unavailable.'); continue }
-      // The v1 summary contract expresses unavailable assignment dates/settings as this
-      // fixed rule text rather than a structured status. Do not draft that non-finding.
-      if (summary.text.startsWith('Assignment commit metrics are unavailable because ')) { finish('skipped', 'Assignment metrics are unavailable.'); continue }
+      const { summary, reason } = repoLightCommentSummary(reply.report)
+      if (reply.run.id !== runId || !reply.run.sourceCurrent || !reply.run.canImport || reply.report.bundle.selection.requestedGithubLogin !== login) {
+        finish('skipped', 'A current matching student summary is unavailable.'); continue
+      }
+      if (!summary) { finish('skipped', reason); continue }
       progress('importing')
       writeStarted = true
       const imported = repoLightImportResultSchema.parse(await post(`${base}/${runId}/import`, { requestId: newId(), scopeKey: summary.scopeKey, expectedDocUpdatedAt, expectedReportDigest: reply.report.reportDigest, feedbackText: summary.text }))

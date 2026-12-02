@@ -16,6 +16,28 @@ const args = {classroomId:'classroom',assignmentId:'assignment',studentId:'stude
 beforeEach(() => requests.read.mockReset())
 
 describe('repository feedback availability', () => {
+  it('settles a late report response without attaching it to a newer analysis',async()=>{
+    let release!: (value:unknown) => void
+    const pending = new Promise(resolve=>{release=resolve})
+    const newer = {...run,id:'40000000-0000-4000-8000-000000000002'}
+    const report = {reportDigest:'a'.repeat(64),bundle:fixture.bundle}
+    requests.read.mockResolvedValueOnce(context).mockReturnValueOnce(pending)
+      .mockResolvedValueOnce({...context,run:newer}).mockResolvedValueOnce({run:newer,report})
+    const {result}=renderHook(()=>useAssignmentRepoLight(args))
+    await waitFor(()=>expect(result.current.run?.id).toBe(run.id))
+    act(()=>{void result.current.openReport()})
+    expect(result.current.busy).toBe(true)
+    act(()=>result.current.refreshStatus())
+    await waitFor(()=>expect(result.current.run?.id).toBe(newer.id))
+    await act(async()=>release({run,report}))
+    expect(result.current.busy).toBe(false)
+    expect(result.current.report).toBeNull()
+    expect(result.current.reportError).toBe('Repository report changed. Open the current report.')
+    await act(async()=>result.current.openReport())
+    expect(result.current.report).not.toBeNull()
+    expect(result.current.reportError).toBe('')
+  })
+
   it.each(['no run','failed'] as const)('finishes a refresh with %s and never keeps stale import access', async outcome => {
     let finish!: (value: unknown) => void
     let fail!: (reason: Error) => void

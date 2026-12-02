@@ -55529,3 +55529,8 @@ Plans and billing explains the seven-day first-purchase refund window, where to 
 Migration 330 removes live classroom admission when its Pika account is deleted. Batch receipts retain their original counts and digests. Protected exclusions and unresolved classroom ownership still block deletion.
 
 The sealed replay and native service-role deletion checks passed. Local email-code signup with mock delivery, Free classroom admission, invalid and duplicate joins, stale-session rejection, and signup after deletion passed against the disposable database. Production public admission, checkout and trial signup remain closed.
+
+<!-- pika-session-log-archive-batch:88a40df2adbd067000f7848b57e1f4c7e905899804ddcd39751a598877ed330e -->
+## 2026-11-16 — Align Calendar view toggle with Today
+
+- Reused the shared Calendar action bar and segmented control shown in Pattern Lab. The visible List/Grid and Today borders now align at 26px, with 44px interactive targets. Playwright verified both roles, desktop and mobile, light and dark, both selections, and keyboard focus.

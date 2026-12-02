@@ -2295,6 +2295,61 @@ describe('TeacherStudentWorkPanel', () => {
       inspectorWidth: 50,
     })
   })
+  it.each(['saved draft','fresh suggestion','legacy feedback'])('handles the individual repository summary with %s',async draftKind=>{
+    const assignmentId = '10000000-0000-4000-8000-000000000001'
+    const studentId = '20000000-0000-4000-8000-000000000001'
+    const docId = '30000000-0000-4000-8000-000000000001'
+    const runId = '40000000-0000-4000-8000-000000000001'
+    const contributorId = 'github-sample-student'
+    const summary = {scopeKey:`contributor:${contributorId}`,text:'Record a small checkpoint earlier in the assignment.',rulesVersion:'1.0.0'}
+    const draft = `Existing comment.\n\n${summary.text}`
+    const work = makeStudentWork(studentId,{
+      graded:false,repoUrl:'https://github.com/sample-student/sky-hop',
+      teacherFeedbackDraft:draftKind === 'legacy feedback' ? null : 'Existing comment.',
+      aiFeedbackSuggestion:draftKind === 'fresh suggestion' ? 'Fresh grading suggestion.' : null,
+      aiFeedbackSuggestedAt:'2026-02-20T14:00:00Z',
+    })
+    if (draftKind === 'legacy feedback') work.doc.feedback = 'Legacy feedback.'
+    work.assignment.id = assignmentId
+    work.doc.id = docId
+    work.doc.assignment_id = assignmentId
+    const source = {available:true,repositoryUrl:work.doc.repo_url,githubUsername:'sample-student',usernameProvenance:'legacy',requirementId:null,period:null,periodDefaulted:false,notice:null}
+    const run = {id:runId,status:'completed',sourceCurrent:true,canAdvance:false,canImport:true,reportAvailable:true,errorCode:null,nextRetryAt:null}
+    const bundle = {...repoLightFixture.bundle,selection:{status:'matched',requestedGithubLogin:'sample-student',contributorId,notice:null}}
+    let started = false
+    const fetchMock = vi.mocked(global.fetch)
+    fetchMock.mockImplementation(async (input,init)=>{
+      const url = String(input)
+      const reply = (payload:unknown) => ({ok:true,json:async()=>payload}) as Response
+      if (url.endsWith('/repolight/runs')) {
+        if (init?.method === 'POST') {started = true;return reply({run})}
+        return reply({state:'ready',source,run:started ? run : null})
+      }
+      if (url.endsWith('/report')) return reply({run,report:{reportDigest:'a'.repeat(64),bundle,assignmentSummary:summary}})
+      if (url.endsWith('/import')) {
+        expect(JSON.parse(String(init?.body))).toMatchObject({scopeKey:summary.scopeKey,expectedDocUpdatedAt:work.doc.updated_at,expectedReportDigest:'a'.repeat(64),feedbackText:summary.text})
+        return reply({imported:true,replayed:false,doc:{id:docId,assignment_id:assignmentId,student_id:studentId,updated_at:'2026-10-25T12:00:00Z',teacher_feedback_draft:draft,teacher_feedback_draft_updated_at:'2026-10-25T12:00:00Z'}})
+      }
+      return reply(url.includes('/history') ? {history:[]} : work)
+    })
+    render(<TeacherStudentWorkPanel classroomId="classroom-1" assignmentId={assignmentId} studentId={studentId} inspectorCollapsed={false} totalWidth={1200} />)
+    fireEvent.click(await screen.findByRole('button',{name:'Repository'}))
+    fireEvent.click(await screen.findByRole('button',{name:'Analyze repository'}))
+    if (draftKind !== 'saved draft') {
+      await screen.findByText('Save the current comment text before adding the repository summary.')
+      expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue(
+        draftKind === 'legacy feedback' ? 'Legacy feedback.' : 'Fresh grading suggestion.\n\nExisting comment.',
+      )
+      expect(fetchMock.mock.calls.filter(([,init])=>init?.method === 'POST').map(([url])=>String(url).split('/').at(-1))).toEqual(['runs'])
+      return
+    }
+    await screen.findByText('Summary added to the private comment draft.')
+    expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue(draft)
+    fireEvent.click(screen.getByRole('button',{name:'View report'}))
+    expect(await screen.findByRole('button',{name:'Added to comment draft'})).toBeDisabled()
+    expect(fetchMock.mock.calls.filter(([,init])=>init?.method === 'POST').map(([url])=>String(url).split('/').at(-1))).toEqual(['runs','import'])
+  })
+
   it.each(['ready', 'access_required', 'disabled', 'not_configured', 'unavailable'])('opens repository review and explicitly appends acknowledged feedback when state is %s',async state=>{
     const assignmentId = '10000000-0000-4000-8000-000000000001'
     const studentId = '20000000-0000-4000-8000-000000000001'
