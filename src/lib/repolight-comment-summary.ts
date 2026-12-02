@@ -1,5 +1,5 @@
 import type { ScopeAnalysis } from '@/lib/contracts/repolight/report/bundle-contract'
-import type { RepoLightAssignmentSummary, RepoLightReportReply } from '@/lib/validations/repolight'
+import type { RepoLightReportReply } from '@/lib/validations/repolight'
 
 /** A repository overview can remain useful for review without being student-specific feedback. */
 export function repoLightCommentSummary(report: RepoLightReportReply['report'], assignmentTitle?: string) {
@@ -23,14 +23,6 @@ export function formatRepoLightAssignmentComment(text: string, assignmentTitle?:
 export function hasRepoLightCommentBlock(draft: string, summary: string) {
   const block = (value: string) => `\n\n${value.trim().replace(/\r\n/g, '\n').replace(/\n(?:[ \t]*\n)+/g, '\n\n')}\n\n`
   return block(draft).includes(block(summary))
-}
-
-export function repoLightWalkthroughCommit(summary: RepoLightAssignmentSummary | null, analysis: ScopeAnalysis) {
-  // The service's large-change rule compares the whole contributor scope.
-  // Only use it when every included commit is within this assignment.
-  if (!summary?.timelineComplete ||
-    summary.timeline?.reduce((count, day) => count + day.commitCount, 0) !== analysis.facts.commits.length) return
-  return repoLightLargeChangeCommit(analysis)
 }
 
 export function repoLightLargeChangeCommit(analysis: ScopeAnalysis) {

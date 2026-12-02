@@ -1,8 +1,17 @@
+import { z } from 'zod'
+import { getAssignmentFeedbackDraft } from '@/lib/assignment-feedback-draft'
 import { normalizeGitHubLogin } from '@/lib/contracts/repolight/engine/repo'
 import { normalizeGitHubLogin as normalizeStudentGitHubLogin } from '@/lib/github-repos'
-import { repoLightCommentSummary } from '@/lib/repolight-comment-summary'
+import { hasRepoLightCommentBlock, repoLightCommentSummary } from '@/lib/repolight-comment-summary'
 import { fetchJSON, fetchJSONWithCache } from '@/lib/request-cache'
 import { repoLightContextReplySchema, repoLightImportResultSchema, repoLightReportReplySchema, repoLightRunReplySchema } from '@/lib/validations/repolight'
+import { contextualAssignmentStudentDetailDocSchema } from '@/lib/validations/contextual-assignment-student-detail-read'
+
+const draftReplySchema = z.object({doc: contextualAssignmentStudentDetailDocSchema.pick({
+  assignment_id:true, student_id:true, updated_at:true, teacher_feedback_draft:true,
+  teacher_feedback_draft_updated_at:true, feedback:true, feedback_returned_at:true,
+  returned_at:true, ai_feedback_suggestion:true, ai_feedback_suggested_at:true,
+}).strip().nullable()})
 
 export type RepoLightBatchStudent = { studentId: string; expectedDocUpdatedAt: string | null }
 export type RepoLightBatchResult = { studentId: string; status: 'imported' | 'skipped' | 'failed' | 'cancelled'; reason: string }
@@ -59,7 +68,8 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
     seen.add(studentId)
     if (!expectedDocUpdatedAt || !Number.isFinite(Date.parse(expectedDocUpdatedAt))) { finish('skipped', 'The student work revision is unavailable.'); continue }
     const studentSignal = AbortSignal.any([signal, AbortSignal.timeout(180_000)])
-    const base = `/api/teacher/assignments/${encodeURIComponent(assignmentId)}/students/${encodeURIComponent(studentId)}/repolight/runs`
+    const studentWorkUrl = `/api/teacher/assignments/${encodeURIComponent(assignmentId)}/students/${encodeURIComponent(studentId)}`
+    const base = `${studentWorkUrl}/repolight/runs`
     const get = (url: string) => request(url, { method: 'GET', cache: 'no-store', signal: studentSignal })
     const post = (url: string, body: unknown) => request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: studentSignal })
     let writeStarted = false
@@ -70,7 +80,7 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
       if (context.state !== 'ready') { finish('skipped', 'RepoLight is unavailable for this teacher.'); continue }
       if (!context.source.available || !context.source.repositoryUrl) { finish('skipped', 'A single eligible repository is required.'); continue }
       if (!login || !normalizeStudentGitHubLogin(context.source.githubUsername)) { finish('skipped', 'A valid GitHub username is required.'); continue }
-      if (context.run && ['queued', 'submitting', 'running'].includes(context.run.status)) { finish('skipped', 'An analysis is already in progress; open the student report to continue it.'); continue }
+      if (context.run && ['queued', 'submitting', 'running'].includes(context.run.status)) { finish('skipped', 'An analysis is already in progress. Open Repository in the student’s work to continue it.'); continue }
       progress('analyzing')
       writeStarted = true
       let run = repoLightRunReplySchema.parse(await post(base, { requestId: newId(), ...(context.source.requirementId ? { requirementId: context.source.requirementId } : {}) })).run
@@ -81,7 +91,7 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
       let pollDelay = 2000
       while (['queued', 'submitting', 'running'].includes(run.status)) {
         if (studentSignal.aborted) throw new DOMException('Cancelled', 'AbortError')
-        if (++polls > 90 || now() >= deadline) { finish('failed', 'Analysis is still running. Open the student report to continue it.'); break }
+        if (++polls > 90 || now() >= deadline) { finish('failed', 'Analysis is still running. Open Repository in the student’s work to continue it.'); break }
         await wait(pollDelay, studentSignal)
         pollDelay = Math.min(15_000, Math.round(pollDelay * 1.5))
         run = repoLightRunReplySchema.parse(await get(`${base}/${runId}`)).run
@@ -94,13 +104,25 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
         }
       }
       if (results.length > index) continue
-      if (run.status !== 'completed' || !run.sourceCurrent || !run.reportAvailable || !run.canImport) { finish('failed', 'Analysis failed or became stale. Open the student report for details.'); continue }
+      if (run.status !== 'completed' || !run.sourceCurrent || !run.reportAvailable || !run.canImport) { finish('failed', 'Analysis failed or the submission changed. Check Repository in the student’s work.'); continue }
       const reply = repoLightReportReplySchema.parse(await get(`${base}/${runId}/report`))
       const { summary, reason } = repoLightCommentSummary(reply.report, assignmentTitle)
       if (reply.run.id !== runId || !reply.run.sourceCurrent || !reply.run.canImport || reply.report.bundle.selection.requestedGithubLogin !== login) {
         finish('skipped', 'A current matching student summary is unavailable.'); continue
       }
       if (!summary) { finish('skipped', reason); continue }
+      const {doc} = draftReplySchema.parse(await get(studentWorkUrl))
+      if (!doc || doc.assignment_id !== assignmentId || doc.student_id !== studentId ||
+          Date.parse(doc.updated_at) !== Date.parse(expectedDocUpdatedAt) || doc.returned_at || doc.feedback_returned_at) {
+        finish('skipped', 'Student work changed. Open Comments to review the draft.'); continue
+      }
+      const storedDraft = doc.teacher_feedback_draft ?? ''
+      if (getAssignmentFeedbackDraft(doc).value !== storedDraft) {
+        finish('skipped', 'Save the current comment text before adding the repository summary.'); continue
+      }
+      if (hasRepoLightCommentBlock(storedDraft, summary.text)) {
+        finish('skipped', 'Summary already in the private comment draft.'); continue
+      }
       progress('importing')
       writeStarted = true
       const imported = repoLightImportResultSchema.parse(await post(`${base}/${runId}/import`, { requestId: newId(), scopeKey: summary.scopeKey, expectedDocUpdatedAt, expectedReportDigest: reply.report.reportDigest, feedbackText: summary.text }))
@@ -109,7 +131,7 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
       finish('imported', 'Added to the private comment draft.')
     } catch {
       if (signal.aborted) finish('cancelled', writeStarted ? 'Stopped during a request. Check this student before retrying.' : 'Stopped. Check this student before retrying.')
-      else finish('failed', writeStarted ? 'Request outcome is uncertain. Check this student before retrying.' : 'Could not complete this student. Open their repository review for details.')
+      else finish('failed', writeStarted ? 'Request outcome is uncertain. Check this student before retrying.' : 'Could not complete this student. Check Repository in their work.')
     }
   }
   return results

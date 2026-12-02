@@ -104,7 +104,7 @@ and a blank bar. Unknown intervals use `?`. Early snapshots identify the
 observation date and show later intervals as upcoming. Bar widths share a
 single scale, with exact observed counts beside them.
 
-The preview is teacher-editable in the saved report. Its Learning notes section
+Teachers edit the appended summary in the student's private Comments draft. Its Learning notes section
 lists up to five neutral, actionable tips in priority order, based on assignment
 activity and applicable contributor rules from the saved report. Consistently
 generic commit subjects can rank ahead of other patterns. Pika uses matched
@@ -119,18 +119,15 @@ reported project dates and the scoped 1.2.0 rule for an internal gap. Pika
 selects one timing tip, and uses a general checkpoint tip when evidence supports
 no specific recommendation.
 
-Pika can read scoped report rules 1.1.0 and 1.2.0 alongside legacy and current
-assignment previews. Saved report bytes and digests stay intact. Opening a
-saved report recomputes its editable preview without appending to the draft.
+Pika derives the comment summary from saved scoped report rules 1.1.0 or
+1.2.0. Saved report bytes and digests stay intact. Viewing analysis status
+alone leaves the draft untouched.
 An Analyze retry with omitted schedule dates can reuse the historical calendar
 default from its saved request when that run still has the same source,
 connection, and other options. The replay keeps the saved request intact.
-RepoLight's optional AI interpretation is available separately in its owner
-interface. When the
-service identifies a large change in that same assignment scope, the teacher’s
-report links the commit and suggests a short walkthrough. Choosing individual
-or batch analysis also requests a private comment
-draft append when a summary matches the student's GitHub account and the report
+RepoLight's owner interface includes detailed evidence and optional AI
+interpretation. Choosing individual or batch analysis requests a private
+comment draft append when a summary matches the student's GitHub account and the report
 still belongs to their current submission. Individual analysis continues while
 that student's work is open, even if the Repository section is collapsed. The
 summary never establishes who operated an account, push timing, effort, or AI
@@ -138,8 +135,10 @@ use. Old reports and requests remain readable.
 
 The teacher inspector is
 `src/components/assignment-workspace/TeacherWorkInspector.tsx`. Its Repository
-section opens the summary first, with contributor selection and detailed evidence
-behind View evidence. The approved reuse/extend decisions are in
+section shows status and can add an eligible saved summary after an interruption.
+Batch analysis checks that the captured draft revision is current and skips text
+that is already in the draft or would replace unsaved grading feedback. Teachers review,
+edit, and send the text through the regular Comments panel. The UI decisions are in
 `docs/guidance/ui/repolight-change-brief.md`; cleanup dialogs have a separate
 `repolight-cleanup-change-brief.md`. Repository reports remain separate from
 repository marking and the old AI grading flow.
