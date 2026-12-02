@@ -41,6 +41,21 @@ function validatedRepositoryArtifacts(source: RepoLightSource) {
 export function assignmentRepoLightRepositoryChoices(source: RepoLightSource): RepoLightRepositoryChoice[] {
   return validatedRepositoryArtifacts(source).map(entry => entry.choice)
 }
+function repoLightClassDates(source: RepoLightSource, period: {startAt:string;endAt:string;timezone:string}) {
+  const startDay = formatDayInZone(period.startAt, period.timezone)
+  const endDay = formatDayInZone(new Date(Date.parse(period.endAt) - 1).toISOString(), period.timezone)
+  return [...new Set(source.class_days.filter(day => day.is_class_day && day.date >= startDay && day.date <= endDay).map(day => day.date))].sort()
+}
+
+export function hasConfirmedRepoLightSchedule(source: RepoLightSource, request: {period:{startAt:string;endAt:string;timezone:string};scheduledProjectDates:string[] | null}) {
+  if (!request.scheduledProjectDates?.length) return false
+  const saved = [...new Set(request.scheduledProjectDates)].sort()
+  const classDays = new Set(repoLightClassDates(source, request.period))
+  // Older runs inferred this exact list from the calendar. Their saved requests
+  // cannot distinguish that fallback from a teacher selecting every class day.
+  return saved.length < classDays.size && saved.every(date => classDays.has(date))
+}
+
 export function resolveAssignmentRepoLightSource(raw: RepoLightSource, input: Partial<BeginRepoLightRequest>, now = new Date()) {
   const source = raw
   const options = input.analysisOptions
@@ -71,11 +86,13 @@ export function resolveAssignmentRepoLightSource(raw: RepoLightSource, input: Pa
   const fallback = periodFromDates(first.toISOString().slice(0, 10), today, 'America/Toronto')
   const period = options?.period || (source.assignment.released_at && source.assignment.due_at
     ? { startAt: source.assignment.released_at, endAt: source.assignment.due_at, timezone: 'America/Toronto' as const } : fallback)
-  const startDay = formatDayInZone(period.startAt, 'America/Toronto'), endDay = formatDayInZone(new Date(Date.parse(period.endAt) - 1).toISOString(), 'America/Toronto')
-  const configuredDates = [...new Set(source.class_days.filter(day => day.is_class_day && day.date >= startDay && day.date <= endDay).map(day => day.date))].sort()
-  if (options?.scheduledProjectDates?.some(day => !configuredDates.includes(day))) throw new ApiError(400, 'repolight_schedule_unavailable')
+  const scheduledDates = options?.scheduledProjectDates ?? null
+  if (scheduledDates) {
+    const configuredDates = new Set(repoLightClassDates(source, period))
+    if (scheduledDates.some(day => !configuredDates.has(day))) throw new ApiError(400, 'repolight_schedule_unavailable')
+  }
   const request = publicRepositoryRequestSchema.parse({ repositoryUrl, branch: options?.branch ?? 'main', ...(username ? { githubUsername: username } : {}), period,
-    scheduledProjectDates: options?.scheduledProjectDates === null ? null : options?.scheduledProjectDates ? [...new Set(options.scheduledProjectDates)].sort() : source.class_days.length ? configuredDates : null,
+    scheduledProjectDates: scheduledDates && [...new Set(scheduledDates)].sort(),
     baselineReviewed: options?.baselineReviewed ?? false,
     exclusions: options?.exclusions ? { commitShas: [...new Set(options.exclusions.commitShas)].sort(), pathPrefixes: [...new Set(options.exclusions.pathPrefixes)].sort(), botLogins: [...new Set(options.exclusions.botLogins)].sort() } : { commitShas: [], pathPrefixes: [], botLogins: [] },
   })

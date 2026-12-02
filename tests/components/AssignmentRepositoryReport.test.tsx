@@ -98,6 +98,20 @@ describe('AssignmentRepositoryReport',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Restore rule draft'}))
     expect(text()).toBe('Assignment-specific summary.')
   })
+  it('keeps edits when reopening the same saved report with newly derived notes', async()=>{
+    const bundle = fixture(false,true)
+    const onImportFeedback = vi.fn().mockResolvedValue(undefined)
+    const report = (summary:string) => <AssignmentRepositoryReport bundle={bundle} assignmentSummary={{
+      scopeKey:'contributor:alice',text:summary,rulesVersion:'1.0.0',
+    }} canImport onImportFeedback={onImportFeedback} />
+    const {rerender} = render(report('Earlier generated notes'))
+    fireEvent.change(screen.getByLabelText('Report feedback'),{target:{value:'Teacher-edited feedback\n\nKeep your checkpoint example.'}})
+    rerender(report('Newly derived ratio-based notes'))
+    expect(text()).toBe('Teacher-edited feedback\n\nKeep your checkpoint example.')
+    expect(onImportFeedback).not.toHaveBeenCalled()
+    await act(async () => {fireEvent.click(screen.getByRole('button',{name:'Add to comment draft'}))})
+    expect(onImportFeedback).toHaveBeenCalledExactlyOnceWith('contributor:alice','Teacher-edited feedback\n\nKeep your checkpoint example.')
+  })
   it('shows a linked walkthrough in the matched teacher report without adding it to the draft',()=>{
     const commitSha = '1'.repeat(40)
     const bundle = fixture(false,true)

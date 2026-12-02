@@ -6,6 +6,8 @@ import { digestRepoLightJson, prepareRepoLightCreate, RepoLightClientError, type
 import { beginAssignmentRepoLightRun, advanceAssignmentRepoLightRun, getAssignmentRepoLightContext, getAssignmentRepoLightReport, getAssignmentRepoLightRun, readRepoLightRequestJson, parseRepoLightRun, type RepoLightDependencies } from '@/lib/server/assignment-repolight-runs'
 import { importAssignmentRepoLightFeedback } from '@/lib/server/assignment-repolight-import'
 import { ManagedRepoLightError } from '@/lib/server/repolight-managed'
+import { calculateScopeFacts } from '@/lib/contracts/repolight/report/calculations'
+import { publicRepositoryBundleSchema } from '@/lib/contracts/repolight/report/bundle-contract'
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`
 function setup() {
   const source = sourceFixture(); source.artifacts[0].url = wire.envelope.request.repositoryUrl
@@ -230,6 +232,46 @@ describe('report-only durable orchestration', () => {
     expect(output.report.assignmentDates).toEqual({releasedAt:new Date(f.source.assignment.released_at!).toISOString(),dueAt:new Date(f.source.assignment.due_at!).toISOString()})
     expect(output.report.bundle).toEqual(bundle)
     expect(output.report.reportDigest).toBe(digestRepoLightJson(bundle))
+  })
+  it.each(['1.1.0','1.2.0'] as const)('keeps a default Analyze report readable with scoped feedback %s', async rulesVersion => {
+    const f = setup()
+    f.source.assignment.released_at = wire.bundle.context.period.startAt
+    f.source.assignment.due_at = wire.bundle.context.period.endAt
+    f.source.artifacts[0].metadata_json.github_login = 'sample-student'
+    const sourceRevisionRef = digestRepoLightJson(f.source)
+    f.database.begin.mockImplementation(async args => {
+      const prepared = prepareRepoLightCreate({...wire.envelope, request:args.p_request,
+        clientBinding:{...wire.envelope.clientBinding,sourceRevisionRef}})
+      Object.assign(f.row,{source_json:f.source,source_fingerprint:sourceRevisionRef,request_json:prepared.envelope.request,
+        create_envelope:prepared.envelope,request_fingerprint:prepared.requestFingerprint})
+      return {data:structuredClone(f.row),error:null}
+    })
+    await beginAssignmentRepoLightRun(f.actor,f.target,{requestId:f.row.id},f.deps)
+    expect(f.row.request_json).toMatchObject({baselineReviewed:false,scheduledProjectDates:null,githubUsername:'sample-student'})
+
+    const fixture = publicRepositoryBundleSchema.parse(structuredClone(wire.bundle))
+    fixture.selection = {status:'matched',requestedGithubLogin:'sample-student',contributorId:'github-sample-student',notice:null}
+    fixture.context.baseline = {status:'not_supplied',reference:null}
+    fixture.context.scheduledProjectDates = null
+    for (const analysis of [fixture.overview,...fixture.contributors.map(entry => entry.analysis)]) {
+      analysis.facts = calculateScopeFacts({...fixture.context,repositoryUrl:fixture.context.repository.url,branch:fixture.context.repository.branch,
+        coverage:fixture.collectionCoverage,events:[]},analysis.facts.commits)
+      analysis.ruleFeedback.rulesVersion = rulesVersion
+      analysis.ruleFeedback.summary.longestScheduledGap = null
+    }
+    const bundle = publicRepositoryBundleSchema.parse(fixture)
+    const reportDigest = digestRepoLightJson(bundle)
+    Object.assign(f.row,{status:'completed',analysis_id:bundle.bundleRef,report:{
+      schemaVersion:'1.0',analysisId:bundle.bundleRef,reportRef:bundle.bundleRef,requestFingerprint:f.row.request_fingerprint,
+      clientBinding:f.row.create_envelope.clientBinding,reportDigest,bundle,
+    }})
+
+    const reopened = await getAssignmentRepoLightReport(f.actor,f.target,f.row.id,f.deps)
+    expect(reopened.report.assignmentSummary).toMatchObject({timelineComplete:false,text:expect.stringContaining('4 of 12 subjects (33%) matched generic labels')})
+    expect(reopened.report).toMatchObject({bundle,reportDigest})
+    expect(f.database.importFeedback).not.toHaveBeenCalled()
+    expect(f.database.advance).not.toHaveBeenCalled()
+    expect(f.factory).not.toHaveBeenCalled()
   })
   it('keeps an unavailable source safe in context and performs no external attestation', async () => {
     const f = setup(); f.source.artifacts = []

@@ -1,7 +1,7 @@
 import { ApiError } from '@/lib/api-error'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { repoLightRunRowSchema, repoLightSourceResponseSchema, repoLightTargetSchema, type RepoLightRunRow, type RepoLightTarget, type BeginRepoLightRequest, type RepoLightRunView, type RepoLightContextReply } from '@/lib/validations/repolight'
-import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices, type RepoLightSourceSummary } from './assignment-repolight-source'
+import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices, hasConfirmedRepoLightSchedule, type RepoLightSourceSummary } from './assignment-repolight-source'
 import { parseRepoLightConfig, resolveRepoLightConnection, type RepoLightConfig } from './repolight-config'
 import { createRepoLightClient, prepareRepoLightCreate, canonicalRepoLightJson, digestRepoLightJson, RepoLightClientError } from './repolight-client'
 import type { RepoLightRpcSourceContract } from '@/types/database'
@@ -147,7 +147,8 @@ export async function getAssignmentRepoLightReport(actorId: string, target: Repo
   const result = row.report
   if (!result || !row.analysis_id) throw new ApiError(404, 'repolight_report_unavailable')
   if (result.analysisId !== row.analysis_id || result.requestFingerprint !== row.request_fingerprint || !same(result.clientBinding, row.create_envelope.clientBinding) || digestRepoLightJson(result.bundle) !== result.reportDigest) throw new ApiError(503, 'repolight_invalid_storage')
-  const summary = row.source_current && !row.detached ? assignmentSummary(result.bundle, row.request_json, row.source_json.assignment) : null
+  const summary = row.source_current && !row.detached ? assignmentSummary(result.bundle, row.request_json, row.source_json.assignment,
+    hasConfirmedRepoLightSchedule(row.source_json, row.request_json)) : null
   const assignmentDate = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null
   const assignmentDates = { releasedAt: assignmentDate(row.source_json.assignment.released_at), dueAt: assignmentDate(row.source_json.assignment.due_at) }
   return { run: repoLightRunView(row, row.source_current!, deps.now?.()), report: { reportDigest: result.reportDigest, bundle: result.bundle, assignmentSummary: summary, ...(summary ? { assignmentDates } : {}) } }

@@ -8,7 +8,7 @@ import fixture from '../../../tests/unit/repolight/fixture.json'
 
 const bundle = publicRepositoryBundleSchema.parse({...fixture.bundle, selection:{status:'matched',requestedGithubLogin:'sample-student',contributorId:'github-sample-student',notice:null}})
 const timeline = bundle.contributors.find(row => row.contributor.id === 'github-sample-student')!.analysis.facts.timeline.map(({date,commitCount}) => ({date,commitCount}))
-const assignmentSummary = {timeline,timelineComplete:false,scopeKey:'contributor:github-sample-student',rulesVersion:'1.0.0' as const,
+const assignmentSummary = {timeline,timelineComplete:false,scopeKey:'contributor:github-sample-student',rulesVersion:'1.1.0' as const,
   text:[
     '• 12 observed commits across 6 days',
     '• First observed checkpoint 9h 22m after release',
@@ -24,7 +24,7 @@ const assignmentSummary = {timeline,timelineComplete:false,scopeKey:'contributor
     'Oct 17 · due',
     '',
     'Learning notes:',
-    '• Record a separate checkpoint after you test a feature.',
+    '• Name the feature or fix in each commit message. 4 of 12 subjects (33%) matched generic labels.',
   ].join('\n')}
 
 /** Fixed, synthetic wire evidence; no API, authentication or provider calls. */
