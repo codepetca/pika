@@ -11,6 +11,7 @@ export type RepoLightBatchProgress = { studentId: string; index: number; total: 
 type Request = (url: string, init: RequestInit) => Promise<unknown>
 type Options = {
   assignmentId: string
+  assignmentTitle?: string
   students: RepoLightBatchStudent[]
   signal: AbortSignal
   onProgress?: (progress: RepoLightBatchProgress) => void
@@ -38,7 +39,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
  * An interrupted or failed POST is not retried: the teacher must reconcile it individually.
  */
 export async function executeRepoLightBatch(options: Options): Promise<RepoLightBatchResult[]> {
-  const { assignmentId, students, signal, onProgress } = options
+  const { assignmentId, assignmentTitle, students, signal, onProgress } = options
   const request = options.request ?? defaultRequest
   const wait = options.sleep ?? sleep
   const newId = options.newId ?? (() => crypto.randomUUID())
@@ -95,7 +96,7 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
       if (results.length > index) continue
       if (run.status !== 'completed' || !run.sourceCurrent || !run.reportAvailable || !run.canImport) { finish('failed', 'Analysis failed or became stale. Open the student report for details.'); continue }
       const reply = repoLightReportReplySchema.parse(await get(`${base}/${runId}/report`))
-      const { summary, reason } = repoLightCommentSummary(reply.report)
+      const { summary, reason } = repoLightCommentSummary(reply.report, assignmentTitle)
       if (reply.run.id !== runId || !reply.run.sourceCurrent || !reply.run.canImport || reply.report.bundle.selection.requestedGithubLogin !== login) {
         finish('skipped', 'A current matching student summary is unavailable.'); continue
       }

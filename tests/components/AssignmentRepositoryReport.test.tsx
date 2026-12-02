@@ -98,6 +98,22 @@ describe('AssignmentRepositoryReport',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Restore rule draft'}))
     expect(text()).toBe('Assignment-specific summary.')
   })
+  it('shows a linked walkthrough in the matched teacher report without adding it to the draft',()=>{
+    const commitSha = '1'.repeat(40)
+    const bundle = fixture(false,true)
+    bundle.contributors[0].analysis.ruleFeedback.observations.push({id:'large',ruleId:'large-change',kind:'review_question',text:'One large change.',evidence:[{commitSha,path:null}]})
+    const summary = {scopeKey:'contributor:alice',text:'• 1 commit across 1 day',rulesVersion:'1.0.0' as const,timelineComplete:true,timeline:[{date:'2026-10-20',commitCount:1}]}
+    const report = (assignmentSummary:typeof summary) => <AssignmentRepositoryReport bundle={bundle} assignmentTitle="Coin Game Jam" assignmentSummary={assignmentSummary} canImport onImportFeedback={vi.fn()} />
+    const {rerender} = render(report(summary))
+    const review = screen.getByRole('region',{name:'Suggested walkthrough'})
+    expect(within(review).getByRole('link',{name:'commit 1111111'})).toHaveAttribute('href',`https://github.com/fixture/project/commit/${commitSha}`)
+    expect(text()).toBe('Coin Game Jam\n\n• 1 commit across 1 day')
+    choose('repository')
+    expect(screen.queryByRole('region',{name:'Suggested walkthrough'})).not.toBeInTheDocument()
+    choose('contributor:alice')
+    rerender(report({...summary,timeline:[]}))
+    expect(screen.queryByRole('region',{name:'Suggested walkthrough'})).not.toBeInTheDocument()
+  })
   it('starts on overview, exposes contributor kinds and switches local scopes without collection',()=>{
     const fetchMock = vi.fn();vi.stubGlobal('fetch',fetchMock)
     render(<AssignmentRepositoryReport bundle={fixture()} canImport onImportFeedback={vi.fn()} />)

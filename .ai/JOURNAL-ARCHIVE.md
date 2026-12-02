@@ -54709,3 +54709,8 @@ The sealed replay and native service-role deletion checks passed. Local email-co
 ## 2026-11-16 — Align Calendar view toggle with Today
 
 - Reused the shared Calendar action bar and segmented control shown in Pattern Lab. The visible List/Grid and Today borders now align at 26px, with 44px interactive targets. Playwright verified both roles, desktop and mobile, light and dark, both selections, and keyboard focus.
+
+<!-- pika-session-log-archive-batch:19da8671be822c608e12a088e999a0ffe34e2cca5304d1d2e0e1e0d44f27a927 -->
+## 2026-11-16 — Label general assessments in Gradebook
+
+Use G-prefixed compact codes for standalone assessments and “Add general assessment” in the Gradebook menu, create dialog and Pattern Lab. The mobile inspector labels the type “General assessment.” Reuse the existing Gradebook toolbar, compact table, mobile student inspector and dialog. Teacher desktop/mobile in light/dark cover compact labels, the open menu and create form. Student Grades displays titles. The API regression test covers numbering of existing general assessments.

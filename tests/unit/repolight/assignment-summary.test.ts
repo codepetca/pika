@@ -20,11 +20,13 @@ describe('assignment summary', () => {
     const f = fixture()
     const result = assignmentSummary(f.bundle, f.request, f.assignment)!
     expect(result.scopeKey).toBe('contributor:github-sample-student')
-    expect(result.text).toContain('12 included commits')
-    expect(result.text).toContain('9.37 hours after release')
-    expect(result.text).toContain('3 of 12 (25%)')
-    expect(result.text).toContain('These figures describe recorded commit author timestamps')
-    expect(result.text).not.toMatch(/review the exclusions|descriptive commit messages/i)
+    expect(result.text).toContain('• 12 commits across 6 days')
+    expect(result.text).toContain('• First checkpoint 9h 22m after release')
+    expect(result.text).toContain('• 3 of 12 commits (25%) in the final 24 hours')
+    expect(result.text).toContain('Oct 5 · release')
+    expect(result.text).toContain('Oct 17 · due')
+    expect(result.text).toMatch(/^Oct 9–10\s+0$/m)
+    expect(result.text).toContain('Next step')
   })
   it('accepts a full 366-day elapsed assignment spanning 368 Toronto dates', () => {
     const f = fixture()
@@ -66,15 +68,15 @@ describe('assignment summary', () => {
   it('gives checkpoint advice only for reliable concentrated evidence', () => {
     const f = fixture(); const facts = f.bundle.contributors[0].analysis.facts
     facts.commits = facts.commits.map((commit, index) => ({...commit, authoredAt:index < 6 ? '2026-10-16T12:00:00Z' : '2026-10-10T12:00:00Z'}))
-    expect(assignmentSummary(f.bundle,f.request,f.assignment)!.text).toContain('consider recording checkpoints earlier')
+    expect(assignmentSummary(f.bundle,f.request,f.assignment)!.text).toContain('Record a small working checkpoint earlier')
     facts.coverage.history = 'partial'
     const provisional = assignmentSummary(f.bundle,f.request,f.assignment)!.text
-    expect(provisional).toContain('provisional')
-    expect(provisional).not.toContain('consider recording checkpoints earlier')
+    expect(provisional).toContain('Provisional')
+    expect(provisional).not.toContain('Record a small working checkpoint earlier')
     expect(provisional).not.toMatch(/review the exclusions|descriptive commit messages/i)
     facts.coverage.history = 'complete'
     facts.commits = facts.commits.slice(0,3)
-    expect(assignmentSummary(f.bundle,f.request,f.assignment)!.text).not.toContain('consider recording checkpoints earlier')
+    expect(assignmentSummary(f.bundle,f.request,f.assignment)!.text).not.toContain('Record a small working checkpoint earlier')
   })
   it('never attributes an unmatched, unrequested, or mismatched account', () => {
     const f = fixture()
@@ -96,9 +98,10 @@ describe('assignment summary', () => {
     f.bundle.context.baseline.status = 'not_supplied'
     f.request.baselineReviewed = false
     const text = assignmentSummary(f.bundle, f.request, f.assignment)!.text
-    expect(text).toContain('provisional'); expect(text).toContain('undated'); expect(text).toContain('share is unavailable')
-    expect(text).toContain('snapshot before the deadline'); expect(text).toContain('starter baseline')
-    expect(text).not.toContain('consider recording checkpoints earlier')
+    expect(text).toContain('Provisional'); expect(text).toContain('undated')
+    expect(text).toContain('Activity through Oct 5'); expect(text).toContain('starter baseline')
+    expect(text).not.toContain('final 24 hours')
+    expect(text).not.toContain('Record a small working checkpoint earlier')
   })
   it('clamps the final window and uses half-open instants through DST', () => {
     const f = fixture(); const facts = f.bundle.contributors[0].analysis.facts
@@ -108,8 +111,10 @@ describe('assignment summary', () => {
     f.bundle.context.snapshot.capturedAt = '2026-11-01T08:00:00Z'
     facts.commits = [ {...facts.commits[0],authoredAt:f.assignment.released_at}, {...facts.commits[1],authoredAt:f.assignment.due_at} ]
     const text = assignmentSummary(f.bundle, f.request, f.assignment)!.text
-    expect(text).toContain('1 of 1 (100%)'); expect(text).toContain('shorter than 24 hours')
-    expect(text).not.toContain('consider recording checkpoints earlier')
+    expect(text).toContain('1 commit across 1 day')
+    expect(text).toContain('• First checkpoint at release')
+    expect(text).not.toContain('final 24 hours')
+    expect(text).not.toContain('Record a small working checkpoint earlier')
   })
   it('filters to the assignment and counts the final window start but not the deadline', () => {
     const f = fixture(); const facts = f.bundle.contributors[0].analysis.facts
@@ -117,7 +122,7 @@ describe('assignment summary', () => {
     const at = (index:number, authoredAt:string) => ({...facts.commits[index],authoredAt})
     facts.commits = [at(0,'2026-10-09T04:00:00Z'),at(1,'2026-10-10T04:00:00Z'),at(2,'2026-10-14T04:00:00Z'),at(3,'2026-10-15T04:00:00Z')]
     const result = assignmentSummary(f.bundle, f.request, f.assignment)!
-    expect(result.text).toContain('2 included commits'); expect(result.text).toContain('1 of 2 (50%)')
+    expect(result.text).toContain('2 commits across 2 days'); expect(result.text).toContain('1 of 2 commits (50%)')
     expect(result.timeline).toEqual([{date:'2026-10-10',commitCount:1},{date:'2026-10-14',commitCount:1}])
     expect(result.timelineComplete).toBe(true)
     f.bundle.context.snapshot.capturedAt = f.assignment.released_at
@@ -127,11 +132,30 @@ describe('assignment summary', () => {
     const f = fixture(); const facts = f.bundle.contributors[0].analysis.facts
     facts.commits = []
     const empty = assignmentSummary(f.bundle, f.request, f.assignment)!.text
-    expect(empty).toContain('0 included commits')
-    expect(empty).not.toContain('consider recording checkpoints earlier')
+    expect(empty).toContain('0 commits across 0 days')
+    expect(empty).not.toContain('First checkpoint')
     facts.metrics.commits.status = 'unavailable'
     expect(assignmentSummary(f.bundle, f.request, f.assignment)!.text).toContain('commit history is unavailable')
     f.request.exclusions.commitShas = ['a'.repeat(40)]
     expect(assignmentSummary(f.bundle, f.request, f.assignment)!.text).toContain('report settings do not match')
+  })
+  it('leaves empty bars blank and shows only the real date for the final shorter interval', () => {
+    const f = fixture()
+    f.assignment.due_at = '2026-10-16T04:00:00Z'
+    const text = assignmentSummary(f.bundle, f.request, f.assignment)!.text
+    expect(text).toMatch(/^Oct 9–10\s+0$/m)
+    expect(text).toMatch(/^Oct 15\s+██\s+2$/m)
+    expect(text).toContain('Oct 16 · due')
+    expect(text).not.toContain('partial bin')
+  })
+  it('distinguishes completed, unknown and future bins and excludes future-dated commits', () => {
+    const f = fixture()
+    f.bundle.context.snapshot.capturedAt = '2026-10-11T14:00:00Z'
+    const summary = assignmentSummary(f.bundle, f.request, f.assignment)!
+    expect(summary.timeline?.map(point => point.date)).toEqual(['2026-10-05','2026-10-06','2026-10-08'])
+    expect(summary.text).toContain('Activity through Oct 11')
+    expect(summary.text).toMatch(/^Oct 11–12\s+\?$/m)
+    expect(summary.text).toMatch(/^Oct 13–14\s+Upcoming$/m)
+    expect(summary.text).toContain('author dates after the snapshot')
   })
 })

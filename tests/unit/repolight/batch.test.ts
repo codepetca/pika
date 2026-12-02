@@ -27,10 +27,10 @@ describe('RepoLight batch execution', () => {
       return context()
     })
     const onProgress = vi.fn()
-    const out = await executeRepoLightBatch({ assignmentId, students, signal:new AbortController().signal, request, onProgress, sleep:async () => {}, newId:() => runId })
+    const out = await executeRepoLightBatch({ assignmentId, assignmentTitle:'Sky Hop Jam', students, signal:new AbortController().signal, request, onProgress, sleep:async () => {}, newId:() => runId })
     expect(out.map(x => x.status)).toEqual(['imported','imported'])
     expect(requests.findIndex(r => r.url.includes(secondId))).toBeGreaterThan(requests.findIndex(r => r.url.includes(firstId) && r.url.endsWith('/import')))
-    for (const item of requests.filter(r => r.url.endsWith('/import'))) expect(JSON.parse(item.init.body as string)).toMatchObject({ expectedDocUpdatedAt:revision, expectedReportDigest:'a'.repeat(64), scopeKey:'contributor:github-sample-student', feedbackText:'Assignment summary.' })
+    for (const item of requests.filter(r => r.url.endsWith('/import'))) expect(JSON.parse(item.init.body as string)).toMatchObject({ expectedDocUpdatedAt:revision, expectedReportDigest:'a'.repeat(64), scopeKey:'contributor:github-sample-student', feedbackText:'Sky Hop Jam\n\nAssignment summary.' })
     expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({studentId:secondId,phase:'finished',result:expect.objectContaining({status:'imported'})}))
   })
   it('skips unavailable connection, ambiguous source, invalid username, and missing revision without posting', async () => {

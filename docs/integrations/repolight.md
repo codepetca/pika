@@ -94,9 +94,22 @@ assignment dates and insufficient period coverage produce an unavailable draft.
 The deadline is exclusive. The final window uses 24 elapsed hours, clamped to the
 assignment start for shorter assignments. Partial history, missing author dates,
 unreviewed baseline, incomplete path-exclusion evidence or a snapshot captured
-before the deadline are disclosed as provisional. Undated commits do not receive
-an invented date or percentage. The preview is teacher-editable in the saved
-report. Choosing individual or batch analysis also requests a private comment
+before the deadline qualify the reported evidence. Undated commits do not receive
+an invented date or percentage. The comment uses the assignment name, short
+activity points, and a plain-text histogram grouped by Toronto calendar dates
+from release to due. Groups aim for four to eight equal-width intervals, with
+weekly or multiweek groups for windows of at least four weeks. The final row
+shows its actual date range. Confirmed empty intervals show a count of zero
+and a blank bar. Unknown intervals use `?`. Early snapshots identify the
+observation date and show later intervals as upcoming. Bar widths share a
+single scale, with exact observed counts beside them.
+
+The preview is teacher-editable in the saved report and includes one concrete
+workflow improvement. A completed review with reliable evidence can tailor it
+to the observed pattern. When the
+service identifies a large change in that same assignment scope, the teacher’s
+report links the commit and suggests a short walkthrough. Choosing individual
+or batch analysis also requests a private comment
 draft append when a summary matches the student's GitHub account and the report
 still belongs to their current submission. Individual analysis continues while
 that student's work is open, even if the Repository section is collapsed. The

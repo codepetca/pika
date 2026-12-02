@@ -224,7 +224,9 @@ describe('report-only durable orchestration', () => {
     Object.assign(f.row,{source_json:f.source,source_fingerprint:sourceDigest,request_json:prepared.envelope.request,create_envelope:prepared.envelope,request_fingerprint:prepared.requestFingerprint,status:'completed',analysis_id:bundle.bundleRef,
       report:{schemaVersion:'1.0',analysisId:bundle.bundleRef,reportRef:bundle.bundleRef,requestFingerprint:prepared.requestFingerprint,clientBinding:prepared.envelope.clientBinding,reportDigest:digestRepoLightJson(bundle),bundle}})
     const output = await getAssignmentRepoLightReport(f.actor,f.target,f.row.id,f.deps)
-    expect(output.report.assignmentSummary).toMatchObject({scopeKey:'contributor:github-sample-student',text:expect.stringContaining('12 included commits')})
+    expect(output.report.assignmentSummary).toMatchObject({scopeKey:'contributor:github-sample-student',timelineComplete:false,
+      text:expect.stringContaining('• 12 observed commits across 6 days')})
+    expect(output.report.assignmentSummary?.text).toContain('• Activity through Oct 16')
     expect(output.report.assignmentDates).toEqual({releasedAt:new Date(f.source.assignment.released_at!).toISOString(),dueAt:new Date(f.source.assignment.due_at!).toISOString()})
     expect(output.report.bundle).toEqual(bundle)
     expect(output.report.reportDigest).toBe(digestRepoLightJson(bundle))
