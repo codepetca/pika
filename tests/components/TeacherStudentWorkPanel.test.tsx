@@ -2301,8 +2301,7 @@ describe('TeacherStudentWorkPanel', () => {
     const docId = '30000000-0000-4000-8000-000000000001'
     const runId = '40000000-0000-4000-8000-000000000001'
     const contributorId = 'github-sample-student'
-    const summary = {scopeKey:`contributor:${contributorId}`,text:'Record a small checkpoint earlier in the assignment.',rulesVersion:'1.0.0'}
-    const draft = `Existing comment.\n\n${summary.text}`
+    const summary = {scopeKey:`contributor:${contributorId}`,text:'• 1 commit across 1 day\n\nOct 5 · release\nOct 5  █  1\nOct 5 · due',rulesVersion:'1.0.0'}
     const work = makeStudentWork(studentId,{
       graded:false,repoUrl:'https://github.com/sample-student/sky-hop',
       teacherFeedbackDraft:draftKind === 'legacy feedback' ? null : 'Existing comment.',
@@ -2311,6 +2310,9 @@ describe('TeacherStudentWorkPanel', () => {
     })
     if (draftKind === 'legacy feedback') work.doc.feedback = 'Legacy feedback.'
     work.assignment.id = assignmentId
+    work.assignment.title = 'Sky Hop Jam'
+    const comment = `Sky Hop Jam\n\n${summary.text}`
+    const draft = `Existing comment.\n\n${comment}`
     work.doc.id = docId
     work.doc.assignment_id = assignmentId
     const source = {available:true,repositoryUrl:work.doc.repo_url,githubUsername:'sample-student',usernameProvenance:'legacy',requirementId:null,period:null,periodDefaulted:false,notice:null}
@@ -2327,7 +2329,7 @@ describe('TeacherStudentWorkPanel', () => {
       }
       if (url.endsWith('/report')) return reply({run,report:{reportDigest:'a'.repeat(64),bundle,assignmentSummary:summary}})
       if (url.endsWith('/import')) {
-        expect(JSON.parse(String(init?.body))).toMatchObject({scopeKey:summary.scopeKey,expectedDocUpdatedAt:work.doc.updated_at,expectedReportDigest:'a'.repeat(64),feedbackText:summary.text})
+        expect(JSON.parse(String(init?.body))).toMatchObject({scopeKey:summary.scopeKey,expectedDocUpdatedAt:work.doc.updated_at,expectedReportDigest:'a'.repeat(64),feedbackText:comment})
         return reply({imported:true,replayed:false,doc:{id:docId,assignment_id:assignmentId,student_id:studentId,updated_at:'2026-10-25T12:00:00Z',teacher_feedback_draft:draft,teacher_feedback_draft_updated_at:'2026-10-25T12:00:00Z'}})
       }
       return reply(url.includes('/history') ? {history:[]} : work)

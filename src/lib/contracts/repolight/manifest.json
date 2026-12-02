@@ -1,16 +1,16 @@
 {
   "sourceRepository": "codepetca/repolight",
-  "sourceRevision": "776d795c92e4d86f994a80e846996b5924e60906",
+  "sourceRevision": "ccfa4d248ef1a22fdd996471f4a6f9b211b94caa",
   "sourceState": "committed",
   "transformVersion": 1,
   "files": [
     {
       "sourcePath": "src/lib/report/bundle-contract.ts",
       "targetPath": "report/bundle-contract.ts",
-      "sourceSha256": "80dc3cfc4af750cb538ff44aa0083fd08e35c2620fafb5922de69ad266f298e4",
-      "parentSourceSha256": "80dc3cfc4af750cb538ff44aa0083fd08e35c2620fafb5922de69ad266f298e4",
+      "sourceSha256": "7744a8c7fec4647a6bbefd5b2128971e128fdda66a23ab7c3095aa0a43e497f0",
+      "parentSourceSha256": "7744a8c7fec4647a6bbefd5b2128971e128fdda66a23ab7c3095aa0a43e497f0",
       "modifiedFromParent": false,
-      "transformedSha256": "b506ae367b66478d9eda8ebfbc3fd9b8e1abba70a17bfb82ffee6461cd94b0d0"
+      "transformedSha256": "e994f46fc5870a8936866978f0beb33abe7f2afc290c49141e0957adfa17e817"
     },
     {
       "sourcePath": "src/lib/report/contract.ts",

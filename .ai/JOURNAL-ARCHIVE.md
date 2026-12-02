@@ -55534,3 +55534,27 @@ The sealed replay and native service-role deletion checks passed. Local email-co
 ## 2026-11-16 — Align Calendar view toggle with Today
 
 - Reused the shared Calendar action bar and segmented control shown in Pattern Lab. The visible List/Grid and Today borders now align at 26px, with 44px interactive targets. Playwright verified both roles, desktop and mobile, light and dark, both selections, and keyboard focus.
+
+<!-- pika-session-log-archive-batch:19da8671be822c608e12a088e999a0ffe34e2cca5304d1d2e0e1e0d44f27a927 -->
+## 2026-11-16 — Label general assessments in Gradebook
+
+Use G-prefixed compact codes for standalone assessments and “Add general assessment” in the Gradebook menu, create dialog and Pattern Lab. The mobile inspector labels the type “General assessment.” Reuse the existing Gradebook toolbar, compact table, mobile student inspector and dialog. Teacher desktop/mobile in light/dark cover compact labels, the open menu and create form. Student Grades displays titles. The API regression test covers numbering of existing general assessments.
+
+<!-- pika-session-log-archive-batch:383028aa0c61e6ef812c2e1133c64caef0bca4a798157b0f671219f7c6427204 -->
+## 2026-11-16 — Simplify the Attendance rooms picker
+
+The teacher dialog has a This meeting picker when attendance is open. Choosing a paired room moves that meeting immediately and offers Undo move. The separate Default room picker opens on the saved default or None; Save default applies the selection to future meetings. Reused the Pattern Lab dialog and the Gradebook picker. The browser fixture covers direct moves, undo, and default changes. The component test covers retry after a rejected move.
+
+<!-- pika-session-log-archive-batch:e2f1e7ddde8df2a1eac7b4010c707eec0216043e4be67799bf0b748b1290138e -->
+## 2026-11-16 — Limit WorkOS email code requests
+
+WorkOS signup, sign-in, and resend share limits of five code requests per normalized email and 90 per client per hour. The existing database limiter runs before WorkOS issues a code or Brevo sends it. A disposable PostgreSQL check returned five successful responses followed by HTTP 429, with five WorkOS and five stubbed email calls.
+
+Production public admission, checkout, and trial signup are closed. The launch alert check found no Vercel or Cloudflare monitor for signup delivery or admission failures. Brevo did not return a transactional webhook.
+
+<!-- pika-session-log-archive-batch:f0aa83b0133bc3e730437597591e3d39f4c71d7c5711ffbebb1818a7baaa609b -->
+## 2026-11-16 — Prepare classroom launch alerts
+
+Report unexpected signup code issuance, email delivery, and admission registry failures with separate diagnostics and category-only requests to a protected Cloudflare Worker. A Durable Object groups repeats and retries delivery through an independent mail provider.
+
+The Codepet operations inbox is already verified in Cloudflare. Live alert delivery needs a sending domain and a canary. The root domain uses iCloud mail. Public admission, checkout, and trial signup are closed.

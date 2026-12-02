@@ -18,9 +18,10 @@ function emptyState(owner: string): State {
 }
 
 /** Own one repository batch for exactly one classroom and assignment. */
-export function useRepoLightBatchController({ classroomId, assignmentId, onComplete, onError }: {
+export function useRepoLightBatchController({ classroomId, assignmentId, assignmentTitle, onComplete, onError }: {
   classroomId: string
   assignmentId: string | null
+  assignmentTitle?: string
   onComplete: () => void
   onError: (message: string) => void
 }) {
@@ -50,6 +51,7 @@ export function useRepoLightBatchController({ classroomId, assignmentId, onCompl
     try {
       const results = await executeRepoLightBatch({
         assignmentId,
+        assignmentTitle,
         students: students.map(({ studentId, expectedDocUpdatedAt }) => ({ studentId, expectedDocUpdatedAt })),
         signal: controller.signal,
         onProgress: progress => {

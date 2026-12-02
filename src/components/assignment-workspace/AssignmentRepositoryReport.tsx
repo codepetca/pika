@@ -4,11 +4,14 @@ import { useState, type ReactNode } from 'react'
 import { Button, DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeaderCell, DataTableRow, FormField, Input, PageState, Select } from '@/ui'
 import type { ContributorDescriptor, PublicRepositoryBundle, ScopeFacts } from '@/lib/contracts/repolight/report/bundle-contract'
 import { formatDayInZone } from '@/lib/contracts/repolight/engine/time'
+import { formatRepoLightAssignmentComment, repoLightWalkthroughCommit } from '@/lib/repolight-comment-summary'
+import type { RepoLightAssignmentSummary } from '@/lib/validations/repolight'
 
 export interface AssignmentRepositoryReportProps {
   bundle: PublicRepositoryBundle
+  assignmentTitle?: string
   assignmentDates?: {releasedAt: string | null; dueAt: string | null}
-  assignmentSummary?: {scopeKey: string; text: string; rulesVersion: '1.0.0'; timeline?: {date:string; commitCount:number}[]; timelineComplete?: boolean} | null
+  assignmentSummary?: RepoLightAssignmentSummary | null
   canImport: boolean
   importChecking?: boolean
   onImportFeedback: (scopeKey: string, text: string) => Promise<void>
@@ -27,7 +30,7 @@ const readable = (value: string) => value.replaceAll('_', ' ')
 const focusRegion = 'min-w-0 overflow-x-auto rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 const linkStyle = 'break-all text-primary underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary'
 
-function RepositoryReportView({bundle,assignmentDates,assignmentSummary,canImport,importChecking = false,onImportFeedback,importing = false,importError = '',isFeedbackImported}: AssignmentRepositoryReportProps) {
+function RepositoryReportView({bundle,assignmentTitle,assignmentDates,assignmentSummary,canImport,importChecking = false,onImportFeedback,importing = false,importError = '',isFeedbackImported}: AssignmentRepositoryReportProps) {
   const [scope,setScope] = useState(bundle.selection.status === 'matched' && bundle.selection.contributorId ? `contributor:${bundle.selection.contributorId}` : 'repository')
   const [evidence,setEvidence] = useState(false)
   const [drafts,setDrafts] = useState<Record<string,string>>({})
@@ -38,7 +41,9 @@ function RepositoryReportView({bundle,assignmentDates,assignmentSummary,canImpor
   const analysis = selected?.analysis || bundle.overview
   const facts = analysis.facts
   const label = selected?.contributor.label || 'Repository overview'
-  const ruleDraft = assignmentSummary?.scopeKey === scope && bundle.selection.status === 'matched' && `contributor:${bundle.selection.contributorId}` === scope ? assignmentSummary.text : analysis.ruleFeedback.feedbackDraft
+  const matchedSummary = assignmentSummary?.scopeKey === scope && bundle.selection.status === 'matched' && `contributor:${bundle.selection.contributorId}` === scope ? assignmentSummary : null
+  const ruleDraft = matchedSummary ? formatRepoLightAssignmentComment(matchedSummary.text, assignmentTitle) : analysis.ruleFeedback.feedbackDraft
+  const reviewCommit = repoLightWalkthroughCommit(matchedSummary, analysis)
   const feedback = drafts[scope] ?? ruleDraft
   const unknown = selected?.contributor.kind === 'unknown_author'
   const status = messages[scope]
@@ -89,6 +94,10 @@ function RepositoryReportView({bundle,assignmentDates,assignmentSummary,canImpor
         {bundle.context.baseline.status !== 'applied' && <p>Starter history has not been reviewed; inherited changes may remain in counts.</p>}
         <p>Commit time is not push time. Activity counts do not establish effort, attendance, understanding or AI authorship.</p>
       </section>
+      {reviewCommit && <section className="space-y-1" aria-label="Suggested walkthrough">
+        <h4 className="font-semibold">Suggested walkthrough</h4>
+        <p>Ask the student to explain the main change in <a className={linkStyle} href={`${bundle.context.repository.url}/commit/${reviewCommit.sha}`} target="_blank" rel="noreferrer">commit {reviewCommit.sha.slice(0,7)}</a> and show one small test or demo that verifies it.</p>
+      </section>}
       <section className="space-y-3" aria-label="Feedback preview"><h4 className="font-semibold">Feedback preview</h4>
         <FormField label="Report feedback" hint={`Preview for ${label}. Appends this preview to the Pika comment draft, preserving its existing text. Nothing is sent to the student.`}>
           <textarea value={feedback} onChange={event => editFeedback(event.target.value)} rows={7} maxLength={20000} className="min-h-control w-full resize-y rounded-control border border-border bg-surface px-3 py-2 text-text-default focus:outline-none focus-visible:ring-foundation focus-visible:ring-focus" />
