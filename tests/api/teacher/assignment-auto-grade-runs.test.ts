@@ -26,7 +26,7 @@ vi.mock('@/lib/server/assignment-ai-grading-runs', () => ({
 }))
 
 import { GET } from '@/app/api/teacher/assignments/[id]/auto-grade-runs/[runId]/route'
-import { POST } from '@/app/api/teacher/assignments/[id]/auto-grade-runs/[runId]/tick/route'
+import { maxDuration, POST } from '@/app/api/teacher/assignments/[id]/auto-grade-runs/[runId]/tick/route'
 
 describe('assignment auto-grade run routes', () => {
   beforeEach(() => {
@@ -125,5 +125,15 @@ describe('assignment auto-grade run routes', () => {
       assignmentId: 'assignment-1',
       runId: 'run-1',
     })
+  })
+
+  it('leaves time to persist after provider attempts and keeps the lease past the route deadline', async () => {
+    const { ASSIGNMENT_AI_GRADING_PROVIDER_BUDGET_MS, ASSIGNMENT_AI_GRADING_LEASE_SECONDS } =
+      await vi.importActual<typeof import('@/lib/server/assignment-ai-grading-runs')>(
+        '@/lib/server/assignment-ai-grading-runs',
+      )
+
+    expect(maxDuration * 1000 - ASSIGNMENT_AI_GRADING_PROVIDER_BUDGET_MS).toBeGreaterThanOrEqual(30_000)
+    expect(ASSIGNMENT_AI_GRADING_LEASE_SECONDS).toBeGreaterThan(maxDuration)
   })
 })

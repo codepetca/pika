@@ -330,7 +330,8 @@ function buildTickHarness(opts: {
       Object.assign(items[0], { status: 'failed' })
       return { data: { ...run }, error: null }
     }
-    if (fn === 'finalize_assignment_ai_grading_item_and_settle_usage_v1') {
+    if (fn === 'finalize_assignment_ai_grading_item_and_settle_usage_v1'
+      || (fn === 'finalize_assignment_ai_grading_item_with_provenance_atomic' && args.p_item_status === 'completed')) {
       if (opts.upsertError) return { data: null, error: opts.upsertError }
       Object.assign(items[0], { status: 'completed', attempt_count: args.p_attempt_count })
       return { data: { docs: [{ id: 'doc-1', assignment_id: 'assignment-1', student_id: 'student-1',
@@ -1315,6 +1316,50 @@ describe('createOrResumeAssignmentAiGradingRun', () => {
       )
     } finally {
       process.env.DEEPSEEK_API_KEY = originalApiKey
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('allows a 60-second OpenAI attempt and caps the next attempt at the tick deadline', async () => {
+    vi.stubEnv('PIKA_AI_GRADING_PROVIDER', 'openai')
+    vi.stubEnv('OPENAI_API_KEY', 'test-key')
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    mockLoadClassroomAiSanitizationContext.mockImplementationOnce(async () => {
+      clock.mockReturnValue(170_000)
+      return { students: [], initialsMap: {} }
+    })
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(async () => {
+        clock.mockReturnValue(210_000)
+        return Response.json({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } })
+      })
+      .mockResolvedValueOnce(Response.json({
+        output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({
+          score_completion: 8, score_thinking: 7, score_workflow: 4, feedback: 'Clear explanation.',
+        }) }] }],
+      }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    try {
+      const harness = buildTickHarness({
+        skipReason: null,
+        assignmentDoc: {
+          id: 'doc-1', student_id: 'student-1',
+          content: { type: 'doc', content: [{ type: 'paragraph', content: [{
+            type: 'text', text: 'Synthetic resubmission: I completed the work and added examples to explain my reasoning.',
+          }] }] },
+          feedback: null, authenticity_score: null, updated_at: '2026-04-21T12:00:00.000Z',
+        },
+        upsertError: null,
+      })
+      const result = await tickAssignmentAiGradingRun({ assignmentId: 'assignment-1', runId: 'run-1' })
+
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(timeout.mock.calls).toEqual([[60_000], [30_000]])
+      expect(harness.items[0]).toMatchObject({ status: 'completed', attempt_count: 1 })
+      expect(result.run).toMatchObject({ status: 'completed', completed_count: 1 })
+    } finally {
       vi.unstubAllGlobals()
     }
   })
