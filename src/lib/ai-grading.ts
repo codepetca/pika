@@ -297,6 +297,7 @@ export async function gradeStudentWork(opts: {
   studentWork: TiptapContent
   submissionArtifacts?: AssignmentArtifact[]
   requestTimeoutMs?: number
+  deadlineMs?: number
   telemetry?: AssignmentGradingTelemetryContext
   sanitizationContext?: AiSanitizationContext | null
 }): Promise<GradeResult> {
@@ -312,6 +313,7 @@ export async function gradeStudentWork(opts: {
     version: PIKA_ASSIGNMENT_POLICY_VERSION,
     model: request.model,
     requestTimeoutMs: opts.requestTimeoutMs,
+    deadlineMs: opts.deadlineMs,
     reasoningEffort: 'medium' as const,
   }
   try {

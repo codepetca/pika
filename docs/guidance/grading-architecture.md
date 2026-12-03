@@ -16,8 +16,8 @@ guides before changing schema or deploying a grading contract.
   back to Pika fields, and coordinate durable work.
 - Assignment grading, test grading, and repository reviews default to GPT-6.2 Sol
   through OpenAI Responses and require `OPENAI_API_KEY`. Assignment grading uses
-  medium reasoning effort. Test grading and repository reviews use high effort
-  with the default model.
+  medium reasoning effort with up to 60 seconds per provider attempt. Test grading
+  and repository reviews use high effort with the default model.
   Set `OPENAI_GRADING_MODEL` to override the OpenAI model for all grading paths.
   DeepSeek uses `DEEPSEEK_API_KEY` and defaults to `deepseek-flash`, configurable
   through `DEEPSEEK_GRADING_MODEL`. Set `PIKA_AI_GRADING_PROVIDER=deepseek` for a

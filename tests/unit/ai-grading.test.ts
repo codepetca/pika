@@ -58,7 +58,7 @@ describe('gradeStudentWork prompt rules', () => {
     expect(result.grading_profile_version).toBe('pika-assignment-v2')
     expect(result.rubric_version).toBe('pika-essay-ctw-v2')
     expect(result.prompt_version).toBe('pika-assignment-prompt-v4')
-    expect(result.policy_version).toBe('pika-grading-policy-v7')
+    expect(result.policy_version).toBe('pika-grading-policy-v8')
     expect(result.provider).toBe('deepseek')
     expect(result.token_usage).toEqual({
       input_tokens: 120,
@@ -69,7 +69,7 @@ describe('gradeStudentWork prompt rules', () => {
       schemaVersion: 'assignment-grading-provenance-v1',
       provider: 'deepseek',
       model: 'deepseek-flash',
-      policyVersion: 'pika-grading-policy-v7',
+      policyVersion: 'pika-grading-policy-v8',
       promptVersion: 'pika-assignment-prompt-v4',
       gradingProfileVersion: 'pika-assignment-v2',
       rubricVersion: 'pika-essay-ctw-v2',
