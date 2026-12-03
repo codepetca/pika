@@ -185,6 +185,6 @@ The default Analyze run can give commit-subject advice with a matched in-window 
 
 Individual and batch analyses append their summary to the selected student's private Comments draft. The teacher can edit and send it using the same controls as grading feedback. Repository shows analysis status and can recover a saved summary without reopening a report viewer. Batch append checks its captured revision, existing summary text and unsaved grading feedback. A selected repository stays bound to its own run across status refreshes. Reuse the teacher inspector and standard comment controls. Risk profile workspace-state.
 
-## 2026-12-03 — Give assignment AI grading more time
+## 2026-12-03 — Use medium reasoning for assignment AI grading
 
-Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. The assignment worker now allows up to 60 seconds per provider attempt and caps provider work at four minutes per tick, with time reserved for saving and a lease that outlasts the route. Local regression coverage simulates a slow OpenAI response followed by a budget-capped retry and successful grade persistence. Risk profile async-grading and runtime-platform.
+Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. Synthetic comparisons reproduced the latency difference with Pika's assignment grading prompt. Medium finished in 7.6 to 19.2 seconds on three longer examples. High took 18.4 and 21.6 seconds and timed out at 50 seconds on the more complex example. Assignment grading now passes its existing medium effort to OpenAI and retains the 25-second timeout. Risk profile async-grading.

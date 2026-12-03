@@ -297,7 +297,6 @@ export async function gradeStudentWork(opts: {
   studentWork: TiptapContent
   submissionArtifacts?: AssignmentArtifact[]
   requestTimeoutMs?: number
-  deadlineMs?: number
   telemetry?: AssignmentGradingTelemetryContext
   sanitizationContext?: AiSanitizationContext | null
 }): Promise<GradeResult> {
@@ -313,14 +312,13 @@ export async function gradeStudentWork(opts: {
     version: PIKA_ASSIGNMENT_POLICY_VERSION,
     model: request.model,
     requestTimeoutMs: opts.requestTimeoutMs,
-    deadlineMs: opts.deadlineMs,
     reasoningEffort: 'medium' as const,
   }
   try {
     const gradingResult = await executeGrading({
       input: request.input,
       profile: PIKA_ASSIGNMENT_GRADING_PROFILE,
-      provider: createGradingProvider(),
+      provider: createGradingProvider('classroom', policy.reasoningEffort),
       policy,
     })
     const scores = new Map(

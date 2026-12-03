@@ -8,6 +8,28 @@ const work = { type: 'doc' as const, content: [{ type: 'paragraph' as const, con
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
 describe('grading provider routing integration', () => {
+  it('requests medium reasoning for assignment grading with the default OpenAI model', async () => {
+    vi.stubEnv('PIKA_AI_GRADING_PROVIDER', 'openai')
+    vi.stubEnv('PIKA_AI_API_ENABLED', 'true')
+    vi.stubEnv('OPENAI_API_KEY', 'test')
+    vi.stubEnv('OPENAI_GRADING_MODEL', undefined)
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({
+      output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({
+        score_completion: 8, score_thinking: 7, score_workflow: 4, feedback: 'Strength: Clear work.',
+      }) }] }],
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await gradeStudentWork({ assignmentTitle: 'Reflection', instructions: 'Explain your work', studentWork: work })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      model: 'gpt-6.2-sol',
+      reasoning: { effort: 'medium' },
+    })
+    expect(result).toMatchObject({ score_completion: 8, score_thinking: 7, score_workflow: 4 })
+  })
+
   it.each(['project_spend_limit_exceeded', 'credit_balance_exhausted'])('records assignment fallback provenance for %s', async (code) => {
     vi.stubEnv('PIKA_AI_GRADING_PROVIDER', 'openai')
     vi.stubEnv('PIKA_AI_API_ENABLED', 'true')
