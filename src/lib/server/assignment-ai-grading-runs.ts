@@ -95,13 +95,14 @@ const assignmentAiGradingRunItemEvidenceSchema = z.object({
   next_retry_at: gradingTimestampSchema.nullable(),
 }).passthrough()
 
-// One concurrent wave fits within the route and lease even when the primary
-// adapter retries before the fallback adapter uses its full attempt budget.
+// Run one concurrent wave. Provider attempts share a four-minute deadline to
+// leave time for persistence and the response within the 300-second tick route.
 export const ASSIGNMENT_AI_GRADING_RUN_CHUNK_SIZE = 2
 export const ASSIGNMENT_AI_GRADING_ITEM_CONCURRENCY = 2
-export const ASSIGNMENT_AI_GRADING_REQUEST_TIMEOUT_MS = 25_000
+export const ASSIGNMENT_AI_GRADING_REQUEST_TIMEOUT_MS = 60_000
+export const ASSIGNMENT_AI_GRADING_PROVIDER_BUDGET_MS = 240_000
 export const ASSIGNMENT_AI_GRADING_MAX_ATTEMPTS = 3
-export const ASSIGNMENT_AI_GRADING_LEASE_SECONDS = 210
+export const ASSIGNMENT_AI_GRADING_LEASE_SECONDS = 330
 
 type ServiceRoleSupabase = ReturnType<typeof getServiceRoleClient>
 
@@ -126,6 +127,7 @@ type GradeAssignmentDocWithAiOptions = {
   expectedDocUpdatedAt?: string
   gradedBy?: string | null
   requestTimeoutMs?: number
+  deadlineMs?: number
   sanitizationContext?: AiSanitizationContext | null
   runItem?: {
     id: string
@@ -471,6 +473,7 @@ export async function gradeAssignmentDocWithAi({
   expectedDocUpdatedAt,
   gradedBy,
   requestTimeoutMs,
+  deadlineMs,
   sanitizationContext,
   telemetry,
   runItem,
@@ -541,6 +544,7 @@ export async function gradeAssignmentDocWithAi({
     studentWork,
     submissionArtifacts,
     requestTimeoutMs,
+    deadlineMs,
     sanitizationContext: resolvedSanitizationContext,
     telemetry: {
       feature: 'assignment_auto_grade',
@@ -775,6 +779,7 @@ async function processAssignmentAiRunItem(opts: {
   item: AssignmentAiGradingRunItem
   leaseToken: string
   leaseFencingEnabled: boolean
+  providerDeadlineMs: number
   sanitizationContext?: AiSanitizationContext | null
 }): Promise<void> {
   const { supabase, assignment, run, item, leaseToken, leaseFencingEnabled, sanitizationContext } = opts
@@ -878,6 +883,7 @@ async function processAssignmentAiRunItem(opts: {
       expectedDocUpdatedAt: item.assignment_doc_updated_at ?? assignmentDoc.updated_at,
       gradedBy: run.triggered_by,
       requestTimeoutMs: ASSIGNMENT_AI_GRADING_REQUEST_TIMEOUT_MS,
+      deadlineMs: opts.providerDeadlineMs,
       sanitizationContext,
       telemetry: {
         operation: 'background_batch_item',
@@ -1171,6 +1177,7 @@ export async function tickAssignmentAiGradingRun(opts: {
   assignmentId: string
   runId: string
 }): Promise<TickAssignmentAiGradingRunResult> {
+  const providerDeadlineMs = performance.now() + ASSIGNMENT_AI_GRADING_PROVIDER_BUDGET_MS
   const supabase = getServiceRoleClient()
   const run = await fetchAssignmentAiGradingRunRow(supabase, opts.runId)
   if (!run || run.assignment_id !== opts.assignmentId) {
@@ -1268,6 +1275,7 @@ export async function tickAssignmentAiGradingRun(opts: {
             item,
             leaseToken,
             leaseFencingEnabled,
+            providerDeadlineMs,
             sanitizationContext,
           })
         },
