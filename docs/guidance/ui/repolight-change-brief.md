@@ -1,5 +1,18 @@
 # RepoLight assignment review — UI change brief
 
+## 2026-12-04 histogram refinement
+
+The existing Comments draft and student-visible sent comment are the reference.
+Verify desktop and mobile in light and dark with a draft or sent comment
+that includes both boundary rows and an empty day. A text suffix marks the
+start or deadline without occupying the bar column. No composite widget review
+is needed for generated comment text.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Render the draft and sent comment | Teacher and student Comments surfaces | reuse | Both already display plain text with line breaks. |
+| Use one row per activity interval | RepoLight comment histogram | extend | The start and due labels belong beside the existing bar and count. |
+
 ## 2026-12-02 decision
 
 The teacher assignment workspace uses the grading Comments panel for RepoLight
