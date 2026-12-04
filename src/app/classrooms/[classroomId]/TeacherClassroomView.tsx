@@ -796,11 +796,9 @@ export function TeacherClassroomView({
     const materialVersion = beginCachedJSONRead(`teacher-materials:${classroom.id}`)
     const surveyVersion = beginCachedJSONRead(`teacher-surveys:${classroom.id}`)
     const changed = () => !assignmentVersion.valid || !materialVersion.valid || !surveyVersion.valid
-    const showPartial = (count: number, update: () => void) => {
-      if (failed || changed() || completeClassworkRef.current || loadRequestIdRef.current !== requestId || currentClassroomIdRef.current !== classroom.id) return
-      update()
-      if (count) setLoadedClassroomId(classroom.id)
-    }
+    const isCurrent = () =>
+      loadRequestIdRef.current === requestId && currentClassroomIdRef.current === classroom.id
+    const canUpdatePreview = () => !failed && !changed() && !completeClassworkRef.current && isCurrent()
     const observe = <T,>(promise: Promise<T>) => promise.catch((err: unknown) => {
       if (loadRequestIdRef.current === requestId && currentClassroomIdRef.current === classroom.id &&
           err instanceof ApiError && [401, 403, 404].includes(err.statusCode)) {
@@ -815,90 +813,82 @@ export function TeacherClassroomView({
       }
       throw err
     })
+    async function readList<TPreview, TFull extends TPreview>(
+      version: typeof assignmentVersion,
+      url: string,
+      errorMessage: string,
+      preferSummary: boolean,
+    ): Promise<{ preview: TPreview; loadFull: () => Promise<TFull> }> {
+      const options = { errorMessage, ttlMs: 20_000 }
+      const loadFull = () => {
+        if (!version.valid || !isCurrent()) throw new Error('Classwork changed while loading')
+        return fetchCachedJSON<TFull>(version.key, url, options)
+      }
+      const cached = peekCachedJSON<TFull>(version.key)
+      if (cached) return { preview: cached, loadFull: async () => cached }
+
+      const pending = peekPendingCachedJSON<TFull>(version.key)
+      if (pending && (!preferSummary || completeClassworkRef.current)) {
+        const data = await pending
+        return { preview: data, loadFull: async () => data }
+      }
+
+      let preview: (TPreview & { summary_only?: boolean }) | undefined
+      try {
+        preview = await fetchJSON(`${url}&summary=1`, { errorMessage })
+      } catch (error) {
+        if (error instanceof ApiError && [401, 403, 404].includes(error.statusCode)) throw error
+      }
+      if (!version.valid || !isCurrent()) throw new Error('Classwork changed while loading')
+      if (preview?.summary_only) return { preview, loadFull }
+
+      // Some readers can return the complete response to the summary request.
+      const data = preview ? preview as TFull : await loadFull()
+      if (preview) primeCachedJSON(version.key, data, options.ttlMs, version)
+      return { preview: data, loadFull: async () => data }
+    }
+
     try {
-      const reads = [
-        (async () => {
-          const cached = peekCachedJSON<TeacherAssignmentsResponse>(`teacher-assignments:${classroom.id}`)
-          if (cached) {
-            showPartial(cached.assignments?.length ?? 0, () => setPreviewAssignments(cached.assignments || []))
-            return cached
-          }
-          const pending = peekPendingCachedJSON<TeacherAssignmentsResponse>(`teacher-assignments:${classroom.id}`)
-          if (pending) {
-            const full = await pending
-            showPartial(full.assignments?.length ?? 0, () => setPreviewAssignments(full.assignments || []))
-            return full
-          }
-          let summary: { assignments?: Assignment[]; summary_only?: boolean } | undefined
-          try {
-            summary = await fetchJSON(`/api/teacher/assignments?classroom_id=${classroom.id}&summary=1`,
-              { errorMessage: 'Failed to load assignments' })
-          } catch (error) {
-            if (error instanceof ApiError && [401, 403, 404].includes(error.statusCode)) throw error
-          }
-          if (!assignmentVersion.valid) throw new Error('Classwork changed while loading')
-          if (summary) {
-            showPartial(summary.assignments?.length ?? 0, () => setPreviewAssignments(summary!.assignments || []))
-            if (!summary.summary_only) {
-              primeCachedJSON(`teacher-assignments:${classroom.id}`, summary as TeacherAssignmentsResponse, 20_000, assignmentVersion)
-              return summary as TeacherAssignmentsResponse
-            }
-          }
-
-          const full = await fetchCachedJSON<TeacherAssignmentsResponse>(
-            `teacher-assignments:${classroom.id}`,
-            `/api/teacher/assignments?classroom_id=${classroom.id}`,
-            { errorMessage: 'Failed to load assignments', ttlMs: 20_000 },
-          )
-          showPartial(full.assignments?.length ?? 0, () => setPreviewAssignments(full.assignments || []))
-          return full
-        })(),
-        fetchCachedJSON<TeacherMaterialsResponse>(
-          `teacher-materials:${classroom.id}`,
-          `/api/teacher/classrooms/${classroom.id}/materials`,
+      const [assignmentList, materialsData, surveyList] = await Promise.all([
+        observe(readList<{ assignments?: Assignment[] }, TeacherAssignmentsResponse>(
+          assignmentVersion, `/api/teacher/assignments?classroom_id=${classroom.id}`, 'Failed to load assignments', true,
+        )),
+        observe(fetchCachedJSON<TeacherMaterialsResponse>(
+          materialVersion.key, `/api/teacher/classrooms/${classroom.id}/materials`,
           { errorMessage: 'Failed to load materials', ttlMs: 20_000 },
-        ).then(data => { showPartial(data.materials?.length ?? 0, () => setMaterials(data.materials || [])); return data }),
-        (async () => {
-          const cached = peekCachedJSON<TeacherSurveysResponse>(`teacher-surveys:${classroom.id}`)
-          if (cached) {
-            showPartial(cached.surveys?.length ?? 0, () => setPreviewSurveys(cached.surveys || []))
-            return cached
-          }
-          const pending = peekPendingCachedJSON<TeacherSurveysResponse>(`teacher-surveys:${classroom.id}`)
-          if (pending) {
-            const full = await pending
-            showPartial(full.surveys?.length ?? 0, () => setPreviewSurveys(full.surveys || []))
-            return full
-          }
-          let summary: { surveys?: Survey[]; summary_only?: boolean } | undefined
-          try {
-            summary = await fetchJSON(`/api/teacher/surveys?classroom_id=${classroom.id}&summary=1`,
-              { errorMessage: 'Failed to load surveys' })
-          } catch (error) {
-            if (error instanceof ApiError && [401, 403, 404].includes(error.statusCode)) throw error
-          }
-          if (!surveyVersion.valid) throw new Error('Classwork changed while loading')
-          if (summary) {
-            showPartial(summary.surveys?.length ?? 0, () => setPreviewSurveys(summary!.surveys || []))
-            if (!summary.summary_only) {
-              primeCachedJSON(`teacher-surveys:${classroom.id}`, summary as TeacherSurveysResponse, 20_000, surveyVersion)
-              return summary as TeacherSurveysResponse
-            }
-          }
-
-          const full = await fetchCachedJSON<TeacherSurveysResponse>(
-            `teacher-surveys:${classroom.id}`,
-            `/api/teacher/surveys?classroom_id=${classroom.id}`,
-            { errorMessage: 'Failed to load surveys', ttlMs: 20_000 },
-          )
-          showPartial(full.surveys?.length ?? 0, () => setPreviewSurveys(full.surveys || []))
-          return full
-        })(),
-      ] as const
-      const [assignmentsData, materialsData, surveysData] = await Promise.all([
-        observe(reads[0]), observe(reads[1]), observe(reads[2]),
+        )),
+        observe(readList<{ surveys?: Survey[] }, TeacherSurveysResponse>(
+          surveyVersion, `/api/teacher/surveys?classroom_id=${classroom.id}`, 'Failed to load surveys', false,
+        )),
       ])
-      if (loadRequestIdRef.current !== requestId || currentClassroomIdRef.current !== classroom.id) return
+      if (!isCurrent()) return
+      if (changed()) throw new Error('Classwork changed while loading')
+
+      // A single snapshot keeps cards from appearing in response order.
+      if (canUpdatePreview()) {
+        setPreviewAssignments(assignmentList.preview.assignments || [])
+        setMaterials(materialsData.materials || [])
+        setPreviewSurveys(surveyList.preview.surveys || [])
+        setLoadedClassroomId(classroom.id)
+      }
+
+      const [assignmentsData, surveysData] = await Promise.all([
+        observe(assignmentList.loadFull()).then((data) => {
+          if (canUpdatePreview()) {
+            const stats = new Map(data.assignments?.map((assignment) => [assignment.id, assignment.stats]))
+            setPreviewAssignments((items) => items.map((item) => ({ ...item, stats: stats.get(item.id) })))
+          }
+          return data
+        }),
+        observe(surveyList.loadFull()).then((data) => {
+          if (canUpdatePreview()) {
+            const stats = new Map(data.surveys?.map((survey) => [survey.id, survey.stats]))
+            setPreviewSurveys((items) => items.map((item) => ({ ...item, stats: stats.get(item.id) })))
+          }
+          return data
+        }),
+      ])
+      if (!isCurrent()) return
       if (changed()) throw new Error('Classwork changed while loading')
       setAssignments(assignmentsData.assignments || [])
       setMaterials(materialsData.materials || [])
@@ -2997,10 +2987,10 @@ export function TeacherClassroomView({
           <Button type="button" variant="secondary" size="sm" aria-label="Retry assignment" onClick={retrySelectedAssignment}>Retry</Button>
         </div>
       ) : null}
-      {hasCurrentClassroomData && loading ? <RefreshingIndicator label={completeClasswork ? 'Refreshing classwork' : 'Loading remaining classwork'} /> : null}
+      {hasCurrentClassroomData && completeClasswork && loading ? <RefreshingIndicator label="Refreshing classwork" /> : null}
       {hasCurrentClassroomData && classworkLoadError && (completeClasswork || classworkItems.length > 0) ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
-          <span>{completeClasswork ? 'Classwork could not be refreshed. Showing the last loaded classwork.' : 'Some classwork could not load. Retry to see the full list.'}</span>
+          <span>{completeClasswork ? 'Classwork could not be refreshed. Showing the last loaded classwork.' : 'Some classwork details could not load. Retry to finish loading.'}</span>
           <Button type="button" variant="secondary" size="sm" onClick={retryLoadAssignments}>Retry</Button>
         </div>
       ) : null}

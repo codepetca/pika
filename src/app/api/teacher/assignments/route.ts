@@ -21,7 +21,6 @@ import {
 import { loadChunkedRows } from '@/lib/server/query-chunks'
 import { ApiError } from '@/lib/api-error'
 import {
-  assertContextualAssignmentRows,
   assertContextualAssignmentStatsDocs,
   authorizeClassroomAssignmentRequest,
   loadContextualClassroomStudentIds,
@@ -123,26 +122,25 @@ async function loadAssignmentDocsForListStats(
 export const GET = withErrorHandler('GetTeacherAssignments', async (request, context) => {
   const shared = await authorizeSharedAssignmentListReadActor()
   const resolveClassroomId = () => new URL(request.url).searchParams.get('classroom_id')
-  if (shared.mode === 'shared') {
-    const input = contextualAssignmentListQuerySchema.parse({ classroomId: resolveClassroomId() })
-    const supabase = getServiceRoleClient()
-    const result = await readContextualAssignmentList({ supabase, actorId: shared.user.id, classroomId: input.classroomId, permission: 'owner', includeReleaseSchedule: true })
-    classworkListModeQuerySchema.parse({ summary: new URL(request.url).searchParams.getAll('summary') })
-    return NextResponse.json(result)
+  const readOwnerList = async (actorId: string, classroomId: string | null) => {
+    const input = contextualAssignmentListQuerySchema.parse({ classroomId })
+    const mode = classworkListModeQuerySchema.safeParse({ summary: new URL(request.url).searchParams.getAll('summary') })
+    const summaryOnly = mode.success && mode.data.summary.length === 1
+    const result = await readContextualAssignmentList({
+      supabase: getServiceRoleClient(), actorId, classroomId: input.classroomId,
+      permission: 'owner', includeReleaseSchedule: true, ...(summaryOnly ? { ownerSummary: true } : {}),
+    })
+    if (!mode.success) throw mode.error
+    return NextResponse.json(summaryOnly ? { ...result, summary_only: true } : result)
   }
+  if (shared.mode === 'shared') return readOwnerList(shared.user.id, resolveClassroomId())
+
   const assignmentAccess = await authorizeClassroomAssignmentRequest(resolveClassroomId, {
     legacyRole: 'teacher',
     permission: 'owner',
   })
   const classroomId = resolveClassroomId()
-
-  if (['contextual'].includes(assignmentAccess.mode)) {
-    const input = contextualAssignmentListQuerySchema.parse({ classroomId })
-    const supabase = getServiceRoleClient()
-    const result = await readContextualAssignmentList({ supabase, actorId: assignmentAccess.user.id, classroomId: input.classroomId, permission: 'owner', includeReleaseSchedule: true })
-    classworkListModeQuerySchema.parse({ summary: new URL(request.url).searchParams.getAll('summary') })
-    return NextResponse.json(result)
-  }
+  if (['contextual'].includes(assignmentAccess.mode)) return readOwnerList(assignmentAccess.user.id, classroomId)
 
   if (!classroomId) {
     return NextResponse.json(
@@ -187,10 +185,6 @@ export const GET = withErrorHandler('GetTeacherAssignments', async (request, con
     assignments = fallback.data
   } else {
     assignments = withPosition.data
-  }
-
-  if (assignmentAccess.mode === 'contextual') {
-    assertContextualAssignmentRows(classroomId, assignments, { publishedOnly: false })
   }
 
   assignments = await projectAssignmentReleaseStates(supabase, assignmentAccess.user.id, classroomId, assignments || [])

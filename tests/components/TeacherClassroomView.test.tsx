@@ -1146,7 +1146,7 @@ describe('TeacherClassroomView', () => {
     })
     render(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} />)
     expect(await screen.findByRole('button', { name: 'Partial assignment' })).toBeInTheDocument()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Some classwork could not load')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Some classwork details could not load')
     expect(screen.getByText('Count unavailable')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New classwork' })).toBeDisabled()
   })
@@ -1252,34 +1252,97 @@ describe('TeacherClassroomView', () => {
     }
   })
 
-  it.each(['assignments', 'surveys'] as const)('joins an in-flight %s full prefetch without requesting its summary', async (kind) => {
+  it('shows the mixed list together before a pending assignment prefetch and survey counts finish', async () => {
     useRealCache = true
     const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
-    const keys = ['assignments', 'surveys', 'materials'].map(table => `teacher-${table}:${classroom.id}`)
+    const keys = ['assignments', 'surveys', 'materials'].map((table) => `teacher-${table}:${classroom.id}`)
     keys.forEach(cache.invalidateCachedJSON)
-    const key = `teacher-${kind}:${classroom.id}`
-    let resolvePrefetch!: (value: unknown) => void
-    const pending = new Promise(resolve => { resolvePrefetch = resolve })
-    const fetcher = vi.fn(() => pending)
-    const prefetch = cache.fetchJSONWithCache(key, fetcher, 20_000)
+    const assignment = makeAssignmentSummary('assignment-preview', 'Preview assignment', { position: 1 })
+    const material = makeMaterialSummary('material-preview', 'Preview material', { position: 2 })
+    const survey = makeSurveySummary('survey-preview', 'Preview survey', { position: 0, status: 'active' })
+    const { stats: _assignmentStats, ...assignmentSummary } = assignment
+    const { stats: _surveyStats, ...surveySummary } = survey
+    const fullAssignments = createDeferred<{ assignments: typeof assignment[] }>()
+    const summaryAssignments = createDeferred<Response>()
+    const fullSurveys = createDeferred<Response>()
+    const prefetch = cache.fetchJSONWithCache(keys[0], () => fullAssignments.promise, 20_000)
+    const response = (value: unknown) => new Response(JSON.stringify(value))
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/materials')) return new Response(JSON.stringify({ materials: [] }), { status: 200 })
-      if (url.includes(`/api/teacher/${kind}?`)) throw new Error('Duplicate full-list read')
-      if (url.includes('/surveys?')) return new Response(JSON.stringify({ surveys: [] }), { status: 200 })
-      if (url.includes('/assignments?')) return new Response(JSON.stringify({ assignments: [] }), { status: 200 })
-      return new Response(JSON.stringify({ class_days: [] }), { status: 200 })
+      if (url.includes('/materials')) return response({ materials: [material] })
+      if (url.includes('/assignments?') && url.includes('summary=1')) return summaryAssignments.promise
+      if (url.includes('/assignments?')) throw new Error('Duplicate assignment full-list read')
+      if (url.includes('/surveys?') && url.includes('summary=1')) return response({ summary_only: true, surveys: [surveySummary] })
+      if (url.includes('/surveys?')) return fullSurveys.promise
+      return response({ class_days: [] })
+    })
+
+    const view = render(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} />, { wrapper: TooltipProvider })
+    try {
+      await act(async () => {})
+      expect(screen.getByText('Loading classwork')).toBeInTheDocument()
+      expect(screen.queryByText(material.title)).not.toBeInTheDocument()
+      expect(screen.queryByText(survey.title)).not.toBeInTheDocument()
+      expect(fetchSpy.mock.calls.some(([input]) => String(input).endsWith('surveys?classroom_id=classroom-1'))).toBe(false)
+
+      await act(async () => summaryAssignments.resolve(response({ summary_only: true, assignments: [assignmentSummary] })))
+      const buttons = [
+        screen.getByRole('button', { name: survey.title }),
+        screen.getByRole('button', { name: assignment.title }),
+        screen.getByRole('button', { name: `Open ${material.title}` }),
+      ]
+      const expectSavedOrder = () => {
+        expect(buttons[0].compareDocumentPosition(buttons[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(buttons[1].compareDocumentPosition(buttons[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        for (const button of buttons) expect(button).toBeInTheDocument()
+      }
+      expectSavedOrder()
+      expect(screen.getAllByText('Loading count')).toHaveLength(2)
+
+      await act(async () => { fullAssignments.resolve({ assignments: [assignment] }); await prefetch })
+      expect(screen.getByTestId('assignment-count-assignment-preview')).toHaveTextContent('1/1')
+      expect(screen.getByText('Loading count')).toBeInTheDocument()
+      expectSavedOrder()
+
+      await act(async () => fullSurveys.resolve(response({ surveys: [survey] })))
+      expect(screen.queryByText('Loading count')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'New classwork' })).toBeEnabled()
+      expectSavedOrder()
+      expect(fetchSpy.mock.calls.filter(([input]) => String(input).includes('/assignments?'))).toHaveLength(1)
+    } finally {
+      view.unmount()
+      fetchSpy.mockRestore()
+      keys.forEach(cache.invalidateCachedJSON)
+    }
+  })
+
+  it('joins an in-flight survey full prefetch without requesting the same list again', async () => {
+    useRealCache = true
+    const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
+    const keys = ['assignments', 'surveys', 'materials'].map((table) => `teacher-${table}:${classroom.id}`)
+    keys.forEach(cache.invalidateCachedJSON)
+    const pending = createDeferred<{ surveys: SurveyWithStats[] }>()
+    const prefetch = cache.fetchJSONWithCache(keys[1], () => pending.promise, 20_000)
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/materials')) return new Response(JSON.stringify({ materials: [] }))
+      if (url.includes('/surveys?')) throw new Error('Duplicate survey list read')
+      if (url.includes('/assignments?')) return new Response(JSON.stringify({ assignments: [] }))
+      return new Response(JSON.stringify({ class_days: [] }))
     })
     const view = render(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} />)
     try {
-      const value = kind === 'assignments'
-        ? { assignments: [makeAssignmentSummary('prefetched', 'Prefetched item')] }
-        : { surveys: [makeSurveySummary('prefetched', 'Prefetched item')] }
-      await act(async () => { resolvePrefetch(value); await prefetch })
+      await act(async () => {
+        pending.resolve({ surveys: [makeSurveySummary('prefetched', 'Prefetched item')] })
+        await prefetch
+      })
       await screen.findByRole('button', { name: 'Prefetched item' })
-      expect(fetcher).toHaveBeenCalledTimes(1)
-      expect(fetchSpy.mock.calls.some(([input]) => String(input).includes(`/api/teacher/${kind}?`))).toBe(false)
-    } finally { view.unmount(); fetchSpy.mockRestore(); keys.forEach(cache.invalidateCachedJSON) }
+      expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('/surveys?'))).toBe(false)
+    } finally {
+      view.unmount()
+      fetchSpy.mockRestore()
+      keys.forEach(cache.invalidateCachedJSON)
+    }
   })
 
   it('falls back to the ordinary full list after a non-authorization summary failure', async () => {
@@ -1342,7 +1405,9 @@ describe('TeacherClassroomView', () => {
       return Promise.resolve({ class_days: [] })
     })
     render(<TeacherClassroomView classroom={classroom} selectedMaterialId={material.id} />, { wrapper: TooltipProvider })
-    expect(await screen.findByRole('button', { name: 'Open Pending material' })).toBeDisabled()
+    await act(async () => {})
+    expect(screen.getByText('Loading classwork')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open Pending material' })).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Material' })).not.toBeInTheDocument()
     await act(async () => finishAssignments({ assignments: [] }))
     expect(await screen.findByRole('dialog', { name: 'Material' })).toBeInTheDocument()
