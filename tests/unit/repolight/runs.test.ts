@@ -201,6 +201,21 @@ describe('report-only durable orchestration', () => {
     await expect(getAssignmentRepoLightContext(uuid(70),f.target,f.deps)).rejects.toMatchObject({statusCode:403})
     expect(f.database.assignmentCreation).not.toHaveBeenCalled()
   })
+  it('starts an explicit period without reading the creation date', async () => {
+    const f = setup()
+    Object.assign(f.source.assignment,{released_at:null})
+    f.database.assignmentCreation.mockRejectedValue(new Error('Creation lookup is unavailable'))
+    const sourceRevisionRef = digestRepoLightJson(f.source)
+    const analysisOptions = {period:{...f.row.request_json.period,timezone:'America/Toronto' as const}}
+    const {request} = resolveAssignmentRepoLightSource(f.source,{analysisOptions})
+    const prepared = prepareRepoLightCreate({...f.prepared.envelope,request,clientBinding:{...f.prepared.envelope.clientBinding,sourceRevisionRef}})
+    Object.assign(f.row,{source_fingerprint:sourceRevisionRef,request_json:prepared.envelope.request,
+      create_envelope:prepared.envelope,request_fingerprint:prepared.requestFingerprint})
+    await expect(beginAssignmentRepoLightRun(f.actor,f.target,{
+      requestId:f.row.id,analysisOptions,
+    },f.deps)).resolves.toMatchObject({id:f.row.id})
+    expect(f.database.assignmentCreation).not.toHaveBeenCalled()
+  })
   it.each(['omitted schedule', 'explicit null', 'different branch'] as const)('guards a lost Analyze response across the schedule default change (%s)', async scenario => {
     const f = setup()
     const legacyDates = ['2026-10-02']
@@ -252,6 +267,28 @@ describe('report-only durable orchestration', () => {
       await expect(retry).rejects.toMatchObject({statusCode:409})
       expect(f.database.begin).toHaveBeenCalledOnce()
     }
+    expect(f.factory).not.toHaveBeenCalled()
+  })
+  it('replays a saved selected class day outside the new creation window, while rejecting it on new calls', async () => {
+    const f = setup()
+    Object.assign(f.source.assignment,{released_at:null})
+    const date = '2026-10-26'
+    f.row.created_at = '2026-10-27T12:00:00Z'
+    f.source.class_days.push({id:uuid(70),date,is_class_day:true})
+    f.database.assignmentCreation.mockResolvedValue({data:{created_at:'2026-10-01T13:00:00Z'},error:null})
+    const analysisOptions = {scheduledProjectDates:[date]}
+    const {request} = resolveAssignmentRepoLightSource(f.source,{analysisOptions},new Date(f.row.created_at))
+    const sourceRevisionRef = digestRepoLightJson(f.source)
+    const prepared = prepareRepoLightCreate({...f.prepared.envelope,request,clientBinding:{...f.prepared.envelope.clientBinding,sourceRevisionRef}})
+    Object.assign(f.row,{source_fingerprint:sourceRevisionRef,request_json:prepared.envelope.request,
+      create_envelope:prepared.envelope,request_fingerprint:prepared.requestFingerprint})
+    await expect(beginAssignmentRepoLightRun(f.actor,f.target,{requestId:f.row.id,analysisOptions},f.deps))
+      .resolves.toMatchObject({id:f.row.id,status:'queued'})
+    expect(f.database.begin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({p_request:request,p_expected_source:f.source}))
+    f.database.begin.mockClear()
+    await expect(beginAssignmentRepoLightRun(f.actor,f.target,{requestId:uuid(71),analysisOptions},f.deps))
+      .rejects.toMatchObject({statusCode:400,message:'repolight_schedule_unavailable'})
+    expect(f.database.begin).not.toHaveBeenCalled()
     expect(f.factory).not.toHaveBeenCalled()
   })
   it('claims and authorizes before submitting, and records the opaque remote ID', async () => {

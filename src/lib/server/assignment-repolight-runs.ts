@@ -1,7 +1,7 @@
 import { ApiError } from '@/lib/api-error'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { repoLightRunRowSchema, repoLightSourceResponseSchema, repoLightTargetSchema, type RepoLightRunRow, type RepoLightTarget, type BeginRepoLightRequest, type RepoLightRunView, type RepoLightContextReply } from '@/lib/validations/repolight'
-import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices, defaultRepoLightPeriod, hasConfirmedRepoLightSchedule, repoLightClassDates, type RepoLightSourceSummary } from './assignment-repolight-source'
+import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices, defaultRepoLightPeriod, hasConfirmedRepoLightSchedule, repoLightAssignmentPeriod, repoLightClassDates, type RepoLightSourceSummary } from './assignment-repolight-source'
 import { parseRepoLightConfig, resolveRepoLightConnection, type RepoLightConfig } from './repolight-config'
 import { createRepoLightClient, prepareRepoLightCreate, canonicalRepoLightJson, digestRepoLightJson, RepoLightClientError } from './repolight-client'
 import type { RepoLightRpcSourceContract } from '@/types/database'
@@ -137,8 +137,33 @@ export async function beginAssignmentRepoLightRun(actorId: string, target: RepoL
   let managed: boolean
   try { managed = shouldUseManagedRepoLightConnection(config, actorId, deps) } catch { throw new ApiError(503, 'repolight_not_configured') }
   if (managed && loaded.analysis_access?.allowed !== true) throw new ApiError(403, 'repolight_analysis_access_required')
-  const createdAt = await readAssignmentCreation(actorId, loaded.source.assignment, deps)
-  const selected = resolveAssignmentRepoLightSource(loaded.source, input, deps.now?.(), createdAt)
+  const createdAt = input.analysisOptions?.period ? null : await readAssignmentCreation(actorId, loaded.source.assignment, deps)
+  const usesCreationDefault = repoLightAssignmentPeriod(loaded.source.assignment, createdAt)?.startFromCreation === true
+  const now = deps.now?.() ?? new Date()
+  const readCurrentIntent = async () => {
+    const saved = await readAssignmentRepoLightRun(actorId, target, input.requestId, false, deps).catch(error => {
+      if (error instanceof ApiError && [403, 404].includes(error.statusCode)) return null
+      throw error
+    })
+    return saved?.source_current && !saved.detached && same(saved.source_json, loaded.source) ? saved : null
+  }
+  const usesOldPeriod = (saved: RepoLightRunRow) => usesCreationDefault &&
+    same(saved.request_json.period, defaultRepoLightPeriod(new Date(saved.created_at)))
+  let request: ReturnType<typeof resolveAssignmentRepoLightSource>['request']
+  let priorIntent: RepoLightRunRow | null = null
+  try {
+    request = resolveAssignmentRepoLightSource(loaded.source, input, now, createdAt).request
+  } catch (error) {
+    // A selected project date can fall in the previous default but outside the new one.
+    if (!usesCreationDefault || !(error instanceof ApiError) || error.message !== 'repolight_schedule_unavailable') throw error
+    priorIntent = await readCurrentIntent()
+    if (!priorIntent || !usesOldPeriod(priorIntent)) throw error
+    const priorPeriod = {...priorIntent.request_json.period, timezone:'America/Toronto' as const}
+    const priorOptions = {...input.analysisOptions, period:priorPeriod}
+    const expected = resolveAssignmentRepoLightSource(loaded.source,{...input,analysisOptions:priorOptions},now).request
+    if (!same(expected, priorIntent.request_json)) throw error
+    request = priorIntent.request_json
+  }
   let connection
   try { ({ connection } = await ensureRepoLightConnection(config, actorId, deps)) }
   catch (error) {
@@ -146,23 +171,18 @@ export async function beginAssignmentRepoLightRun(actorId: string, target: RepoL
     throw new ApiError(503, 'repolight_not_configured')
   }
   const connectionBinding = { connectionRef: connection.connectionRef, workspaceRef: connection.workspaceRef, installationRef: connection.installationRef }
+  if (priorIntent && !same(priorIntent.connection_json, connectionBinding)) throw new ApiError(409, 'repolight_state_changed')
   const db = repoLightDatabase(deps)
-  let request = selected.request
   const begin = (resolved: typeof request) => db.begin({ p_actor_id: actorId, p_assignment_id: target.assignmentId, p_student_id: target.studentId, p_request_id: input.requestId,
     p_connection: connectionBinding, p_request: toRepoLightRpcJson(resolved), p_expected_source: toRepoLightRpcJson(loaded.source) })
   let reply = await begin(request)
   // A lost response may be a replay of an intent created with older defaults.
   const canReplayOldSchedule = input.analysisOptions?.scheduledProjectDates === undefined && loaded.source.class_days.length > 0
-  if (reply.error?.code === '40001' && reply.error.message === 'repolight_intent_conflict' &&
-      (canReplayOldSchedule || selected.usesCreationDefault)) {
-    const saved = await readAssignmentRepoLightRun(actorId, target, input.requestId, false, deps).catch(error => {
-      if (error instanceof ApiError && [403, 404].includes(error.statusCode)) return null
-      throw error
-    })
-    if (saved?.source_current && !saved.detached && same(saved.source_json, loaded.source) &&
-        same(saved.connection_json, connectionBinding)) {
-      const period = selected.usesCreationDefault && same(saved.request_json.period, defaultRepoLightPeriod(new Date(saved.created_at)))
-        ? saved.request_json.period : request.period
+  if (!priorIntent && reply.error?.code === '40001' && reply.error.message === 'repolight_intent_conflict' &&
+      (canReplayOldSchedule || usesCreationDefault)) {
+    const saved = await readCurrentIntent()
+    if (saved && same(saved.connection_json, connectionBinding)) {
+      const period = usesOldPeriod(saved) ? saved.request_json.period : request.period
       const historicalRequest = {...request, period}
       const matchesOldSchedule = canReplayOldSchedule &&
         same(saved.request_json, {...historicalRequest, scheduledProjectDates:repoLightClassDates(loaded.source, period)})

@@ -113,7 +113,7 @@ export function resolveAssignmentRepoLightSource(raw: RepoLightSource, input: Pa
     baselineReviewed: options?.baselineReviewed ?? false,
     exclusions: options?.exclusions ? { commitShas: [...new Set(options.exclusions.commitShas)].sort(), pathPrefixes: [...new Set(options.exclusions.pathPrefixes)].sort(), botLogins: [...new Set(options.exclusions.botLogins)].sort() } : { commitShas: [], pathPrefixes: [], botLogins: [] },
   })
-  return { request, usesCreationDefault: !options?.period && assignmentWindow?.startFromCreation === true, summary: { repositoryChoices, available: true, repositoryUrl: request.repositoryUrl, githubUsername: username, usernameProvenance: provenance,
+  return { request, summary: { repositoryChoices, available: true, repositoryUrl: request.repositoryUrl, githubUsername: username, usernameProvenance: provenance,
     requirementId: artifact?.requirement_id ?? null, period: { ...request.period, timezone: 'America/Toronto' as const }, periodDefaulted,
     notice: periodDefaulted ? 'Using the last 60 Toronto calendar dates because the assignment dates are unavailable or outside the supported analysis window.' : null } satisfies RepoLightSourceSummary }
 }
