@@ -66,6 +66,7 @@ export const repoLightRunReplySchema = z.object({ run: repoLightRunViewSchema })
 const repoLightAssignmentSummarySchema = z.object({
   scopeKey:z.string().max(160).regex(/^contributor:[A-Za-z0-9._~-]+$/),
   text:z.string().min(1).max(20000),
+  legacyText:z.string().min(1).max(20000).optional(),
   rulesVersion:z.enum(['1.0.0','1.1.0']),
   timeline:z.array(z.object({date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),commitCount:z.number().int().nonnegative()}).strict()).max(368).optional(),
   timelineComplete:z.boolean().optional(),

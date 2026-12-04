@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { getAssignmentFeedbackDraft } from '@/lib/assignment-feedback-draft'
 import { normalizeGitHubLogin } from '@/lib/contracts/repolight/engine/repo'
 import { normalizeGitHubLogin as normalizeStudentGitHubLogin } from '@/lib/github-repos'
-import { hasRepoLightCommentBlock, repoLightCommentSummary } from '@/lib/repolight-comment-summary'
+import { hasRepoLightCommentBlock, repoLightCommentFormat, repoLightCommentSummary } from '@/lib/repolight-comment-summary'
 import { fetchJSON, fetchJSONWithCache } from '@/lib/request-cache'
 import { repoLightContextReplySchema, repoLightImportResultSchema, repoLightReportReplySchema, repoLightRunReplySchema } from '@/lib/validations/repolight'
 import { contextualAssignmentStudentDetailDocSchema } from '@/lib/validations/contextual-assignment-student-detail-read'
@@ -70,7 +70,7 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
     const studentSignal = AbortSignal.any([signal, AbortSignal.timeout(180_000)])
     const studentWorkUrl = `/api/teacher/assignments/${encodeURIComponent(assignmentId)}/students/${encodeURIComponent(studentId)}`
     const base = `${studentWorkUrl}/repolight/runs`
-    const get = (url: string) => request(url, { method: 'GET', cache: 'no-store', signal: studentSignal })
+    const get = (url: string, headers?: HeadersInit) => request(url, { method: 'GET', cache: 'no-store', signal: studentSignal, headers })
     const post = (url: string, body: unknown) => request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: studentSignal })
     let writeStarted = false
     try {
@@ -105,7 +105,9 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
       }
       if (results.length > index) continue
       if (run.status !== 'completed' || !run.sourceCurrent || !run.reportAvailable || !run.canImport) { finish('failed', 'Analysis failed or the submission changed. Check Repository in the student’s work.'); continue }
-      const reply = repoLightReportReplySchema.parse(await get(`${base}/${runId}/report`))
+      const reply = repoLightReportReplySchema.parse(await get(`${base}/${runId}/report`, {
+        [repoLightCommentFormat.header]:repoLightCommentFormat.inline,
+      }))
       const { summary, reason } = repoLightCommentSummary(reply.report, assignmentTitle)
       if (reply.run.id !== runId || !reply.run.sourceCurrent || !reply.run.canImport || reply.report.bundle.selection.requestedGithubLogin !== login) {
         finish('skipped', 'A current matching student summary is unavailable.'); continue
@@ -120,7 +122,7 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
       if (getAssignmentFeedbackDraft(doc).value !== storedDraft) {
         finish('skipped', 'Save the current comment text before adding the repository summary.'); continue
       }
-      if (hasRepoLightCommentBlock(storedDraft, summary.text)) {
+      if (hasRepoLightCommentBlock(storedDraft, summary)) {
         finish('skipped', 'Summary already in the private comment draft.'); continue
       }
       progress('importing')

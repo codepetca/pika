@@ -15,7 +15,10 @@ function daysPerBin(dayCount: number) {
   return 7 * Math.ceil(dayCount / 56)
 }
 
-function dateRange(first: number, last: number) {
+function dateRange(first: number, last: number, includeYear = false) {
+  if (includeYear) {
+    return first === last ? datedYear.format(first) : datedYear.formatRange(first, last)
+  }
   const label = shortDate.format(first)
   if (first === last) return label
   const from = new Date(first)
@@ -32,14 +35,16 @@ export function activityHistogram({ start, end, captured, timezone, daily, compl
   timezone: string
   daily: ReadonlyMap<string, number>
   complete: boolean
-}) {
+}, layout: 'inline' | 'legacy' = 'inline') {
   const firstDay = calendarDay(start, timezone)
   const lastDay = calendarDay(end - 1, timezone)
   const dueDay = calendarDay(end, timezone)
   const capturedDay = calendarDay(captured, timezone)
   const width = daysPerBin((lastDay - firstDay) / dayMs + 1) * dayMs
   const isEarly = captured < end
-  const bins: {label: string; count: number; value: string}[] = []
+  const crossesYear = new Date(firstDay).getUTCFullYear() !== new Date(dueDay).getUTCFullYear()
+  const boundaryDate = crossesYear ? datedYear : shortDate
+  const bins: {label: string; count: number; value: string; markers: string}[] = []
 
   for (let first = firstDay; first <= lastDay; first += width) {
     const last = Math.min(first + width - dayMs, lastDay)
@@ -50,20 +55,24 @@ export function activityHistogram({ start, end, captured, timezone, daily, compl
     const upcoming = isEarly && (captured < start || first > capturedDay)
     const verifiedEmpty = complete && (!isEarly || last < capturedDay)
     const value = upcoming ? 'Upcoming' : verifiedEmpty || count > 0 ? String(count) : '?'
-    bins.push({ label: dateRange(first, last), count, value })
+    const firstBin = first === firstDay
+    const lastBin = last === lastDay
+    const markers = layout === 'legacy' ? '' :
+      (firstBin ? '  . Start' : '') +
+      (lastBin ? (last === dueDay ? '  . Due' : `  . Due ${boundaryDate.format(dueDay)}`) : '')
+    bins.push({ label: dateRange(first, last, layout === 'inline' && crossesYear && (firstBin || lastBin)), count, value, markers })
   }
 
   const peak = Math.max(1, ...bins.map(bin => bin.count))
   const labelWidth = Math.max(...bins.map(bin => bin.label.length))
   const barWidth = Math.min(peak, maxBarWidth)
-  const rows = bins.map(({label, count, value}) => {
+  const rows = bins.map(({label, count, value, markers}) => {
     const blocks = count === 0 ? 0 : Math.max(1, Math.round(count * barWidth / peak))
     // An em space keeps a blank cell the width of a block in proportional comments.
-    return `${label.padEnd(labelWidth)}  ${'█'.repeat(blocks)}${'\u2003'.repeat(barWidth - blocks)}  ${value}`
+    return `${label.padEnd(labelWidth)}  ${'█'.repeat(blocks)}${'\u2003'.repeat(barWidth - blocks)}  ${value}${markers}`
   })
-  const boundaryDate = new Date(firstDay).getUTCFullYear() === new Date(dueDay).getUTCFullYear() ? shortDate : datedYear
   return {
-    text: [`${boundaryDate.format(firstDay)} · release`, ...rows, `${boundaryDate.format(dueDay)} · due`].join('\n'),
+    text: (layout === 'legacy' ? [`${boundaryDate.format(firstDay)} · release`, ...rows, `${boundaryDate.format(dueDay)} · due`] : rows).join('\n'),
     through: isEarly ? boundaryDate.format(capturedDay) : null,
     hasUnknown: bins.some(bin => bin.value === '?'),
   }
