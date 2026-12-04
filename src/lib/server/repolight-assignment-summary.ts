@@ -4,12 +4,13 @@ import type { PublicRepositoryBundle, PublicRepositoryRequest, ScopeAnalysis } f
 import { repoLightLargeChangeCommit } from '@/lib/repolight-comment-summary'
 import type { RepoLightAssignmentSummary } from '@/lib/validations/repolight'
 import { activityHistogram } from './repolight-activity-histogram'
+import { repoLightAssignmentPeriod } from './assignment-repolight-source'
 
 // Legacy 1.1.0 matched the complete stored message against these exact labels.
 const genericSubject = /^(?:update(?:s| files?)?|fix(?:es| bugs?)?|changes?|work|wip|progress|done|final|polish|stuff|test|initial commit)[.!\s]*$/i
 
 /** Uses the fingerprint-bound assignment source and the selected linked account only. */
-export function assignmentSummary(bundle: PublicRepositoryBundle, request: PublicRepositoryRequest, assignment: { released_at: string | null; due_at: string | null }, confirmedSchedule = false): RepoLightAssignmentSummary | null {
+export function assignmentSummary(bundle: PublicRepositoryBundle, request: PublicRepositoryRequest, assignment: { released_at: string | null; due_at: string | null; created_at?: string | null }, confirmedSchedule = false): RepoLightAssignmentSummary | null {
   const login = request.githubUsername && normalizeGitHubLogin(request.githubUsername)
   const selection = bundle.selection
   if (!login || selection.status !== 'matched' || selection.requestedGithubLogin !== login) return null
@@ -26,7 +27,10 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
     || !sameList(request.exclusions.commitShas,bundle.context.exclusions.commitShas)
     || !sameList(request.exclusions.pathPrefixes,bundle.context.exclusions.pathPrefixes)
     || !sameList(request.exclusions.botLogins,bundle.context.exclusions.botLogins)) return unavailable('the report settings do not match the requested settings')
-  const start = Date.parse(assignment.released_at ?? ''), end = Date.parse(assignment.due_at ?? '')
+  const assignmentWindow = repoLightAssignmentPeriod(assignment, assignment.created_at)
+  if (!assignmentWindow) return unavailable('assignment dates are unavailable or invalid')
+  const {startFromCreation} = assignmentWindow
+  const start = Date.parse(assignmentWindow.period.startAt), end = Date.parse(assignmentWindow.period.endAt)
   if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return unavailable('assignment dates are unavailable or invalid')
   const period = bundle.context.period
   if (period.timezone !== request.period.timezone || Date.parse(period.startAt) !== Date.parse(request.period.startAt) || Date.parse(period.endAt) !== Date.parse(request.period.endAt)) return unavailable('the report period does not match the requested period')
@@ -54,7 +58,7 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
   }
 
   // An unreviewed baseline and uncertain file exclusions can only narrow the observed commits.
-  const histogramInput = {start, end, captured, timezone:period.timezone, daily}
+  const histogramInput = {start, end, captured, timezone:period.timezone, daily, startFromCreation}
   const activity = activityHistogram({...histogramInput, complete:!historyIncomplete && !undated && !futureDated})
   const legacyActivity = activityHistogram({...histogramInput, complete}, 'legacy')
   const observed = complete && finished ? '' : ' observed'
@@ -103,7 +107,7 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
   return {
     scopeKey, rulesVersion:'1.1.0', timeline, timelineComplete:complete && finished,
     text: commentText(bullets, activity),
-    legacyText: commentText(bullets.map(bullet => bullet.replace(/ (after|at) the start$/, ' $1 release')), legacyActivity),
+    legacyText: commentText(startFromCreation ? bullets : bullets.map(bullet => bullet.replace(/ (after|at) the start$/, ' $1 release')), legacyActivity),
   }
 }
 
