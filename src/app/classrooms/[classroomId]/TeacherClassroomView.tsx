@@ -791,14 +791,13 @@ export function TeacherClassroomView({
     loadRequestIdRef.current = requestId
     setLoading(true)
     setClassworkLoadError(false)
-    let failed = false
     const assignmentVersion = beginCachedJSONRead(`teacher-assignments:${classroom.id}`)
     const materialVersion = beginCachedJSONRead(`teacher-materials:${classroom.id}`)
     const surveyVersion = beginCachedJSONRead(`teacher-surveys:${classroom.id}`)
     const changed = () => !assignmentVersion.valid || !materialVersion.valid || !surveyVersion.valid
     const isCurrent = () =>
       loadRequestIdRef.current === requestId && currentClassroomIdRef.current === classroom.id
-    const canUpdatePreview = () => !failed && !changed() && !completeClassworkRef.current && isCurrent()
+    const canUpdatePreview = () => !changed() && !completeClassworkRef.current && isCurrent()
     const observe = <T,>(promise: Promise<T>) => promise.catch((err: unknown) => {
       if (loadRequestIdRef.current === requestId && currentClassroomIdRef.current === classroom.id &&
           err instanceof ApiError && [401, 403, 404].includes(err.statusCode)) {
@@ -807,6 +806,9 @@ export function TeacherClassroomView({
         setLoadedClassroomId(null)
         completeClassworkRef.current = false
         setCompleteClasswork(false)
+        setHasLoadedOnce(true)
+        setClassworkLoadError(true)
+        setLoading(false)
         invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
         invalidateCachedJSON(`teacher-materials:${classroom.id}`)
         invalidateCachedJSON(`teacher-surveys:${classroom.id}`)
@@ -817,7 +819,6 @@ export function TeacherClassroomView({
       version: typeof assignmentVersion,
       url: string,
       errorMessage: string,
-      preferSummary: boolean,
     ): Promise<{ preview: TPreview; loadFull: () => Promise<TFull> }> {
       const options = { errorMessage, ttlMs: 20_000 }
       const loadFull = () => {
@@ -828,7 +829,7 @@ export function TeacherClassroomView({
       if (cached) return { preview: cached, loadFull: async () => cached }
 
       const pending = peekPendingCachedJSON<TFull>(version.key)
-      if (pending && (!preferSummary || completeClassworkRef.current)) {
+      if (pending && completeClassworkRef.current) {
         const data = await pending
         return { preview: data, loadFull: async () => data }
       }
@@ -851,14 +852,14 @@ export function TeacherClassroomView({
     try {
       const [assignmentList, materialsData, surveyList] = await Promise.all([
         observe(readList<{ assignments?: Assignment[] }, TeacherAssignmentsResponse>(
-          assignmentVersion, `/api/teacher/assignments?classroom_id=${classroom.id}`, 'Failed to load assignments', true,
+          assignmentVersion, `/api/teacher/assignments?classroom_id=${classroom.id}`, 'Failed to load assignments',
         )),
         observe(fetchCachedJSON<TeacherMaterialsResponse>(
           materialVersion.key, `/api/teacher/classrooms/${classroom.id}/materials`,
           { errorMessage: 'Failed to load materials', ttlMs: 20_000 },
         )),
         observe(readList<{ surveys?: Survey[] }, TeacherSurveysResponse>(
-          surveyVersion, `/api/teacher/surveys?classroom_id=${classroom.id}`, 'Failed to load surveys', false,
+          surveyVersion, `/api/teacher/surveys?classroom_id=${classroom.id}`, 'Failed to load surveys',
         )),
       ])
       if (!isCurrent()) return
@@ -872,7 +873,7 @@ export function TeacherClassroomView({
         setLoadedClassroomId(classroom.id)
       }
 
-      const [assignmentsData, surveysData] = await Promise.all([
+      const [assignmentsResult, surveysResult] = await Promise.allSettled([
         observe(assignmentList.loadFull()).then((data) => {
           if (canUpdatePreview()) {
             const stats = new Map(data.assignments?.map((assignment) => [assignment.id, assignment.stats]))
@@ -890,6 +891,10 @@ export function TeacherClassroomView({
       ])
       if (!isCurrent()) return
       if (changed()) throw new Error('Classwork changed while loading')
+      if (assignmentsResult.status === 'rejected') throw assignmentsResult.reason
+      if (surveysResult.status === 'rejected') throw surveysResult.reason
+      const assignmentsData = assignmentsResult.value
+      const surveysData = surveysResult.value
       setAssignments(assignmentsData.assignments || [])
       setMaterials(materialsData.materials || [])
       setSurveys(surveysData.surveys || [])
@@ -904,7 +909,6 @@ export function TeacherClassroomView({
         })
       )
     } catch (err) {
-      failed = true
       if (loadRequestIdRef.current !== requestId || currentClassroomIdRef.current !== classroom.id) return
       if (changed() && !completeClassworkRef.current) {
         setPreviewAssignments([]); setPreviewSurveys([]); setMaterials([])

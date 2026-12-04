@@ -49,6 +49,7 @@ beforeEach(() => {
   mocks.rpc.mockImplementation(async (name: string) => {
     if (name === 'get_survey_for_owner_v1') return success({ classroom, survey, questions: [question], responses: [] })
     if (name === 'get_survey_for_member_v1') return success({ classroom: { ...classroom, teacher_id: otherId }, survey, questions: [question], responses: [] })
+    if (name === 'get_survey_summaries_for_owner_v1') return success({ classroom, surveys: [survey] })
     if (name === 'get_surveys_for_owner_v1') return success({ classroom, surveys: [{ ...survey, stats: { total_students: 1, responded: 0, questions_count: 1 } }] })
     if (name === 'get_surveys_for_member_v1') return success({ classroom: { ...classroom, teacher_id: otherId }, surveys: [{ ...survey, has_submitted: false }] })
     if (name === 'update_survey_for_owner_v1') return success({ survey: { ...survey, title: 'Changed' } })
@@ -189,6 +190,23 @@ describe('Survey mutation contention budget across authorization and persistence
 })
 
 describe('existing Survey transports under shared admission', () => {
+  it('serves shared owner Classwork summaries through the bounded summary RPC without statistics', async () => {
+    const summaryRequest = new NextRequest(`${request().url}&summary=1`)
+    const response = await ownerList(summaryRequest)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ surveys: [survey], summary_only: true })
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('get_survey_summaries_for_owner_v1', {
+      p_actor_id: actorId, p_classroom_id: classroomId,
+    })
+
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: 'PT403' } })
+    expect((await ownerList(summaryRequest)).status).toBe(403)
+
+    mocks.rpc.mockResolvedValueOnce(success({ classroom, surveys: [{ ...survey, stats: { total_students: 1, responded: 0, questions_count: 1 } }] }))
+    expect((await ownerList(summaryRequest)).status).toBe(503)
+  })
+
+
   it.each([ownerList, ownerDetail, ownerResults, memberList, memberDetail, memberResults])('preserves valid uppercase UUID read URLs', async handler => {
     const response = await handler(new NextRequest(`http://localhost/api/surveys/${surveyId.toUpperCase()}?classroom_id=${classroomId.toUpperCase()}`),
       { params: Promise.resolve({ id: surveyId.toUpperCase(), qid: questionId.toUpperCase() }) })

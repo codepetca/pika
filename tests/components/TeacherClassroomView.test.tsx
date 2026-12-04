@@ -1316,33 +1316,68 @@ describe('TeacherClassroomView', () => {
     }
   })
 
-  it('joins an in-flight survey full prefetch without requesting the same list again', async () => {
+  it('shows survey cards before joining an in-flight full survey read for counts', async () => {
     useRealCache = true
     const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
     const keys = ['assignments', 'surveys', 'materials'].map((table) => `teacher-${table}:${classroom.id}`)
     keys.forEach(cache.invalidateCachedJSON)
+    const survey = makeSurveySummary('prefetched', 'Prefetched item', { status: 'active' })
+    const { stats: _stats, ...summary } = survey
     const pending = createDeferred<{ surveys: SurveyWithStats[] }>()
     const prefetch = cache.fetchJSONWithCache(keys[1], () => pending.promise, 20_000)
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.includes('/materials')) return new Response(JSON.stringify({ materials: [] }))
-      if (url.includes('/surveys?')) throw new Error('Duplicate survey list read')
+      if (url.includes('/surveys?') && url.includes('summary=1')) {
+        return new Response(JSON.stringify({ summary_only: true, surveys: [summary] }))
+      }
+      if (url.includes('/surveys?')) throw new Error('Duplicate survey full-list read')
       if (url.includes('/assignments?')) return new Response(JSON.stringify({ assignments: [] }))
       return new Response(JSON.stringify({ class_days: [] }))
     })
     const view = render(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} />)
     try {
+      expect(await screen.findByRole('button', { name: 'Prefetched item' })).toBeInTheDocument()
+      expect(screen.getByText('Loading count')).toBeInTheDocument()
       await act(async () => {
-        pending.resolve({ surveys: [makeSurveySummary('prefetched', 'Prefetched item')] })
+        pending.resolve({ surveys: [survey] })
         await prefetch
       })
-      await screen.findByRole('button', { name: 'Prefetched item' })
-      expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('/surveys?'))).toBe(false)
+      expect(screen.queryByText('Loading count')).not.toBeInTheDocument()
+      expect(fetchSpy.mock.calls.filter(([input]) => String(input).includes('/surveys?'))).toHaveLength(1)
     } finally {
       view.unmount()
       fetchSpy.mockRestore()
       keys.forEach(cache.invalidateCachedJSON)
     }
+  })
+
+  it('fills a late survey count after the assignment count read fails', async () => {
+    useSummaryKeys = true
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const assignment = makeAssignmentSummary('failed-count', 'Assignment with a failed count', { position: 1 })
+    const survey = makeSurveySummary('late-count', 'Survey with a late count', { position: 2, status: 'active' })
+    const { stats: _assignmentStats, ...assignmentSummary } = assignment
+    const { stats: _surveyStats, ...surveySummary } = survey
+    const lateSurvey = createDeferred<{ surveys: SurveyWithStats[] }>()
+    mockFetchJSONWithCache.mockImplementation((key: string) => {
+      if (key === `teacher-assignments-summary:${classroom.id}`) return Promise.resolve({ summary_only: true, assignments: [assignmentSummary] })
+      if (key === `teacher-surveys-summary:${classroom.id}`) return Promise.resolve({ summary_only: true, surveys: [surveySummary] })
+      if (key === `teacher-materials:${classroom.id}`) return Promise.resolve({ materials: [] })
+      if (key === `teacher-assignments:${classroom.id}`) return Promise.reject(new Error('Assignment statistics unavailable'))
+      if (key === `teacher-surveys:${classroom.id}`) return lateSurvey.promise
+      return Promise.resolve({ class_days: [] })
+    })
+
+    render(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} />)
+    expect(await screen.findByRole('button', { name: survey.title })).toBeInTheDocument()
+    expect(screen.getAllByText('Loading count')).toHaveLength(2)
+    await act(async () => lateSurvey.resolve({ surveys: [survey] }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Some classwork details could not load')
+    expect(screen.getByText('Count unavailable')).toBeInTheDocument()
+    expect(screen.getByText('0/2')).toBeInTheDocument()
+    expect(screen.queryByText('Loading count')).not.toBeInTheDocument()
   })
 
   it('falls back to the ordinary full list after a non-authorization summary failure', async () => {
