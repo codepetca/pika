@@ -43,13 +43,17 @@ describe('RepoLight batch execution', () => {
 
   it.each([
     [{teacher_feedback_draft:'Teacher text.\n\nAssignment summary.'}, 'Summary already in the private comment draft.'],
+    [{teacher_feedback_draft:'Teacher text.\n\nPrevious histogram.'}, 'Summary already in the private comment draft.'],
     [{teacher_feedback_draft:null, feedback:'Legacy teacher text.'}, 'Save the current comment text'],
     [{ai_feedback_suggestion:'New grading draft.'}, 'Save the current comment text'],
     [{updated_at:'2026-10-25T11:00:00.000Z'}, 'Student work changed'],
   ])('keeps the draft unchanged when it has prior feedback or a changed revision (%j)',async (change,reason)=>{
     const request = vi.fn(async(url:string,init:RequestInit)=>{
       if (url.endsWith(`/${firstId}`)) return {doc:{...draftDoc(),...change}}
-      if (url.endsWith('/report')) return report()
+      if (url.endsWith('/report')) {
+        const {run, report: body} = report()
+        return {run, report:{...body, assignmentSummary:{...body.assignmentSummary,legacyText:'Previous histogram.'}}}
+      }
       if (init.method === 'POST') return {run:view('completed')}
       return context()
     })

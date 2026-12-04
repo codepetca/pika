@@ -24,10 +24,13 @@ describe('assignment summary', () => {
     const result = assignmentSummary(f.bundle, f.request, f.assignment)!
     expect(result.scopeKey).toBe('contributor:github-sample-student')
     expect(result.text).toContain('• 12 commits across 6 days')
-    expect(result.text).toContain('• First checkpoint 9h 22m after release')
+    expect(result.text).toContain('• First checkpoint 9h 22m after the start')
     expect(result.text).toContain('• 5 of 12 commits (42%) in the final quarter')
-    expect(result.text).toContain('Oct 5 · release')
-    expect(result.text).toContain('Oct 17 · due')
+    expect(result.text).toMatch(/^Oct 5–6.* \. Start$/m)
+    expect(result.text).toMatch(/^Oct 15–16.* \. Due Oct 17$/m)
+    expect(result.legacyText).toContain('• First checkpoint 9h 22m after release')
+    expect(result.legacyText).toContain('Oct 5 · release')
+    expect(result.legacyText).toContain('Oct 17 · due')
     expect(result.text).toMatch(/^Oct 9–10\s+0$/m)
     expect(result.text.split('Learning notes:\n')[1]?.split('\n')).toEqual([
       messageTip(),
@@ -121,7 +124,15 @@ describe('assignment summary', () => {
     f.bundle.contributors[0].analysis.facts.metrics.commits.status = 'partial'
     const result = assignmentSummary(f.bundle,f.request,f.assignment)
     expect(result?.timelineComplete).toBe(false)
+    expect(result?.text).toMatch(/^Oct 9–10\s+0$/m)
+    expect(result?.text).not.toContain('? means activity')
+    expect(result?.text).toContain('unreviewed starter baseline')
+    expect(result?.legacyText).toMatch(/^Oct 9–10\s+\?$/m)
     expect(result?.text).toContain(messageTip())
+    f.bundle.contributors[0].analysis.facts.coverage.history = 'partial'
+    const incomplete = assignmentSummary(f.bundle,f.request,f.assignment)?.text
+    expect(incomplete).toMatch(/^Oct 9–10\s+\?$/m)
+    expect(incomplete).toContain('? means activity')
     f.assignment.released_at = '2026-10-09T04:00:00Z'
     expect(assignmentSummary(f.bundle,f.request,f.assignment)?.text).not.toContain('matched generic labels')
   })
@@ -209,7 +220,7 @@ describe('assignment summary', () => {
     facts.commits = [ {...facts.commits[0],authoredAt:f.assignment.released_at}, {...facts.commits[1],authoredAt:f.assignment.due_at} ]
     const text = assignmentSummary(f.bundle, f.request, f.assignment)!.text
     expect(text).toContain('1 commit across 1 day')
-    expect(text).toContain('• First checkpoint at release')
+    expect(text).toContain('• First checkpoint at the start')
     expect(text).toContain('0 of 1 commits (0%) in the final quarter')
     expect(text).not.toContain('Record a small working checkpoint earlier')
   })
@@ -259,8 +270,7 @@ describe('assignment summary', () => {
     f.assignment.due_at = '2026-10-16T04:00:00Z'
     const text = assignmentSummary(f.bundle, f.request, f.assignment)!.text
     expect(text).toMatch(/^Oct 9–10\s+0$/m)
-    expect(text).toMatch(/^Oct 15\s+██\s+2$/m)
-    expect(text).toContain('Oct 16 · due')
+    expect(text).toMatch(/^Oct 15\s+██\s+2  \. Due Oct 16$/m)
     expect(text).not.toContain('partial bin')
   })
   it('distinguishes completed, unknown and future bins and excludes future-dated commits', () => {

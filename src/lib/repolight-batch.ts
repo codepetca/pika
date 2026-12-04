@@ -120,7 +120,7 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
       if (getAssignmentFeedbackDraft(doc).value !== storedDraft) {
         finish('skipped', 'Save the current comment text before adding the repository summary.'); continue
       }
-      if (hasRepoLightCommentBlock(storedDraft, summary.text)) {
+      if (hasRepoLightCommentBlock(storedDraft, summary)) {
         finish('skipped', 'Summary already in the private comment draft.'); continue
       }
       progress('importing')

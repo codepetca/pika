@@ -146,13 +146,14 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     setDraftRequest({owner,runId:run.id})
   }
 
-  const saveFeedback = useCallback(async (run: RepoLightRunView, report: RepoLightReportReply['report'], scopeKey: string, text: string) => {
+  const saveFeedback = useCallback(async (run: RepoLightRunView, report: RepoLightReportReply['report'], summary: NonNullable<ReturnType<typeof repoLightCommentSummary>['summary']>) => {
     const session = beginImportRef.current()
+    const {scopeKey,text} = summary
     try {
       // Legacy feedback or a fresh grading suggestion can be visible before it
       // becomes part of the stored draft that the import endpoint appends to.
       if (session.hasUnstoredDraftText) return 'draft-not-saved'
-      if (hasRepoLightCommentBlock(session.savedDraft, text)) return 'present'
+      if (hasRepoLightCommentBlock(session.savedDraft, summary)) return 'present'
       const key = JSON.stringify([owner,run.id,report.reportDigest,scopeKey,text,session.expectedDocUpdatedAt])
       if (imports.current?.key !== key) imports.current = {key,requestId:crypto.randomUUID()}
       const reply = repoLightImportResultSchema.parse(await fetchJSON(`${base}/${run.id}/import`,{init:post({requestId:imports.current.requestId,scopeKey,expectedDocUpdatedAt:session.expectedDocUpdatedAt,expectedReportDigest:report.reportDigest,feedbackText:text}),errorMessage:'Could not add the repository summary.'}))
@@ -192,7 +193,7 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
         const {summary,reason} = repoLightCommentSummary(reply.report, assignmentTitle)
         if (!summary) { settle(reason ?? undefined); return }
         appending.current = pendingDraft
-        const outcome = await saveFeedback(reply.run,reply.report,summary.scopeKey,summary.text)
+        const outcome = await saveFeedback(reply.run,reply.report,summary)
         if (appending.current !== pendingDraft) return
         if (outcome === 'draft-not-saved') settle('Save the current comment text before adding the repository summary.', true)
         else settle(outcome === 'present' ? 'Summary already in the private comment draft.' : 'Summary added to the private comment draft.')

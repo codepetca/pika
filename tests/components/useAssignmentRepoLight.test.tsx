@@ -113,7 +113,12 @@ describe('useAssignmentRepoLight',()=>{
         }
         return reply({state:'ready',source,run:analyses ? latestRun : null})
       }
-      if (url.endsWith('/report')) return reply({run:latestRun,report:{reportDigest:(analyses === 1 ? 'a' : 'b').repeat(64),bundle,assignmentSummary:summary}})
+      if (url.endsWith('/report')) {
+        const assignmentSummary = analyses === 1 ? summary : {
+          ...summary, text:'Sky Hop Jam\n\n• 1 commit across 1 day\n\nOct 5  █  1  . Start  . Due', legacyText:summary.text,
+        }
+        return reply({run:latestRun,report:{reportDigest:(analyses === 1 ? 'a' : 'b').repeat(64),bundle,assignmentSummary}})
+      }
       draft += `\n\n${summary.text}`
       throw new TypeError('Lost response')
     })
