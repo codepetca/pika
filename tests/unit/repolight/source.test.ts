@@ -84,4 +84,22 @@ describe('report-only submission source', () => {
     expect(() => resolveAssignmentRepoLightSource(source, { analysisOptions: { scheduledProjectDates: ['2026-10-04'] } })).toThrow()
     expect(() => resolveAssignmentRepoLightSource(source, { analysisOptions: { period: { startAt: '2025-01-01T00:00:00Z', endAt: '2026-10-01T00:00:00Z', timezone: 'America/Toronto' } } })).toThrow()
   })
+
+  it('uses the assignment creation date only when no start is recorded and the window is valid', () => {
+    const source = sourceFixture()
+    const now = new Date('2026-10-17T15:00:00Z')
+    const createdAt = '2026-10-02T15:30:00Z'
+    const recordedStart = source.assignment.released_at
+    expect(resolveAssignmentRepoLightSource(source, {}, now, createdAt).request.period.startAt).toBe(recordedStart)
+
+    const legacySource = {...source, assignment:{...source.assignment, released_at:null}}
+    const {request, summary} = resolveAssignmentRepoLightSource(legacySource, {}, now, createdAt)
+    expect(request.period).toEqual({startAt:createdAt,endAt:source.assignment.due_at,timezone:'America/Toronto'})
+    expect(summary.periodDefaulted).toBe(false)
+    const override = {...request.period,startAt:'2026-10-05T04:00:00Z'}
+    expect(resolveAssignmentRepoLightSource(legacySource,{analysisOptions:{period:override}},now,createdAt).request.period).toEqual(override)
+    for (const invalid of ['not a timestamp', '2026-10-28T12:00:00Z', '2024-10-01T12:00:00Z']) {
+      expect(resolveAssignmentRepoLightSource(legacySource, {}, now, invalid).summary.periodDefaulted).toBe(true)
+    }
+  })
 })
