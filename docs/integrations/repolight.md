@@ -86,8 +86,14 @@ No route in this feature calls the old `artifact-repo/run` route,
 The old completion path writes score suggestions even with `markGraded=false`.
 
 Pika derives a versioned, deterministic assignment feedback preview from the
-fingerprint-bound assignment release and due instants and the digest-validated
-report, without modifying the saved bundle. It is available only for the requested,
+assignment window and the digest-validated report. For a published assignment
+with a missing release, Pika uses the authoritative creation timestamp if it
+precedes the due instant and fits RepoLight's report window. It uses the same
+fallback for the default analysis and the comment, and labels the latter
+`. Start (created)`. Pika reads that timestamp through an
+owner-scoped lookup outside the existing source fingerprint. Saved reports
+that cover the fallback window can produce the comment with their existing
+bundle and digest. Feedback is available only for the requested,
 matched GitHub account on a current, non-detached report. The analysis period must
 cover the complete assignment and agree with the stored request; absent or invalid
 assignment dates and insufficient period coverage produce an unavailable draft.
@@ -129,9 +135,10 @@ alone leaves the draft untouched. Append checks also recognize an intact
 summary in the previous histogram format. Individual and batch report reads
 request the new format explicitly, so an open tab from the previous deployment
 can still read its existing report response.
-An Analyze retry with omitted schedule dates can reuse the historical calendar
-default from its saved request when that run still has the same source,
-connection, and other options. The replay keeps the saved request intact.
+An Analyze retry that uses defaults can reuse the historical calendar schedule
+or the previous 60-day window from its saved request when that run still has
+the same source, connection, and other options. The replay keeps the saved
+request intact.
 RepoLight's owner interface includes detailed evidence and optional AI
 interpretation. Choosing individual or batch analysis requests a private
 comment draft append when a summary matches the student's GitHub account and the report

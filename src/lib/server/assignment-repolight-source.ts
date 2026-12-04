@@ -56,7 +56,27 @@ export function hasConfirmedRepoLightSchedule(source: RepoLightSource, request: 
   return saved.length < classDays.size && saved.every(date => classDays.has(date))
 }
 
-export function resolveAssignmentRepoLightSource(raw: RepoLightSource, input: Partial<BeginRepoLightRequest>, now = new Date()) {
+type AssignmentDates = Pick<RepoLightSource['assignment'], 'released_at' | 'due_at'>
+
+export function repoLightAssignmentPeriod({released_at, due_at}: AssignmentDates, createdAt?: string | null) {
+  if (!due_at) return null
+  const timezone = 'America/Toronto' as const
+  if (released_at !== null) return {period:{startAt:released_at,endAt:due_at,timezone}, startFromCreation:false}
+  if (!createdAt) return null
+  const duration = Date.parse(due_at) - Date.parse(createdAt)
+  // A fallback must fit the same maximum window as a public RepoLight report.
+  if (!(duration > 0 && duration <= 366 * 86_400_000)) return null
+  return {period:{startAt:createdAt,endAt:due_at,timezone}, startFromCreation:true}
+}
+
+export function defaultRepoLightPeriod(now: Date) {
+  const today = formatDayInZone(now.toISOString(), 'America/Toronto')
+  const first = new Date(`${today}T12:00:00Z`)
+  first.setUTCDate(first.getUTCDate() - 59)
+  return periodFromDates(first.toISOString().slice(0, 10), today, 'America/Toronto')
+}
+
+export function resolveAssignmentRepoLightSource(raw: RepoLightSource, input: Partial<BeginRepoLightRequest>, now = new Date(), createdAt?: string | null) {
   const source = raw
   const options = input.analysisOptions
   const teacher = source.repo_target?.selection_mode === 'teacher_override' ? source.repo_target : null
@@ -80,12 +100,9 @@ export function resolveAssignmentRepoLightSource(raw: RepoLightSource, input: Pa
   else if (teacher?.override_github_username !== null && teacher?.override_github_username !== undefined) { username = teacher.override_github_username.trim() || null; provenance = 'teacher_override' }
   else if (artifact) { username = artifact.metadata_json.github_login_selection === 'none' ? null : typeof artifact.metadata_json.github_login === 'string' ? artifact.metadata_json.github_login.trim() || null : null; provenance = username ? 'artifact' : 'none' }
   else if (source.doc?.github_username) { username = source.doc.github_username.trim() || null; provenance = 'legacy' }
-  const periodDefaulted = !options?.period && !(source.assignment.released_at && source.assignment.due_at)
-  const today = formatDayInZone(now.toISOString(), 'America/Toronto')
-  const first = new Date(`${today}T12:00:00Z`); first.setUTCDate(first.getUTCDate() - 59)
-  const fallback = periodFromDates(first.toISOString().slice(0, 10), today, 'America/Toronto')
-  const period = options?.period || (source.assignment.released_at && source.assignment.due_at
-    ? { startAt: source.assignment.released_at, endAt: source.assignment.due_at, timezone: 'America/Toronto' as const } : fallback)
+  const assignmentWindow = repoLightAssignmentPeriod(source.assignment, createdAt)
+  const periodDefaulted = !options?.period && !assignmentWindow
+  const period = options?.period ?? assignmentWindow?.period ?? defaultRepoLightPeriod(now)
   const scheduledDates = options?.scheduledProjectDates ?? null
   if (scheduledDates) {
     const configuredDates = new Set(repoLightClassDates(source, period))
@@ -98,5 +115,5 @@ export function resolveAssignmentRepoLightSource(raw: RepoLightSource, input: Pa
   })
   return { request, summary: { repositoryChoices, available: true, repositoryUrl: request.repositoryUrl, githubUsername: username, usernameProvenance: provenance,
     requirementId: artifact?.requirement_id ?? null, period: { ...request.period, timezone: 'America/Toronto' as const }, periodDefaulted,
-    notice: periodDefaulted ? 'Using the last 60 Toronto calendar dates because assignment release and due dates are unavailable.' : null } satisfies RepoLightSourceSummary }
+    notice: periodDefaulted ? 'Using the last 60 Toronto calendar dates because the assignment dates are unavailable or outside the supported analysis window.' : null } satisfies RepoLightSourceSummary }
 }

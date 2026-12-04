@@ -16,7 +16,7 @@ function setup() {
   const prepared = prepareRepoLightCreate({ ...wire.envelope, clientBinding: { ...wire.envelope.clientBinding, sourceRevisionRef: digestRepoLightJson(source) } })
   let row = { id: uuid(20), subject_binding_id: uuid(21) as string | null, detached: false, classroom_id: source.assignment.classroom_id, assignment_id: target.assignmentId, student_id: target.studentId, actor_id: actor, source_json: source, source_fingerprint: digestRepoLightJson(source), connection_json: { connectionRef: 'connection-1', workspaceRef: 'customer_1', installationRef: 'pika-installation' }, request_json: prepared.envelope.request, create_envelope: prepared.envelope, request_fingerprint: prepared.requestFingerprint, idempotency_key: `pika-${uuid(20)}`, analysis_id: null as string | null, status: 'queued', attempt_count: 0, next_retry_at: null as string | null, lease_token: null as string | null, lease_generation: 0, lease_expires_at: null as string | null, error_code: null, created_at: '2026-10-24T12:00:00Z', completed_at: null, source_current: true, report: undefined as unknown }
   const response = () => Promise.resolve({ data: structuredClone(row), error: null })
-  const database = { source: vi.fn(async () => ({ data: { source, source_fingerprint: digestRepoLightJson(source), latest_run: null }, error: null })), read: vi.fn(response), begin: vi.fn(response), advance: vi.fn(async (args: { p_action: string }) => {
+  const database = { source: vi.fn(async () => ({ data: { source, source_fingerprint: digestRepoLightJson(source), latest_run: null }, error: null })), assignmentCreation: vi.fn(async () => ({data:null as {created_at:string} | null,error:null})), read: vi.fn(response), begin: vi.fn(response), advance: vi.fn(async (args: { p_action: string }) => {
     if (args.p_action === 'claim') row = { ...row, status: row.analysis_id ? 'running' : 'submitting', attempt_count: row.attempt_count + (row.analysis_id ? 0 : 1), lease_token: uuid(22), lease_generation: row.lease_generation + 1, lease_expires_at: '2026-10-24T12:01:30Z' }
     if (args.p_action === 'poll_pending') row = { ...row, status: 'running', lease_token: null, lease_expires_at: null, next_retry_at: '2026-10-24T12:00:05Z' }
     return response()
@@ -173,6 +173,49 @@ describe('report-only durable orchestration', () => {
     expect(args.p_request).not.toHaveProperty('studentId'); expect(args.p_request).not.toHaveProperty('githubUsername')
     expect(args.p_expected_source).toEqual(f.source)
   })
+  it('loads the owner-scoped creation date and uses it in the default without changing the source', async () => {
+    const f = setup()
+    Object.assign(f.source.assignment,{released_at:null})
+    const createdAt = '2026-10-01T13:00:00.204562+00:00'
+    f.database.assignmentCreation.mockResolvedValue({data:{created_at:createdAt},error:null})
+    f.database.begin.mockImplementation(async args => {
+      const prepared = prepareRepoLightCreate({...f.prepared.envelope,request:args.p_request,
+        clientBinding:{...f.prepared.envelope.clientBinding,sourceRevisionRef:digestRepoLightJson(f.source)}})
+      return {data:{...f.row,source_fingerprint:digestRepoLightJson(f.source),request_json:prepared.envelope.request,create_envelope:prepared.envelope,request_fingerprint:prepared.requestFingerprint},error:null}
+    })
+
+    const context = await getAssignmentRepoLightContext(f.actor,f.target,f.deps)
+    const period = {startAt:createdAt,endAt:f.source.assignment.due_at,timezone:'America/Toronto'}
+    expect(context.source).toMatchObject({period,periodDefaulted:false})
+    await beginAssignmentRepoLightRun(f.actor,f.target,{requestId:f.row.id},f.deps)
+    expect(f.database.assignmentCreation).toHaveBeenCalledWith({
+      actorId:f.actor,assignmentId:f.target.assignmentId,classroomId:f.source.assignment.classroom_id,dueAt:f.source.assignment.due_at,
+    })
+    expect(f.database.source.mock.invocationCallOrder[0]).toBeLessThan(f.database.assignmentCreation.mock.invocationCallOrder[0])
+    expect(f.database.begin.mock.calls[0][0]).toMatchObject({p_request:{period},p_expected_source:f.source})
+    expect(f.database.begin.mock.calls[0][0].p_expected_source).not.toHaveProperty('assignment.created_at')
+  })
+  it('denies a mismatched owner before reading the creation date', async () => {
+    const f = setup()
+    Object.assign(f.source.assignment,{released_at:null})
+    await expect(getAssignmentRepoLightContext(uuid(70),f.target,f.deps)).rejects.toMatchObject({statusCode:403})
+    expect(f.database.assignmentCreation).not.toHaveBeenCalled()
+  })
+  it('starts an explicit period without reading the creation date', async () => {
+    const f = setup()
+    Object.assign(f.source.assignment,{released_at:null})
+    f.database.assignmentCreation.mockRejectedValue(new Error('Creation lookup is unavailable'))
+    const sourceRevisionRef = digestRepoLightJson(f.source)
+    const analysisOptions = {period:{...f.row.request_json.period,timezone:'America/Toronto' as const}}
+    const {request} = resolveAssignmentRepoLightSource(f.source,{analysisOptions})
+    const prepared = prepareRepoLightCreate({...f.prepared.envelope,request,clientBinding:{...f.prepared.envelope.clientBinding,sourceRevisionRef}})
+    Object.assign(f.row,{source_fingerprint:sourceRevisionRef,request_json:prepared.envelope.request,
+      create_envelope:prepared.envelope,request_fingerprint:prepared.requestFingerprint})
+    await expect(beginAssignmentRepoLightRun(f.actor,f.target,{
+      requestId:f.row.id,analysisOptions,
+    },f.deps)).resolves.toMatchObject({id:f.row.id})
+    expect(f.database.assignmentCreation).not.toHaveBeenCalled()
+  })
   it.each(['omitted schedule', 'explicit null', 'different branch'] as const)('guards a lost Analyze response across the schedule default change (%s)', async scenario => {
     const f = setup()
     const legacyDates = ['2026-10-02']
@@ -199,6 +242,53 @@ describe('report-only durable orchestration', () => {
       expect(f.database.begin).toHaveBeenCalledOnce()
       if (scenario === 'explicit null') expect(f.database.read).not.toHaveBeenCalled()
     }
+    expect(f.factory).not.toHaveBeenCalled()
+  })
+  it.each(['previous default','different branch'] as const)('checks source, report options and time for an older intent retry (%s)', async scenario => {
+    const f = setup()
+    Object.assign(f.source.assignment,{released_at:null})
+    const createdAt = '2026-10-01T13:00:00Z'
+    f.database.assignmentCreation.mockResolvedValue({data:{created_at:createdAt},error:null})
+    const {request} = resolveAssignmentRepoLightSource(f.source,{},new Date(f.row.created_at))
+    const sourceRevisionRef = digestRepoLightJson(f.source)
+    const prepared = prepareRepoLightCreate({...f.prepared.envelope,request,clientBinding:{...f.prepared.envelope.clientBinding,sourceRevisionRef}})
+    Object.assign(f.row,{source_fingerprint:sourceRevisionRef,request_json:prepared.envelope.request,
+      create_envelope:prepared.envelope,request_fingerprint:prepared.requestFingerprint})
+    f.database.begin.mockImplementation(async args => canonicalRepoLightJson(args.p_request) === canonicalRepoLightJson(request)
+      ? {data:structuredClone(f.row),error:null}
+      : {data:null,error:{code:'40001',message:'repolight_intent_conflict'}} as never)
+    const retry = beginAssignmentRepoLightRun(f.actor,f.target,{
+      requestId:f.row.id,analysisOptions:scenario === 'different branch' ? {branch:'other-branch'} : undefined,
+    },f.deps)
+    if (scenario === 'previous default') {
+      await expect(retry).resolves.toMatchObject({id:f.row.id,status:'queued'})
+      expect(f.database.begin.mock.calls.map(([args])=>args.p_request.period.startAt)).toEqual([createdAt,request.period.startAt])
+    } else {
+      await expect(retry).rejects.toMatchObject({statusCode:409})
+      expect(f.database.begin).toHaveBeenCalledOnce()
+    }
+    expect(f.factory).not.toHaveBeenCalled()
+  })
+  it('replays a saved selected class day outside the new creation window, while rejecting it on new calls', async () => {
+    const f = setup()
+    Object.assign(f.source.assignment,{released_at:null})
+    const date = '2026-10-26'
+    f.row.created_at = '2026-10-27T12:00:00Z'
+    f.source.class_days.push({id:uuid(70),date,is_class_day:true})
+    f.database.assignmentCreation.mockResolvedValue({data:{created_at:'2026-10-01T13:00:00Z'},error:null})
+    const analysisOptions = {scheduledProjectDates:[date]}
+    const {request} = resolveAssignmentRepoLightSource(f.source,{analysisOptions},new Date(f.row.created_at))
+    const sourceRevisionRef = digestRepoLightJson(f.source)
+    const prepared = prepareRepoLightCreate({...f.prepared.envelope,request,clientBinding:{...f.prepared.envelope.clientBinding,sourceRevisionRef}})
+    Object.assign(f.row,{source_fingerprint:sourceRevisionRef,request_json:prepared.envelope.request,
+      create_envelope:prepared.envelope,request_fingerprint:prepared.requestFingerprint})
+    await expect(beginAssignmentRepoLightRun(f.actor,f.target,{requestId:f.row.id,analysisOptions},f.deps))
+      .resolves.toMatchObject({id:f.row.id,status:'queued'})
+    expect(f.database.begin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({p_request:request,p_expected_source:f.source}))
+    f.database.begin.mockClear()
+    await expect(beginAssignmentRepoLightRun(f.actor,f.target,{requestId:uuid(71),analysisOptions},f.deps))
+      .rejects.toMatchObject({statusCode:400,message:'repolight_schedule_unavailable'})
+    expect(f.database.begin).not.toHaveBeenCalled()
     expect(f.factory).not.toHaveBeenCalled()
   })
   it('claims and authorizes before submitting, and records the opaque remote ID', async () => {
@@ -244,9 +334,12 @@ describe('report-only durable orchestration', () => {
     expect(output.report).not.toHaveProperty('assignmentDates')
     expect(output).not.toHaveProperty('source_json'); expect(output.run).not.toHaveProperty('connection_json')
   })
-  it('derives a matched assignment draft without modifying the saved report or its digest', async () => {
+  it.each(['recorded start','creation date'] as const)('derives a matched assignment draft without modifying the saved report or its digest (%s)', async start => {
     const f = setup()
-    f.source.assignment.released_at = wire.bundle.context.period.startAt
+    if (start === 'creation date') {
+      Object.assign(f.source.assignment,{released_at:null})
+      f.database.assignmentCreation.mockResolvedValue({data:{created_at:wire.bundle.context.period.startAt},error:null})
+    } else f.source.assignment.released_at = wire.bundle.context.period.startAt
     f.source.assignment.due_at = wire.bundle.context.period.endAt
     const sourceDigest = digestRepoLightJson(f.source)
     const bundle = structuredClone(wire.bundle)
@@ -258,9 +351,13 @@ describe('report-only durable orchestration', () => {
     expect(output.report.assignmentSummary).toMatchObject({scopeKey:'contributor:github-sample-student',timelineComplete:false,
       text:expect.stringContaining('• 12 observed commits across 6 days')})
     expect(output.report.assignmentSummary?.text).toContain('• Activity through Oct 16')
-    expect(output.report.assignmentDates).toEqual({releasedAt:new Date(f.source.assignment.released_at!).toISOString(),dueAt:new Date(f.source.assignment.due_at!).toISOString()})
+    expect(output.report.assignmentDates).toEqual({releasedAt:start === 'creation date' ? null : new Date(f.source.assignment.released_at!).toISOString(),dueAt:new Date(f.source.assignment.due_at!).toISOString()})
+    if (start === 'creation date') expect(output.report.assignmentSummary?.text).toContain('. Start (created)')
+    else expect(f.database.assignmentCreation).not.toHaveBeenCalled()
     expect(output.report.bundle).toEqual(bundle)
     expect(output.report.reportDigest).toBe(digestRepoLightJson(bundle))
+    expect(f.database.importFeedback).not.toHaveBeenCalled()
+    expect(f.factory).not.toHaveBeenCalled()
   })
   it.each(['1.1.0','1.2.0'] as const)('keeps a default Analyze report readable with scoped feedback %s', async rulesVersion => {
     const f = setup()

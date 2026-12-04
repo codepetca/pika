@@ -1,5 +1,22 @@
 # RepoLight assignment review — UI change brief
 
+## 2026-12-04 assignment-created start
+
+For a published assignment with a missing start, such as Zero tutorials,
+use its creation date through its due date. The first histogram row keeps
+its bar and count and adds `. Start (created)`. The recorded
+start takes priority when present. By default, analysis and comments use
+the same dates, including when a saved report covers the fallback window.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Show where the start date came from | RepoLight start label | extend | A short qualifier explains the fallback in plain text. |
+| Display and edit the comment | Teacher draft and student sent Comments | reuse | The same text works in both existing surfaces. |
+
+Verify the teacher draft and synthetic student sent comment at desktop and
+mobile widths in light and dark. The label is text and adds no control or
+composite widget.
+
 ## 2026-12-04 histogram refinement
 
 The existing Comments draft and student-visible sent comment are the reference.

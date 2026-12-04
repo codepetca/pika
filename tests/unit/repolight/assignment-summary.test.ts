@@ -199,6 +199,17 @@ describe('assignment summary', () => {
     expect(assignmentSummary(f.bundle, f.request, {released_at:'2026-01-01T00:00:00Z',due_at:f.assignment.due_at})!.text).toContain('analysis period does not cover')
     expect(assignmentSummary(f.bundle, f.request, {released_at:f.assignment.due_at,due_at:f.assignment.released_at})!.text).toContain('assignment dates are unavailable')
   })
+
+  it('labels the assignment-created start and clips older reports to the effective window', () => {
+    const f = fixture()
+    const assignment = {released_at:null, due_at:f.assignment.due_at, created_at:'2026-10-08T04:00:00Z'}
+    const result = assignmentSummary(f.bundle, f.request, assignment)!
+    expect(result.text).toMatch(/^Oct 8–9.* \. Start \(created\)$/m)
+    expect(result.text).toContain('• 9 commits across 4 days')
+    expect(result.legacyText).toContain('Oct 8 · start (created)')
+    expect(result.legacyText).not.toContain('after release')
+    expect(assignmentSummary(f.bundle,f.request,{...assignment,created_at:'2026-10-04T04:00:00Z'})?.text).toContain('does not cover the assignment')
+  })
   it('marks incomplete evidence and early snapshots as provisional without inventing a share for undated commits', () => {
     const f = fixture(); const facts = f.bundle.contributors[0].analysis.facts
     facts.coverage.history = 'partial'; facts.activity.undatedCommitCount = 1; facts.commits[0].authoredAt = null
