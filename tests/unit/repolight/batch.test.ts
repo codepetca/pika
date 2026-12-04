@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { executeRepoLightBatch, type RepoLightBatchStudent } from '@/lib/repolight-batch'
+import { repoLightCommentFormat } from '@/lib/repolight-comment-summary'
 import wire from './fixture.json'
 
 const assignmentId = '7b6b8299-bd4c-4d22-94a9-39fe4031b99c'
@@ -36,6 +37,7 @@ describe('RepoLight batch execution', () => {
     const onProgress = vi.fn()
     const out = await executeRepoLightBatch({ assignmentId, assignmentTitle:'Sky Hop Jam', students, signal:new AbortController().signal, request, onProgress, sleep:async () => {}, newId:() => runId })
     expect(out.map(x => x.status)).toEqual(['imported','imported'])
+    for (const item of requests.filter(r => r.url.endsWith('/report'))) expect(new Headers(item.init.headers).get(repoLightCommentFormat.header)).toBe(repoLightCommentFormat.inline)
     expect(requests.findIndex(r => r.url.includes(secondId))).toBeGreaterThan(requests.findIndex(r => r.url.includes(firstId) && r.url.endsWith('/import')))
     for (const item of requests.filter(r => r.url.endsWith('/import'))) expect(JSON.parse(item.init.body as string)).toMatchObject({ expectedDocUpdatedAt:revision, expectedReportDigest:'a'.repeat(64), scopeKey:'contributor:github-sample-student', feedbackText:'Sky Hop Jam\n\nAssignment summary.' })
     expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({studentId:secondId,phase:'finished',result:expect.objectContaining({status:'imported'})}))
@@ -43,13 +45,17 @@ describe('RepoLight batch execution', () => {
 
   it.each([
     [{teacher_feedback_draft:'Teacher text.\n\nAssignment summary.'}, 'Summary already in the private comment draft.'],
+    [{teacher_feedback_draft:'Teacher text.\n\nPrevious histogram.'}, 'Summary already in the private comment draft.'],
     [{teacher_feedback_draft:null, feedback:'Legacy teacher text.'}, 'Save the current comment text'],
     [{ai_feedback_suggestion:'New grading draft.'}, 'Save the current comment text'],
     [{updated_at:'2026-10-25T11:00:00.000Z'}, 'Student work changed'],
   ])('keeps the draft unchanged when it has prior feedback or a changed revision (%j)',async (change,reason)=>{
     const request = vi.fn(async(url:string,init:RequestInit)=>{
       if (url.endsWith(`/${firstId}`)) return {doc:{...draftDoc(),...change}}
-      if (url.endsWith('/report')) return report()
+      if (url.endsWith('/report')) {
+        const {run, report: body} = report()
+        return {run, report:{...body, assignmentSummary:{...body.assignmentSummary,legacyText:'Previous histogram.'}}}
+      }
       if (init.method === 'POST') return {run:view('completed')}
       return context()
     })

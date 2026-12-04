@@ -37,11 +37,14 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
   const captured = Date.parse(bundle.context.snapshot.capturedAt)
   const inAssignment = facts.commits.filter(commit => commit.authoredAt && Date.parse(commit.authoredAt) >= start && Date.parse(commit.authoredAt) < end)
   const commits = inAssignment.filter(commit => Date.parse(commit.authoredAt!) <= captured)
-  const limitations = [facts.coverage.history !== 'complete' ? 'incomplete history' : null,
-    bundle.context.baseline.status !== 'applied' ? 'an unreviewed starter baseline' : null,
+  const historyIncomplete = facts.coverage.history !== 'complete'
+  const baselineUnreviewed = bundle.context.baseline.status !== 'applied'
+  const futureDated = commits.length < inAssignment.length
+  const limitations = [historyIncomplete ? 'incomplete history' : null,
+    baselineUnreviewed ? 'an unreviewed starter baseline' : null,
     bundle.context.exclusions.pathPrefixes.length && facts.coverage.files !== 'complete' ? 'incomplete file evidence for exclusions' : null,
     undated ? 'undated commits' : null,
-    commits.length < inAssignment.length ? 'author dates after the snapshot' : null].filter(Boolean)
+    futureDated ? 'author dates after the snapshot' : null].filter(Boolean)
   const complete = limitations.length === 0 && facts.metrics.commits.status === 'available'
   const finished = captured >= end
   const daily = new Map<string, number>()
@@ -50,7 +53,10 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
     daily.set(day, (daily.get(day) ?? 0) + 1)
   }
 
-  const activity = activityHistogram({start, end, captured, timezone:period.timezone, daily, complete})
+  // An unreviewed baseline and uncertain file exclusions can only narrow the observed commits.
+  const histogramInput = {start, end, captured, timezone:period.timezone, daily}
+  const activity = activityHistogram({...histogramInput, complete:!historyIncomplete && !undated && !futureDated})
+  const legacyActivity = activityHistogram({...histogramInput, complete}, 'legacy')
   const observed = complete && finished ? '' : ' observed'
   const count = `${commits.length}${observed} commit${commits.length === 1 ? '' : 's'} across ${daily.size} day${daily.size === 1 ? '' : 's'}`
   const bullets = [count]
@@ -67,7 +73,6 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
   if (activity.through) bullets.push(`Activity through ${activity.through}`)
 
   const coverage = limitations.length ? `Provisional · ${limitations.join(', ')}.` : null
-  const legend = activity.hasUnknown ? '? means activity is unknown for that interval.' : null
   // RepoLight's rules use the full contributor scope. The assignment must cover it before using those rules.
   const wholeContributorScope = commits.length === facts.commits.length
   const subjectEvidence = wholeContributorScope && facts.coverage.history === 'complete' && !undated &&
@@ -91,9 +96,14 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
   })
 
   const timeline = [...daily].map(([date, commitCount]) => ({date, commitCount})).sort((a,b) => a.date.localeCompare(b.date))
+  const commentText = (points: string[], histogram: typeof activity) => {
+    const legend = histogram.hasUnknown ? '? means activity is unknown for that interval.' : null
+    return [points.map(bullet => `• ${bullet}`).join('\n'), histogram.text, [coverage, legend].filter(Boolean).join(' '), feedback].filter(Boolean).join('\n\n')
+  }
   return {
     scopeKey, rulesVersion:'1.1.0', timeline, timelineComplete:complete && finished,
-    text: [bullets.map(bullet => `• ${bullet}`).join('\n'), activity.text, [coverage, legend].filter(Boolean).join(' '), feedback].filter(Boolean).join('\n\n'),
+    text: commentText(bullets, activity),
+    legacyText: commentText(bullets.map(bullet => bullet.replace(/ (after|at) the start$/, ' $1 release')), legacyActivity),
   }
 }
 
@@ -149,10 +159,10 @@ function learningFeedback({timing, analysis, subjects, projectDates}: {
 }
 
 function checkpointTiming(elapsed: number) {
-  if (elapsed === 0) return 'at release'
-  if (elapsed < 60_000) return 'less than 1m after release'
+  if (elapsed === 0) return 'at the start'
+  if (elapsed < 60_000) return 'less than 1m after the start'
   const minutes = Math.floor(elapsed / 60_000)
   const time = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60]
   const duration = time.map((amount, index) => amount ? `${amount}${['d', 'h', 'm'][index]}` : '').filter(Boolean).join(' ')
-  return `${duration} after release`
+  return `${duration} after the start`
 }

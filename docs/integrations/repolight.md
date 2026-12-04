@@ -96,11 +96,15 @@ A six-hour jam has a 90-minute final quarter. Partial history, missing author da
 unreviewed baseline, incomplete path-exclusion evidence or a snapshot captured
 before the deadline qualify the reported evidence. Undated commits do not receive
 an invented date or percentage. The comment uses the assignment name, short
-activity points, and a plain-text histogram grouped by Toronto calendar dates
-from release to due. Groups aim for four to eight equal-width intervals, with
+activity points, and a plain-text histogram grouped by Toronto calendar dates.
+The first and last rows label the start and due dates alongside their bars.
+If a midnight deadline falls outside the last activity interval, the last row
+includes the exact due date. Groups aim for four to eight equal-width intervals, with
 weekly or multiweek groups for windows of at least four weeks. The final row
 shows its actual date range. Confirmed empty intervals show a count of zero
-and a blank bar. Unknown intervals use `?`. Early snapshots identify the
+and a blank bar. Unknown intervals use `?`. An unreviewed starter baseline
+qualifies attribution without turning a confirmed empty interval into unknown.
+Early snapshots identify the
 observation date and show later intervals as upcoming. Bar widths share a
 single scale, with exact observed counts beside them.
 
@@ -121,7 +125,10 @@ no specific recommendation.
 
 Pika derives the comment summary from saved scoped report rules 1.1.0 or
 1.2.0. Saved report bytes and digests stay intact. Viewing analysis status
-alone leaves the draft untouched.
+alone leaves the draft untouched. Append checks also recognize an intact
+summary in the previous histogram format. Individual and batch report reads
+request the new format explicitly, so an open tab from the previous deployment
+can still read its existing report response.
 An Analyze retry with omitted schedule dates can reuse the historical calendar
 default from its saved request when that run still has the same source,
 connection, and other options. The replay keeps the saved request intact.
