@@ -114,6 +114,13 @@ are:
 | `delete_survey_question_for_owner_v1` | actor, Survey, question ID |
 | `respond_to_survey_for_member_v1` | actor, Survey, Classroom, expected questions, responses |
 
+Migration 337 adds the service-role-only `get_survey_summaries_for_owner_v1`
+for teacher Classwork. It uses the existing Survey owner and lifecycle fence
+and returns ordered card fields without statistics, question rows, or response
+rows. The teacher API requests it for `summary=1`. The regular owner and
+student reads keep their existing response contracts. While migration 337 is
+unavailable, the Classwork loader can recover with the regular owner list.
+
 Genuine full001–269 types were generated from the reviewed disposable schema and
 integrated byte-for-byte. Artifact SHA256:
 `f565747930d26a2488899f2619c9f5c6ab6a2a9080a652f8520df97b45f36961`.

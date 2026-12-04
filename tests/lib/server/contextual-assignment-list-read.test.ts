@@ -73,6 +73,17 @@ describe('current assignment list statements using the installed SDK offline', (
   it.each([2, 3, 4, 5])('discards the response on first/later/terminal revocation at statement %s', async index => {
     await expect(fixture({ intercept: (row, _url, n) => n === index ? null : row }).read()).rejects.toMatchObject({ statusCode: 403 })
   })
+  it('returns saved owner order without reading enrollments, documents, or requirements for a summary', async () => {
+    const f = fixture({ assignments: [{ ...assignment(1), position: 5 }, { ...assignment(2), position: 1 }] })
+    const read = () => readContextualAssignmentList({ supabase: f.supabase, actorId, classroomId, permission: 'owner', ownerSummary: true, now })
+    const result = await read()
+    expect(result.assignments.map((row) => row.id)).toEqual([id(2), id(1)])
+    expect(result.assignments[0]).not.toHaveProperty('stats')
+    expect(result.assignments[0]).not.toHaveProperty('submission_requirements')
+    expect(f.urls.some((url) => /enrollments:|docs:|requirements:/.test(url.searchParams.get('select') ?? ''))).toBe(false)
+    expect(f.urls.at(-1)?.searchParams.get('teacher_id')).toBe(`eq.${actorId}`)
+  })
+
   it('fully paginates >1000 assignments, enrollments, docs and requirements', async () => {
     const f = fixture({ assignments: Array.from({ length: 1001 }, (_, n) => assignment(n + 1)), docs: Array.from({ length: 1001 }, (_, n) => doc(n + 1)), requirements: Array.from({ length: 1001 }, (_, n) => requirement(n + 1)) })
     const result = await f.read()

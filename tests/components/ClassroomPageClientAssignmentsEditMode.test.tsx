@@ -1492,22 +1492,27 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     ).toBe(false)
   })
 
-  it.each(['teacher', 'student'] as const)('prefetches %s surveys on Classwork intent but not idle', async (role) => {
-    if (role === 'teacher') renderClient({ initialTab: 'daily' })
-    else renderStudentClient({ initialTab: 'today' })
+  it('prefetches student surveys on Classwork intent but not idle', async () => {
+    renderStudentClient({ initialTab: 'today' })
     await new Promise((resolve) => setTimeout(resolve, 400))
     expect(mockPrefetchJSON.mock.calls.some(([key]) => String(key).includes('-surveys:'))).toBe(false)
 
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
-    const prefetch = mockPrefetchJSON.mock.calls.find(([key]) => key === `${role}-surveys:classroom-1`)
+    const prefetch = mockPrefetchJSON.mock.calls.find(([key]) => key === 'student-surveys:classroom-1')
     expect(prefetch?.[2]).toBe(20_000)
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"surveys":[]}'))
     try {
       await expect(prefetch![1]()).resolves.toEqual({ surveys: [] })
-      expect(fetchSpy).toHaveBeenCalledWith(`/api/${role}/surveys?classroom_id=classroom-1`)
+      expect(fetchSpy).toHaveBeenCalledWith('/api/student/surveys?classroom_id=classroom-1')
     } finally {
       fetchSpy.mockRestore()
     }
+  })
+
+  it('lets the teacher Classwork loader start Survey reads in its summary and count phases', () => {
+    renderClient({ initialTab: 'daily' })
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
+    expect(mockPrefetchJSON.mock.calls.some(([key]) => String(key).includes('teacher-surveys'))).toBe(false)
   })
 
   it.each([401, 403, 404])('preserves teacher Classwork prefetch denial status %s', async (status) => {
@@ -1515,7 +1520,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Denied', { status }))
     try {
-      for (const key of ['teacher-assignments:classroom-1', 'teacher-materials:classroom-1', 'teacher-surveys:classroom-1']) {
+      for (const key of ['teacher-assignments:classroom-1', 'teacher-materials:classroom-1']) {
         const prefetch = mockPrefetchJSON.mock.calls.find(([candidate]) => candidate === key)
         expect(prefetch).toBeDefined()
         await expect(prefetch![1]()).rejects.toMatchObject({ name: 'ApiError', statusCode: status })

@@ -13005,6 +13005,10 @@ export type Database = {
         Args: { p_actor_id: string; p_survey_id: string }
         Returns: Json
       }
+      get_survey_summaries_for_owner_v1: {
+        Args: { p_actor_id: string; p_classroom_id: string }
+        Returns: Json
+      }
       get_surveys_for_member_v1: {
         Args: { p_actor_id: string; p_classroom_id: string }
         Returns: Json

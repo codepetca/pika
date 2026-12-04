@@ -63,6 +63,20 @@ describe('assignment list shared admission and existing exact-pair routing', () 
     expect((await member.json()).assignments).toEqual([assignment])
     expect(rpc).not.toHaveBeenCalled()
   })
+  it.each(['shared', 'contextual'])('requests the lightweight %s owner list only for summary=1', async mode => {
+    if (mode === 'shared') vi.stubEnv('PIKA_CLASSROOM_EXPERIENCE_ADMISSION', admission())
+    else vi.mocked(authorizeClassroomAssignmentRequest).mockResolvedValue({ mode: 'contextual', user: user('teacher'), context: {} } as any)
+
+    const response = await teacherGet(new NextRequest(`${request().url}&summary=1`))
+    expect(await response.json()).toEqual({ assignments: [{ id: 'result' }], summary_only: true })
+    expect(readContextualAssignmentList).toHaveBeenCalledWith(expect.objectContaining({ permission: 'owner', ownerSummary: true, includeReleaseSchedule: true }))
+
+    const invalid = new NextRequest(`${request().url}&summary=1&summary=1`)
+    expect((await teacherGet(invalid)).status).toBe(400)
+    vi.mocked(readContextualAssignmentList).mockRejectedValueOnce(new ApiError(403, 'Forbidden'))
+    expect((await teacherGet(invalid)).status).toBe(403)
+  })
+
   it.each(routes)('retains the old pair decision when shared admission is absent or does not admit the actor ($permission)', async ({ get, permission }) => {
     vi.mocked(authorizeClassroomAssignmentRequest).mockResolvedValue({ mode: 'contextual', user: user('teacher'), context: {} } as any)
     for (const config of [undefined, admission([]), admission(['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'])]) {
