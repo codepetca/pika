@@ -319,8 +319,9 @@ export async function advanceAssignmentRepoLightRun(actorId: string, target: Rep
       const current = await readAssignmentRepoLightRun(actorId, target, runId, false, deps)
       analysisAccess = current.analysis_access
       checkAnalysisAccess(current)
-      if (current.detached || !current.source_current || (checkClassroomQuota &&
-          (current.lease_token !== lease.leaseToken || current.lease_generation !== lease.leaseGeneration))) {
+      const leaseCurrent = current.lease_token === lease.leaseToken && current.lease_generation === lease.leaseGeneration &&
+        Date.parse(current.lease_expires_at ?? '') > (deps.now?.().getTime() ?? Date.now())
+      if (current.detached || !current.source_current || (checkClassroomQuota && !leaseCurrent)) {
         throw new ApiError(409, 'repolight_state_changed')
       }
     }
