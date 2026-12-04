@@ -149,7 +149,7 @@ export async function getAssignmentRepoLightContext(actorId: string, target: Rep
   const latest = loaded.latest_run ? parseRepoLightRun({ ...loaded.latest_run, ...(loaded.analysis_access ? { analysis_access: loaded.analysis_access } : {}) }, actorId, target) : null
   let run = latest ? repoLightRunView(latest, same(latest.source_json, loaded.source), deps.now?.()) : null
   let canReuseSavedReport = false
-  if (options.includeBatchReuse && state === 'ready' && latest && run && defaultRequest && !['queued', 'submitting', 'running'].includes(latest.status)) {
+  if (options.includeBatchReuse && state === 'ready' && latest && run && defaultRequest && !['queued', 'submitting', 'running'].includes(run.status)) {
     canReuseSavedReport = run.canImport && same(latest.request_json, defaultRequest)
     if (!canReuseSavedReport) {
       const findSaved = repoLightDatabase(deps).findMatchingSavedRun
@@ -319,6 +319,10 @@ export async function advanceAssignmentRepoLightRun(actorId: string, target: Rep
       const current = await readAssignmentRepoLightRun(actorId, target, runId, false, deps)
       analysisAccess = current.analysis_access
       checkAnalysisAccess(current)
+      if (current.detached || !current.source_current || (checkClassroomQuota &&
+          (current.lease_token !== lease.leaseToken || current.lease_generation !== lease.leaseGeneration))) {
+        throw new ApiError(409, 'repolight_state_changed')
+      }
     }
     return authorized
   }

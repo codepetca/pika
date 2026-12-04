@@ -55,7 +55,8 @@ describe('Pika classroom allowance', () => {
   it.each([true, false])('signs new admissions only with verified effective access (%s)', async allowed => {
     const f = setup()
     const entitlement = { enforced: false, allowed, reason: allowed ? 'eligible' : 'expired', source: 'legacy', access_ends_at: null, plan_revision: 2 }
-    f.database.read.mockResolvedValue({ data: { ...f.row, analysis_access: entitlement }, error: null } as never)
+    f.database.read.mockResolvedValueOnce({ data: { ...f.row, analysis_access: entitlement }, error: null } as never)
+      .mockResolvedValue({ data: { ...f.row, analysis_access: entitlement, lease_token: uuid(22), lease_generation: 1 }, error: null } as never)
     f.deps.clientFactory = undefined
     const call = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ schemaVersion: '1.0', workspaceRef: f.connection.workspaceRef, installationRef: f.connection.installationRef,
@@ -87,6 +88,24 @@ describe('Pika classroom allowance', () => {
     try {
       const result = await advanceAssignmentRepoLightRun(f.actor, f.target, f.row.id, f.deps)
       expect(result.canAdvance).toBe(false)
+      expect(call).toHaveBeenCalledTimes(1)
+      expect(call.mock.calls[0][0]).toMatch(/\/connection$/)
+    } finally { vi.unstubAllEnvs() }
+  })
+  it.each(['changed source', 'superseded lease'])('does not dispatch create after observing %s', async change => {
+    const f = setup()
+    const entitlement = { enforced: true, allowed: true, reason: 'eligible', source: 'legacy', access_ends_at: null, plan_revision: 2 }
+    const initial = { ...f.row, analysis_access: entitlement }
+    f.database.read.mockResolvedValueOnce({ data: initial, error: null } as never)
+      .mockResolvedValue({ data: { ...initial, source_current: change !== 'changed source',
+        lease_token: uuid(22), lease_generation: change === 'superseded lease' ? 2 : 1 }, error: null } as never)
+    const call = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ schemaVersion: '1.0', workspaceRef: f.connection.workspaceRef,
+      installationRef: f.connection.installationRef, scopes: ['analyses:create', 'analyses:read', 'analyses:erase'] }))
+    f.deps.clientFactory = undefined
+    f.deps.fetchImpl = call
+    vi.stubEnv('REPOLIGHT_PIKA_QUOTA_SECRET', Buffer.alloc(32, 57).toString('base64url'))
+    try {
+      await advanceAssignmentRepoLightRun(f.actor, f.target, f.row.id, f.deps)
       expect(call).toHaveBeenCalledTimes(1)
       expect(call.mock.calls[0][0]).toMatch(/\/connection$/)
     } finally { vi.unstubAllEnvs() }
@@ -128,6 +147,14 @@ describe('Pika classroom allowance', () => {
     expect(await getAssignmentRepoLightContext(f.actor, f.target, f.deps, { includeBatchReuse: true }))
       .toMatchObject({ canReuseSavedReport: true, run: { id: completed.id } })
     expect(findMatchingSavedRun).toHaveBeenCalledWith({ actorId: f.actor, target: f.target, sourceFingerprint: context.source_fingerprint, request })
+    const replacedSource = { ...f.source, artifacts: f.source.artifacts.map(artifact => ({ ...artifact, url: 'https://github.com/fictional-owner/replacement' })) }
+    const changedDigest = digestRepoLightJson(replacedSource)
+    const replaced = prepareRepoLightCreate({ ...altered.envelope, clientBinding: { ...altered.envelope.clientBinding, sourceRevisionRef: changedDigest } })
+    const staleActive = { ...changedContext.latest_run, source_json:replacedSource, source_fingerprint:changedDigest,
+      create_envelope:replaced.envelope, request_fingerprint:replaced.requestFingerprint, analysis_id:null, status:'queued' }
+    f.database.source.mockResolvedValueOnce({ data: { ...context, latest_run: staleActive }, error: null } as never)
+    expect(await getAssignmentRepoLightContext(f.actor, f.target, f.deps, { includeBatchReuse: true }))
+      .toMatchObject({ canReuseSavedReport: true, run: { id: completed.id } })
   })
 })
 describe('managed report integration', () => {

@@ -3252,10 +3252,13 @@ export function TeacherClassroomView({
         <div className="mt-3 min-h-0 overflow-y-auto" aria-live="polite">
           {repoBatchRunning && repoBatchProgress && <p className="text-sm text-text-muted">{repoBatchProgress.phase === 'finished' ? 'Finishing' : repoBatchProgress.phase === 'checking' ? 'Checking' : repoBatchProgress.phase === 'analyzing' ? 'Analyzing' : 'Adding feedback for'} {repoBatchNames[repoBatchProgress.studentId] || 'student'} ({repoBatchProgress.index + 1} of {repoBatchProgress.total}). Keep this page open.</p>}
           {!repoBatchRunning && repoDeferredCount > 0 && (
-            <p className="text-sm text-text-muted">
-              <strong className="font-medium text-text-default">{repoDeferredCount} {repoDeferredCount === 1 ? 'student' : 'students'} deferred.</strong>
-              {repoBatch.checkpoint?.quotaResetsAt && ` Daily analyses reset ${formatRepoLightReset(repoBatch.checkpoint.quotaResetsAt)}.`}
-            </p>
+            <>
+              <p className="text-sm text-text-muted">
+                <strong className="font-medium text-text-default">{repoDeferredCount} {repoDeferredCount === 1 ? 'student' : 'students'} deferred.</strong>
+                {repoBatch.checkpoint?.quotaResetsAt && ` Daily analyses reset ${formatRepoLightReset(repoBatch.checkpoint.quotaResetsAt)}.`}
+              </p>
+              {!repoBatch.checkpointStored && <p className="mt-2 text-sm text-text-muted">Keep this tab open to resume. This browser couldn’t save the selection.</p>}
+            </>
           )}
           {!repoBatchRunning && <p className="mt-2 text-sm text-text-muted">Review the comment drafts before sending. Check any uncertain requests in the student&apos;s Repository view.</p>}
           <ul className="mt-3 space-y-2 text-sm">

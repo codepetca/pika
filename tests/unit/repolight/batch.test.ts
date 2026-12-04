@@ -199,4 +199,11 @@ describe('RepoLight batch execution', () => {
     expect(results).toMatchObject([{ status: 'skipped', reason: expect.stringContaining('work changed') }, { status: 'skipped', reason: expect.stringContaining('already in') }])
     expect(beforeWrite).not.toHaveBeenCalled()
   })
+
+  it('does not write when the resumed row cannot be safely removed from the checkpoint', async () => {
+    const request = vi.fn(async (url: string) => url.endsWith(firstId) ? { doc: draftDoc() } : context())
+    const result = await executeRepoLightBatch({ assignmentId, students: [students[0]], signal: new AbortController().signal, request, resume: { beforeWrite: () => false } })
+    expect(result[0]).toMatchObject({ status: 'failed', reason: expect.stringContaining('No request was sent') })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
 })

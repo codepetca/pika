@@ -112,7 +112,8 @@ export async function verifyRepoLightQuotaResume(page: Page, info: TestInfo) {
   await expect(results).toHaveCount(0)
   await page.reload({ waitUntil: 'domcontentloaded' })
   afterReload = true
-  const more = page.getByRole('button', { name: 'More actions', exact: true })
+  await expect(selections).toHaveCount(3)
+  const more = page.getByRole('region', { name: 'Assignment actions' }).getByRole('button', { name: 'More actions', exact: true })
   await expect(more).toBeVisible()
   await more.click()
   await page.getByRole('menuitem', { name: 'Review deferred repository analysis' }).click()

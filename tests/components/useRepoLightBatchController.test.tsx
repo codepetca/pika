@@ -160,4 +160,25 @@ describe('repository batch owner', () => {
     sessionStorage.setItem(key, JSON.stringify({ students: [{ studentId: students[1].studentId, expectedDocUpdatedAt: 'yesterday' }] }))
     expect(renderHook(() => useOwner()).result.current.checkpoint).toBeNull()
   })
+
+  it('keeps an unsaved checkpoint available while the tab stays open', async () => {
+    const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError')
+    })
+    try {
+      execute.mockResolvedValueOnce(deferredResults).mockResolvedValueOnce([
+        { studentId: students[1].studentId, status: 'skipped', reason: 'Work changed' },
+        { studentId: students[2].studentId, status: 'imported', reason: 'Added' },
+      ])
+      const openTab = renderHook(() => useOwner())
+      await act(async () => { await openTab.result.current.start(students) })
+      expect(openTab.result.current.checkpoint?.students).toHaveLength(2)
+      expect(openTab.result.current.checkpointStored).toBe(false)
+      expect(sessionStorage.getItem(key)).toBeNull()
+      await act(async () => { await openTab.result.current.resume(students) })
+      expect(openTab.result.current.checkpoint).toBeNull()
+    } finally {
+      storage.mockRestore()
+    }
+  })
 })
