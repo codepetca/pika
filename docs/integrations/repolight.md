@@ -157,6 +157,22 @@ edit, and send the text through the regular Comments panel. The UI decisions are
 `repolight-cleanup-change-brief.md`. Repository reports remain separate from
 repository marking and the old AI grading flow.
 
+Eligible Pika Pro and Max teachers share a 100-analysis allowance across
+classrooms in their RepoLight workspace. RepoLight counts new admissions until
+midnight UTC. The batch confirmation shows the provider's available allowance
+when the workspace already has a connection and the provider supports quota
+reads. A compatible saved report can fill a draft without a new analysis.
+On a confirmed daily limit, Pika keeps the deferred selection in the teacher's
+current browser tab across a refresh and can resume it after the reset. The
+server still checks each resumed row and the current draft before appending.
+
+For activation, deploy the compatible RepoLight API before Pika. Configure the
+same independent `REPOLIGHT_PIKA_QUOTA_SECRET` on both servers. Pika proves
+current entitlement and binds its short-lived proof to the existing connection
+and exact admission request. An older RepoLight deployment or a missing shared
+secret leaves the workspace on the default limit. Verify a paid-tier workspace
+and an ordinary workspace against the quota endpoint before announcing rollout.
+
 ## Submission selection and source identity
 
 Create a new `resolveAssignmentRepoLightSource`, leaving legacy review behavior

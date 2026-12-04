@@ -3,6 +3,7 @@ import { createManagedRepoLightRegistry, parseManagedRepoLightConfig, parseManag
 import { createManagedRepoLightServiceDatabase } from './repolight-managed-database'
 
 export type ManagedRepoLightRegistry = Pick<ReturnType<typeof createManagedRepoLightRegistry>, 'ensure' | 'resolveSaved'>
+  & Partial<Pick<ReturnType<typeof createManagedRepoLightRegistry>, 'readReady'>>
 export type RepoLightConnectionDependencies = {
   managedRegistry?: ManagedRepoLightRegistry
   managedConfig?: typeof parseManagedRepoLightConfig
@@ -22,6 +23,10 @@ export async function ensureRepoLightConnection(config: RepoLightConfig, teacher
   if (shouldUseManagedRepoLightConnection(config, teacherId, deps)) {
     return registry(deps).ensure(teacherId)
   }
+  return { connection: resolveRepoLightConnection(config, teacherId), apiOrigin: config.apiOrigin! }
+}
+export async function readRepoLightQuotaConnection(config: RepoLightConfig, teacherId: string, deps: RepoLightConnectionDependencies) {
+  if (shouldUseManagedRepoLightConnection(config, teacherId, deps)) return registry(deps).readReady?.(teacherId) ?? null
   return { connection: resolveRepoLightConnection(config, teacherId), apiOrigin: config.apiOrigin! }
 }
 /** Call only after the run/resource or destructive lifecycle has authorized the

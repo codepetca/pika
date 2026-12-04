@@ -9,6 +9,7 @@ import { ManagedRepoLightError } from '@/lib/server/repolight-managed'
 import { calculateScopeFacts } from '@/lib/contracts/repolight/report/calculations'
 import { publicRepositoryBundleSchema } from '@/lib/contracts/repolight/report/bundle-contract'
 import { resolveAssignmentRepoLightSource } from '@/lib/server/assignment-repolight-source'
+import { repoLightClassroomQuotaHeader } from '@/lib/server/repolight-classroom-quota'
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`
 function setup() {
   const source = sourceFixture(); source.artifacts[0].url = wire.envelope.request.repositoryUrl
@@ -40,6 +41,60 @@ function managedSetup(allowed = true) {
   f.database.source.mockImplementation(async () => ({ data: { source: f.source, source_fingerprint: digestRepoLightJson(f.source), latest_run: f.row, analysis_access: access }, error: null }) as never)
   return { ...f, access, registry, connection }
 }
+describe('Pika classroom allowance', () => {
+  it.each([true, false])('signs new admissions only with verified effective access (%s)', async allowed => {
+    const f = setup()
+    const entitlement = { enforced: false, allowed, reason: allowed ? 'eligible' : 'expired', source: 'legacy', access_ends_at: null, plan_revision: 2 }
+    f.database.read.mockResolvedValue({ data: { ...f.row, analysis_access: entitlement }, error: null } as never)
+    f.deps.clientFactory = undefined
+    const call = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ schemaVersion: '1.0', workspaceRef: f.connection.workspaceRef, installationRef: f.connection.installationRef,
+        scopes: ['analyses:create', 'analyses:read', 'analyses:erase'] }))
+      .mockResolvedValueOnce(Response.json({ schemaVersion: '1.0', analysisId: wire.bundle.bundleRef,
+        requestFingerprint: f.row.request_fingerprint, clientBinding: f.row.create_envelope.clientBinding, status: 'queued',
+        attemptCount: 0, nextAttemptAt: null, createdAt: f.row.created_at, completedAt: null, reportRef: null, error: null }, { status: 202 }))
+    f.deps.fetchImpl = call
+    vi.stubEnv('REPOLIGHT_PIKA_QUOTA_SECRET', Buffer.alloc(32, 57).toString('base64url'))
+    try {
+      await advanceAssignmentRepoLightRun(f.actor, f.target, f.row.id, f.deps)
+      expect(new Headers(call.mock.calls[0][1]?.headers).has(repoLightClassroomQuotaHeader)).toBe(false)
+      const headers = new Headers(call.mock.calls[1][1]?.headers)
+      expect(headers.get('idempotency-key')).toBe(f.row.idempotency_key)
+      expect(headers.has(repoLightClassroomQuotaHeader)).toBe(allowed)
+      if (allowed) expect(headers.get(repoLightClassroomQuotaHeader)).toMatch(/^1\.\d+\.[a-f0-9]{64}$/)
+    } finally { vi.unstubAllEnvs() }
+  })
+  it('keeps the upstream reset on a definitive daily rejection and does not spend another retry', async () => {
+    const f = setup()
+    const resetsAt = '2026-10-25T00:00:00.000Z'
+    f.remote.createAnalysis.mockRejectedValueOnce(new RepoLightClientError('repolight_daily_limit', false, 429, resetsAt))
+    const normalAdvance = f.database.advance.getMockImplementation()!
+    f.database.advance.mockImplementation(async args => args.p_action === 'retry'
+      ? { data: { ...f.row, status: 'failed', error_code: 'repolight_daily_limit' }, error: null } as never
+      : normalAdvance(args))
+    await expect(advanceAssignmentRepoLightRun(f.actor, f.target, f.row.id, f.deps))
+      .resolves.toMatchObject({ status: 'failed', errorCode: 'repolight_daily_limit', quotaResetsAt: resetsAt })
+    expect(f.database.advance).toHaveBeenCalledWith(expect.objectContaining({ p_action: 'retry',
+      p_payload: expect.objectContaining({ errorCode: 'repolight_daily_limit', retryable: false }) }))
+    expect(f.remote.createAnalysis).toHaveBeenCalledTimes(1)
+  })
+  it('marks a saved report reusable only for the exact default batch request', async () => {
+    const f = setup()
+    const request = resolveAssignmentRepoLightSource(f.source, {}, f.deps.now?.()).request
+    const prep = prepareRepoLightCreate({ ...f.row.create_envelope, request })
+    const completed = { ...f.row, status: 'completed', request_json: prep.envelope.request, create_envelope: prep.envelope,
+      request_fingerprint: prep.requestFingerprint, analysis_id: wire.bundle.bundleRef }
+    const context = { source: f.source, source_fingerprint: digestRepoLightJson(f.source), latest_run: completed }
+    f.database.source.mockResolvedValueOnce({ data: context, error: null } as never)
+      .mockResolvedValueOnce({ data: context, error: null } as never)
+    expect(await getAssignmentRepoLightContext(f.actor, f.target, f.deps)).not.toHaveProperty('canReuseSavedReport')
+    expect(await getAssignmentRepoLightContext(f.actor, f.target, f.deps, { includeBatchReuse: true })).toMatchObject({ canReuseSavedReport: true })
+    const altered = prepareRepoLightCreate({ ...prep.envelope, request: { ...request, branch: 'other' } })
+    f.database.source.mockResolvedValueOnce({ data: { ...context, latest_run: { ...completed, request_json: altered.envelope.request,
+      create_envelope: altered.envelope, request_fingerprint: altered.requestFingerprint } }, error: null } as never)
+    expect(await getAssignmentRepoLightContext(f.actor, f.target, f.deps, { includeBatchReuse: true })).not.toHaveProperty('canReuseSavedReport')
+  })
+})
 describe('managed report integration', () => {
   it('shows eligible unprovisioned owners ready on GET with no registry or provider call', async () => {
     const f = managedSetup()

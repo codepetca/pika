@@ -57,11 +57,16 @@ export type RepoLightRunRow = z.infer<typeof repoLightRunRowSchema>
 export const repoLightSourceResponseSchema = z.object({ source: repoLightSourceSchema, source_fingerprint: digest, latest_run: repoLightRunRowSchema.nullable(), analysis_access: repoLightAnalysisAccessSchema.optional() }).strict()
 export const repoLightImportResultSchema = z.object({ imported: z.literal(true), replayed: z.boolean(), doc: z.object({ id: uuid, assignment_id: uuid, student_id: uuid, updated_at: z.string(), teacher_feedback_draft: z.string(), teacher_feedback_draft_updated_at: z.string() }).strict() }).strict()
 
-export const repoLightRunViewSchema = z.object({ id: uuid, status: z.enum(['queued', 'submitting', 'running', 'completed', 'failed', 'stale']), sourceCurrent: z.boolean(), canAdvance: z.boolean(), canImport: z.boolean(), reportAvailable: z.boolean(), errorCode: z.string().nullable(), nextRetryAt: nullableText }).strict()
+export const repoLightRunViewSchema = z.object({ id: uuid, status: z.enum(['queued', 'submitting', 'running', 'completed', 'failed', 'stale']), sourceCurrent: z.boolean(), canAdvance: z.boolean(), canImport: z.boolean(), reportAvailable: z.boolean(), errorCode: z.string().nullable(), nextRetryAt: nullableText, quotaResetsAt: instant.optional() }).strict()
 export const repoLightRepositoryChoiceSchema = z.object({ requirementId: uuid, repositoryUrl: publicRepositoryRequestSchema.shape.repositoryUrl.max(2048), label: z.string().min(1).max(2048) }).strict()
 export type RepoLightRepositoryChoice = z.infer<typeof repoLightRepositoryChoiceSchema>
 export const repoLightSourceSummarySchema = z.object({ repositoryChoices: z.array(repoLightRepositoryChoiceSchema).max(100).default([]), available: z.boolean(), repositoryUrl: nullableText, githubUsername: nullableText, usernameProvenance: z.enum(['analysis_override', 'teacher_override', 'artifact', 'legacy', 'none']), requirementId: uuid.nullable(), period: z.object({ startAt: instant, endAt: instant, timezone: z.literal('America/Toronto') }).strict().nullable(), periodDefaulted: z.boolean(), notice: nullableText }).strict()
-export const repoLightContextReplySchema = z.object({ state: z.enum(['disabled', 'not_configured', 'ready', 'unavailable', 'access_required']), source: repoLightSourceSummarySchema, run: repoLightRunViewSchema.nullable() }).strict()
+export const repoLightQuotaSchema = z.object({
+  limit: z.number().int().min(1).max(1000),
+  remaining: z.number().int().nonnegative(),
+  resetsAt: instant,
+}).strict().refine(quota => quota.remaining <= quota.limit)
+export const repoLightContextReplySchema = z.object({ state: z.enum(['disabled', 'not_configured', 'ready', 'unavailable', 'access_required']), source: repoLightSourceSummarySchema, run: repoLightRunViewSchema.nullable(), quota: repoLightQuotaSchema.optional(), canReuseSavedReport: z.boolean().optional() }).strict()
 export const repoLightRunReplySchema = z.object({ run: repoLightRunViewSchema }).strict()
 const repoLightAssignmentSummarySchema = z.object({
   scopeKey:z.string().max(160).regex(/^contributor:[A-Za-z0-9._~-]+$/),

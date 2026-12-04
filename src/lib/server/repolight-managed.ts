@@ -191,6 +191,17 @@ export function createManagedRepoLightRegistry(store: ManagedRepoLightStore, opt
     return { connection: resolved, apiOrigin: row.apiOrigin }
   }
   return {
+    async readReady(teacherId: string): Promise<{ connection: RepoLightConnection; apiOrigin: string } | null> {
+      const config = options.config()
+      if (!config.enabled) return null
+      assertPilotScope(teacherId, config)
+      await allowed(teacherId)
+      const existing = await store.read(teacherId)
+      if (!existing) return null
+      const row = record(existing, teacherId)
+      if (row.state !== 'ready' || row.apiOrigin !== config.apiOrigin || row.installationRef !== config.installationRef) return null
+      return { connection: connection(row, config), apiOrigin: row.apiOrigin }
+    },
     async ensure(teacherId: string): Promise<{ connection: RepoLightConnection; apiOrigin: string }> {
       if (!uuid.safeParse(teacherId).success) throw failure('repolight_managed_invalid_request')
       const config = options.config()
