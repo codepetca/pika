@@ -5,6 +5,7 @@ vi.mock('@/lib/auth', () => ({ requireAuth: mocks.auth, requireRole: mocks.role 
 vi.mock('@/lib/server/assignment-repolight-runs', () => ({ loadAssignmentRepoLightSource: mocks.source, beginAssignmentRepoLightRun: mocks.begin, getAssignmentRepoLightContext: mocks.context, getAssignmentRepoLightRun: mocks.run, advanceAssignmentRepoLightRun: mocks.advance, getAssignmentRepoLightReport: mocks.report, readRepoLightRequestJson: mocks.readJson }))
 vi.mock('@/lib/server/assignment-repolight-import', () => ({ importAssignmentRepoLightFeedback: mocks.importFeedback }))
 import { ApiError } from '@/lib/api-error'
+import { repoLightCommentFormat } from '@/lib/repolight-comment-summary'
 import { GET, POST } from '@/app/api/teacher/assignments/[id]/students/[studentId]/repolight/runs/route'
 import { GET as readRun } from '@/app/api/teacher/assignments/[id]/students/[studentId]/repolight/runs/[runId]/route'
 import { GET as readReport } from '@/app/api/teacher/assignments/[id]/students/[studentId]/repolight/runs/[runId]/report/route'
@@ -118,6 +119,17 @@ describe('teacher report-only route boundaries', () => {
     expect((await GET(req(), context())).status).toBe(200)
     expect((await readReport(req(), runContext())).status).toBe(200)
     expect(mocks.advance).not.toHaveBeenCalled(); expect(mocks.begin).not.toHaveBeenCalled()
+  })
+  it('keeps the original comment text and response shape for open tabs using the previous client', async () => {
+    const summary = {scopeKey:'contributor:sample',text:'Oct 5  █  1  . Start  . Due',legacyText:'Oct 5 · release\nOct 5  █  1\nOct 5 · due',rulesVersion:'1.1.0'}
+    mocks.report.mockResolvedValue({run:{id:uuid(20)},report:{bundle:{},assignmentSummary:summary}})
+    const oldReply = await readReport(new NextRequest(req().url), runContext())
+    const oldSummary = (await oldReply.json()).report.assignmentSummary
+    expect(oldSummary).toEqual({scopeKey:summary.scopeKey,text:summary.legacyText,rulesVersion:summary.rulesVersion})
+
+    const request = new NextRequest(req().url, {headers:{[repoLightCommentFormat.header]:repoLightCommentFormat.inline}})
+    const newReply = await readReport(request, runContext())
+    expect((await newReply.json()).report.assignmentSummary).toEqual(summary)
   })
   it('accepts only an empty explicit advance request and checks owner first', async () => {
     mocks.readJson.mockResolvedValue({}); mocks.advance.mockResolvedValue({ id: uuid(20) })

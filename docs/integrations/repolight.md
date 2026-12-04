@@ -126,7 +126,9 @@ no specific recommendation.
 Pika derives the comment summary from saved scoped report rules 1.1.0 or
 1.2.0. Saved report bytes and digests stay intact. Viewing analysis status
 alone leaves the draft untouched. Append checks also recognize an intact
-summary in the previous histogram format.
+summary in the previous histogram format. Individual and batch report reads
+request the new format explicitly, so an open tab from the previous deployment
+can still read its existing report response.
 An Analyze retry with omitted schedule dates can reuse the historical calendar
 default from its saved request when that run still has the same source,
 connection, and other options. The replay keeps the saved request intact.

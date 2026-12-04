@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAssignmentRepoLight } from '@/components/assignment-workspace/useAssignmentRepoLight'
+import { repoLightCommentFormat } from '@/lib/repolight-comment-summary'
 import wireFixture from '../unit/repolight/fixture.json'
 
 const runId = '11111111-1111-4111-8111-111111111111'
@@ -133,6 +134,9 @@ describe('useAssignmentRepoLight',()=>{
     fireEvent.click(screen.getByText('Analyze'))
     await screen.findByText('Summary already in the private comment draft.')
     expect(draft).toBe(`Teacher note.\n\n${summary.text}`)
+    expect(fetchMock.mock.calls.filter(([url])=>url.endsWith('/report')).map(([,options])=>new Headers(options?.headers).get(repoLightCommentFormat.header))).toEqual([
+      repoLightCommentFormat.inline, repoLightCommentFormat.inline,
+    ])
     expect(fetchMock.mock.calls.filter(([url])=>url.endsWith('/import'))).toHaveLength(1)
   })
 

@@ -1,6 +1,8 @@
 import type { ScopeAnalysis } from '@/lib/contracts/repolight/report/bundle-contract'
 import type { RepoLightAssignmentSummary, RepoLightReportReply } from '@/lib/validations/repolight'
 
+export const repoLightCommentFormat = { header: 'X-Pika-RepoLight-Comment-Format', inline: 'inline-boundaries' } as const
+
 /** A repository overview can remain useful for review without being student-specific feedback. */
 export function repoLightCommentSummary(report: RepoLightReportReply['report'], assignmentTitle?: string) {
   const { assignmentSummary, bundle: { selection } } = report

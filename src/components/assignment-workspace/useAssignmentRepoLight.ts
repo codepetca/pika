@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { hasRepoLightCommentBlock, repoLightCommentSummary } from '@/lib/repolight-comment-summary'
+import { hasRepoLightCommentBlock, repoLightCommentFormat, repoLightCommentSummary } from '@/lib/repolight-comment-summary'
 import { fetchJSON, fetchJSONWithCache } from '@/lib/request-cache'
 import { repoLightContextReplySchema, repoLightImportResultSchema, repoLightReportReplySchema, repoLightRunReplySchema, type RepoLightContextReply, type RepoLightReportReply, type RepoLightRunView } from '@/lib/validations/repolight'
 import type { RepositoryFeedbackImportSession } from './useTeacherStudentWorkController'
@@ -183,7 +183,7 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     async function addSummary() {
       try {
         const reply = repoLightReportReplySchema.parse(await fetchJSON(`${base}/${requestedRunId}/report`,{
-          init:{signal:controller.signal,cache:'no-store'},errorMessage:'Could not load the repository summary.',
+          init:{signal:controller.signal,cache:'no-store',headers:{[repoLightCommentFormat.header]:repoLightCommentFormat.inline}},errorMessage:'Could not load the repository summary.',
         }))
         if (controller.signal.aborted || ownerRef.current !== owner || access.current.paused || appending.current === pendingDraft) return
         if (reply.run.id !== requestedRunId || !reply.run.sourceCurrent || !reply.run.canImport) {
