@@ -145,10 +145,10 @@ export function createRepoLightClient(rawConnection: RepoLightConnection, option
   }
   return {
     verifyConnection: () => operation(attest),
-    getAdmissionQuota: (classroomEligible: boolean) => operation(async signal => {
+    getAdmissionQuota: (classroomEligible: boolean, accessEndsAt?: string | null) => operation(async signal => {
       await attest(signal)
       const secret = classroomEligible ? readRepoLightClassroomQuotaSecret() : null
-      const proof = secret ? signRepoLightClassroomQuota(connection, secret, 'quota', '') : undefined
+      const proof = secret ? signRepoLightClassroomQuota(connection, secret, 'quota', '', accessEndsAt) : undefined
       const parsed = repoLightQuotaSchema.safeParse(await request('/api/v2/analysis-quota', signal, undefined, undefined, 2048, proof))
       if (!parsed.success) throw failure('repolight_invalid_response')
       return parsed.data

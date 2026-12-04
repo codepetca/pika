@@ -9,7 +9,7 @@ const secondId = '600b8b87-2dc1-4667-915b-dadcc61b5795'
 const runId = 'a1e8af61-9404-42ba-8503-970c2469d472'
 const revision = '2026-10-25T10:00:00.000Z'
 const students: RepoLightBatchStudent[] = [{ studentId: firstId, expectedDocUpdatedAt: revision }, { studentId: secondId, expectedDocUpdatedAt: revision }]
-const view = (status: 'queued' | 'completed') => ({ id: runId, status, sourceCurrent: true, canAdvance: status === 'queued', canImport: status === 'completed', reportAvailable: status === 'completed', errorCode: null, nextRetryAt: null })
+const view = (status: 'queued' | 'completed' | 'failed') => ({ id: runId, status, sourceCurrent: true, canAdvance: status === 'queued', canImport: status === 'completed', reportAvailable: status === 'completed', errorCode: null, nextRetryAt: null })
 const context = () => ({ state:'ready', source:{ repositoryChoices:[], available:true, repositoryUrl:'https://github.com/example/repo', githubUsername:'sample-student', usernameProvenance:'artifact', requirementId:null, period:null, periodDefaulted:false, notice:null }, run:null })
 const bundle = () => ({ ...structuredClone(wire.bundle), selection:{status:'matched',requestedGithubLogin:'sample-student',contributorId:'github-sample-student',notice:null} })
 const report = () => ({ run:view('completed'), report:{ reportDigest:'a'.repeat(64), bundle:bundle(), assignmentSummary:{scopeKey:'contributor:github-sample-student',text:'Assignment summary.',rulesVersion:'1.0.0'} } })
@@ -28,7 +28,7 @@ describe('RepoLight batch execution', () => {
       const id = url.includes(firstId) ? firstId : secondId
       if (url.endsWith('/import')) return { imported:true, replayed:false, doc:{id:runId, assignment_id:assignmentId, student_id:id, updated_at:revision,teacher_feedback_draft:'draft',teacher_feedback_draft_updated_at:revision} }
       if (url.endsWith('/report')) return report()
-      if (url.endsWith('/advance')) return {run:view('completed')}
+      if (url.endsWith('/advance?batch=1')) return {run:view('completed')}
       if (url.endsWith(`/${runId}`)) return {run:view('queued')}
       if (url.endsWith(`/${id}`)) return {doc:draftDoc(id)}
       if (init.method === 'POST') return {run:view('queued')}
@@ -126,5 +126,77 @@ describe('RepoLight batch execution', () => {
     const request = vi.fn(async () => ({...context(),run:view('queued')}))
     const result = await executeRepoLightBatch({assignmentId,students:[students[0]],signal:new AbortController().signal,request})
     expect(result[0].status).toBe('skipped'); expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['begin', 'advance'])('defers the exact daily rejection from %s and sends no requests for later rows', async (step) => {
+    const quotaResetsAt = '2026-10-26T00:00:00Z'
+    const failed = { run: { ...view('failed'), errorCode: 'repolight_daily_limit', quotaResetsAt } }
+    const request = vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/advance?batch=1')) return failed
+      if (url.endsWith(runId)) return { run: view('queued') }
+      if (init.method === 'POST') return step === 'begin' ? failed : { run: view('queued') }
+      return context()
+    })
+    const results = await executeRepoLightBatch({ assignmentId, students, signal: new AbortController().signal, request, sleep: async () => {} })
+    expect(results).toMatchObject([
+      { studentId: firstId, status: 'deferred', quotaResetsAt },
+      { studentId: secondId, status: 'deferred', quotaResetsAt },
+    ])
+    expect(request.mock.calls.every(([url]) => url.includes(firstId))).toBe(true)
+  })
+
+  it.each(['rate_limited', 'repolight_queue_full'])('keeps processing after a non-daily failure (%s)', async (errorCode) => {
+    const request = vi.fn(async (_url: string, init: RequestInit) => init.method === 'POST'
+      ? { run: { ...view('failed'), errorCode } } : context())
+    const results = await executeRepoLightBatch({ assignmentId, students, signal: new AbortController().signal, request })
+    expect(results.map(result => result.status)).toEqual(['failed', 'failed'])
+    expect(request.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(2)
+  })
+
+  it('imports an exact current saved report without beginning or advancing a run', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url.endsWith('/report?batch=1')) return report()
+      if (url.endsWith('/import')) return { imported: true, replayed: false, doc: { id: runId, assignment_id: assignmentId, student_id: firstId, updated_at: revision, teacher_feedback_draft: 'draft', teacher_feedback_draft_updated_at: revision } }
+      if (url.endsWith(firstId)) return { doc: draftDoc() }
+      return { ...context(), run: view('completed'), canReuseSavedReport: true }
+    })
+    const result = await executeRepoLightBatch({ assignmentId, students: [students[0]], signal: new AbortController().signal, request })
+    expect(result[0].status).toBe('imported')
+    expect(request.mock.calls.map(([url]) => url.split('/').at(-1))).toEqual(['runs?batch=1', 'report?batch=1', firstId, 'import'])
+  })
+
+  it('skips a reused report with an existing import receipt even if the draft was edited', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url.endsWith('/report?batch=1')) {
+        const reply = report()
+        return { ...reply, report: { ...reply.report, alreadyImported: true } }
+      }
+      return { ...context(), run: view('completed'), canReuseSavedReport: true }
+    })
+    const result = await executeRepoLightBatch({ assignmentId, students: [students[0]], signal: new AbortController().signal, request })
+    expect(result[0]).toMatchObject({ status: 'skipped', reason: 'This report was already added to the private comments.' })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('starts a new analysis when a previous report used different options', async () => {
+    const request = vi.fn(async (_url: string, init: RequestInit) => init.method === 'POST'
+      ? { run: { ...view('failed'), errorCode: 'repolight_daily_limit' } }
+      : { ...context(), run: view('completed'), canReuseSavedReport: false })
+    const result = await executeRepoLightBatch({ assignmentId, students: [students[0]], signal: new AbortController().signal, request })
+    expect(result[0].status).toBe('deferred')
+    expect(request.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1)
+  })
+
+  it('rechecks resumed revisions and avoids importing a previously saved comment block', async () => {
+    const beforeWrite = vi.fn(() => true)
+    const request = vi.fn(async (url: string) => {
+      if (url.endsWith('/report?batch=1')) return report()
+      if (url.endsWith(firstId)) return { doc: { ...draftDoc(), updated_at: '2026-10-25T10:00:00.000001Z' } }
+      if (url.endsWith(secondId)) return { doc: { ...draftDoc(secondId), teacher_feedback_draft: 'Teacher text.\n\nAssignment summary.' } }
+      return url.includes(secondId) ? { ...context(), run: view('completed'), canReuseSavedReport: true } : context()
+    })
+    const results = await executeRepoLightBatch({ assignmentId, students, signal: new AbortController().signal, request, resume: { beforeWrite } })
+    expect(results).toMatchObject([{ status: 'skipped', reason: expect.stringContaining('work changed') }, { status: 'skipped', reason: expect.stringContaining('already in') }])
+    expect(beforeWrite).not.toHaveBeenCalled()
   })
 })

@@ -1,4 +1,5 @@
 import { verifyAssignmentReturnRefresh } from './helpers/assignment-return-refresh'
+import { verifyRepoLightQuotaResume } from './helpers/repolight-quota-resume'
 import { verifyTestUnpublication } from './helpers/test-unpublication'
 import { verifySignupOwnerContinuity } from './helpers/signup-owner-continuity'
 import { verifyLoginRecoveryContinuity } from './helpers/login-recovery-continuity'
@@ -2836,6 +2837,12 @@ test('confirms assignment AI grading before sending selected students', async ({
   await expect.poll(() => gradingBodies).toEqual([{ student_ids: students.map((student) => student.student_id) }])
   await expect(confirmed).toHaveCount(0)
   expect(pageErrors).toEqual([])
+})
+
+test('resumes a daily-limited RepoLight assignment batch after reloading', async ({ page }, testInfo) => {
+  await applyProjectTheme(page, testInfo)
+  await verifyRepoLightQuotaResume(page, testInfo)
+  await verifyProjectContract(page, testInfo)
 })
 
 test('returns an unused published test to draft', async ({ page }, testInfo) => {

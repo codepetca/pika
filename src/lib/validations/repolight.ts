@@ -76,7 +76,7 @@ const repoLightAssignmentSummarySchema = z.object({
   timeline:z.array(z.object({date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),commitCount:z.number().int().nonnegative()}).strict()).max(368).optional(),
   timelineComplete:z.boolean().optional(),
 }).strict()
-export const repoLightReportReplySchema = z.object({ run: repoLightRunViewSchema, report: z.object({ reportDigest: digest, bundle: publicRepositoryBundleSchema, assignmentDates: z.object({releasedAt:instant.nullable(),dueAt:instant.nullable()}).strict().optional(), assignmentSummary: repoLightAssignmentSummarySchema.nullable().optional() }).strict() }).strict()
+export const repoLightReportReplySchema = z.object({ run: repoLightRunViewSchema, report: z.object({ reportDigest: digest, bundle: publicRepositoryBundleSchema, assignmentDates: z.object({releasedAt:instant.nullable(),dueAt:instant.nullable()}).strict().optional(), assignmentSummary: repoLightAssignmentSummarySchema.nullable().optional(), alreadyImported: z.literal(true).optional() }).strict() }).strict()
 export type RepoLightRunView = z.infer<typeof repoLightRunViewSchema>
 export type RepoLightContextReply = z.infer<typeof repoLightContextReplySchema>
 export type RepoLightReportReply = z.infer<typeof repoLightReportReplySchema>

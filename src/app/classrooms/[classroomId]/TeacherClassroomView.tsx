@@ -7,7 +7,7 @@ import { usePersistentBoolean } from '@/hooks/usePersistentBoolean'
 import { startAiGradingRunPolling } from '@/lib/ai-grading-run-poll'
 import { useRepoLightBatchController } from '@/hooks/useRepoLightBatchController'
 import type { AssignmentGradeApplyTarget } from '@/lib/validations/assignment-grading'
-import { repoLightContextReplySchema } from '@/lib/validations/repolight'
+import { repoLightContextReplySchema, type RepoLightContextReply } from '@/lib/validations/repolight'
 
 import { useCallback, useMemo, useState, useEffect, useId, useRef, type MouseEvent } from 'react'
 import {
@@ -178,6 +178,11 @@ type UpdateSearchParamsFn = (
 export type AssignmentViewMode = 'summary' | 'assignment'
 
 const EMPTY_DOC: TiptapContent = { type: 'doc', content: [] }
+const REPO_BATCH_DESCRIPTION = 'RepoLight adds an individual, rule-based summary to each eligible student’s private comment draft. No comments are sent and grades do not change. Keep this page open while analysis runs.'
+
+function formatRepoLightReset(resetsAt: string) {
+  return formatInTimeZone(resetsAt, 'America/Toronto', "EEE, MMM d 'at' h:mm a zzz")
+}
 
 
 interface Props {
@@ -747,7 +752,9 @@ export function TeacherClassroomView({
   const [showBatchAutoGradeConfirm, setShowBatchAutoGradeConfirm] = useState(false)
   const [repoBatchConfirmOwner, setRepoBatchConfirmOwner] = useState<string | null>(null)
   const [repoApproval, setRepoApproval] = useState<{ key: string; ready: boolean } | null>(null)
+  const [repoBatchQuota, setRepoBatchQuota] = useState<{ key: string; quota: NonNullable<RepoLightContextReply['quota']> } | null>(null)
   const repoBatchTitleId = useId()
+  const repoBatchFooterRef = useRef<HTMLButtonElement>(null)
   const [gradeCopyDialog, setGradeCopyDialog] = useState<GradeCopyDialog | null>(null)
   const gradeSelectedConfirmTitleId = useId()
   const [isGradeCopyHighlighted, setIsGradeCopyHighlighted] = useState(false)
@@ -1783,11 +1790,11 @@ export function TeacherClassroomView({
   useEffect(() => {
     if (gradeCopyDialog && !activeGradeCopyDialog) setGradeCopyDialog(null)
   }, [gradeCopyDialog, activeGradeCopyDialog])
-  const repoBatchOwner = JSON.stringify([classroom.id, selectedAssignmentId])
+  const repoBatchOwner = JSON.stringify([recoveryUserId, classroom.id, selectedAssignmentId])
   const showRepoBatchConfirm = repoBatchConfirmOwner === repoBatchOwner
   useEffect(() => { setRepoBatchConfirmOwner(null) }, [repoBatchOwner])
   const repoApprovalStudentId = [...batchSelectedIds][0] ?? null
-  const repoApprovalKey = JSON.stringify([classroom.id, selectedAssignmentId, repoApprovalStudentId])
+  const repoApprovalKey = JSON.stringify([repoBatchOwner, repoApprovalStudentId])
 
   useEffect(() => {
     if (!selectedAssignmentId || !repoApprovalStudentId) { setRepoApproval(null); return }
@@ -1806,7 +1813,25 @@ export function TeacherClassroomView({
     return () => controller.abort()
   }, [repoApprovalKey, repoApprovalStudentId, selectedAssignmentId])
 
+  useEffect(() => {
+    setRepoBatchQuota(null)
+    if (!showRepoBatchConfirm || !selectedAssignmentId || !repoApprovalStudentId) return
+    const controller = new AbortController()
+    const url = `/api/teacher/assignments/${selectedAssignmentId}/students/${repoApprovalStudentId}/repolight/runs?quota=1`
+    void fetchJSONWithCache(`repolight-batch-quota:${repoApprovalKey}`, async () => {
+      const response = await fetch(url, { cache: 'no-store', signal: controller.signal })
+      if (!response.ok) throw new Error('Repository allowance unavailable')
+      return repoLightContextReplySchema.parse(await response.json())
+    }, 0).then(context => {
+      if (!controller.signal.aborted && context.state === 'ready' && context.quota) {
+        setRepoBatchQuota({ key: repoApprovalKey, quota: context.quota })
+      }
+    }).catch(() => { /* The server still enforces the allowance on analysis. */ })
+    return () => controller.abort()
+  }, [repoApprovalKey, repoApprovalStudentId, selectedAssignmentId, showRepoBatchConfirm])
+
   const repoBatch = useRepoLightBatchController({
+    actorId: recoveryUserId,
     classroomId: classroom.id,
     assignmentId: selectedAssignmentId,
     assignmentTitle: selectedAssignmentSummary?.title,
@@ -1817,6 +1842,16 @@ export function TeacherClassroomView({
     },
   })
   const { open: repoBatchOpen, running: repoBatchRunning, progress: repoBatchProgress, results: repoBatchResults, names: repoBatchNames } = repoBatch
+  const repoDeferredCount = repoBatch.checkpoint?.students.length ?? 0
+  const repoQuota = repoBatchQuota?.key === repoApprovalKey ? repoBatchQuota.quota : null
+  const repoConfirmDescription = repoQuota
+    ? `${REPO_BATCH_DESCRIPTION}\n\n${repoQuota.remaining} of ${repoQuota.limit} daily analyses remaining. Resets ${formatRepoLightReset(repoQuota.resetsAt)}.${batchSelectedCount > repoQuota.remaining ? ' Current saved reports can still be used.' : ''}`
+    : REPO_BATCH_DESCRIPTION
+  const repoBatchRoster = useMemo(() => currentStudentRows.map(row => ({
+    studentId: row.student_id,
+    expectedDocUpdatedAt: row.doc?.updated_at ?? null,
+    name: [row.student_first_name, row.student_last_name].filter(Boolean).join(' ') || row.student_email,
+  })), [currentStudentRows])
 
   useEffect(() => {
     if (!isIndividualStudentView) return
@@ -2453,15 +2488,15 @@ export function TeacherClassroomView({
     workspaceWorkReadState?.studentId !== activeSelectedStudentId ||
     workspaceWorkReadState.writesPaused
   )
-  const selectedStudentActionsBusy =
-    workspaceWorkReadPaused ||
-    (isIndividualStudentView && !individualActionsReady) ||
+  const workspaceActionsBusy =
     isAutoGrading || repoBatchRunning ||
     isGradeSelectedSaving ||
     hasActiveAssignmentAiRun ||
     isReturning ||
     workspaceGradeBusy ||
     isReadOnly
+  const selectedStudentActionsBusy = workspaceActionsBusy || workspaceWorkReadPaused ||
+    (isIndividualStudentView && !individualActionsReady)
   const hasReturnableSelection =
     batchSelectedReturnSummary.returnableCount + batchSelectedReturnSummary.missingCount > 0
   const isReturnDisabled =
@@ -2547,14 +2582,9 @@ export function TeacherClassroomView({
   }
 
   async function handleRepoBatch() {
-    if (!selectedAssignmentId || selectedStudentActionsBusy || batchSelectedCount === 0 || repoApproval?.key !== repoApprovalKey || !repoApproval.ready) return
-    const rows = currentStudentRows.filter(row => batchSelectedIds.has(row.student_id))
+    if (!selectedAssignmentId || selectedStudentActionsBusy || repoDeferredCount || batchSelectedCount === 0 || repoApproval?.key !== repoApprovalKey || !repoApproval.ready) return
     setRepoBatchConfirmOwner(null)
-    await repoBatch.start(rows.map(row => ({
-      studentId: row.student_id,
-      expectedDocUpdatedAt: row.doc?.updated_at ?? null,
-      name: [row.student_first_name, row.student_last_name].filter(Boolean).join(' ') || row.student_email,
-    })))
+    await repoBatch.start(repoBatchRoster.filter(row => batchSelectedIds.has(row.studentId)))
   }
 
   const assignmentLayoutToggle = (
@@ -2575,7 +2605,7 @@ export function TeacherClassroomView({
       onSelect: () => setShowBatchAutoGradeConfirm(true),
       disabled: selectedStudentActionsBusy,
     },
-    ...(repoApproval?.key === repoApprovalKey && repoApproval.ready ? [{
+    ...(!repoDeferredCount && repoApproval?.key === repoApprovalKey && repoApproval.ready ? [{
       id: 'repolight-analyze-selected',
       label: `Analyze repo${batchSelectedCount === 1 ? '' : 's'} for ${batchSelectedCount} student${batchSelectedCount === 1 ? '' : 's'}`,
       icon: <Code className="h-4 w-4" aria-hidden="true" />,
@@ -2610,6 +2640,13 @@ export function TeacherClassroomView({
 
   const assignmentUtilityActions: TeacherWorkSurfaceActionItem[] = activeSelectedAssignmentData ? [
     gridlinesAction,
+    ...(repoDeferredCount ? [{
+      id: 'repolight-review-deferred',
+      label: 'Review deferred repository analysis',
+      icon: <Code className="h-4 w-4" aria-hidden="true" />,
+      onSelect: () => repoBatch.reviewDeferred(repoBatchRoster),
+      disabled: repoBatchRunning,
+    }] : []),
     {
       id: 'edit-assignment-markdown',
       label: 'Edit Markdown',
@@ -3203,9 +3240,9 @@ export function TeacherClassroomView({
       <ConfirmDialog
         isOpen={showRepoBatchConfirm}
         title={`Analyze repos for ${batchSelectedCount} student${batchSelectedCount === 1 ? '' : 's'}?`}
-        description="RepoLight adds an individual, rule-based summary to each eligible student's private comment draft. No comments are sent and grades do not change. Keep this page open while analysis runs."
+        description={repoConfirmDescription}
         confirmLabel="Analyze repos"
-        isConfirmDisabled={selectedStudentActionsBusy || batchSelectedCount === 0 || batchSelectedCount > 100 || repoApproval?.key !== repoApprovalKey || !repoApproval.ready}
+        isConfirmDisabled={selectedStudentActionsBusy || !!repoDeferredCount || batchSelectedCount === 0 || batchSelectedCount > 100 || repoApproval?.key !== repoApprovalKey || !repoApproval.ready}
         onCancel={() => setRepoBatchConfirmOwner(null)}
         onConfirm={() => { void handleRepoBatch() }}
       />
@@ -3214,13 +3251,25 @@ export function TeacherClassroomView({
         <h2 id={repoBatchTitleId} className="shrink-0 text-base font-semibold text-text-default">Repository analysis</h2>
         <div className="mt-3 min-h-0 overflow-y-auto" aria-live="polite">
           {repoBatchRunning && repoBatchProgress && <p className="text-sm text-text-muted">{repoBatchProgress.phase === 'finished' ? 'Finishing' : repoBatchProgress.phase === 'checking' ? 'Checking' : repoBatchProgress.phase === 'analyzing' ? 'Analyzing' : 'Adding feedback for'} {repoBatchNames[repoBatchProgress.studentId] || 'student'} ({repoBatchProgress.index + 1} of {repoBatchProgress.total}). Keep this page open.</p>}
-          {!repoBatchRunning && <p className="text-sm text-text-muted">Review the comment drafts before sending. Any uncertain requests should be checked in the individual repository review.</p>}
+          {!repoBatchRunning && repoDeferredCount > 0 && (
+            <p className="text-sm text-text-muted">
+              <strong className="font-medium text-text-default">{repoDeferredCount} {repoDeferredCount === 1 ? 'student' : 'students'} deferred.</strong>
+              {repoBatch.checkpoint?.quotaResetsAt && ` Daily analyses reset ${formatRepoLightReset(repoBatch.checkpoint.quotaResetsAt)}.`}
+            </p>
+          )}
+          {!repoBatchRunning && <p className="mt-2 text-sm text-text-muted">Review the comment drafts before sending. Check any uncertain requests in the student&apos;s Repository view.</p>}
           <ul className="mt-3 space-y-2 text-sm">
             {repoBatchResults.map(result => <li key={result.studentId}><span className="font-medium text-text-default">{repoBatchNames[result.studentId] || 'Student'}</span><span className="text-text-muted"> — {result.reason}</span></li>)}
           </ul>
         </div>
-        <div className="mt-4 flex justify-end">
-          <Button type="button" variant="secondary" onClick={() => repoBatchRunning ? repoBatch.stop() : repoBatch.close()}>{repoBatchRunning ? 'Stop' : 'Close'}</Button>
+        <div className="mt-4 flex flex-wrap justify-end gap-control">
+          <Button ref={repoBatchFooterRef} type="button" variant="secondary" onClick={() => repoBatchRunning ? repoBatch.stop() : repoBatch.close()}>{repoBatchRunning ? 'Stop' : 'Close'}</Button>
+          {!repoBatchRunning && repoDeferredCount > 0 && (
+            <Button type="button" disabled={workspaceActionsBusy || selectedAssignmentLoading} onClick={() => {
+              repoBatchFooterRef.current?.focus()
+              void repoBatch.resume(repoBatchRoster)
+            }}>Resume deferred rows</Button>
+          )}
         </div>
       </DialogPanel>
 
