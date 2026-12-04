@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-18 — Simplify attendance to one location
-
-Owner requested Attendance Location with one dropdown, and explicitly confirmed it should apply to current and future meetings. Removed visible default/meeting distinction, Save default, room administration and teacher move-sticker QR from this flow. Existing commands update current+future assignment; Undo restores the previous meeting and class location with partial-failure retry. Kept the selected room's student poster, shared catalog/readiness/permissions, request generations and schedule flow. Continuing draft PR1834 on its existing branch; final test/review/visual receipts are in the PR and cloud runbook. No backend, dependency, auth, migration or hosting changes.
-
 ## 2026-11-18 — Local attendance schedules completion
 
 - Verified code27203bd9 locally: focused gate2313/2313 plus architecture, UI/design policy, TypeScript and lint; isolated production build and8/8 browser fixture scenarios pass. Bara334 tests/typecheck pass.
@@ -188,3 +184,7 @@ Production telemetry showed two assignment grading runs exhaust all three GPT-6.
 ## 2026-12-04 — Put RepoLight start and due dates on histogram rows
 
 The existing draft and sent Comments surfaces display plain-text `. Start` and `. Due` markers after the boundary counts. An unreviewed template still qualifies the summary, while complete dated history supports a blank bar with zero. Individual and batch append recognize the previous intact summary from the same report. Focused coverage includes same-day and midnight deadlines, unknown history and legacy draft retries. Risk profile workspace-state.
+
+## 2026-12-04 — Load teacher Classwork cards together
+
+Teacher Classwork waits for the assignment, material, and survey list data before showing the saved mixed order. Counts update on the existing cards. The shared owner assignment summary uses the existing authorization and release projection and skips enrollment, submission document, and requirement reads. Full reads remain authoritative for actions and refresh. Migration 337 gives the shared Survey route a summary with the existing owner and lifecycle checks. Survey and assignment counts settle independently. Verified the owner-only SQL contract, regenerated types, and visually checked four browser cases. Risk profile workspace-state.

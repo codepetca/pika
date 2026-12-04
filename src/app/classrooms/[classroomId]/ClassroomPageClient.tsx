@@ -1743,17 +1743,18 @@ function ClassroomPageContent({
 
   const handleTabIntent = useCallback((tab: string) => {
     prefetchTabData(tab)
-    if (tab !== 'assignments' || !availableTabs.includes(tab)) return
+    // Teacher Survey summaries coordinate the first card render. A full
+    // prefetch would compete for the Survey read fence while loading counts.
+    if (tab !== 'assignments' || isTeacher || !availableTabs.includes(tab)) return
     const connection = (navigator as Navigator & {
       connection?: { saveData?: boolean; effectiveType?: string }
     }).connection
     if (connection?.saveData || connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g') return
 
-    const role = isTeacher ? 'teacher' : 'student'
     prefetchJSON(
-      `${role}-surveys:${classroom.id}`,
+      `student-surveys:${classroom.id}`,
       async () => {
-        const response = await fetch(`/api/${role}/surveys?classroom_id=${classroom.id}`)
+        const response = await fetch(`/api/student/surveys?classroom_id=${classroom.id}`)
         if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
         return response.json()
       },

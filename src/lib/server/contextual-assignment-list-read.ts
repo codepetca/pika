@@ -40,7 +40,7 @@ export async function authorizeSharedAssignmentListReadActor(): Promise<{ mode: 
 
 /** Current statement authority, including terminal pages; this does not promise a transaction snapshot. */
 export async function readContextualAssignmentList(input: {
-  supabase: Client; actorId: string; classroomId: string; permission: 'owner' | 'member'; now?: Date; includeReleaseSchedule?: boolean
+  supabase: Client; actorId: string; classroomId: string; permission: 'owner' | 'member'; now?: Date; includeReleaseSchedule?: boolean; ownerSummary?: boolean
 }) {
   const identity = contextualAssignmentListIdentitySchema.safeParse({ actorId: input.actorId, classroomId: input.classroomId })
   if (!identity.success) throw new ApiError(400, 'Invalid assignment list query')
@@ -117,6 +117,19 @@ export async function readContextualAssignmentList(input: {
           || assignments.length >= ASSIGNMENT_LIST_COLLECTION_LIMIT || (member && !isAssignmentVisibleToStudents(row, capturedNow))) throw unavailable()
         assignments.push(row); assignmentSeen.add(row.id); assignmentCursor = row.id
       }
+    }
+    async function finish(rows: Array<Record<string, unknown>>) {
+      const projected = !member && input.includeReleaseSchedule
+        ? await projectAssignmentReleaseStates(input.supabase, actorId, classroomId, rows, { signal: controller.signal, execute })
+        : rows
+      await decode(queryFor('').maybeSingle(), [])
+      if (!boundedAssignmentListJson({ assignments: projected }, ASSIGNMENT_LIST_DTO_BYTES)) throw unavailable()
+      checkDeadline()
+      return { assignments: projected }
+    }
+    if (!member && input.ownerSummary) {
+      assignments.sort((a, b) => a.position - b.position || Date.parse(a.due_at) - Date.parse(b.due_at) || a.id.localeCompare(b.id))
+      return await finish(assignments)
     }
     let totalStudents = 0
     if (!member) {
@@ -238,13 +251,7 @@ export async function readContextualAssignmentList(input: {
     }
     result.sort((a, b) => member ? Date.parse(String(a.due_at)) - Date.parse(String(b.due_at)) || String(a.id).localeCompare(String(b.id))
       : Number(a.position) - Number(b.position) || Date.parse(String(a.due_at)) - Date.parse(String(b.due_at)) || String(a.id).localeCompare(String(b.id)))
-    const projected = !member && input.includeReleaseSchedule
-      ? await projectAssignmentReleaseStates(input.supabase, actorId, classroomId, result, { signal: controller.signal, execute })
-      : result
-    await decode(queryFor('').maybeSingle(), [])
-    if (!boundedAssignmentListJson({ assignments: projected }, ASSIGNMENT_LIST_DTO_BYTES)) throw unavailable()
-    checkDeadline()
-    return { assignments: projected }
+    return await finish(result)
   } catch (error) { if (error instanceof ApiError) throw error; throw unavailable() }
   finally { clearTimeout(timer) }
 }

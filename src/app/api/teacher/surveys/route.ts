@@ -103,10 +103,15 @@ async function getNextClassworkPosition(classroomId: string) {
 export const GET = withErrorHandler('GetTeacherSurveys', async (request) => {
   const shared = await authorizeSharedSurveyActor()
   if (shared.mode === 'shared') {
-    const classroomId = new URL(request.url).searchParams.get('classroom_id') || ''
-    const result = await readContextualSurveyList({ actorId: shared.user.id, classroomId, permission: 'owner' })
-    classworkListModeQuerySchema.parse({ summary: new URL(request.url).searchParams.getAll('summary') })
-    return NextResponse.json(result)
+    const params = new URL(request.url).searchParams
+    const classroomId = params.get('classroom_id') || ''
+    const mode = classworkListModeQuerySchema.safeParse({ summary: params.getAll('summary') })
+    const summaryOnly = mode.success && mode.data.summary.length === 1
+    const result = await readContextualSurveyList({
+      actorId: shared.user.id, classroomId, permission: 'owner', ...(summaryOnly ? { summaryOnly: true } : {}),
+    })
+    if (!mode.success) throw mode.error
+    return NextResponse.json(summaryOnly ? { ...result, summary_only: true } : result)
   }
   const user = await requireRole('teacher')
   const { searchParams } = new URL(request.url)

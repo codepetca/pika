@@ -14,7 +14,7 @@ import {
 import type { AuthenticatedUser, SurveyQuestion } from '@/types'
 import type { Database } from '@/types/database'
 
-type SurveyRpcName = 'get_surveys_for_owner_v1' | 'get_surveys_for_member_v1' | 'get_survey_for_owner_v1' | 'get_survey_for_member_v1'
+type SurveyRpcName = 'get_survey_summaries_for_owner_v1' | 'get_surveys_for_owner_v1' | 'get_surveys_for_member_v1' | 'get_survey_for_owner_v1' | 'get_survey_for_member_v1'
   | 'get_survey_results_for_owner_v1' | 'get_survey_results_for_member_v1' | 'update_survey_for_owner_v1' | 'delete_survey_for_owner_v1'
   | 'create_survey_question_for_owner_v1' | 'update_survey_question_for_owner_v1' | 'delete_survey_question_for_owner_v1' | 'respond_to_survey_for_member_v1'
 type SurveyRpcClient = {
@@ -79,12 +79,17 @@ function verifyClassroom(classroom: { id: string; teacher_id: string; archived_a
   if (permission === 'owner' ? classroom.teacher_id !== actorId : classroom.teacher_id === actorId || classroom.archived_at !== null) throw unavailable()
 }
 
-export async function readContextualSurveyList(input: { actorId: string; classroomId: string; permission: Permission; supabase?: SurveyRpcClient; retryBudget?: SurveyRetryBudget }) {
+export async function readContextualSurveyList(input: {
+  actorId: string; classroomId: string; permission: Permission; summaryOnly?: boolean; supabase?: SurveyRpcClient; retryBudget?: SurveyRetryBudget
+}) {
   const parsed = contextualSurveyClassroomIdentitySchema.safeParse(input)
   if (!parsed.success) throw new ApiError(400, 'Invalid Survey identifiers')
   const actorId = parsed.data.actorId.toLowerCase()
   const classroomId = parsed.data.classroomId.toLowerCase()
-  const data = await invoke(input.supabase, input.permission === 'owner' ? 'get_surveys_for_owner_v1' : 'get_surveys_for_member_v1', {
+  const summaryOnly = input.permission === 'owner' && input.summaryOnly
+  const rpc = summaryOnly ? 'get_survey_summaries_for_owner_v1'
+    : input.permission === 'owner' ? 'get_surveys_for_owner_v1' : 'get_surveys_for_member_v1'
+  const data = await invoke(input.supabase, rpc, {
     p_actor_id: actorId, p_classroom_id: classroomId,
   }, contextualSurveyListSchema, input.retryBudget)
   verifyClassroom(data.classroom, actorId, input.permission)
@@ -93,6 +98,10 @@ export async function readContextualSurveyList(input: { actorId: string; classro
   const surveys = data.surveys.map(row => {
     if (row.classroom_id !== classroomId || seen.has(row.id)) throw unavailable()
     seen.add(row.id)
+    if (summaryOnly) {
+      if (row.stats !== undefined || row.has_submitted !== undefined) throw unavailable()
+      return row
+    }
     if (input.permission === 'owner') {
       if (!row.stats || row.stats.responded > row.stats.total_students) throw unavailable()
       const { has_submitted: _hasSubmitted, ...survey } = row
