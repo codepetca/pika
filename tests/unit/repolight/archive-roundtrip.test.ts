@@ -75,7 +75,7 @@ describe('RepoLight facts through the actual TypeScript archive pipeline', () =>
     expect(plan.resources.assignments[0].instructions_markdown).not.toContain(authoringUrl)
     const forbidden = vi.fn(async () => { throw new Error('Cached reads must not mutate or call a provider') })
     const database = { read: vi.fn(async () => ({ data: { ...plan.resources.assignment_repolight_runs[0], source_current: true,
-      report: plan.resources.assignment_repolight_reports[0].result_json }, error: null })), source: forbidden, begin: forbidden, advance: forbidden, importFeedback: forbidden }
+      report: plan.resources.assignment_repolight_reports[0].result_json }, error: null })), source: forbidden, assignmentCreation: forbidden, begin: forbidden, advance: forbidden, importFeedback: forbidden }
     const cached = await getAssignmentRepoLightReport(actor, { assignmentId: run.assignment_id, studentId: student }, run.id,
       { database } satisfies RepoLightDependencies)
     expect(cached.report).toEqual({ reportDigest, bundle, assignmentSummary: null })

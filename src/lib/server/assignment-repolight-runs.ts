@@ -1,7 +1,7 @@
 import { ApiError } from '@/lib/api-error'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { repoLightRunRowSchema, repoLightSourceResponseSchema, repoLightTargetSchema, type RepoLightRunRow, type RepoLightTarget, type BeginRepoLightRequest, type RepoLightRunView, type RepoLightContextReply } from '@/lib/validations/repolight'
-import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices, hasConfirmedRepoLightSchedule, repoLightClassDates, type RepoLightSourceSummary } from './assignment-repolight-source'
+import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices, defaultRepoLightPeriod, hasConfirmedRepoLightSchedule, repoLightClassDates, type RepoLightSourceSummary } from './assignment-repolight-source'
 import { parseRepoLightConfig, resolveRepoLightConnection, type RepoLightConfig } from './repolight-config'
 import { createRepoLightClient, prepareRepoLightCreate, canonicalRepoLightJson, digestRepoLightJson, RepoLightClientError } from './repolight-client'
 import type { RepoLightRpcSourceContract } from '@/types/database'
@@ -14,6 +14,7 @@ type Contract = RepoLightRpcSourceContract
 type Reply = PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>
 export type RepoLightDatabase = {
   source(args: Contract['get_assignment_repolight_source_v1']['Args']): Reply
+  assignmentCreation(args: { assignmentId: string; classroomId: string; actorId: string; dueAt: string }): Reply
   begin(args: Contract['begin_assignment_repolight_run_v1']['Args']): Reply
   read(args: Contract['read_assignment_repolight_run_v1']['Args']): Reply
   advance(args: Contract['advance_assignment_repolight_run_v1']['Args']): Reply
@@ -25,6 +26,10 @@ export function repoLightDatabase(deps: RepoLightDependencies): RepoLightDatabas
   const db = getServiceRoleClient()
   return {
     source: args => db.rpc('get_assignment_repolight_source_v1', args),
+    assignmentCreation: ({assignmentId, classroomId, actorId, dueAt}) => db.from('assignments')
+      .select('created_at,classrooms!assignments_classroom_id_fkey!inner(teacher_id)')
+      .eq('id', assignmentId).eq('classroom_id', classroomId).eq('classrooms.teacher_id', actorId)
+      .eq('is_draft', false).is('released_at', null).eq('due_at', dueAt).maybeSingle(),
     begin: args => db.rpc('begin_assignment_repolight_run_v1', args),
     read: args => db.rpc('read_assignment_repolight_run_v1', args),
     advance: args => db.rpc('advance_assignment_repolight_run_v1', args),
@@ -71,6 +76,15 @@ export function parseRepoLightRun(value: unknown, actorId: string, target: RepoL
 function writesAllowed(source: RepoLightRunRow['source_json']) {
   return !!source.enrollment && !source.classroom.archived_at && !source.assignment.blueprint_archived_at && !source.assignment.is_draft
 }
+
+/** Fetch the creation time after the owner-bound RPC, outside the saved source fingerprint. */
+async function readAssignmentCreation(actorId: string, assignment: RepoLightRunRow['source_json']['assignment'], deps: RepoLightDependencies) {
+  if (assignment.released_at !== null || !assignment.due_at || assignment.is_draft) return null
+  const row = await repoLightRpc(repoLightDatabase(deps).assignmentCreation({
+    assignmentId:assignment.id, classroomId:assignment.classroom_id, actorId, dueAt:assignment.due_at,
+  }))
+  return row && typeof row === 'object' && 'created_at' in row && typeof row.created_at === 'string' ? row.created_at : null
+}
 export function repoLightRunView(row: RepoLightRunRow, sourceCurrent: boolean, now = new Date()): RepoLightRunView {
   const active = ['queued', 'submitting', 'running'].includes(row.status)
   const ready = (!row.next_retry_at || Date.parse(row.next_retry_at) <= now.getTime()) && (!row.lease_expires_at || Date.parse(row.lease_expires_at) <= now.getTime())
@@ -106,7 +120,10 @@ export async function getAssignmentRepoLightContext(actorId: string, target: Rep
   } catch { state = 'not_configured' }
   if (state === 'ready' && loaded.analysis_access?.enforced && !loaded.analysis_access.allowed) state = 'access_required'
   let source: RepoLightSourceSummary
-  try { source = resolveAssignmentRepoLightSource(loaded.source, {}, deps.now?.()).summary }
+  try {
+    const createdAt = state === 'ready' && writesAllowed(loaded.source) ? await readAssignmentCreation(actorId, loaded.source.assignment, deps) : null
+    source = resolveAssignmentRepoLightSource(loaded.source, {}, deps.now?.(), createdAt).summary
+  }
   catch (error) { source = { repositoryChoices: assignmentRepoLightRepositoryChoices(loaded.source), available: false, repositoryUrl: null, githubUsername: null, usernameProvenance: 'none', requirementId: null, period: null, periodDefaulted: false, notice: error instanceof ApiError && error.statusCode === 400 ? error.message : 'repolight_source_unavailable' } }
   if (!writesAllowed(loaded.source)) source = { ...source, available: false, notice: 'repolight_source_read_only' }
   const latest = loaded.latest_run ? parseRepoLightRun({ ...loaded.latest_run, ...(loaded.analysis_access ? { analysis_access: loaded.analysis_access } : {}) }, actorId, target) : null
@@ -117,10 +134,11 @@ export async function beginAssignmentRepoLightRun(actorId: string, target: RepoL
   if (!writesAllowed(loaded.source)) throw new ApiError(409, 'repolight_source_read_only')
   let config: RepoLightConfig
   try { config = (deps.config ?? parseRepoLightConfig)(); if (!config.enabled) throw new Error() } catch { throw new ApiError(503, 'repolight_not_configured') }
-  const selected = resolveAssignmentRepoLightSource(loaded.source, input, deps.now?.())
   let managed: boolean
   try { managed = shouldUseManagedRepoLightConnection(config, actorId, deps) } catch { throw new ApiError(503, 'repolight_not_configured') }
   if (managed && loaded.analysis_access?.allowed !== true) throw new ApiError(403, 'repolight_analysis_access_required')
+  const createdAt = await readAssignmentCreation(actorId, loaded.source.assignment, deps)
+  const selected = resolveAssignmentRepoLightSource(loaded.source, input, deps.now?.(), createdAt)
   let connection
   try { ({ connection } = await ensureRepoLightConnection(config, actorId, deps)) }
   catch (error) {
@@ -133,18 +151,25 @@ export async function beginAssignmentRepoLightRun(actorId: string, target: RepoL
   const begin = (resolved: typeof request) => db.begin({ p_actor_id: actorId, p_assignment_id: target.assignmentId, p_student_id: target.studentId, p_request_id: input.requestId,
     p_connection: connectionBinding, p_request: toRepoLightRpcJson(resolved), p_expected_source: toRepoLightRpcJson(loaded.source) })
   let reply = await begin(request)
-  // A lost response can prompt a replay of an intent created before the schedule default changed.
+  // A lost response may be a replay of an intent created with older defaults.
+  const canReplayOldSchedule = input.analysisOptions?.scheduledProjectDates === undefined && loaded.source.class_days.length > 0
   if (reply.error?.code === '40001' && reply.error.message === 'repolight_intent_conflict' &&
-      input.analysisOptions?.scheduledProjectDates === undefined && loaded.source.class_days.length) {
+      (canReplayOldSchedule || selected.usesCreationDefault)) {
     const saved = await readAssignmentRepoLightRun(actorId, target, input.requestId, false, deps).catch(error => {
       if (error instanceof ApiError && [403, 404].includes(error.statusCode)) return null
       throw error
     })
-    const historicalRequest = { ...request, scheduledProjectDates: repoLightClassDates(loaded.source, request.period) }
     if (saved?.source_current && !saved.detached && same(saved.source_json, loaded.source) &&
-        same(saved.connection_json, connectionBinding) && same(saved.request_json, historicalRequest)) {
-      request = saved.request_json
-      reply = await begin(request)
+        same(saved.connection_json, connectionBinding)) {
+      const period = selected.usesCreationDefault && same(saved.request_json.period, defaultRepoLightPeriod(new Date(saved.created_at)))
+        ? saved.request_json.period : request.period
+      const historicalRequest = {...request, period}
+      const matchesOldSchedule = canReplayOldSchedule &&
+        same(saved.request_json, {...historicalRequest, scheduledProjectDates:repoLightClassDates(loaded.source, period)})
+      if (same(saved.request_json, historicalRequest) || matchesOldSchedule) {
+        request = saved.request_json
+        reply = await begin(request)
+      }
     }
   }
   const row = parseRepoLightRun(await repoLightRpc(reply), actorId, target, input.requestId)
@@ -166,7 +191,11 @@ export async function getAssignmentRepoLightReport(actorId: string, target: Repo
   const result = row.report
   if (!result || !row.analysis_id) throw new ApiError(404, 'repolight_report_unavailable')
   if (result.analysisId !== row.analysis_id || result.requestFingerprint !== row.request_fingerprint || !same(result.clientBinding, row.create_envelope.clientBinding) || digestRepoLightJson(result.bundle) !== result.reportDigest) throw new ApiError(503, 'repolight_invalid_storage')
-  const summary = row.source_current && !row.detached ? assignmentSummary(result.bundle, row.request_json, row.source_json.assignment,
+  const assignment = row.source_json.assignment
+  const current = row.source_current && !row.detached
+  // A failed supplemental read still leaves the digest-checked report available.
+  const createdAt = current ? await readAssignmentCreation(actorId, assignment, deps).catch(() => null) : null
+  const summary = current ? assignmentSummary(result.bundle, row.request_json, {...assignment, created_at:createdAt},
     hasConfirmedRepoLightSchedule(row.source_json, row.request_json)) : null
   const assignmentDate = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null
   const assignmentDates = { releasedAt: assignmentDate(row.source_json.assignment.released_at), dueAt: assignmentDate(row.source_json.assignment.due_at) }

@@ -28,13 +28,14 @@ function dateRange(first: number, last: number, includeYear = false) {
   return `${label}–${endLabel}`
 }
 
-export function activityHistogram({ start, end, captured, timezone, daily, complete }: {
+export function activityHistogram({ start, end, captured, timezone, daily, complete, startFromCreation = false }: {
   start: number
   end: number
   captured: number
   timezone: string
   daily: ReadonlyMap<string, number>
   complete: boolean
+  startFromCreation?: boolean
 }, layout: 'inline' | 'legacy' = 'inline') {
   const firstDay = calendarDay(start, timezone)
   const lastDay = calendarDay(end - 1, timezone)
@@ -44,6 +45,7 @@ export function activityHistogram({ start, end, captured, timezone, daily, compl
   const isEarly = captured < end
   const crossesYear = new Date(firstDay).getUTCFullYear() !== new Date(dueDay).getUTCFullYear()
   const boundaryDate = crossesYear ? datedYear : shortDate
+  const startLabel = startFromCreation ? 'Start (created)' : 'Start'
   const bins: {label: string; count: number; value: string; markers: string}[] = []
 
   for (let first = firstDay; first <= lastDay; first += width) {
@@ -58,7 +60,7 @@ export function activityHistogram({ start, end, captured, timezone, daily, compl
     const firstBin = first === firstDay
     const lastBin = last === lastDay
     const markers = layout === 'legacy' ? '' :
-      (firstBin ? '  . Start' : '') +
+      (firstBin ? `  . ${startLabel}` : '') +
       (lastBin ? (last === dueDay ? '  . Due' : `  . Due ${boundaryDate.format(dueDay)}`) : '')
     bins.push({ label: dateRange(first, last, layout === 'inline' && crossesYear && (firstBin || lastBin)), count, value, markers })
   }
@@ -71,8 +73,9 @@ export function activityHistogram({ start, end, captured, timezone, daily, compl
     // An em space keeps a blank cell the width of a block in proportional comments.
     return `${label.padEnd(labelWidth)}  ${'█'.repeat(blocks)}${'\u2003'.repeat(barWidth - blocks)}  ${value}${markers}`
   })
+  const legacyStartLabel = startFromCreation ? 'start (created)' : 'release'
   return {
-    text: (layout === 'legacy' ? [`${boundaryDate.format(firstDay)} · release`, ...rows, `${boundaryDate.format(dueDay)} · due`] : rows).join('\n'),
+    text: (layout === 'legacy' ? [`${boundaryDate.format(firstDay)} · ${legacyStartLabel}`, ...rows, `${boundaryDate.format(dueDay)} · due`] : rows).join('\n'),
     through: isEarly ? boundaryDate.format(capturedDay) : null,
     hasUnknown: bins.some(bin => bin.value === '?'),
   }
