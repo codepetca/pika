@@ -4,10 +4,11 @@ import { repoLightRunRowSchema, repoLightSourceResponseSchema, repoLightTargetSc
 import { resolveAssignmentRepoLightSource, assignmentRepoLightRepositoryChoices, defaultRepoLightPeriod, hasConfirmedRepoLightSchedule, repoLightAssignmentPeriod, repoLightClassDates, type RepoLightSourceSummary } from './assignment-repolight-source'
 import { parseRepoLightConfig, resolveRepoLightConnection, type RepoLightConfig } from './repolight-config'
 import { createRepoLightClient, prepareRepoLightCreate, canonicalRepoLightJson, digestRepoLightJson, RepoLightClientError } from './repolight-client'
+import { readRepoLightClassroomQuotaSecret, repoLightClassroomQuotaHeader, signRepoLightClassroomQuota } from './repolight-classroom-quota'
 import type { RepoLightRpcSourceContract } from '@/types/database'
 import type { Json } from '@/types/database.generated'
 import { assignmentSummary } from './repolight-assignment-summary'
-import { ensureRepoLightConnection, resolveSavedRepoLightConnection, shouldUseManagedRepoLightConnection, type RepoLightConnectionDependencies } from './repolight-connections'
+import { ensureRepoLightConnection, readRepoLightQuotaConnection, resolveSavedRepoLightConnection, shouldUseManagedRepoLightConnection, type RepoLightConnectionDependencies } from './repolight-connections'
 import { ManagedRepoLightError } from './repolight-managed'
 
 type Contract = RepoLightRpcSourceContract
@@ -19,6 +20,8 @@ export type RepoLightDatabase = {
   read(args: Contract['read_assignment_repolight_run_v1']['Args']): Reply
   advance(args: Contract['advance_assignment_repolight_run_v1']['Args']): Reply
   importFeedback(args: Contract['import_assignment_repolight_feedback_v1']['Args']): Reply
+  readFeedbackImport?(input: { actorId: string; target: RepoLightTarget; runId: string; scopeKey: string; reportDigest: string }): Reply
+  findMatchingSavedRun?(input: { actorId: string; target: RepoLightTarget; sourceFingerprint: string; request: RepoLightRunRow['request_json'] }): Reply
 }
 export type RepoLightDependencies = RepoLightConnectionDependencies & { database?: RepoLightDatabase; config?: () => RepoLightConfig; clientFactory?: typeof createRepoLightClient; fetchImpl?: typeof fetch; now?: () => Date }
 export function repoLightDatabase(deps: RepoLightDependencies): RepoLightDatabase {
@@ -34,6 +37,13 @@ export function repoLightDatabase(deps: RepoLightDependencies): RepoLightDatabas
     read: args => db.rpc('read_assignment_repolight_run_v1', args),
     advance: args => db.rpc('advance_assignment_repolight_run_v1', args),
     importFeedback: args => db.rpc('import_assignment_repolight_feedback_v1', { ...args, p_feedback_text: args.p_feedback_text ?? undefined }),
+    readFeedbackImport: ({ actorId, target, runId, scopeKey, reportDigest }) => db.from('assignment_repolight_feedback_imports')
+      .select('id').eq('actor_id', actorId).eq('assignment_id', target.assignmentId).eq('student_id', target.studentId)
+      .eq('run_id', runId).eq('scope_key', scopeKey).eq('report_digest', reportDigest).limit(1).maybeSingle(),
+    findMatchingSavedRun: ({ actorId, target, sourceFingerprint, request }) => db.from('assignment_repolight_runs')
+      .select('*').eq('actor_id', actorId).eq('assignment_id', target.assignmentId).eq('student_id', target.studentId)
+      .eq('detached', false).eq('status', 'completed').eq('source_fingerprint', sourceFingerprint)
+      .eq('request_json', canonicalRepoLightJson(request)).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle(),
   }
 }
 export function toRepoLightRpcJson(value: unknown): Json {
@@ -108,11 +118,13 @@ export async function loadAssignmentRepoLightSource(actorId: string, target: Rep
   if (parsed.data.source_fingerprint !== digestRepoLightJson(source)) throw new ApiError(503, 'repolight_invalid_storage')
   return parsed.data
 }
-export async function getAssignmentRepoLightContext(actorId: string, target: RepoLightTarget, deps: RepoLightDependencies = {}) {
+export async function getAssignmentRepoLightContext(actorId: string, target: RepoLightTarget, deps: RepoLightDependencies = {},
+  options: { includeQuota?: boolean; includeBatchReuse?: boolean } = {}) {
   const loaded = await loadAssignmentRepoLightSource(actorId, target, deps)
   let state: RepoLightContextReply['state'] = 'not_configured'
+  let config: RepoLightConfig | undefined
   try {
-    const config = (deps.config ?? parseRepoLightConfig)()
+    config = (deps.config ?? parseRepoLightConfig)()
     if (!config.enabled) state = 'disabled'
     else if (shouldUseManagedRepoLightConnection(config, actorId, deps)) {
       state = loaded.analysis_access?.allowed === true ? 'ready' : 'access_required'
@@ -120,14 +132,51 @@ export async function getAssignmentRepoLightContext(actorId: string, target: Rep
   } catch { state = 'not_configured' }
   if (state === 'ready' && loaded.analysis_access?.enforced && !loaded.analysis_access.allowed) state = 'access_required'
   let source: RepoLightSourceSummary
+  let defaultRequest: RepoLightRunRow['request_json'] | undefined
   try {
     const createdAt = state === 'ready' && writesAllowed(loaded.source) ? await readAssignmentCreation(actorId, loaded.source.assignment, deps) : null
-    source = resolveAssignmentRepoLightSource(loaded.source, {}, deps.now?.(), createdAt).summary
+    const now = deps.now?.() ?? new Date()
+    const resolved = resolveAssignmentRepoLightSource(loaded.source, {}, now, createdAt)
+    // Batch begin supplies the displayed requirement ID for exact server-side selection.
+    source = resolved.summary
+    if (options.includeBatchReuse) {
+      const input = source.requirementId ? { requirementId: source.requirementId } : {}
+      defaultRequest = resolveAssignmentRepoLightSource(loaded.source, input, now, createdAt).request
+    }
   }
   catch (error) { source = { repositoryChoices: assignmentRepoLightRepositoryChoices(loaded.source), available: false, repositoryUrl: null, githubUsername: null, usernameProvenance: 'none', requirementId: null, period: null, periodDefaulted: false, notice: error instanceof ApiError && error.statusCode === 400 ? error.message : 'repolight_source_unavailable' } }
   if (!writesAllowed(loaded.source)) source = { ...source, available: false, notice: 'repolight_source_read_only' }
   const latest = loaded.latest_run ? parseRepoLightRun({ ...loaded.latest_run, ...(loaded.analysis_access ? { analysis_access: loaded.analysis_access } : {}) }, actorId, target) : null
-  return { state, source, run: latest ? repoLightRunView(latest, same(latest.source_json, loaded.source), deps.now?.()) : null } satisfies RepoLightContextReply
+  let run = latest ? repoLightRunView(latest, same(latest.source_json, loaded.source), deps.now?.()) : null
+  let canReuseSavedReport = false
+  if (options.includeBatchReuse && state === 'ready' && latest && run && defaultRequest && !['queued', 'submitting', 'running'].includes(run.status)) {
+    canReuseSavedReport = run.canImport && same(latest.request_json, defaultRequest)
+    if (!canReuseSavedReport) {
+      const findSaved = repoLightDatabase(deps).findMatchingSavedRun
+      const row = findSaved ? await repoLightRpc(findSaved({
+        actorId, target, sourceFingerprint: loaded.source_fingerprint, request: defaultRequest,
+      })) : null
+      if (row) {
+        const saved = parseRepoLightRun(row, actorId, target)
+        const savedView = repoLightRunView(saved, same(saved.source_json, loaded.source), deps.now?.())
+        if (savedView.canImport && same(saved.request_json, defaultRequest)) {
+          run = savedView
+          canReuseSavedReport = true
+        }
+      }
+    }
+  }
+  let quota: RepoLightContextReply['quota']
+  if (options.includeQuota && state === 'ready' && config && writesAllowed(loaded.source)) {
+    try {
+      const connected = await readRepoLightQuotaConnection(config, actorId, deps)
+      if (connected) {
+        const client = (deps.clientFactory ?? createRepoLightClient)(connected.connection, { apiOrigin: connected.apiOrigin, fetchImpl: deps.fetchImpl })
+        quota = await client.getAdmissionQuota(loaded.analysis_access?.allowed === true, loaded.analysis_access?.access_ends_at)
+      }
+    } catch { /* An older or unavailable service can omit this advisory snapshot. */ }
+  }
+  return { state, source, run, ...(quota ? { quota } : {}), ...(canReuseSavedReport ? { canReuseSavedReport } : {}) } satisfies RepoLightContextReply
 }
 export async function beginAssignmentRepoLightRun(actorId: string, target: RepoLightTarget, input: BeginRepoLightRequest, deps: RepoLightDependencies = {}) {
   const loaded = await loadAssignmentRepoLightSource(actorId, target, deps)
@@ -206,7 +255,8 @@ export async function getAssignmentRepoLightRun(actorId: string, target: RepoLig
   const row = await readAssignmentRepoLightRun(actorId, target, runId, false, deps)
   return repoLightRunView(row, row.source_current!, deps.now?.())
 }
-export async function getAssignmentRepoLightReport(actorId: string, target: RepoLightTarget, runId: string, deps: RepoLightDependencies = {}) {
+export async function getAssignmentRepoLightReport(actorId: string, target: RepoLightTarget, runId: string, deps: RepoLightDependencies = {},
+  options: { includeImportReceipt?: boolean } = {}) {
   const row = await readAssignmentRepoLightRun(actorId, target, runId, true, deps)
   const result = row.report
   if (!result || !row.analysis_id) throw new ApiError(404, 'repolight_report_unavailable')
@@ -217,11 +267,16 @@ export async function getAssignmentRepoLightReport(actorId: string, target: Repo
   const createdAt = current ? await readAssignmentCreation(actorId, assignment, deps).catch(() => null) : null
   const summary = current ? assignmentSummary(result.bundle, row.request_json, {...assignment, created_at:createdAt},
     hasConfirmedRepoLightSchedule(row.source_json, row.request_json)) : null
+  const readImport = options.includeImportReceipt && summary ? repoLightDatabase(deps).readFeedbackImport : undefined
+  const alreadyImported = readImport && summary
+    ? !!await repoLightRpc(readImport({ actorId, target, runId, scopeKey: summary.scopeKey, reportDigest: result.reportDigest })) : false
   const assignmentDate = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null
   const assignmentDates = { releasedAt: assignmentDate(row.source_json.assignment.released_at), dueAt: assignmentDate(row.source_json.assignment.due_at) }
-  return { run: repoLightRunView(row, row.source_current!, deps.now?.()), report: { reportDigest: result.reportDigest, bundle: result.bundle, assignmentSummary: summary, ...(summary ? { assignmentDates } : {}) } }
+  return { run: repoLightRunView(row, row.source_current!, deps.now?.()), report: { reportDigest: result.reportDigest, bundle: result.bundle,
+    assignmentSummary: summary, ...(summary ? { assignmentDates } : {}), ...(alreadyImported ? { alreadyImported: true as const } : {}) } }
 }
-export async function advanceAssignmentRepoLightRun(actorId: string, target: RepoLightTarget, runId: string, deps: RepoLightDependencies = {}) {
+export async function advanceAssignmentRepoLightRun(actorId: string, target: RepoLightTarget, runId: string, deps: RepoLightDependencies = {},
+  options: { includeQuotaReset?: boolean } = {}) {
   const prior = await readAssignmentRepoLightRun(actorId, target, runId, false, deps)
   if (prior.detached) throw new ApiError(409, 'repolight_detached_read_only')
   let resolved
@@ -233,11 +288,18 @@ export async function advanceAssignmentRepoLightRun(actorId: string, target: Rep
   try { const config = (deps.config ?? parseRepoLightConfig)(); enabled = config.enabled }
   catch { if (!prior.analysis_id) throw new ApiError(503, 'repolight_not_configured') }
   const requireManagedAccess = prior.connection_json.connectionRef.startsWith('pika_managed_')
+  const quotaSecret = enabled ? readRepoLightClassroomQuotaSecret() : null
   let analysisAccess = prior.analysis_access
-  const checkManagedAccess = (current: RepoLightRunRow) => {
-    if (!current.analysis_id && requireManagedAccess && current.analysis_access?.allowed !== true) throw new ApiError(403, 'repolight_analysis_access_required')
+  let quotaResetsAt: string | undefined
+  const checkAnalysisAccess = (current: RepoLightRunRow) => {
+    const access = current.analysis_access
+    const now = deps.now?.().getTime() ?? Date.now()
+    if (!current.analysis_id && (requireManagedAccess || access?.enforced) &&
+        (access?.allowed !== true || (access.access_ends_at && Date.parse(access.access_ends_at) <= now))) {
+      throw new ApiError(403, 'repolight_analysis_access_required')
+    }
   }
-  checkManagedAccess(prior)
+  checkAnalysisAccess(prior)
   if (!enabled && !prior.analysis_id && prior.attempt_count === 0) throw new ApiError(503, 'repolight_disabled')
   const db = repoLightDatabase(deps)
   const args = { p_actor_id: actorId, p_assignment_id: target.assignmentId, p_student_id: target.studentId, p_run_id: runId }
@@ -248,20 +310,37 @@ export async function advanceAssignmentRepoLightRun(actorId: string, target: Rep
     row = parseRepoLightRun(await repoLightRpc(db.advance({ ...args, p_action: action, p_payload: toRepoLightRpcJson({ ...lease, ...payload }) })), actorId, target, runId)
     return row
   }
-  const authorize = async () => {
+  const authorize = async (checkClassroomQuota = false) => {
     const authorized = await transition('authorize')
     // The transition RPC returns the persisted row, while the owner-bound read
     // adds current eligibility. Do not mistake missing transition metadata for
     // an access grant (or make all managed creates permanently unavailable).
-    if (!authorized.analysis_id && requireManagedAccess) {
+    if (!authorized.analysis_id && (requireManagedAccess || checkClassroomQuota)) {
       const current = await readAssignmentRepoLightRun(actorId, target, runId, false, deps)
-      checkManagedAccess(current)
       analysisAccess = current.analysis_access
+      checkAnalysisAccess(current)
+      const leaseCurrent = current.lease_token === lease.leaseToken && current.lease_generation === lease.leaseGeneration &&
+        Date.parse(current.lease_expires_at ?? '') > (deps.now?.().getTime() ?? Date.now())
+      if (current.detached || !current.source_current || (checkClassroomQuota && !leaseCurrent)) {
+        throw new ApiError(409, 'repolight_state_changed')
+      }
     }
     return authorized
   }
   const transport = (deps.clientFactory ?? createRepoLightClient)(connection, { apiOrigin, enabled,
-    fetchImpl: async (input, init) => { await authorize(); return (deps.fetchImpl ?? fetch)(input, init) } })
+    fetchImpl: async (input, init) => {
+      const isCreate = input === `${apiOrigin}/api/v2/analyses` && init?.method === 'POST'
+      await authorize(isCreate && !!quotaSecret)
+      if (isCreate && quotaSecret && analysisAccess?.allowed === true) {
+        const proof = signRepoLightClassroomQuota(connection, quotaSecret, row.idempotency_key, row.request_fingerprint, analysisAccess.access_ends_at)
+        if (proof) {
+          const headers = new Headers(init?.headers)
+          headers.set(repoLightClassroomQuotaHeader, proof)
+          return (deps.fetchImpl ?? fetch)(input, { ...init, headers })
+        }
+      }
+      return (deps.fetchImpl ?? fetch)(input, init)
+    } })
   try {
     await authorize()
     const prepared = prepareRepoLightCreate(row.create_envelope)
@@ -280,8 +359,9 @@ export async function advanceAssignmentRepoLightRun(actorId: string, target: Rep
   } catch (error) {
     if (!(error instanceof RepoLightClientError)) throw error
     await transition('retry', { errorCode: error.code, retryable: error.retryable })
+    if (options.includeQuotaReset) quotaResetsAt = error.quotaResetsAt
   }
-  return repoLightRunView({ ...row, analysis_access: analysisAccess }, true, deps.now?.())
+  return { ...repoLightRunView({ ...row, analysis_access: analysisAccess }, true, deps.now?.()), ...(quotaResetsAt ? { quotaResetsAt } : {}) }
 }
 
 /** Bound untrusted teacher request bytes after authentication/ownership, before schema parsing. */

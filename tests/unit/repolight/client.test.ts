@@ -92,6 +92,26 @@ describe('RepoLight strict client', () => {
     await expect(client([secret]).api.verifyConnection()).rejects.toMatchObject({ message: 'RepoLight is unavailable.', retryable: true })
     await expect(client([new Response('', { status: 302 })]).api.verifyConnection()).rejects.toMatchObject({ code: 'repolight_invalid_response' })
   })
+  it('distinguishes a definitive daily-limit response from unknown or queue-related 429s', async () => {
+    const submit = { ...prepareRepoLightCreate(fixture.envelope), idempotencyKey: 'pika-44444444-4444-4444-8444-444444444444' }
+    const resetsAt = '2026-12-05T00:00:00.000Z'
+    await expect(client([json(capabilities), json({ error: { code: 'daily_limit', resetsAt } }, 429)]).api.createAnalysis(submit))
+      .rejects.toMatchObject({ code: 'repolight_daily_limit', retryable: false, quotaResetsAt: resetsAt })
+    for (const error of [{ code: 'queue_limit' }, { code: 'daily_limit', resetsAt: 'invalid' }, { code: 'other' }]) {
+      await expect(client([json(capabilities), json({ error }, 429)]).api.createAnalysis(submit))
+        .rejects.toMatchObject({ code: 'repolight_unavailable', retryable: true })
+    }
+    await expect(client([json(capabilities), new Response('Gateway throttled this request', { status: 429 })]).api.createAnalysis(submit))
+      .rejects.toMatchObject({ code: 'repolight_unavailable', retryable: true })
+  })
+  it('only reports the service quota after attesting the teacher workspace', async () => {
+    const quota = { limit: 100, remaining: 83, resetsAt: '2026-12-05T00:00:00.000Z' }
+    const { api, fetchImpl } = client([json(capabilities), json(quota)])
+    await expect(api.getAdmissionQuota(false)).resolves.toEqual(quota)
+    expect(fetchImpl.mock.calls[1][0]).toMatch(/\/api\/v2\/analysis-quota$/)
+    await expect(client([json(capabilities), json({ ...quota, remaining: 101 })]).api.getAdmissionQuota(false))
+      .rejects.toMatchObject({ code: 'repolight_invalid_response' })
+  })
   it.each(['createAnalysis', 'reconcileAnalysis'] as const)('%s shares a 15-second default across attestation and admission', async method => {
     vi.useFakeTimers()
     try {

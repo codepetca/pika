@@ -1,4 +1,5 @@
 import { verifyAssignmentReturnRefresh } from './helpers/assignment-return-refresh'
+import { verifyRepoLightQuotaResume } from './helpers/repolight-quota-resume'
 import { verifyTestUnpublication } from './helpers/test-unpublication'
 import { verifySignupOwnerContinuity } from './helpers/signup-owner-continuity'
 import { verifyLoginRecoveryContinuity } from './helpers/login-recovery-continuity'
@@ -2838,6 +2839,12 @@ test('confirms assignment AI grading before sending selected students', async ({
   expect(pageErrors).toEqual([])
 })
 
+test('resumes a daily-limited RepoLight assignment batch after reloading', async ({ page }, testInfo) => {
+  await applyProjectTheme(page, testInfo)
+  await verifyRepoLightQuotaResume(page, testInfo)
+  await verifyProjectContract(page, testInfo)
+})
+
 test('returns an unused published test to draft', async ({ page }, testInfo) => {
   await applyProjectTheme(page, testInfo)
   await verifyTestUnpublication(page, testInfo)
@@ -3782,7 +3789,19 @@ test.describe('student experience matrix', () => {
   })
 
   test('opens the classroom daily workspace', async ({ page }, testInfo) => {
-    await enterSeededClassroom(page, 'student')
+    const classroomId = await enterSeededClassroom(page, 'student')
+    const today = getTodayInToronto()
+    const schedule = await page.request.get(`/api/classrooms/${classroomId}/class-days`)
+    expect(schedule.ok()).toBe(true)
+    const { class_days } = await schedule.json() as { class_days: Array<{ date: string; is_class_day: boolean }> }
+    const classDates = class_days.filter(day => day.is_class_day).map(day => day.date).sort()
+    const fixtureDate = classDates.findLast(date => date <= today) ?? classDates[0]
+    if (!fixtureDate) throw new Error('Student browser fixture is missing a class day')
+    if (fixtureDate !== today) {
+      // Test the editable workspace on a scheduled day even when CI runs on a weekend or holiday.
+      await page.clock.setFixedTime(new Date(`${fixtureDate}T16:00:00.000Z`))
+      await page.reload({ waitUntil: 'domcontentloaded' })
+    }
 
     await expect(page.getByRole('textbox', { name: 'Daily Log', exact: true })).toBeVisible()
     const pastLogs = page.getByRole('region', { name: 'Past logs', exact: true })
