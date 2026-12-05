@@ -10,7 +10,9 @@ export const GET = withErrorHandler('ReadTeacherRepoLightReport', async (request
   const actor = await requireRepoLightActor()
   const params = repoLightRunRouteParamsSchema.parse(await context.params)
   const target = { assignmentId: params.id, studentId: params.studentId }
-  const reply = await getAssignmentRepoLightReport(actor.id, target, params.runId)
+  const reply = request.nextUrl.searchParams.get('batch') === '1'
+    ? await getAssignmentRepoLightReport(actor.id, target, params.runId, undefined, { includeImportReceipt: true })
+    : await getAssignmentRepoLightReport(actor.id, target, params.runId)
   const headers = { 'Cache-Control': 'no-store' }
   const summary = reply.report.assignmentSummary
   if (summary?.legacyText && request.headers.get(repoLightCommentFormat.header) !== repoLightCommentFormat.inline) {

@@ -12,5 +12,8 @@ export const POST = withErrorHandler('AdvanceTeacherRepoLightRun', async (reques
   const target = { assignmentId: params.id, studentId: params.studentId }
   await loadAssignmentRepoLightSource(actor.id, target)
   advanceRepoLightRequestSchema.parse(await readRepoLightRequestJson(request))
-  return NextResponse.json({ run: await advanceAssignmentRepoLightRun(actor.id, target, params.runId) }, { headers: { 'Cache-Control': 'no-store' } })
+  const run = request.nextUrl.searchParams.get('batch') === '1'
+    ? await advanceAssignmentRepoLightRun(actor.id, target, params.runId, undefined, { includeQuotaReset: true })
+    : await advanceAssignmentRepoLightRun(actor.id, target, params.runId)
+  return NextResponse.json({ run }, { headers: { 'Cache-Control': 'no-store' } })
 })

@@ -37,6 +37,7 @@ export function TeacherAssignmentGradingFixture({ classroom }: { classroom: Clas
   return (
     <TeacherClassroomView
       classroom={classroom}
+      recoveryUserId={classroom.teacher_id}
       selectedAssignmentId={selectedAssignmentId}
       isActive={isActive}
     />

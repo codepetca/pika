@@ -4,10 +4,17 @@ import { withErrorHandler } from '@/lib/api-handler'
 import { repoLightRouteParamsSchema, beginRepoLightRequestSchema } from '@/lib/validations/repolight'
 import { getAssignmentRepoLightContext, beginAssignmentRepoLightRun, loadAssignmentRepoLightSource, readRepoLightRequestJson } from '@/lib/server/assignment-repolight-runs'
 export const dynamic = 'force-dynamic'
-export const GET = withErrorHandler('GetTeacherRepoLightContext', async (_request, context) => {
+export const GET = withErrorHandler('GetTeacherRepoLightContext', async (request, context) => {
   const actor = await requireRepoLightActor()
   const params = repoLightRouteParamsSchema.parse(await context.params)
-  return NextResponse.json(await getAssignmentRepoLightContext(actor.id, { assignmentId: params.id, studentId: params.studentId }), { headers: { 'Cache-Control': 'no-store' } })
+  const search = request.nextUrl.searchParams
+  const target = { assignmentId: params.id, studentId: params.studentId }
+  const reply = search.get('quota') === '1' || search.get('batch') === '1'
+    ? await getAssignmentRepoLightContext(actor.id, target, undefined, {
+      includeQuota: search.get('quota') === '1', includeBatchReuse: search.get('batch') === '1',
+    })
+    : await getAssignmentRepoLightContext(actor.id, target)
+  return NextResponse.json(reply, { headers: { 'Cache-Control': 'no-store' } })
 })
 export const POST = withErrorHandler('BeginTeacherRepoLightRun', async (request, context) => {
   const actor = await requireRepoLightActor()

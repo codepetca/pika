@@ -452,6 +452,12 @@ access period and effective entitlement. The legacy runtime keys are `plus` for
 public Pro and `pro` for public Max. Trial eligibility must use the actual active
 trial period and authoritative entitlement state, including expiry.
 
+On 2026-12-04, the owner set a daily allowance of 100 new analyses for eligible
+Pro and Max teachers, shared across their Pika classrooms in one RepoLight workspace.
+The allowance resets at midnight UTC. Reusing a saved report or replaying an
+accepted analysis does not spend another admission. Teachers can resume rows
+deferred by the daily limit while keeping their existing private comment drafts.
+
 Implement server-side checks at new-analysis admission and remote-work
 (including retry) boundaries, with race-safe plan changes and fail-closed handling
 of missing, inconsistent, or unavailable entitlement state. Preserve access to
