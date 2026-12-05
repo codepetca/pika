@@ -142,6 +142,9 @@ The classroom-opening matrix now checks the Daily Log editor and the collapsed m
 ## 2026-12-01 — Student Notifications session lookup
 
 Reused the session already verified in the Notifications request when classroom admission selects the fallback path. The request still checks the student's current role and classroom membership. Synthetic route tests reproduced two session reads before the fix and verified one afterward, plus fresh revocation checks on the next request. The Materials prefetch pilot stays off. Risk profile runtime-platform.
+## 2026-12-01 — Production email-code backoff migration
+
+Production Supabase applied migration 336 from main `baa08fb7a`. The workflow verified all 336 migration versions, and a read-only check matched the installed limiter function to the reviewed source and confirmed its service-role grant and browser-role denials. The production release PR carries the app change that raises the cap to ten. [Migration apply](https://github.com/codepetca/pika/actions/runs/46650442622) · [Release PR](https://github.com/codepetca/pika/pull/1874)
 
 ## 2026-12-01 — Draft individual RepoLight comments
 
