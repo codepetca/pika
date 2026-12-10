@@ -8,7 +8,8 @@ import { CiProcessGroupError, executeStep, extractWorkflow, importedEnvironment,
 import { serialLightWorkflow } from '../helpers/ci-workflow-fixtures'
 
 const workflow = () => readFileSync(resolve('.github/workflows/ci.yml'), 'utf8')
-const withoutNotificationProof = (source: string) => source.replace(/^      - name: Verify student notification counts and execution privileges\n[\s\S]*?(?=^      - name:)/m, '')
+const withoutRepoLightDraftProof = (source: string) => source.replace(/^      - name: Verify RepoLight late submissions and private drafts\n[\s\S]*?(?=^      - name:)/m, '')
+const withoutNotificationProof = (source: string) => withoutRepoLightDraftProof(source).replace(/^      - name: Verify student notification counts and execution privileges\n[\s\S]*?(?=^      - name:)/m, '')
 const withoutHomeVisibilityProof = (source: string) => withoutNotificationProof(source).replace(/^      - name: Verify personal joined classroom home visibility and concurrency\n[\s\S]*?(?=^      - name:)/m, '')
 const withoutMembershipAdoptionProof = (source: string) => withoutHomeVisibilityProof(source).replace(/^      - name: Verify current-membership attendance allocation and retained delivery\n[\s\S]*?(?=^      - name:)/m, '')
 const withoutDataApiProof = (source: string) => withoutMembershipAdoptionProof(source).replace(/^      - name: Verify explicit (?:Data API migration policy|server-only Data API grants without automatic defaults)\n[\s\S]*?(?=^      - name:)/gm, '')
@@ -121,7 +122,7 @@ describe('personal joined-home visibility proof inventory', () => {
 
 describe('student notification proof inventory', () => {
   it('adds the exact proof to the previous complete inventory', () => {
-    const current = selectPlan(extractWorkflow(workflow()), 'database')[0]
+    const current = selectPlan(extractWorkflow(withoutRepoLightDraftProof(workflow())), 'database')[0]
     const previous = selectPlan(extractWorkflow(withoutNotificationProof(workflow())), 'database')[0]
     const name = 'Verify student notification counts and execution privileges'
     expect(current.steps.filter(step => step.name === name)).toHaveLength(1)
@@ -138,6 +139,20 @@ describe('student notification proof inventory', () => {
     expect(() => extractWorkflow(defect === 'wrong-lane'
       ? changed.replace(/(  architecture-database-contracts-lifecycle:\n[\s\S]*?)(      - name: Stop ephemeral database\n)/, `$1${block}$2`)
       : changed)).toThrow()
+  })
+})
+
+describe('RepoLight late-draft proof inventory', () => {
+  it('adds one exact rollback proof to the previous database inventory', () => {
+    const source = workflow()
+    const current = selectPlan(extractWorkflow(source), 'database')[0]
+    const previous = selectPlan(extractWorkflow(withoutRepoLightDraftProof(source)), 'database')[0]
+    const name = 'Verify RepoLight late submissions and private drafts'
+    expect(current.steps.filter(step => step.name === name)).toHaveLength(1)
+    expect(current.steps.filter(step => step.name !== name)).toEqual(previous.steps)
+    const broken = source.replace('ON_ERROR_STOP=1 < scripts/check-repolight-late-draft-database.sql',
+      'ON_ERROR_STOP=0 < scripts/check-repolight-late-draft-database.sql')
+    expect(() => extractWorkflow(broken)).toThrow('RepoLight late-draft database proof')
   })
 })
 

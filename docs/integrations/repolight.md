@@ -98,6 +98,11 @@ matched GitHub account on a current, non-detached report. The analysis period mu
 cover the complete assignment and agree with the stored request; absent or invalid
 assignment dates and insufficient period coverage produce an unavailable draft.
 The deadline is exclusive. The final quarter uses elapsed assignment time.
+For a late submission the default provider request extends to the end of the
+Toronto submission date, within the 366-day collection limit. The raw submission
+timestamp stays in Pika's source fingerprint. Pika counts after-deadline commits
+through that exact timestamp and displays them separately after the original
+assignment histogram. A same-link resubmission fences the previous source.
 A six-hour jam has a 90-minute final quarter. Partial history, missing author dates,
 unreviewed baseline, incomplete path-exclusion evidence or a snapshot captured
 before the deadline qualify the reported evidence. Undated commits do not receive
@@ -149,7 +154,9 @@ use. Old reports and requests remain readable.
 
 The teacher inspector is
 `src/components/assignment-workspace/TeacherWorkInspector.tsx`. Its Repository
-section shows status and can add an eligible saved summary after an interruption.
+section shows status, can copy the generated comment, and can add an eligible
+saved summary after an interruption. The teacher's Analyze request opens or
+appends to a private draft even if they previously returned the work or comments.
 Batch analysis checks that the captured draft revision is current and skips text
 that is already in the draft or would replace unsaved grading feedback. Teachers review,
 edit, and send the text through the regular Comments panel. The UI decisions are in
@@ -446,9 +453,9 @@ execution. Service jobs themselves progress in RepoLight's independent worker.
 
 Import is a new, dedicated RPC, never a grade endpoint. Recheck current source,
 report digest/scope, owner, enrollment, no cleanup fence and exact expected
-document revision under locks. Deny import if work has been returned or feedback
-sent, or either Return marker changed during the operation. A late result remains
-readable but cannot alter returned work. Do not clear Return to make import pass.
+document revision under locks. A teacher can append to a private draft on
+previously returned work using its current revision. Sending a comment or
+returning work advances that revision, which rejects a racing stale import.
 
 Append the selected generated feedback, or explicit preview edit, to the current
 teacher draft; do not replace existing draft text. Write only
@@ -547,7 +554,7 @@ The testing writer should add behavior tests before implementation:
    immutability and exact source/connection binding.
 5. Import: append only, no score/provenance/Return/sent-history changes, no dirty
    draft loss, duplicate receipt replay after later edits, stale revision/report,
-   unknown contributor, returned work and navigation ownership rejection.
+   unknown contributor, private append on returned work, and navigation ownership rejection.
 6. Cross-service erasure: unknown initial create response, concurrent create and
    erase, finalizing worker and erase, same operation retries, key rotation,
    timeout/404/wrong receipt, permanent old-subject denial and fresh generation.

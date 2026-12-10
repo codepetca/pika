@@ -1,5 +1,28 @@
 # RepoLight assignment review — UI change brief
 
+## 2026-12-10 late commits and copyable private drafts
+
+The approved reference is the selected teacher assignment inspector, supported by
+Pattern Lab's teacher workspace and continuous inspector examples. Analyze collects
+late activity through the current submission and appends a matching summary to
+Comments automatically, including on Returned work. The original due marker ends
+the assignment activity. A separate histogram in the same comment shows observed
+late commits. The Copy comment button copies the generated text from Repository.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Copy a saved summary | Repository section and shared Button | extend | Copy belongs with the analysis and appears when the generated text is ready. |
+| Read progress and outcome | Repository status text | reuse | The same status area confirms draft and clipboard actions. |
+| Draft and edit the comment | TeacherWorkInspector Comments | reuse | The textarea already preserves line breaks and exposes the regular Send comment action. |
+| Show post-deadline activity | RepoLight histogram formatter | extend | The assignment keeps its original Start and Due markers. |
+| Save privately after Return | Revision-checked comment import | extend | The import appends only to the current private draft and preserves the sent history and Return status. |
+
+Verify the teacher Repository and Comments sections on desktop and mobile in light
+and dark. Exercise analysis, successful append on Returned work, copy, refresh and
+navigation to another student's work. Student rendering uses the existing sent
+Comments surface. The action adds a standard button, so no new composite widget
+or experimental pattern needs promotion.
+
 ## 2026-12-04 assignment-created start
 
 For a published assignment with a missing start, such as Zero tutorials,

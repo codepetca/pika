@@ -11,7 +11,7 @@ import { createOfflineTestLearnerRepository } from '../helpers/test-learner-nati
 import { historicalReviewed332 } from '../helpers/historical-reviewed-332'
 
 const repository = process.cwd()
-const actual = platform.loadAssignmentListReviewedMigrations(repository)
+const actual = platform.loadAssignmentListReviewedMigrations(repository).slice(0, 337)
 const current = historicalReviewed332(actual)
 const chain = current.slice(0, 301)
 const hash = (sql: string) => createHash('sha256').update(sql).digest('hex')

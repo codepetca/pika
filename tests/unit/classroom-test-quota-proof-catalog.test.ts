@@ -32,7 +32,7 @@ const profiles = [
 
 describe('externally sealed Test quota proof table addition', () => {
   it('admits only the exact complete billing tail in disposable quota proof catalogs', () => {
-    const actual = loadAssignmentListReviewedMigrations(process.cwd())
+    const actual = loadAssignmentListReviewedMigrations(process.cwd()).slice(0, 337)
     const current = historicalReviewed332(actual)
     const canonical = ['public.tests']
     const at301 = classroomTestQuotaProofCatalog(canonical, current.slice(0, 301))

@@ -349,8 +349,8 @@ export function TeacherStudentWorkPanel({
     /^https:\/\/github\.com\//i.test(data.doc?.repo_url || data.repo_target?.submittedRepoUrl || '')
   ))
   const assignmentTitle = hasMatchingOwner ? data?.assignment.title : undefined
-  const repository = useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle,studentId,active:expandedSections.includes('repository') && Boolean(hasMatchingOwner && data),discover:Boolean(hasMatchingOwner && data && !repositoryCandidate),paused:mutationsDisabled || writesPaused || repositoryImporting,selectedRequirementId,beginImport:beginRepositoryFeedbackImport,
-    canDraft:canImportRepositoryFeedback,draftAvailable:Boolean(data?.doc && !data.doc.returned_at && !data.doc.feedback_returned_at)})
+  const repository = useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle,studentId,submittedAt:hasMatchingOwner && data?.doc?.is_submitted ? data.doc.submitted_at : null,active:expandedSections.includes('repository') && Boolean(hasMatchingOwner && data),discover:Boolean(hasMatchingOwner && data && !repositoryCandidate),paused:mutationsDisabled || writesPaused || repositoryImporting,selectedRequirementId,beginImport:beginRepositoryFeedbackImport,
+    canDraft:canImportRepositoryFeedback,draftAvailable:Boolean(data?.doc)})
   const repositoryReview = (repositoryCandidate || repository.run || repository.error) ? <div className="space-y-3">
     {!repository.context ? (!repository.error && <p role="status" className="text-xs text-text-muted">Loading repository review…</p>) : repository.context.state !== 'ready' ? <p className="text-xs text-text-muted">{repository.context?.state === 'disabled' ? 'Repository analysis is disabled.' : repository.context?.state === 'not_configured' ? 'Repository analysis is not configured.' : repository.context?.state === 'access_required' ? 'Repository analysis requires an eligible plan or trial.' : 'Repository review is unavailable.'}</p> : <>
       {repository.context.source.repositoryChoices.length > 1 && repository.context.source.notice === 'repolight_requirement_required' && <FormField label="Repository source" hint="Choose the submitted repository to analyze."><Select value={selectedRequirementId || ''} disabled={repository.busy || repository.drafting || repositoryImporting || writesPaused} onChange={event => setRepositoryChoice({owner:repositoryOwner,requirementId:event.target.value})} options={[{value:'',label:'Choose a repository',disabled:true},...repository.context.source.repositoryChoices.map(choice => ({value:choice.requirementId,label:`${choice.label} · ${choice.repositoryUrl}`}))]} /></FormField>}
@@ -365,9 +365,14 @@ export function TeacherStudentWorkPanel({
     {repository.run && <p role="status" className="text-xs text-text-muted">Analysis {repository.run.status}{repository.run.errorCode ? ` · ${repository.run.errorCode.replaceAll('_',' ')}` : ''}{repository.run.nextRetryAt ? ` · retry after ${repository.run.nextRetryAt}` : ''}</p>}
     {repository.draftNotice && <p role="status" className="text-xs text-text-muted">{repository.draftNotice}</p>}
     {repository.drafting && repository.run?.status === 'completed' && <p role="status" className="text-xs text-text-muted">Adding summary when the comment draft is ready…</p>}
-    {repository.canAddSummary && <Button size="sm" variant="secondary" disabled={repository.busy || repository.checking || Boolean(repository.error) || !canImportRepositoryFeedback} onClick={repository.addSavedSummary}>{repository.shouldRetrySummary ? 'Retry adding summary' : 'Add saved summary to Comments'}</Button>}
+    {(repository.canAddSummary || repository.canCopySummary) && <div className="flex flex-wrap gap-2">
+      {repository.canAddSummary && <Button size="sm" variant="secondary" disabled={repository.busy || repository.checking || Boolean(repository.error) || !canImportRepositoryFeedback} onClick={repository.addSavedSummary}>{repository.shouldRetrySummary ? 'Retry adding summary' : 'Add saved summary to Comments'}</Button>}
+      {repository.canCopySummary && <Button size="sm" variant="secondary" onClick={() => {void repository.copySummary()}}>Copy comment</Button>}
+    </div>}
+    {repository.copyNotice && <p role="status" className="text-xs text-text-muted">{repository.copyNotice}</p>}
+    {repository.summaryReadError && !repository.draftNotice && <p role="alert" className="text-xs text-danger">{repository.summaryReadError}</p>}
     {repository.error && <p role="alert" className="text-xs text-danger">{repository.error}</p>}
-    {repository.error && <Button size="sm" variant="ghost" disabled={repository.busy || !hasMatchingOwner} onClick={repository.refreshStatus}>Refresh repository status</Button>}
+    {(repository.error || repository.summaryReadError && !repository.draftNotice) && <Button size="sm" variant="ghost" disabled={repository.busy || !hasMatchingOwner} onClick={repository.refreshStatus}>Refresh repository status</Button>}
   </div> : undefined
   const workRegionRef = useRef<HTMLDivElement>(null)
   const previousInspectorEditModeRef = useRef(inspectorEditMode)

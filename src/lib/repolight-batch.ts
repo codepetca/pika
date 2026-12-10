@@ -99,7 +99,7 @@ export async function executeRepoLightBatch(options: Options): Promise<RepoLight
     const readCurrentDraft = async () => {
       const { doc } = draftReplySchema.parse(await get(studentWorkUrl))
       if (!doc || doc.assignment_id !== assignmentId || doc.student_id !== studentId ||
-          !sameRevision(doc.updated_at, expectedDocUpdatedAt) || doc.returned_at || doc.feedback_returned_at) {
+          !sameRevision(doc.updated_at, expectedDocUpdatedAt)) {
         finish('skipped', 'Student work changed. Open Comments to review the draft.')
         return null
       }

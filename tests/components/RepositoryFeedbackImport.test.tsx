@@ -33,8 +33,8 @@ describe('repository feedback acknowledgement boundary',()=>{
     expect(result.current.feedbackDraft).toBe('Unsaved local draft.')
   })
 
-  it('applies only the comment acknowledgement and preserves all score values and draft mode',async()=>{
-    const {result,fetchMock} = setup()
+  it.each([false,true])('applies only the comment acknowledgement and preserves scores and Return state (returned=%s)',async returned=>{
+    const {result,fetchMock} = setup(returned)
     await waitFor(()=>expect(result.current.readState).toBe('ready'))
     const mode = result.current.gradeMode
     let session: ReturnType<typeof result.current.beginRepositoryFeedbackImport>
@@ -45,6 +45,7 @@ describe('repository feedback acknowledgement boundary',()=>{
     expect(result.current.feedbackDraft).toBe(ack().teacher_feedback_draft)
     expect([result.current.scoreCompletion,result.current.scoreThinking,result.current.scoreWorkflow]).toEqual(['2','3','4'])
     expect(result.current.gradeMode).toBe(mode)
+    expect(result.current.data?.doc?.returned_at).toBe(returned ? revision : null)
     expect(result.current.canImportRepositoryFeedback).toBe(true)
     expect(fetchMock.mock.calls.some(([url])=>url.endsWith('/grade') || url.endsWith('/feedback-return'))).toBe(false)
   })
@@ -61,13 +62,8 @@ describe('repository feedback acknowledgement boundary',()=>{
     expect(result.current.canImportRepositoryFeedback).toBe(false)
   })
 
-  it('rejects returned work and late acknowledgements after navigation',async()=>{
-    const returned = setup(true)
-    await waitFor(()=>expect(returned.result.current.readState).toBe('ready'))
-    expect(returned.result.current.canImportRepositoryFeedback).toBe(false)
-    expect(()=>returned.result.current.beginRepositoryFeedbackImport()).toThrow()
-    returned.unmount()
-    const current = setup()
+  it('rejects late acknowledgements after navigating away from returned work',async()=>{
+    const current = setup(true)
     await waitFor(()=>expect(current.result.current.readState).toBe('ready'))
     let session: ReturnType<typeof current.result.current.beginRepositoryFeedbackImport>
     act(()=>{session = current.result.current.beginRepositoryFeedbackImport()})

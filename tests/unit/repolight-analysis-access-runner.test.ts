@@ -22,17 +22,23 @@ describe('RepoLight offline replay source boundary', () => {
     },
   )
 
-  it('accepts historical332 and current337 preflights and gates billing proofs at their migrations', () => {
+  it('accepts historical332 and reviewed337 preflights and gates billing proofs at their migrations', () => {
     const command = runner.match(/^pnpm --dir "\$root" exec tsx -e "([^"\n]+)"$/m)?.[1]
     expect(command).toBeDefined()
-    const result = spawnSync(join(process.cwd(), 'node_modules/.bin/tsx'), ['-e', command!], { encoding: 'utf8' })
-    expect(result.status, result.stderr).toBe(0)
-    const historical = createHistorical332PreflightRepository(process.cwd(), loadAssignmentListReviewedMigrations(process.cwd()))
+    const inventory = loadAssignmentListReviewedMigrations(process.cwd()).slice(0, 337)
+    const historical = createHistorical332PreflightRepository(process.cwd(), inventory)
     try {
       const accepted = spawnSync(join(process.cwd(), 'node_modules/.bin/tsx'), ['-e', command!], {
         encoding: 'utf8', cwd: historical.repository,
       })
       expect(accepted.status, accepted.stderr).toBe(0)
+      for (const migration of inventory.slice(332)) {
+        copyFileSync(join(process.cwd(), 'supabase/migrations', migration.name), join(historical.repository, 'supabase/migrations', migration.name))
+      }
+      const reviewed = spawnSync(join(process.cwd(), 'node_modules/.bin/tsx'), ['-e', command!], {
+        encoding: 'utf8', cwd: historical.repository,
+      })
+      expect(reviewed.status, reviewed.stderr).toBe(0)
     } finally { historical.dispose() }
     expect(runner).toMatch(/if \(\(10#\$replay_version >= 303\)\); then\n  if ! sql < "\$root\/scripts\/check-billing-renewal-pending-database.sql"/)
     expect(runner).toMatch(/if \(\(10#\$replay_version >= 304\)\); then\n  if ! sql < "\$root\/scripts\/check-billing-expiry-conflicts-database.sql"/)
@@ -54,7 +60,7 @@ describe('RepoLight offline replay source boundary', () => {
 
   it.each([333, 334, 335, 336, 337].flatMap(version => ['tampered', 'renamed', ...(version < 336 ? ['missing'] : [])].map(defect => ({ version, defect }))))(
     'rejects $defect migration $version before any clone', ({ version, defect }) => {
-      const inventory = loadAssignmentListReviewedMigrations(process.cwd())
+      const inventory = loadAssignmentListReviewedMigrations(process.cwd()).slice(0, 337)
       const fixture = createHistorical332PreflightRepository(process.cwd(), inventory)
       try {
         for (const migration of inventory.slice(332)) {
@@ -75,7 +81,7 @@ describe('RepoLight offline replay source boundary', () => {
   )
 
   it('rejects an unknown contiguous338 successor before any clone', () => {
-    const inventory = loadAssignmentListReviewedMigrations(process.cwd())
+    const inventory = loadAssignmentListReviewedMigrations(process.cwd()).slice(0, 337)
     const fixture = createHistorical332PreflightRepository(process.cwd(), inventory)
     try {
       for (const migration of inventory.slice(332)) {

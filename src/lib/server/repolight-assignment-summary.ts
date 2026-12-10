@@ -10,7 +10,7 @@ import { repoLightAssignmentPeriod } from './assignment-repolight-source'
 const genericSubject = /^(?:update(?:s| files?)?|fix(?:es| bugs?)?|changes?|work|wip|progress|done|final|polish|stuff|test|initial commit)[.!\s]*$/i
 
 /** Uses the fingerprint-bound assignment source and the selected linked account only. */
-export function assignmentSummary(bundle: PublicRepositoryBundle, request: PublicRepositoryRequest, assignment: { released_at: string | null; due_at: string | null; created_at?: string | null }, confirmedSchedule = false): RepoLightAssignmentSummary | null {
+export function assignmentSummary(bundle: PublicRepositoryBundle, request: PublicRepositoryRequest, assignment: { released_at: string | null; due_at: string | null; created_at?: string | null; late_submitted_at?: string | null }, confirmedSchedule = false): RepoLightAssignmentSummary | null {
   const login = request.githubUsername && normalizeGitHubLogin(request.githubUsername)
   const selection = bundle.selection
   if (!login || selection.status !== 'matched' || selection.requestedGithubLogin !== login) return null
@@ -61,6 +61,26 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
   const histogramInput = {start, end, captured, timezone:period.timezone, daily, startFromCreation}
   const activity = activityHistogram({...histogramInput, complete:!historyIncomplete && !undated && !futureDated})
   const legacyActivity = activityHistogram({...histogramInput, complete}, 'legacy')
+  const lateCutoff = assignment.late_submitted_at == null ? Infinity : Date.parse(assignment.late_submitted_at)
+  if (Number.isNaN(lateCutoff)) return unavailable('the late submission date is invalid')
+  const lateCommits = facts.commits.filter(commit => {
+    const at = commit.authoredAt ? Date.parse(commit.authoredAt) : NaN
+    return at >= end && at < Date.parse(period.endAt) && at <= captured && at <= lateCutoff
+  })
+  const futureLate = facts.commits.some(commit => {
+    const at = commit.authoredAt ? Date.parse(commit.authoredAt) : NaN
+    return at >= end && at < Date.parse(period.endAt) && at > captured && at <= lateCutoff
+  })
+  const lateDaily = new Map<string, number>()
+  for (const commit of lateCommits) {
+    const day = formatDayInZone(commit.authoredAt!, period.timezone)
+    lateDaily.set(day, (lateDaily.get(day) ?? 0) + 1)
+  }
+  const lateActivity = lateCommits.length ? activityHistogram({
+    start:end, end:Math.max(...lateCommits.map(commit => Date.parse(commit.authoredAt!))) + 1,
+    captured, timezone:period.timezone, daily:lateDaily,
+    complete:!historyIncomplete && !undated && !futureLate, showMarkers:false,
+  }) : null
   const observed = complete && finished ? '' : ' observed'
   const count = `${commits.length}${observed} commit${commits.length === 1 ? '' : 's'} across ${daily.size} day${daily.size === 1 ? '' : 's'}`
   const bullets = [count]
@@ -101,8 +121,9 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
 
   const timeline = [...daily].map(([date, commitCount]) => ({date, commitCount})).sort((a,b) => a.date.localeCompare(b.date))
   const commentText = (points: string[], histogram: typeof activity) => {
-    const legend = histogram.hasUnknown ? '? means activity is unknown for that interval.' : null
-    return [points.map(bullet => `• ${bullet}`).join('\n'), histogram.text, [coverage, legend].filter(Boolean).join(' '), feedback].filter(Boolean).join('\n\n')
+    const legend = histogram.hasUnknown || lateActivity?.hasUnknown ? '? means activity is unknown for that interval.' : null
+    const late = lateActivity ? `After the deadline (observed commits):\n${lateActivity.text}${futureLate ? '\nAuthor dates after the snapshot are excluded.' : ''}` : null
+    return [points.map(bullet => `• ${bullet}`).join('\n'), histogram.text, late, [coverage, legend].filter(Boolean).join(' '), feedback].filter(Boolean).join('\n\n')
   }
   return {
     scopeKey, rulesVersion:'1.1.0', timeline, timelineComplete:complete && finished,

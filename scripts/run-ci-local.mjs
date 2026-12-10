@@ -213,6 +213,7 @@ const databaseProofInventories = {
     [63, 'af0b5bfaf89b750d29ef409d9b1c4a053bdbf231dd514ab8627bf53d1b25f54c'],
     [64, 'd8e8fdbd037f7cb20440875c07f655e40e92a47da68ad1c137b8d9dae7eb88af'],
     [65, 'e41654a88e63ea9377a6dc9cb0440c1abc0274865301c1de132ce7e4df0b20b1'],
+    [66, '66f0bddd65397a37299003d0cf4cf436979096a276f325697a0323e77f48aba3'],
   ],
   'database-lifecycle': [[87, 'dab18713ccb8d6d6a4d57df1cad467c19d8baa31d6eda88d98a8d410aa97bb18']],
 }
@@ -246,6 +247,16 @@ docker exec -i supabase_db_pika psql -U postgres -d postgres -XqAt -v ON_ERROR_S
     job !== primary || step.if || step.name !== notificationName || step.run !== notificationCommand
     || !databaseProofs(primary).includes(step)))) {
     throw new Error('Canonical student notification database proof is duplicated or changed.')
+  }
+  const repoLightDraftName = 'Verify RepoLight late submissions and private drafts'
+  const repoLightDraftScript = 'scripts/check-repolight-late-draft-database.sql'
+  const repoLightDraftCommand = notificationCommand.replace(notificationScript, repoLightDraftScript)
+  const repoLightDraftSteps = Object.values(jobs).flatMap(job => job.steps
+    .filter(step => step.name === repoLightDraftName || step.run?.includes(repoLightDraftScript)).map(step => ({ job, step })))
+  if (repoLightDraftSteps.length && (repoLightDraftSteps.length !== 1 || repoLightDraftSteps.some(({ job, step }) =>
+    job !== primary || step.if || step.name !== repoLightDraftName || step.run !== repoLightDraftCommand
+    || !databaseProofs(primary).includes(step)))) {
+    throw new Error('Canonical RepoLight late-draft database proof is duplicated or changed.')
   }
   const membershipName = 'Verify current-membership attendance allocation and retained delivery'
   const membershipCommand = 'bash scripts/check-attendance-membership-adoption-database.sh'

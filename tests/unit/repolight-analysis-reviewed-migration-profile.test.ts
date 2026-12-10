@@ -78,7 +78,7 @@ describe('RepoLight 298–301 closed source profile', () => {
 })
 
 describe('Billing and Test 302–337 disposable replay source profile', () => {
-  const chain = loadAssignmentListReviewedMigrations(process.cwd())
+  const chain = loadAssignmentListReviewedMigrations(process.cwd()).slice(0, 337)
   const hash = (sql: string) => createHash('sha256').update(sql).digest('hex')
 
   it('accepts the exact complete billing suffix for disposable replay only', () => {
@@ -108,5 +108,6 @@ describe('Billing and Test 302–337 disposable replay source profile', () => {
     for (const count of [302, 305, 306, 308, 309]) expect(() => validateDisposableBillingReplayMigrations(chain.slice(0, count))).toThrow()
     const sql = 'select 1;'
     expect(() => validateDisposableBillingReplayMigrations([...chain, { name: '338_unknown.sql', sql, sha256: hash(sql) }])).toThrow()
+    expect(() => validateDisposableBillingReplayMigrations(loadAssignmentListReviewedMigrations(process.cwd()))).toThrow()
   })
 })

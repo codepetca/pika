@@ -54782,3 +54782,8 @@ Owner requested Attendance Location with one dropdown, and explicitly confirmed 
 ## 2026-11-18 — Correct pending schedule browser check
 
 Production release CI exposed a stale Playwright action that waited for a deliberately disabled modal backdrop. The test now asserts the backdrop is disabled and sends a real outside pointer click while saving; the existing modal-stays-open assertion remains. All four desktop/mobile light/dark projects pass the affected case against the isolated production build. No application behavior, snapshots, database or configuration changed.
+
+<!-- pika-session-log-archive-batch:93ba02eed35ff1662dcaf917e7a72e233744a4d781d85d07b942ada56a2a3d8c -->
+## 2026-11-18 — Preserve usable location after legacy room migration
+
+The shared catalog may expose a legacy previous location that cannot be selected again. A successful move from that location now omits an impossible whole-location Undo and explains why; normal reversible moves and uncertain-response recovery remain available. Covered current and absent meetings, a rejected legacy rollback, later valid changes and failed refresh. No backend, auth, schema or dependency changes.

@@ -21,7 +21,7 @@ const draftDoc = (studentId = firstId) => ({
 })
 
 describe('RepoLight batch execution', () => {
-  it('processes each target sequentially and imports only its own summary with its captured revision', async () => {
+  it('processes each target sequentially and imports only its own summary, including returned work', async () => {
     const requests: {url:string; init:RequestInit}[] = []
     const request = vi.fn(async (url:string, init:RequestInit): Promise<unknown> => {
       requests.push({url,init})
@@ -30,7 +30,9 @@ describe('RepoLight batch execution', () => {
       if (url.endsWith('/report')) return report()
       if (url.endsWith('/advance?batch=1')) return {run:view('completed')}
       if (url.endsWith(`/${runId}`)) return {run:view('queued')}
-      if (url.endsWith(`/${id}`)) return {doc:draftDoc(id)}
+      if (url.endsWith(`/${id}`)) return {doc:id === secondId
+        ? {...draftDoc(id), returned_at:revision, feedback_returned_at:revision, feedback:'Sent comment.'}
+        : draftDoc(id)}
       if (init.method === 'POST') return {run:view('queued')}
       return context()
     })
