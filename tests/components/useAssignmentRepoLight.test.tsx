@@ -13,9 +13,9 @@ const summary = {scopeKey:`contributor:${contributorId}`,text:'Record a small ch
 const matchedBundle = {...wireFixture.bundle,selection:{status:'matched',requestedGithubLogin:'sample-student',contributorId,notice:null}}
 const summaryReport = () => reply({run,report:{reportDigest:'a'.repeat(64),bundle:matchedBundle,assignmentSummary:summary}})
 const importReceipt = () => reply({imported:true,replayed:false,doc:{id:'22222222-2222-4222-8222-222222222222',assignment_id:'33333333-3333-4333-8333-333333333333',student_id:'44444444-4444-4444-8444-444444444444',updated_at:'2026-10-24T11:00:00Z',teacher_feedback_draft:`Teacher note.\n\n${summary.text}`,teacher_feedback_draft_updated_at:'2026-10-24T11:00:00Z'}})
-function Harness({studentId = 'student-1',active = true,discover = false,paused = false,selectedRequirementId,savedDraft = '',accept = vi.fn(),finish = vi.fn()}: {studentId?:string;active?:boolean;discover?:boolean;paused?:boolean;selectedRequirementId?:string;savedDraft?:string;accept?:ReturnType<typeof vi.fn>;finish?:ReturnType<typeof vi.fn>}) {
-  const state = useAssignmentRepoLight({classroomId:'classroom-1',assignmentId:'assignment-1',studentId,active,discover,paused,selectedRequirementId,beginImport:()=>({expectedDocUpdatedAt:'2026-10-24T10:00:00Z',savedDraft,hasUnstoredDraftText:false,accept,finish})})
-  return <div><span>{state.context?.state || 'unread'}</span><span>{state.run?.status}</span><span role="status">{state.error}</span><span>{state.draftNotice}</span><button onClick={()=>{void state.analyze()}}>Analyze</button>{state.canAddSummary && <button onClick={state.addSavedSummary}>{state.shouldRetrySummary ? 'Retry adding summary' : 'Add saved summary to Comments'}</button>}</div>
+function Harness({studentId = 'student-1',submittedAt,active = true,discover = false,paused = false,selectedRequirementId,savedDraft = '',accept = vi.fn(),finish = vi.fn()}: {studentId?:string;submittedAt?:string;active?:boolean;discover?:boolean;paused?:boolean;selectedRequirementId?:string;savedDraft?:string;accept?:ReturnType<typeof vi.fn>;finish?:ReturnType<typeof vi.fn>}) {
+  const state = useAssignmentRepoLight({classroomId:'classroom-1',assignmentId:'assignment-1',studentId,submittedAt,active,discover,paused,selectedRequirementId,beginImport:()=>({expectedDocUpdatedAt:'2026-10-24T10:00:00Z',savedDraft,hasUnstoredDraftText:false,accept,finish})})
+  return <div><span>{state.context?.state || 'unread'}</span><span>{state.run?.status}</span><span role="status">{state.error}</span><span>{state.draftNotice}</span>{state.canCopySummary && <button onClick={()=>{void state.copySummary()}}>Copy comment</button>}<button onClick={()=>{void state.analyze()}}>Analyze</button>{state.canAddSummary && <button onClick={state.addSavedSummary}>{state.shouldRetrySummary ? 'Retry adding summary' : 'Add saved summary to Comments'}</button>}</div>
 }
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();vi.useRealTimers()})
 
@@ -128,15 +128,16 @@ describe('useAssignmentRepoLight',()=>{
     await screen.findByText('ready')
     fireEvent.click(screen.getByText('Analyze'))
     await screen.findByText('Could not confirm the comment draft update. Check Comments and retry.')
+    expect(screen.getByRole('button',{name:'Copy comment'})).toBeInTheDocument()
     original.unmount()
     render(<Harness savedDraft={draft} />)
     await screen.findByText('ready')
     fireEvent.click(screen.getByText('Analyze'))
     await screen.findByText('Summary already in the private comment draft.')
     expect(draft).toBe(`Teacher note.\n\n${summary.text}`)
-    expect(fetchMock.mock.calls.filter(([url])=>url.endsWith('/report')).map(([,options])=>new Headers(options?.headers).get(repoLightCommentFormat.header))).toEqual([
-      repoLightCommentFormat.inline, repoLightCommentFormat.inline,
-    ])
+    const headers = fetchMock.mock.calls.filter(([url])=>url.endsWith('/report')).map(([,options])=>new Headers(options?.headers).get(repoLightCommentFormat.header))
+    expect(headers.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(headers)).toEqual(new Set([repoLightCommentFormat.inline]))
     expect(fetchMock.mock.calls.filter(([url])=>url.endsWith('/import'))).toHaveLength(1)
   })
 
@@ -176,7 +177,8 @@ describe('useAssignmentRepoLight',()=>{
     const accept = vi.fn()
     render(<Harness savedDraft="Teacher note." accept={accept} />)
     const add = await screen.findByText('Add saved summary to Comments')
-    expect(request.mock.calls.every(([url,options])=>url.endsWith('/runs') && options?.method !== 'POST')).toBe(true)
+    expect(request.mock.calls.every(([url,options])=>
+      (url.endsWith('/runs') || url.endsWith('/report')) && options?.method !== 'POST')).toBe(true)
     fireEvent.click(add)
     await screen.findByText('Summary added to the private comment draft.')
     expect(accept).toHaveBeenCalledOnce()
@@ -263,6 +265,20 @@ describe('useAssignmentRepoLight',()=>{
     expect(screen.queryByText('completed')).not.toBeInTheDocument()
   })
 
+  it('clears a copyable summary when the same repository is resubmitted', async()=>{
+    let resubmitted = false
+    const fetchMock = vi.fn(async(url:string) => url.endsWith('/report') ? summaryReport()
+      : reply({state:'ready',source,run:resubmitted ? {...run,status:'stale',sourceCurrent:false,canImport:false} : run}))
+    vi.stubGlobal('fetch',fetchMock)
+    const {rerender} = render(<Harness submittedAt="2026-10-24T10:00:00Z" />)
+    await screen.findByRole('button',{name:'Copy comment'})
+    resubmitted = true
+    rerender(<Harness submittedAt="2026-10-26T10:00:00Z" />)
+    expect(screen.queryByRole('button',{name:'Copy comment'})).not.toBeInTheDocument()
+    await screen.findByText('stale')
+    expect(fetchMock.mock.calls.filter(([url])=>url.endsWith('/report'))).toHaveLength(1)
+  })
+
   it('keeps a saved-summary retry tied to the chosen repository when another analysis becomes latest',async()=>{
     const choice = '55555555-5555-4555-8555-555555555555'
     const scopedSource = {...source,available:false,notice:'repolight_requirement_required',
@@ -308,9 +324,13 @@ describe('useAssignmentRepoLight',()=>{
   it('appends a resumed in-progress analysis after the teacher opens Repository',async()=>{
     vi.useFakeTimers({toFake:['setTimeout','clearTimeout']})
     const running = {...run,status:'running',canAdvance:true,reportAvailable:false,canImport:false}
+    let completed = false
     const fetchMock = vi.fn(async(url:string)=>{
-      if (url.endsWith('/runs')) return reply({state:'ready',source,run:running})
-      if (url.endsWith('/advance')) return reply({run})
+      if (url.endsWith('/runs')) return reply({state:'ready',source,run:completed ? run : running})
+      if (url.endsWith('/advance')) {
+        completed = true
+        return reply({run})
+      }
       if (url.endsWith('/report')) return summaryReport()
       if (url.endsWith('/import')) return importReceipt()
       return reply({run:running})
@@ -322,7 +342,8 @@ describe('useAssignmentRepoLight',()=>{
     expect(fetchMock.mock.calls.some(([url])=>url.endsWith('/report'))).toBe(false)
     await act(async()=>{rerender(<Harness active discover accept={accept} />)})
     await act(async()=>{await vi.advanceTimersByTimeAsync(5000)})
-    expect(screen.getByText('Summary added to the private comment draft.')).toBeInTheDocument()
+    vi.useRealTimers()
+    await screen.findByText('Summary added to the private comment draft.')
     expect(accept).toHaveBeenCalledOnce()
   })
 

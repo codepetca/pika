@@ -28,7 +28,7 @@ export const repoLightSourceSchema = z.object({
   classroom: z.object({ teacher_id: uuid, archived_at: nullableText }).catchall(json),
   assignment: z.object({ id: uuid, classroom_id: uuid, due_at: nullableText, released_at: nullableText, is_draft: z.boolean(), blueprint_archived_at: nullableText }).catchall(json),
   enrollment: z.object({ id: uuid, classroom_id: uuid, student_id: uuid, created_at: z.string() }).catchall(json).nullable(),
-  doc: z.object({ id: uuid, repo_url: nullableText, github_username: nullableText }).catchall(json).nullable(),
+  doc: z.object({ id: uuid, repo_url: nullableText, github_username: nullableText, late_submitted_at: instant.optional() }).catchall(json).nullable(),
   artifacts: z.array(z.object({ id: uuid, assignment_doc_id: uuid, requirement_id: uuid, student_id: uuid, type: z.literal('repo_link'), url: nullableText, metadata_json: z.record(z.string(), json) }).catchall(json)).max(100),
   repo_target: z.object({ selected_repo_url: nullableText, selection_mode: z.string(), override_github_username: nullableText }).catchall(json).nullable(),
   class_days: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), is_class_day: z.boolean() }).catchall(json)).max(5000),

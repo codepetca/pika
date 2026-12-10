@@ -2295,7 +2295,7 @@ describe('TeacherStudentWorkPanel', () => {
       inspectorWidth: 50,
     })
   })
-  it.each(['saved draft','fresh suggestion','legacy feedback'])('handles the individual repository summary with %s',async draftKind=>{
+  it.each(['saved draft','returned work','fresh suggestion','legacy feedback'])('handles the individual repository summary with %s',async draftKind=>{
     const assignmentId = '10000000-0000-4000-8000-000000000001'
     const studentId = '20000000-0000-4000-8000-000000000001'
     const docId = '30000000-0000-4000-8000-000000000001'
@@ -2307,8 +2307,21 @@ describe('TeacherStudentWorkPanel', () => {
       teacherFeedbackDraft:draftKind === 'legacy feedback' ? null : 'Existing comment.',
       aiFeedbackSuggestion:draftKind === 'fresh suggestion' ? 'Fresh grading suggestion.' : null,
       aiFeedbackSuggestedAt:'2026-02-20T14:00:00Z',
+      feedbackEntries:draftKind === 'returned work' ? [
+        {id:'prior-feedback',body:'Previously returned comment.',returned_at:'2026-02-20T14:00:00Z'},
+      ] : undefined,
     })
     if (draftKind === 'legacy feedback') work.doc.feedback = 'Legacy feedback.'
+    if (draftKind === 'returned work') {
+      Object.assign(work.doc, {
+        is_submitted: false,
+        submitted_at: '2026-02-20T13:00:00Z',
+        returned_at: '2026-02-20T14:00:00Z',
+        feedback_returned_at: '2026-02-20T14:00:00Z',
+        feedback: 'Previously returned comment.',
+      })
+      summary.text = '• 0 observed commits across 0 days\n\nOct 5     0  . Start  . Due\n\nAfter the deadline (observed commits):\nOct 6  █  1'
+    }
     work.assignment.id = assignmentId
     work.assignment.title = 'Sky Hop Jam'
     const comment = `Sky Hop Jam\n\n${summary.text}`
@@ -2337,7 +2350,7 @@ describe('TeacherStudentWorkPanel', () => {
     render(<TeacherStudentWorkPanel classroomId="classroom-1" assignmentId={assignmentId} studentId={studentId} inspectorCollapsed={false} totalWidth={1200} />)
     fireEvent.click(await screen.findByRole('button',{name:'Repository'}))
     fireEvent.click(await screen.findByRole('button',{name:'Analyze repository'}))
-    if (draftKind !== 'saved draft') {
+    if (draftKind === 'fresh suggestion' || draftKind === 'legacy feedback') {
       await screen.findByText('Save the current comment text before adding the repository summary.')
       expect(screen.getByRole('button',{name:'Retry adding summary'})).toBeInTheDocument()
       expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue(
@@ -2348,6 +2361,21 @@ describe('TeacherStudentWorkPanel', () => {
     }
     await screen.findByText('Summary added to the private comment draft.')
     expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue(draft)
+    if (draftKind === 'returned work') {
+      expect(screen.getByText('Previously returned comment.')).toBeInTheDocument()
+      const originalClipboard = Object.getOwnPropertyDescriptor(navigator,'clipboard')
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}})
+      try {
+        fireEvent.click(screen.getByRole('button',{name:'Copy comment'}))
+        await screen.findByText('Repository comment copied.')
+        expect(writeText).toHaveBeenCalledWith(comment)
+        expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue(draft)
+      } finally {
+        if (originalClipboard) Object.defineProperty(navigator,'clipboard',originalClipboard)
+        else Reflect.deleteProperty(navigator,'clipboard')
+      }
+    }
     fireEvent.change(screen.getByPlaceholderText('Leave a comment...'),{target:{value:`${draft}\n\nTeacher edit.`}})
     expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue(`${draft}\n\nTeacher edit.`)
     expect(screen.queryByRole('button',{name:'View report'})).not.toBeInTheDocument()

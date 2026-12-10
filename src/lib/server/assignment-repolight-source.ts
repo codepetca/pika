@@ -69,6 +69,18 @@ export function repoLightAssignmentPeriod({released_at, due_at}: AssignmentDates
   return {period:{startAt:createdAt,endAt:due_at,timezone}, startFromCreation:true}
 }
 
+function repoLightCollectionPeriod(period: NonNullable<ReturnType<typeof repoLightAssignmentPeriod>>['period'], lateSubmittedAt?: string) {
+  const start = Date.parse(period.startAt)
+  const due = Date.parse(period.endAt)
+  if (!lateSubmittedAt || !(due > start && Date.parse(lateSubmittedAt) > due)) return period
+
+  const submissionDay = formatDayInZone(lateSubmittedAt, period.timezone)
+  // Send a calendar boundary to RepoLight. The exact submission time stays in Pika.
+  const dayEnd = periodFromDates(submissionDay, submissionDay, period.timezone).endAt
+  const collectionEnd = Math.min(Date.parse(dayEnd), start + 366 * 86_400_000)
+  return collectionEnd > due ? {...period, endAt:new Date(collectionEnd).toISOString()} : period
+}
+
 export function defaultRepoLightPeriod(now: Date) {
   const today = formatDayInZone(now.toISOString(), 'America/Toronto')
   const first = new Date(`${today}T12:00:00Z`)
@@ -102,7 +114,9 @@ export function resolveAssignmentRepoLightSource(raw: RepoLightSource, input: Pa
   else if (source.doc?.github_username) { username = source.doc.github_username.trim() || null; provenance = 'legacy' }
   const assignmentWindow = repoLightAssignmentPeriod(source.assignment, createdAt)
   const periodDefaulted = !options?.period && !assignmentWindow
-  const period = options?.period ?? assignmentWindow?.period ?? defaultRepoLightPeriod(now)
+  const period = options?.period ?? (assignmentWindow
+    ? repoLightCollectionPeriod(assignmentWindow.period, source.doc?.late_submitted_at)
+    : defaultRepoLightPeriod(now))
   const scheduledDates = options?.scheduledProjectDates ?? null
   if (scheduledDates) {
     const configuredDates = new Set(repoLightClassDates(source, period))

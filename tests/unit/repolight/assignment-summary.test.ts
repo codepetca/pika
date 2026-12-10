@@ -19,6 +19,78 @@ const messageTip = (count = 4, total = 12) =>
   `• Name the feature or fix in each commit message. ${count} of ${total} subjects (${Math.round(count / total * 100)}%) matched generic labels.`
 
 describe('assignment summary', () => {
+  it('keeps assignment markers and timeline separate from late observed activity', () => {
+    const f = fixture()
+    const facts = f.bundle.contributors[0].analysis.facts
+    const original = facts.commits[0]
+    f.bundle.context.period.endAt = f.request.period.endAt = '2026-10-21T04:00:00Z'
+    f.bundle.context.snapshot.capturedAt = '2026-10-20T15:00:00Z'
+    facts.commits = [
+      {...original, authoredAt:'2026-10-17T04:00:00Z'},
+      {...original, authoredAt:'2026-10-19T15:00:00Z'},
+      {...original, authoredAt:'2026-10-20T16:00:00Z'},
+    ]
+    facts.coverage.history = 'partial'
+    const summary = assignmentSummary(f.bundle, f.request, {...f.assignment,late_submitted_at:'2026-10-20T17:00:00Z'})!
+    expect(summary.timeline).toEqual([])
+    expect(summary.text).toContain('0 observed commits across 0 days')
+    expect(summary.text).toMatch(/^Oct 15–16.* \. Due Oct 17$/m)
+    expect(summary.text).toContain('After the deadline (observed commits):')
+    expect(summary.text).toMatch(/^Oct 17.*1$/m)
+    expect(summary.text).toMatch(/^Oct 18\s+\?$/m)
+    expect(summary.text).toMatch(/^Oct 19.*1$/m)
+    expect(summary.text).toContain('Author dates after the snapshot are excluded.')
+    expect(summary.text).toContain('? means activity is unknown')
+    expect(summary.legacyText).toContain('Oct 17 · due')
+    expect(summary.legacyText).toContain('After the deadline (observed commits):')
+    expect(summary.text).not.toContain('matched generic labels')
+  })
+  it('omits the late section when no observed commit falls inside the report period', () => {
+    const f = fixture()
+    const facts = f.bundle.contributors[0].analysis.facts
+    facts.commits = [{...facts.commits[0], authoredAt:f.assignment.due_at}]
+    const summary = assignmentSummary(f.bundle, f.request, f.assignment)!
+    expect(summary.text).not.toContain('After the deadline')
+    expect(summary.legacyText).not.toContain('After the deadline')
+  })
+  it('shows a late-only submission without inventing in-window activity', () => {
+    const f = fixture()
+    const facts = f.bundle.contributors[0].analysis.facts
+    f.bundle.context.period.endAt = f.request.period.endAt = '2026-10-19T04:00:00Z'
+    f.bundle.context.snapshot.capturedAt = '2026-10-18T20:00:00Z'
+    facts.commits = [{...facts.commits[0], authoredAt:'2026-10-18T15:00:00Z'}]
+    const summary = assignmentSummary(f.bundle, f.request, {...f.assignment,late_submitted_at:'2026-10-18T16:00:00Z'})!
+    expect(summary.text).toContain('0 commits across 0 days')
+    expect(summary.text).toMatch(/After the deadline \(observed commits\):[\s\S]*Oct 18.*1/)
+    expect(summary.timeline).toEqual([])
+    expect(summary.text).not.toContain('matched generic labels')
+  })
+  it('keeps later commits out of the comment without a recorded late submission', () => {
+    const f = fixture()
+    f.bundle.context.period.endAt = f.request.period.endAt = '2026-10-19T04:00:00Z'
+    f.bundle.context.snapshot.capturedAt = '2026-10-19T04:00:00Z'
+    const commits = f.bundle.contributors[0].analysis.facts.commits
+    commits.push({...commits[0],authoredAt:'2026-10-18T15:00:00Z'})
+    const summary = assignmentSummary(f.bundle, f.request, f.assignment)!
+    expect(summary.text).toContain('12 commits across 6 days')
+    expect(summary.text).not.toContain('After the deadline')
+  })
+
+  it('caps late commits at the exact submission instant without changing the assignment window', () => {
+    const f = fixture()
+    const facts = f.bundle.contributors[0].analysis.facts
+    f.bundle.context.period.endAt = f.request.period.endAt = '2026-10-19T04:00:00Z'
+    f.bundle.context.snapshot.capturedAt = '2026-10-19T04:00:00Z'
+    facts.commits = [
+      {...facts.commits[0], authoredAt:'2026-10-16T12:00:00Z'},
+      {...facts.commits[1], authoredAt:'2026-10-18T15:00:00Z'},
+      {...facts.commits[2], authoredAt:'2026-10-18T15:00:00.001Z'},
+    ]
+    const summary = assignmentSummary(f.bundle, f.request, {...f.assignment,late_submitted_at:'2026-10-18T15:00:00Z'})!
+    expect(summary.text).toContain('1 commit across 1 day')
+    expect(summary.text).toMatch(/After the deadline \(observed commits\):[\s\S]*Oct 18.*1/)
+    expect(summary.timeline).toEqual([{date:'2026-10-16',commitCount:1}])
+  })
   it('uses the matched account and assignment dates, not repository totals', () => {
     const f = fixture()
     const result = assignmentSummary(f.bundle, f.request, f.assignment)!
