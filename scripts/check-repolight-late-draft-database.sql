@@ -73,6 +73,7 @@ declare
  doc_id constant uuid := 'f2930000-0000-4000-8000-000000000030';
  v_run_id uuid; v_digest text; old_doc jsonb; sent_doc jsonb; after_doc jsonb;
  entries jsonb; replay jsonb; old_source jsonb; late_source jsonb; req uuid := gen_random_uuid();
+ r jsonb; held jsonb; report jsonb; token uuid; generation integer; return_result jsonb;
 begin
  select id into v_run_id from public.assignment_repolight_runs where assignment_id=assignment and student_id=learner;
  select report_digest into v_digest from public.assignment_repolight_reports where assignment_repolight_reports.run_id=v_run_id;
@@ -106,10 +107,35 @@ begin
   raise exception 'Outdated report imported after late submission';
  exception when serialization_failure then null; end;
  if (public.unsubmit_assignment_doc_atomic(assignment,learner)->>'ok') is distinct from 'true' then raise exception 'Unsubmit failed'; end if;
+ if private.repolight_source_v1(assignment,learner) is distinct from old_source then raise exception 'True unsubmit did not clear late source'; end if;
  update public.assignment_docs set is_submitted=true,submitted_at='2026-10-27T04:00:00Z' where id=doc_id;
  if private.repolight_source_v1(assignment,learner) is not distinct from late_source then raise exception 'Late resubmission did not change source'; end if;
  if (public.unsubmit_assignment_doc_atomic(assignment,learner)->>'ok') is distinct from 'true' then raise exception 'Unsubmit failed'; end if;
  update public.assignment_docs set is_submitted=true,submitted_at='2026-10-24T04:00:00Z' where id=doc_id;
  if private.repolight_source_v1(assignment,learner) is distinct from old_source then raise exception 'On-time source shape changed'; end if;
+ -- Re-submit late and create a report bound to that precise submission.
+ if (public.unsubmit_assignment_doc_atomic(assignment,learner)->>'ok') is distinct from 'true' then raise exception 'On-time unsubmit failed'; end if;
+ update public.assignment_docs set is_submitted=true,submitted_at='2026-10-27T04:00:00Z' where id=doc_id;
+ late_source:=private.repolight_source_v1(assignment,learner);
+ r:=public.begin_assignment_repolight_run_v1(actor,assignment,learner,gen_random_uuid(),
+  '{"connectionRef":"fixture","workspaceRef":"fixture_workspace","installationRef":"pika_fixture"}',
+  (select request_json from public.assignment_repolight_runs where id=v_run_id),late_source);
+ held:=public.advance_assignment_repolight_run_v1(actor,assignment,learner,(r->>'id')::uuid,'claim','{}');
+ token:=(held->>'lease_token')::uuid; generation:=(held->>'lease_generation')::integer;
+ perform public.advance_assignment_repolight_run_v1(actor,assignment,learner,(r->>'id')::uuid,'record_remote',jsonb_build_object('leaseToken',token,'leaseGeneration',generation,'analysisId','f2930000-0000-4000-8000-000000000051'));
+ report:=jsonb_build_object('schemaVersion','1.0','analysisId','f2930000-0000-4000-8000-000000000051','reportRef','f2930000-0000-4000-8000-000000000051','requestFingerprint',r->>'request_fingerprint','clientBinding',r#>'{create_envelope,clientBinding}','bundle',jsonb_build_object('schemaVersion','1.0','bundleRef','f2930000-0000-4000-8000-000000000051','overview',jsonb_build_object('ruleFeedback',jsonb_build_object('feedbackDraft','Late report')),'contributors','[]'::jsonb));
+ report:=report||jsonb_build_object('reportDigest',private.repolight_digest_v1(report->'bundle'));
+ perform public.advance_assignment_repolight_run_v1(actor,assignment,learner,(r->>'id')::uuid,'complete',jsonb_build_object('leaseToken',token,'leaseGeneration',generation,'result',report));
+ return_result:=public.return_assignment_docs_with_feedback_atomic(assignment,array[learner],actor,clock_timestamp());
+ if (return_result->>'returned_count')::integer <> 1 then raise exception 'Full Return did not return late submission'; end if;
+ select to_jsonb(d) into sent_doc from public.assignment_docs d where id=doc_id;
+ if (sent_doc->>'is_submitted')::boolean or (sent_doc->>'submitted_at')::timestamptz is distinct from '2026-10-27T04:00:00Z'::timestamptz then raise exception 'Full Return lost late submission timestamp'; end if;
+ if private.repolight_source_v1(assignment,learner) is distinct from late_source then raise exception 'Full Return invalidated late source'; end if;
+ if not (public.read_assignment_repolight_run_v1(actor,assignment,learner,(r->>'id')::uuid,false)->>'source_current')::boolean then raise exception 'Late report stale after full Return'; end if;
+ select coalesce(jsonb_agg(to_jsonb(e) order by e.id),'[]'::jsonb) into entries from public.assignment_feedback_entries e where e.assignment_id=assignment and e.student_id=learner;
+ perform public.import_assignment_repolight_feedback_v1(actor,assignment,learner,(r->>'id')::uuid,gen_random_uuid(),'repository',(sent_doc->>'updated_at')::timestamptz,report->>'reportDigest','Private late histogram');
+ select to_jsonb(d) into after_doc from public.assignment_docs d where id=doc_id;
+ if after_doc->>'teacher_feedback_draft' <> 'Private late histogram' or (after_doc-array['teacher_feedback_draft','teacher_feedback_draft_updated_at','updated_at']) is distinct from (sent_doc-array['teacher_feedback_draft','teacher_feedback_draft_updated_at','updated_at']) then raise exception 'Late import modified returned grades or feedback'; end if;
+ if entries is distinct from (select coalesce(jsonb_agg(to_jsonb(e) order by e.id),'[]'::jsonb) from public.assignment_feedback_entries e where e.assignment_id=assignment and e.student_id=learner) then raise exception 'Late import modified sent history'; end if;
 end $late_draft$;
 rollback;

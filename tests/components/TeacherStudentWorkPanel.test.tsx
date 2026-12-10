@@ -2314,6 +2314,8 @@ describe('TeacherStudentWorkPanel', () => {
     if (draftKind === 'legacy feedback') work.doc.feedback = 'Legacy feedback.'
     if (draftKind === 'returned work') {
       Object.assign(work.doc, {
+        is_submitted: false,
+        submitted_at: '2026-02-20T13:00:00Z',
         returned_at: '2026-02-20T14:00:00Z',
         feedback_returned_at: '2026-02-20T14:00:00Z',
         feedback: 'Previously returned comment.',

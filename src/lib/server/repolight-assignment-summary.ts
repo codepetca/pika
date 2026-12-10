@@ -61,23 +61,23 @@ export function assignmentSummary(bundle: PublicRepositoryBundle, request: Publi
   const histogramInput = {start, end, captured, timezone:period.timezone, daily, startFromCreation}
   const activity = activityHistogram({...histogramInput, complete:!historyIncomplete && !undated && !futureDated})
   const legacyActivity = activityHistogram({...histogramInput, complete}, 'legacy')
-  const lateCutoff = assignment.late_submitted_at == null ? Infinity : Date.parse(assignment.late_submitted_at)
+  const lateCutoff = assignment.late_submitted_at == null ? null : Date.parse(assignment.late_submitted_at)
   if (Number.isNaN(lateCutoff)) return unavailable('the late submission date is invalid')
-  const lateCommits = facts.commits.filter(commit => {
-    const at = commit.authoredAt ? Date.parse(commit.authoredAt) : NaN
-    return at >= end && at < Date.parse(period.endAt) && at <= captured && at <= lateCutoff
+  const reportEnd = Date.parse(period.endAt)
+  const lateDates = lateCutoff === null ? [] : facts.commits.flatMap(commit => {
+    if (!commit.authoredAt) return []
+    const at = Date.parse(commit.authoredAt)
+    return at >= end && at < reportEnd && at <= lateCutoff ? [at] : []
   })
-  const futureLate = facts.commits.some(commit => {
-    const at = commit.authoredAt ? Date.parse(commit.authoredAt) : NaN
-    return at >= end && at < Date.parse(period.endAt) && at > captured && at <= lateCutoff
-  })
+  const observedLateDates = lateDates.filter(at => at <= captured)
+  const futureLate = observedLateDates.length < lateDates.length
   const lateDaily = new Map<string, number>()
-  for (const commit of lateCommits) {
-    const day = formatDayInZone(commit.authoredAt!, period.timezone)
+  for (const at of observedLateDates) {
+    const day = formatDayInZone(new Date(at).toISOString(), period.timezone)
     lateDaily.set(day, (lateDaily.get(day) ?? 0) + 1)
   }
-  const lateActivity = lateCommits.length ? activityHistogram({
-    start:end, end:Math.max(...lateCommits.map(commit => Date.parse(commit.authoredAt!))) + 1,
+  const lateActivity = observedLateDates.length ? activityHistogram({
+    start:end, end:Math.max(...observedLateDates) + 1,
     captured, timezone:period.timezone, daily:lateDaily,
     complete:!historyIncomplete && !undated && !futureLate, showMarkers:false,
   }) : null

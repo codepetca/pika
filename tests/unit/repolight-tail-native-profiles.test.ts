@@ -11,7 +11,7 @@ import { createOfflineTestLearnerRepository } from '../helpers/test-learner-nati
 import { historicalReviewed332 } from '../helpers/historical-reviewed-332'
 
 const repository = process.cwd()
-const actual = platform.loadAssignmentListReviewedMigrations(repository).slice(0, 337)
+const actual = platform.loadAssignmentListReviewedMigrations(repository)
 const current = historicalReviewed332(actual)
 const chain = current.slice(0, 301)
 const hash = (sql: string) => createHash('sha256').update(sql).digest('hex')
@@ -52,22 +52,22 @@ describe('sealed 300 native source profiles (offline only)', () => {
     expect(() => createOfflineTestLearnerRepository(repository)).toThrow()
   })
 
-  it('admits only exact reviewed333–337 member-list tails without changing table fingerprints', () => {
-    expect(actual).toHaveLength(337)
+  it('admits only exact reviewed333–338 member-list tails without changing table fingerprints', () => {
+    expect(actual).toHaveLength(338)
     const expected = testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current)
-    for (const count of [333, 334, 335, 336, 337]) {
+    for (const count of [333, 334, 335, 336, 337, 338]) {
       const inventory = actual.slice(0, count)
       expect(() => validateTestMemberListReviewedMigrations(inventory)).not.toThrow()
       expect(testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, inventory)).toEqual(expected)
     }
-    for (const index of [332, 333, 334, 335, 336]) {
+    for (const index of [332, 333, 334, 335, 336, 337]) {
       const changed = actual.map(migration => ({ ...migration }))
       changed[index].sql += '\n'
       changed[index].sha256 = hash(changed[index].sql)
       expect(() => validateTestMemberListReviewedMigrations(changed)).toThrow()
       expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, changed)).toThrow()
     }
-    const future = [...actual, { name: '338_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
+    const future = [...actual, { name: '339_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
     expect(() => validateTestMemberListReviewedMigrations(future)).toThrow()
     expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, future)).toThrow()
   })

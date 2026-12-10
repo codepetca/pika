@@ -31,7 +31,7 @@ describe('assignment summary', () => {
       {...original, authoredAt:'2026-10-20T16:00:00Z'},
     ]
     facts.coverage.history = 'partial'
-    const summary = assignmentSummary(f.bundle, f.request, f.assignment)!
+    const summary = assignmentSummary(f.bundle, f.request, {...f.assignment,late_submitted_at:'2026-10-20T17:00:00Z'})!
     expect(summary.timeline).toEqual([])
     expect(summary.text).toContain('0 observed commits across 0 days')
     expect(summary.text).toMatch(/^Oct 15–16.* \. Due Oct 17$/m)
@@ -59,12 +59,23 @@ describe('assignment summary', () => {
     f.bundle.context.period.endAt = f.request.period.endAt = '2026-10-19T04:00:00Z'
     f.bundle.context.snapshot.capturedAt = '2026-10-18T20:00:00Z'
     facts.commits = [{...facts.commits[0], authoredAt:'2026-10-18T15:00:00Z'}]
-    const summary = assignmentSummary(f.bundle, f.request, f.assignment)!
+    const summary = assignmentSummary(f.bundle, f.request, {...f.assignment,late_submitted_at:'2026-10-18T16:00:00Z'})!
     expect(summary.text).toContain('0 commits across 0 days')
     expect(summary.text).toMatch(/After the deadline \(observed commits\):[\s\S]*Oct 18.*1/)
     expect(summary.timeline).toEqual([])
     expect(summary.text).not.toContain('matched generic labels')
   })
+  it('keeps later commits out of the comment without a recorded late submission', () => {
+    const f = fixture()
+    f.bundle.context.period.endAt = f.request.period.endAt = '2026-10-19T04:00:00Z'
+    f.bundle.context.snapshot.capturedAt = '2026-10-19T04:00:00Z'
+    const commits = f.bundle.contributors[0].analysis.facts.commits
+    commits.push({...commits[0],authoredAt:'2026-10-18T15:00:00Z'})
+    const summary = assignmentSummary(f.bundle, f.request, f.assignment)!
+    expect(summary.text).toContain('12 commits across 6 days')
+    expect(summary.text).not.toContain('After the deadline')
+  })
+
   it('caps late commits at the exact submission instant without changing the assignment window', () => {
     const f = fixture()
     const facts = f.bundle.contributors[0].analysis.facts
