@@ -53,7 +53,12 @@ describe('repository summary availability', () => {
     let finish!: (value:unknown) => void
     let fail!: (reason:Error) => void
     const pending = new Promise((resolve,reject) => { finish = resolve; fail = reject })
-    requests.read.mockResolvedValueOnce(context).mockReturnValueOnce(pending)
+    let contextReads = 0
+    requests.read.mockImplementation((url:string) => {
+      if (url.endsWith('/runs')) return ++contextReads === 1 ? Promise.resolve(context) : pending
+      // This completed run has a readable report with no matching summary.
+      return Promise.resolve({run,report:{reportDigest:'a'.repeat(64),bundle:fixture.bundle}})
+    })
     const {result} = renderHook(() => useAssignmentRepoLight(args))
     await waitFor(() => expect(result.current.canAddSummary).toBe(true))
     act(() => result.current.refreshStatus())
@@ -62,7 +67,8 @@ describe('repository summary availability', () => {
       result.current.addSavedSummary()
       await result.current.analyze()
     })
-    expect(requests.read).toHaveBeenCalledTimes(2)
+    expect(contextReads).toBe(2)
+    expect(requests.read.mock.calls.some(([,init]) => init?.method === 'POST')).toBe(false)
 
     await act(async () => outcome === 'no run' ? finish({...context,run:null}) : fail(new Error('Refresh failed')))
     await waitFor(() => expect(result.current.checking).toBe(false))
@@ -71,6 +77,7 @@ describe('repository summary availability', () => {
     if (outcome === 'failed') expect(result.current.error).toBe('Refresh failed')
     act(() => result.current.addSavedSummary())
     expect(args.beginImport).not.toHaveBeenCalled()
-    expect(requests.read).toHaveBeenCalledTimes(2)
+    expect(contextReads).toBe(2)
+    expect(requests.read.mock.calls.some(([,init]) => init?.method === 'POST')).toBe(false)
   })
 })

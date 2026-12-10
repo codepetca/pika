@@ -28,7 +28,7 @@ function dateRange(first: number, last: number, includeYear = false) {
   return `${label}–${endLabel}`
 }
 
-export function activityHistogram({ start, end, captured, timezone, daily, complete, startFromCreation = false }: {
+export function activityHistogram({ start, end, captured, timezone, daily, complete, startFromCreation = false, showMarkers = true }: {
   start: number
   end: number
   captured: number
@@ -36,6 +36,7 @@ export function activityHistogram({ start, end, captured, timezone, daily, compl
   daily: ReadonlyMap<string, number>
   complete: boolean
   startFromCreation?: boolean
+  showMarkers?: boolean
 }, layout: 'inline' | 'legacy' = 'inline') {
   const firstDay = calendarDay(start, timezone)
   const lastDay = calendarDay(end - 1, timezone)
@@ -59,7 +60,7 @@ export function activityHistogram({ start, end, captured, timezone, daily, compl
     const value = upcoming ? 'Upcoming' : verifiedEmpty || count > 0 ? String(count) : '?'
     const firstBin = first === firstDay
     const lastBin = last === lastDay
-    const markers = layout === 'legacy' ? '' :
+    const markers = layout === 'legacy' || !showMarkers ? '' :
       (firstBin ? `  . ${startLabel}` : '') +
       (lastBin ? (last === dueDay ? '  . Due' : `  . Due ${boundaryDate.format(dueDay)}`) : '')
     bins.push({ label: dateRange(first, last, layout === 'inline' && crossesYear && (firstBin || lastBin)), count, value, markers })

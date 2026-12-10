@@ -987,11 +987,11 @@ export function useTeacherStudentWorkController({
     }) !== lastSavedGradeSnapshotRef.current
   }, [data, feedbackDraft, gradeMode, scoreCompletion, scoreThinking, scoreWorkflow])
 
-  const canImportRepositoryFeedback = Boolean(data?.doc && !data.doc.returned_at && !data.doc.feedback_returned_at && !hasPendingGradeChanges && !gradeSaving && !feedbackReturning && !autoGrading && !repositoryImporting && !mutationsDisabled && !writesPaused)
+  const canImportRepositoryFeedback = Boolean(data?.doc && !hasPendingGradeChanges && !gradeSaving && !feedbackReturning && !autoGrading && !repositoryImporting && !mutationsDisabled && !writesPaused)
 
   const beginRepositoryFeedbackImport = useCallback((): RepositoryFeedbackImportSession => {
-    if (!data?.doc || !canDispatch() || gradeSaving || feedbackReturning || autoGrading || mutationsDisabled || data.doc.returned_at || data.doc.feedback_returned_at || liveSnapshotRef.current !== lastSavedGradeSnapshotRef.current || !confirmedRevisionRef.current) {
-      throw new Error('Wait for your draft to save before adding feedback. Returned or changed work must be reviewed first.')
+    if (!data?.doc || !canDispatch() || gradeSaving || feedbackReturning || autoGrading || mutationsDisabled || liveSnapshotRef.current !== lastSavedGradeSnapshotRef.current || !confirmedRevisionRef.current) {
+      throw new Error('Wait for your draft to save before adding feedback.')
     }
     const epoch = ownerEpochRef.current
     const snapshot = liveSnapshotRef.current

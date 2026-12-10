@@ -265,7 +265,9 @@ export async function getAssignmentRepoLightReport(actorId: string, target: Repo
   const current = row.source_current && !row.detached
   // A failed supplemental read still leaves the digest-checked report available.
   const createdAt = current ? await readAssignmentCreation(actorId, assignment, deps).catch(() => null) : null
-  const summary = current ? assignmentSummary(result.bundle, row.request_json, {...assignment, created_at:createdAt},
+  const summary = current ? assignmentSummary(result.bundle, row.request_json, {
+    ...assignment, created_at:createdAt, late_submitted_at:row.source_json.doc?.late_submitted_at,
+  },
     hasConfirmedRepoLightSchedule(row.source_json, row.request_json)) : null
   const readImport = options.includeImportReceipt && summary ? repoLightDatabase(deps).readFeedbackImport : undefined
   const alreadyImported = readImport && summary
