@@ -54802,3 +54802,8 @@ Added the attendance school location picker and Custom fallback, retaining room 
 ## 2026-11-23 — Calendar announcements use red-orange
 
 Applied the owner-approved red-orange palette to the shared Calendar announcement tokens in both themes. The existing megaphone inherits the title color, and scheduled grid announcements retain their outline. Updated Pattern Lab and the Calendar identity guidance. The existing semantic contrast contract covers default and hover colors.
+
+<!-- pika-session-log-archive-batch:e7519d9d2f9b27f78fb313fa92693bca5ffad94d755570bc9610a12ada615e8e -->
+## 2026-11-23 — Align non-grading OpenAI model defaults
+
+Daily-log summaries, developer-feedback extraction, curriculum imports, and guided Blueprint/Classroom drafts now default to GPT-6.1 Sol with low reasoning effort. Existing overrides, privacy settings, request limits, and schemas remain in place. The synthetic daily-log evaluator requires the exact provider model identifier; historical evidence receipts remain unchanged.

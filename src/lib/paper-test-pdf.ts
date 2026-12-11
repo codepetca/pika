@@ -34,7 +34,7 @@ const TOKEN = /^[A-Za-z0-9_-]{1,12}$/
 
 type Fonts = { regular: PDFFont; bold: PDFFont; italic: PDFFont; boldItalic: PDFFont; mono: PDFFont }
 type Span = { text: string; font: keyof Fonts }
-type Line = { context?: string; optionLabel?: string; text: string; font: keyof Fonts; size: number; indent: number; spans?: Span[]; preserve?: boolean }
+type Line = { context?: string; questionLabel?: string; optionLabel?: string; text: string; font: keyof Fonts; size: number; indent: number; spans?: Span[]; preserve?: boolean }
 
 function validate(input: PaperTestPrintInput) {
   if (!TOKEN.test(input.formId) || !input.bookletIds.length || input.bookletIds.some(id => !TOKEN.test(id))) throw new PaperTestPrintError('Form and booklet codes must be 1-12 letters, digits, underscores or hyphens')
@@ -170,8 +170,10 @@ function wrap(line: Line, fonts: Fonts, context: string, availableWidth: number)
   }
   flush()
   if (!result.length) result.push({ ...line, spans: [] })
-  // The option label belongs to its first physical line.
-  for (const continuation of result.slice(1)) continuation.optionLabel = undefined
+  for (const continuation of result.slice(1)) {
+    continuation.questionLabel = undefined
+    continuation.optionLabel = undefined
+  }
   return result
 }
 
@@ -206,12 +208,24 @@ function contentLines(source: string, context: string): Line[] {
   }
 }
 
-function questionLines(question: PaperTestPrintInput['questions'][number], number: number): Line[] {
+function questionLines(question: PaperTestPrintInput['questions'][number], number: number, fonts: Fonts): Line[] {
   const context = `Question ${number}`
-  const lines: Line[] = [
-    { text: `${number}. (${question.points} ${question.points === 1 ? 'mark' : 'marks'})`, font: 'bold', size: 11, indent: 0 },
-    ...contentLines(question.text, context),
-  ]
+  const label = `${number}.`
+  const gutter = fonts.bold.widthOfTextAtSize(label, 10) + 3
+  const lines = contentLines(question.text, context)
+  for (const line of lines) {
+    // Fenced code retains its full printable width and its common origin.
+    if (!line.preserve) line.indent += gutter
+  }
+  const first = lines.find(line => line.text.trim())
+  if (!first) throw new PaperTestPrintError(`${context}: a printable prompt is required`)
+  first.questionLabel = label
+  if (question.points !== 1) {
+    const marks = `(${question.points} marks)`
+    const last = lines[lines.length - 1]
+    if (last.preserve) lines.push({ text: marks, font: 'bold', size: 10, indent: gutter })
+    else last.spans = [...(last.spans ?? [{ text: last.text, font: last.font }]), { text: ` ${marks}`, font: 'bold' }]
+  }
   if (question.questionType === 'multiple_choice') {
     question.options.forEach((option, index) => {
       const letter = String.fromCharCode(65 + index)
@@ -222,6 +236,34 @@ function questionLines(question: PaperTestPrintInput['questions'][number], numbe
     })
   }
   return lines
+}
+
+function bookletDirections(questions: PaperTestPrintInput['questions']): Line[] {
+  const multipleChoice = questions.filter(q => q.questionType === 'multiple_choice')
+  const written = questions.filter(q => q.questionType === 'open_response')
+  // Stored point values have two decimal places. Sum in hundredths so the
+  // printed total agrees with the individual question weights.
+  const sum = (items: typeof questions) => items.reduce((total, q) => total + Math.round(q.points * 100), 0)
+  const marks = (hundredths: number) => `${hundredths / 100} ${hundredths === 100 ? 'mark' : 'marks'}`
+  const mcPoints = sum(multipleChoice)
+  const writtenPoints = sum(written)
+  const summary = [`${marks(mcPoints + writtenPoints)} total`]
+  if (multipleChoice.length && written.length) {
+    summary.push(`Multiple choice: ${marks(mcPoints)}`, `Written response: ${marks(writtenPoints)}`)
+  }
+  const directions = ['Write your first and last name on every answer page.']
+  if (multipleChoice.length) directions.push('Fill one circle per multiple-choice question.')
+  if (written.length) directions.push('Write each written response in its numbered space.')
+  if (questions.some(q => q.points === 1)) directions.push('Questions are worth 1 mark unless another value is shown.')
+  return [
+    { text: summary.join('   |   '), font: 'bold', size: 11, indent: 0 },
+    { text: 'Instructions', font: 'bold', size: 12, indent: 0 },
+    { text: directions.join(' '), font: 'regular', size: 10, indent: 0 },
+  ]
+}
+
+function isInstructionReference(title: string): boolean {
+  return /^(?:(?:general|test|exam|student)\s+)?(?:instructions(?: for students)?(?:\s+(?:and|&)\s+marking scheme)?|directions|marking scheme):?$/i.test(title.trim())
 }
 
 type ColumnQuestion = { lines: Line[]; height: number }
@@ -262,6 +304,11 @@ async function renderQuestionBooklet(input: PaperTestPrintInput): Promise<PDFDoc
     y = PAGE_TOP
   }
   const draw = (line: Line, left: number, baseline: number) => {
+    if (line.questionLabel) {
+      const numberWidth = fonts.bold.widthOfTextAtSize(line.questionLabel, 10)
+      const x = left + Math.min(0, line.indent - numberWidth - 3)
+      text(page, `${line.questionLabel} `, x, baseline, fonts.bold, 10)
+    }
     if (line.optionLabel) text(page, `${line.optionLabel}.`, left + 10, baseline, fonts.bold, 10)
     let x = left + line.indent
     for (const span of line.spans ?? [{ text: line.text, font: line.font }]) {
@@ -315,9 +362,25 @@ async function renderQuestionBooklet(input: PaperTestPrintInput): Promise<PDFDoc
     pending.length = 0
   }
 
+  const writeReference = (reference: { title: string; content: string }, front: boolean) => {
+    if (!reference.title.trim()) throw new PaperTestPrintError('Reference title is required')
+    const context = `Reference ${reference.title}`
+    const lines = contentLines(reference.content, context)
+    if (!front || reference.title.trim().toLowerCase() !== 'instructions') {
+      lines.unshift({ text: front ? reference.title : `Reference: ${reference.title}`, font: 'bold', size: 13, indent: 0 })
+    }
+    beginSection(40)
+    writeFull(fit(lines, BODY_WIDTH, context))
+    y -= QUESTION_GAP
+  }
   writeFull(fit([{ text: input.title, font: 'bold', size: 16, indent: 0 },
-    { text: `Form ${input.formId} - Questions`, font: 'regular', size: 10, indent: 0 },
-    { text: '', font: 'regular', size: 10, indent: 0 }], BODY_WIDTH, 'Test title'))
+    ...bookletDirections(input.questions)], BODY_WIDTH, 'Test title'))
+  const remainingReferences = []
+  for (const reference of input.references ?? []) {
+    if (isInstructionReference(reference.title)) writeReference(reference, true)
+    else remainingReferences.push(reference)
+  }
+  y -= QUESTION_GAP
 
   let previousType: PaperTestPrintInput['questions'][number]['questionType'] | undefined
   input.questions.forEach((question, i) => {
@@ -327,7 +390,7 @@ async function renderQuestionBooklet(input: PaperTestPrintInput): Promise<PDFDoc
       previousType = question.questionType
     }
     const context = `Question ${i + 1}`
-    const lines = questionLines(question, i + 1)
+    const lines = questionLines(question, i + 1, fonts)
     if (question.questionType === 'multiple_choice') {
       // Wide source lines need the whole booklet width to preserve indentation.
       const needsFullWidth = lines.some(line => {
@@ -353,14 +416,7 @@ async function renderQuestionBooklet(input: PaperTestPrintInput): Promise<PDFDoc
     y -= QUESTION_GAP
   })
   flushColumns()
-  for (const reference of input.references ?? []) {
-    if (!reference.title.trim()) throw new PaperTestPrintError('Reference title is required')
-    const context = `Reference ${reference.title}`
-    beginSection(40)
-    writeFull(fit([{ text: `Reference: ${reference.title}`, font: 'bold', size: 13, indent: 0 },
-      ...contentLines(reference.content, context)], BODY_WIDTH, context))
-    y -= QUESTION_GAP
-  }
+  for (const reference of remainingReferences) writeReference(reference, false)
   pdf.getPages().forEach((sheet, i) => text(sheet, `Form ${input.formId} - Questions - Page ${i + 1} of ${pdf.getPageCount()}`, LEFT, 30, fonts.regular, 9))
   return pdf
 }

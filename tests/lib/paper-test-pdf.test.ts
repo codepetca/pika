@@ -50,7 +50,7 @@ describe('paper test printing', () => {
     expect(text).toMatch(/ {4}print\("hi"\)/)
     expect(text).toContain('a*b')
     expect(text).toContain('a label')
-    expect(text).toContain('a label (https://example.com/)')
+    expect(text).toMatch(/a label\s+\(https:\/\/example\.com\/\)/)
     expect(pages[0].runs?.some(run => run.text === 'bold' && /Helvetica-Bold/.test(run.fontName))).toBe(true)
     const pdf = await PDFDocument.load(result.answerBookletsPdf)
     const prefs = pdf.catalog.getOrCreateViewerPreferences()
@@ -162,6 +162,58 @@ describe('paper test printing', () => {
     expect(all.indexOf('WideCode')).toBeLessThan(all.indexOf('WrittenMarker'))
     expect(all.indexOf('WrittenMarker')).toBeLessThan(all.indexOf('AfterWritten'))
     for (const page of pages) expect(page.text).toContain('Form abc123 - Questions - Page')
+  })
+
+  it('prints the authored instructions and calculated marking scheme before the questions', async () => {
+    const questions: PaperTestPrintInput['questions'] = [
+      { id: 'one', questionType: 'multiple_choice', text: 'FirstPrompt', options: ['Yes', 'No'], points: 1, answerKey: 'DO NOT PRINT KEY', sampleSolution: 'DO NOT PRINT SOLUTION' } as PaperTestPrintInput['questions'][number],
+      { id: 'two', questionType: 'multiple_choice', text: 'WeightedPrompt', options: ['A', 'B'], points: 3 },
+      { id: 'three', questionType: 'open_response', text: 'WrittenPrompt', options: [], points: 5 },
+    ]
+    const result = await generatePaperTestPdfs({ ...input, questions, references: [
+      { title: 'Instructions', content: 'UNIQUE_AUTHORED_INSTRUCTION' },
+      { title: 'Formula sheet', content: 'UNIQUE_LATER_REFERENCE' },
+    ] })
+    const pages = extractText(result.questionsPdf, { includeRuns: true })
+    const first = pages[0].text.replace(/\s+/g, ' ')
+    const all = pages.map(page => page.text).join('\n').replace(/\s+/g, ' ')
+    expect(first).toMatch(/9 marks total/i)
+    expect(first).toMatch(/Multiple choice:\s*4 marks/i)
+    expect(first).toMatch(/Written response:\s*5 marks/i)
+    expect(first).toMatch(/Questions are worth 1 mark unless another value is shown/i)
+    expect(first).toMatch(/name/i)
+    expect(first).toMatch(/bubble|circle/i)
+    expect(first.indexOf('UNIQUE_AUTHORED_INSTRUCTION')).toBeGreaterThanOrEqual(0)
+    expect(first.indexOf('UNIQUE_AUTHORED_INSTRUCTION')).toBeLessThan(first.indexOf('FirstPrompt'))
+    expect(all.match(/UNIQUE_AUTHORED_INSTRUCTION/g)).toHaveLength(1)
+    expect(all.indexOf('UNIQUE_LATER_REFERENCE')).toBeGreaterThan(all.indexOf('WrittenPrompt'))
+    expect(all).not.toMatch(/DO NOT PRINT (KEY|SOLUTION)/)
+    expect(all).not.toMatch(/\(1 mark\)/)
+    expect(all).toMatch(/WeightedPrompt\s*\(3 marks\)/)
+  })
+
+  it('keeps each question number on the first prompt baseline including code-first questions', async () => {
+    const questions: PaperTestPrintInput['questions'] = [
+      ...Array.from({ length: 20 }, (_, index) => ({ id: `n-${index}`, questionType: 'multiple_choice' as const, text: `Marker${String(index + 1).padStart(2, '0')}`, options: ['Yes', 'No'], points: 1 })),
+      { id: 'code', questionType: 'open_response', text: '```python\nif ready:\n    pass\n```', options: [], points: 4 },
+    ]
+    const result = await generatePaperTestPdfs({ ...input, questions })
+    const pages = extractText(result.questionsPdf, { includeRuns: true })
+    const runs = pages.flatMap((page, pageIndex) => (page.runs ?? []).map(run => ({ ...run, pageIndex })))
+    for (let index = 0; index < questions.length; index++) {
+      const prompt = index === 20 ? 'if ready:' : `Marker${String(index + 1).padStart(2, '0')}`
+      const promptRun = runs.find(run => run.text.includes(prompt))
+      const number = runs.find(run => run.text.trim() === `${index + 1}.`)
+      expect(promptRun, prompt).toBeDefined()
+      expect(number, `question ${index + 1}`).toBeDefined()
+      expect(number!.pageIndex).toBe(promptRun!.pageIndex)
+      expect(number!.y).toBe(promptRun!.y)
+      expect(number!.x).toBeLessThan(promptRun!.x)
+    }
+    const code = runs.find(run => run.text === 'if ready:')!
+    const body = runs.find(run => run.text === '    pass')!
+    expect(body.pageIndex).toBe(code.pageIndex)
+    expect(body.x).toBe(code.x)
   })
 
   it('rejects duplicate booklet codes and unsupported content', async () => {
