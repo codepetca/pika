@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback, useImperativeHandle, forwardRef, useMemo } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useImperativeHandle, forwardRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, SaveStatus, Tooltip } from '@/ui'
 import { Card, ConfirmDialog, PageState } from '@/ui'
@@ -1153,7 +1153,19 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
     setHasPendingImageUpload(pending)
   }, [])
 
+  const submitOwnerRef = useRef<{ assignmentId: string } | null>(null)
+  useLayoutEffect(() => {
+    const owner = { assignmentId }
+    submitOwnerRef.current = owner
+    return () => {
+      submitOwnerRef.current = null
+    }
+  }, [assignmentId])
+
   const submitAssignment = useCallback(async (acknowledgedMissingAttachmentIds: string[]) => {
+    const owner = submitOwnerRef.current
+    const ownsSubmit = () => owner?.assignmentId === assignmentId && submitOwnerRef.current === owner
+    if (!ownsSubmit()) return
     if (hasPendingImageUploadRef.current) {
       setError('Finish the image upload, retry it, or remove it before submitting.')
       return
@@ -1166,6 +1178,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
       try {
         await saveContent(submissionContent, { trigger: 'autosave' })
       } catch (saveFailure: any) {
+        if (!ownsSubmit()) return
         setSaveError(
           `Your latest changes could not be saved, so this assignment was not submitted. ${
             saveFailure?.message || 'Save failed.'
@@ -1174,6 +1187,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
         return
       }
 
+      if (!ownsSubmit()) return
       const expectedUpdatedAt = lastSavedRevisionRef.current
       if (!expectedUpdatedAt) {
         setSaveError('Your saved draft revision could not be verified, so this assignment was not submitted. Try again.')
@@ -1182,9 +1196,11 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
 
       let latestSubmissionArtifacts = submissionArtifacts
       try {
-        latestSubmissionArtifacts = await submissionChecklistRef.current?.savePendingArtifacts()
-          ?? submissionArtifacts
+        const checklist = submissionChecklistRef.current
+        if (submissionRequirements.length > 0 && !checklist) throw new Error('Reload the attachment checklist and try again.')
+        if (checklist) latestSubmissionArtifacts = await checklist.savePendingArtifacts()
       } catch (artifactSaveFailure) {
+        if (!ownsSubmit()) return
         setError(
           `Your latest attachment could not be saved, so this assignment was not submitted. ${
             artifactSaveFailure instanceof Error ? artifactSaveFailure.message : 'Save failed.'
@@ -1193,6 +1209,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
         return
       }
 
+      if (!ownsSubmit()) return
       const latestCompletion = getSubmissionRequirementCompletion(
         submissionRequirements,
         latestSubmissionArtifacts
@@ -1228,6 +1245,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
         }),
       }, SAVE_REQUEST_TIMEOUT_MS, 'Submission timed out. Check your connection and try again.')
 
+      if (!ownsSubmit()) return
       if (!response.ok) {
         if (
           response.status === 400
@@ -1258,6 +1276,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
         'current-tab',
       )
     } catch (err: any) {
+      if (!ownsSubmit()) return
       console.error('Error submitting:', err)
       try {
         const { response: refreshResponse, payload: refreshData } = await fetchJsonWithTimeout<any>(
@@ -1266,6 +1285,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
           SAVE_REQUEST_TIMEOUT_MS,
           'Submission status check timed out.'
         )
+        if (!ownsSubmit()) return
         if (refreshResponse.ok && refreshData.doc?.is_submitted) {
           const submittedDoc = refreshData.doc as AssignmentDoc
           const latestLocalContent = pendingContentRef.current ?? submissionContent
@@ -1276,9 +1296,9 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
       } catch (refreshError) {
         console.error('Error reconciling assignment after submit:', refreshError)
       }
-      setError(err.message || 'Failed to submit')
+      if (ownsSubmit()) setError(err.message || 'Failed to submit')
     } finally {
-      setSubmitting(false)
+      if (ownsSubmit()) setSubmitting(false)
     }
   }, [
     SAVE_REQUEST_TIMEOUT_MS,
@@ -1574,7 +1594,8 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
           requirements={submissionRequirements}
           artifacts={submissionArtifacts}
           githubIdentity={githubIdentity}
-          disabled={isSubmitted || submitting || !!previewEntry}
+          disabled={submitting}
+          readOnly={isSubmitted || !!previewEntry}
           onArtifactsChange={setSubmissionArtifacts}
           onError={setError}
         />

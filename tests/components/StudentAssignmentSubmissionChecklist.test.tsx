@@ -413,6 +413,25 @@ describe('StudentAssignmentSubmissionChecklist', () => {
     expect(initialPublish).not.toHaveBeenCalled()
   })
 
+  it('displays the submitted attachment while preserving an unsaved edit for later', () => {
+    const saved = artifact({ url: 'https://example.com/submitted' })
+    const props = { assignmentId: 'assignment-1', studentId: 'student-1',
+      requirements: [requirement({})], artifacts: [saved], githubIdentity: null,
+      onArtifactsChange: vi.fn(), onError: vi.fn() }
+    const editing = render(<StudentAssignmentSubmissionChecklist {...props} />)
+    fireEvent.change(screen.getByLabelText('URL'), { target: { value: 'https://example.com/unsaved' } })
+    editing.unmount()
+
+    const submitted = render(<StudentAssignmentSubmissionChecklist {...props} readOnly />)
+    expect(screen.getByLabelText('URL')).toHaveValue(saved.url)
+    expect(screen.getByLabelText('URL')).toBeDisabled()
+    expect(screen.queryByText('An unsaved link edit was restored.')).not.toBeInTheDocument()
+
+    submitted.rerender(<StudentAssignmentSubmissionChecklist {...props} />)
+    expect(screen.getByLabelText('URL')).toHaveValue('https://example.com/unsaved')
+    expect(screen.getByText('An unsaved link edit was restored.')).toBeVisible()
+  })
+
   it.each(['revert', 'clear'])('reasserts the latest link on Submit after an earlier PUT loses its response: %s', async (action) => {
     const previous = artifact({ url: 'https://example.com/saved' })
     let failFirst!: () => void

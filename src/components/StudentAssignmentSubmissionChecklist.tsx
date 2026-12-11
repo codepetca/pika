@@ -21,6 +21,7 @@ interface StudentAssignmentSubmissionChecklistProps {
   artifacts: AssignmentSubmissionArtifact[]
   githubIdentity: UserGitHubIdentity | null
   disabled?: boolean
+  readOnly?: boolean
   onArtifactsChange: (artifacts: AssignmentSubmissionArtifact[]) => void
   onError: (message: string) => void
 }
@@ -112,10 +113,12 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
   requirements,
   artifacts,
   githubIdentity,
-  disabled = false,
+  disabled: disableEdits = false,
+  readOnly = false,
   onArtifactsChange,
   onError,
 }, ref) {
+  const disabled = disableEdits || readOnly
   const recoveryKey = studentId ? `assignment-link-edits:${studentId}:${assignmentId}` : null
   const [drafts, setDrafts] = useState<Record<string, LinkEdit>>({})
   const [savingLinks, setSavingLinks] = useState<Set<string>>(() => new Set())
@@ -293,12 +296,14 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
   useImperativeHandle(ref, () => ({
     async savePendingArtifacts() {
       await Promise.all(pendingImageUploadsRef.current.values())
+      if (!mountedRef.current) throw new Error('Attachment saving was interrupted.')
       if (failedImageRequirementIdsRef.current.size > 0) {
         throw new Error('Retry the failed image upload or choose to continue without it.')
       }
       await Promise.all(requirements
         .filter((requirement) => requirement.type !== 'image')
         .map((requirement) => flushLink(requirement, true)))
+      if (!mountedRef.current) throw new Error('Attachment saving was interrupted.')
       return latestArtifactsRef.current
     },
   }))
@@ -378,11 +383,12 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
         {completion.items.map((item) => {
           const requirement = item.requirement
           const id = requirement.id
-          const draft = drafts[id] ?? savedLink(item.artifact ?? undefined)
+          const draft = (!readOnly ? drafts[id] : undefined) ?? savedLink(item.artifact ?? undefined)
           const isUploading = savingRequirementId === id
           const isRepoLink = requirement.type === 'repo_link'
-          const linkError = linkErrors[id]
-          const hasLinkChanges = requirement.type !== 'image' &&
+          const linkError = readOnly ? null : linkErrors[id]
+          const editingAccount = !readOnly && (editingAccounts.has(id) || linkError?.field === 'githubLogin')
+          const hasLinkChanges = !readOnly && requirement.type !== 'image' &&
             (uncertainLinksRef.current.has(id) || linkChanged(draft, item.artifact ?? undefined))
           const repoOwner = isRepoLink ? parseGitHubRepoReference(draft.url)?.owner : undefined
           const account = draft.githubLogin ?? repoOwner
@@ -399,7 +405,7 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
                     <p className="mt-0.5 text-xs text-text-muted">{requirement.instructions}</p>
                   ) : null}
                   <div className="mt-1 flex items-center gap-1.5 text-xs text-text-muted">
-                    {savingLinks.has(id) ? (
+                    {!readOnly && savingLinks.has(id) ? (
                       <SaveStatus status="saving" />
                     ) : linkError ? (
                       <SaveStatus status="error" />
@@ -463,7 +469,7 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
                     />
                   </FormField>
                   {isRepoLink && repoOwner ? (
-                    (editingAccounts.has(id) || linkError?.field === 'githubLogin') ? (
+                    editingAccount ? (
                       <>
                         <FormField label="GitHub username" error={linkError?.field === 'githubLogin' ? linkError.message : undefined}>
                           <Input
