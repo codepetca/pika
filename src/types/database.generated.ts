@@ -13162,6 +13162,17 @@ export type Database = {
         }
         Returns: Json
       }
+      issue_paper_test_form_v1: {
+        Args: {
+          p_actor_id: string
+          p_answer_pages: Json
+          p_copies: number
+          p_form_code: string
+          p_source: Json
+          p_test_id: string
+        }
+        Returns: string
+      }
       join_classroom_by_code_atomic_v1: {
         Args: {
           p_actor_id: string
