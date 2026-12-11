@@ -64,6 +64,7 @@ vi.mock('@/lib/supabase', () => ({
 }))
 
 import { DELETE, POST, PUT } from '@/app/api/assignment-docs/[id]/artifacts/[requirementId]/route'
+import { getGitHubIdentityValidationFromArtifact, normalizeGitHubLogin } from '@/lib/server/assignment-submission-validation'
 
 const linkRequirement = {
   id: requirementId,
@@ -190,6 +191,35 @@ describe('contextual assignment artifact routes', () => {
     expect(mocks.deleteArtifact.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.removeQueued.mock.invocationCallOrder[0],
     )
+  })
+
+  it('stores a default owner through the contextual artifact boundary without saving a profile identity', async () => {
+    const url = 'https://github.com/oscart11/finalproject'
+    const result = { ...linkArtifact, type: 'repo_link', url }
+    mocks.prepare.mockResolvedValue({
+      ok: true, classroomId, assignmentDocId,
+      requirement: { ...linkRequirement, type: 'repo_link' }, artifact: null,
+    })
+    vi.mocked(normalizeGitHubLogin).mockReturnValueOnce('oscart11')
+    vi.mocked(getGitHubIdentityValidationFromArtifact).mockReturnValueOnce({
+      validation_status: 'valid', validation_message: null,
+    })
+    mocks.validate.mockResolvedValue({
+      validation_status: 'valid', validation_message: null,
+      metadata_json: {}, normalized_url: url,
+    })
+    mocks.upsert.mockResolvedValue({ ok: true, artifact: result })
+    const response = await PUT(new NextRequest(
+      `http://localhost/api/assignment-docs/${assignmentId}/artifacts/${requirementId}`,
+      { method: 'PUT', body: JSON.stringify({ url, use_repository_owner: true }) },
+    ), { params: Promise.resolve({ id: assignmentId, requirementId }) })
+    expect(response.status).toBe(200)
+    expect(mocks.validate).toHaveBeenCalledWith(expect.objectContaining({ githubLogin: 'oscart11' }))
+    expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      metadata: { github_login: 'oscart11', github_login_selection: 'repository_owner' },
+    }))
+    expect(mocks.upsert.mock.calls[0][0]).not.toHaveProperty('githubIdentity')
+    expect(mocks.from).not.toHaveBeenCalled()
   })
 
   it('rejects a blank repository username before the contextual write boundary', async () => {

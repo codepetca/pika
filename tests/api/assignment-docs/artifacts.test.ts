@@ -341,6 +341,30 @@ describe('PUT /api/assignment-docs/[id]/artifacts/[requirementId]', () => {
     }
   })
 
+  it('stores the repository owner on the link without changing the profile account', async () => {
+    mocks.supabase = makeSupabase({ requirementType: 'repo_link', savedGithubLogin: 'saved-account' })
+    const fetchSpy = vi.fn(async () => Response.json({ private: false, default_branch: 'main' }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    try {
+      const response = await putArtifact({
+        url: 'https://github.com/oscart11/finalproject',
+        use_repository_owner: true,
+      })
+      expect(response.status).toBe(200)
+      expect(mocks.supabase.artifactTable.upsert).toHaveBeenCalledWith(expect.objectContaining({
+        metadata_json: expect.objectContaining({
+          github_login: 'oscart11',
+          github_login_selection: 'repository_owner',
+        }),
+      }), expect.anything())
+      expect(fetchSpy).toHaveBeenCalledWith('https://api.github.com/users/oscart11', expect.anything())
+      expect(mocks.supabase.from).not.toHaveBeenCalledWith('user_github_identities')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('does not replace an explicitly blank repo username with a saved account', async () => {
     mocks.supabase = makeSupabase({ requirementType: 'repo_link', savedGithubLogin: 'saved-account' })
     const fetchSpy = vi.fn()

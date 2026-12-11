@@ -2007,6 +2007,50 @@ test.describe('teacher Pattern Lab', () => {
 })
 
 test.describe('student assignment attachments', () => {
+  test('autosaves a repository link and shows the account used for analysis', async ({ page }, testInfo) => {
+    await page.route('**/api/assignment-docs/pattern-assignment/artifacts/*', async (route) => {
+      const body = route.request().postDataJSON()
+      const requirementId = new URL(route.request().url()).pathname.split('/').at(-1)
+      await route.fulfill({ json: { artifact: {
+        id: 'pattern-repo', assignment_doc_id: 'pattern-doc', student_id: 'pattern-student',
+        requirement_id: requirementId, type: 'repo_link', url: body.url, storage_path: null,
+        validation_status: 'valid', validation_message: null,
+        metadata_json: body.use_repository_owner
+          ? { github_login: 'student-example', github_login_selection: 'repository_owner' }
+          : { github_login: body.github_login },
+      } } })
+    })
+    await page.goto('/pattern-lab?role=student&fixture=assignment-attachments')
+    await expect(page.locator('[data-pattern-lab-ready=true]')).toBeVisible()
+    await expect(page.locator('html')).toHaveClass(testInfo.project.metadata.theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/)
+    await page.evaluate(() => document.fonts.ready)
+    const example = page.locator('#student-assignment-attachments')
+    await expect(example.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
+    const repoUrl = example.getByRole('textbox', { name: 'Repository URL' })
+    const request = page.waitForRequest('**/api/assignment-docs/pattern-assignment/artifacts/*')
+    await repoUrl.fill('https://github.com/student-example/game')
+    expect((await request).postDataJSON()).toEqual({
+      url: 'https://github.com/student-example/game', use_repository_owner: true,
+    })
+    await expect(example.getByText('2 of 3 added')).toBeVisible()
+    await expect(example.getByText('student-example', { exact: true })).toBeVisible()
+    await testInfo.attach('student-repo-autosaved', {
+      body: await example.screenshot({ path: testInfo.outputPath('student-repo-autosaved.png'), animations: 'disabled' }),
+      contentType: 'image/png',
+    })
+    await example.getByRole('button', { name: 'Change GitHub account' }).click()
+    await expect(example.getByRole('textbox', { name: 'GitHub username' })).toHaveValue('student-example')
+    await testInfo.attach('student-repo-account-override', {
+      body: await example.screenshot({ path: testInfo.outputPath('student-repo-account-override.png'), animations: 'disabled' }),
+      contentType: 'image/png',
+    })
+    await example.getByRole('textbox', { name: 'GitHub username' }).fill('student-work')
+    const override = page.waitForRequest('**/api/assignment-docs/pattern-assignment/artifacts/*')
+    await example.getByRole('button', { name: 'Submit' }).click()
+    expect((await override).postDataJSON()).toMatchObject({ github_login: 'student-work' })
+    await expect(example.getByText('2 attachments saved.')).toBeVisible()
+  })
+
   test('shows one confirmation for all missing attachments', async ({ page }, testInfo) => {
     await openPatternLab(page, testInfo, 'student')
     const example = page.locator('#student-assignment-attachments')

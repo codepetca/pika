@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { StudentAssignmentSubmissionChecklist } from '@/components/StudentAssignmentSubmissionChecklist'
+import { useRef, useState } from 'react'
+import { StudentAssignmentSubmissionChecklist, type StudentAssignmentSubmissionChecklistHandle } from '@/components/StudentAssignmentSubmissionChecklist'
 import { Button, Card, ConfirmDialog } from '@/ui'
 import type { AssignmentSubmissionArtifact, AssignmentSubmissionRequirement } from '@/types'
 
@@ -32,7 +32,9 @@ const ARTIFACTS: AssignmentSubmissionArtifact[] = [{
 }]
 
 /** Production attachment and dialog owners with fixed local data and no API writes. */
-export function StudentAssignmentAttachmentsPattern() {
+export function StudentAssignmentAttachmentsPattern({ editable = false }: { editable?: boolean }) {
+  const checklistRef = useRef<StudentAssignmentSubmissionChecklistHandle>(null)
+  const [artifacts, setArtifacts] = useState(ARTIFACTS)
   const [confirmationOpen, setConfirmationOpen] = useState(false)
   const [result, setResult] = useState('Example only—nothing is submitted.')
 
@@ -45,17 +47,29 @@ export function StudentAssignmentAttachmentsPattern() {
         </p>
         <div className="mt-4">
           <StudentAssignmentSubmissionChecklist
+            ref={checklistRef}
             assignmentId="pattern-assignment"
             requirements={REQUIREMENTS}
-            artifacts={ARTIFACTS}
+            artifacts={artifacts}
             githubIdentity={null}
-            disabled
-            onArtifactsChange={() => undefined}
+            disabled={!editable}
+            onArtifactsChange={setArtifacts}
             onError={setResult}
           />
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button type="button" size="sm" onClick={() => setConfirmationOpen(true)}>Submit</Button>
+          <Button type="button" size="sm" onClick={async () => {
+            if (editable) {
+              try {
+                const saved = await checklistRef.current?.savePendingArtifacts()
+                setResult(`${saved?.length ?? 0} attachments saved.`)
+              } catch {
+                setResult('Attachment save failed.')
+              }
+            } else {
+              setConfirmationOpen(true)
+            }
+          }}>Submit</Button>
           <span role="status" className="text-xs text-text-muted">{result}</span>
         </div>
       </Card>
