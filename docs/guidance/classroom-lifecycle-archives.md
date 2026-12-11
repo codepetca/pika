@@ -137,6 +137,11 @@ The resource inventory currently contains 40 tables. `CLASSROOM_RELATIONAL_RESOU
 selection path, all restore dependencies, privacy classes, and Gradex disposition for each table.
 Rows export and restore parent-first; destructive cleanup runs in exact reverse order.
 
+Issued paper Test forms contain the teacher key, the printed question order and the page
+coordinates for each booklet. Migration 339 keeps these records private. A classroom with
+issued forms can be archived in place and reopened. Cold compaction returns a conflict for
+that classroom because version 2 archive bundles omit the paper records.
+
 Shared account tables are not classroom-owned and must not be restored from an archive. Actor
 snapshots may contain the user id, role, email, and student profile identity fields needed for
 reconciliation. They must never contain password hashes, sessions, verification codes, WorkOS ids,
