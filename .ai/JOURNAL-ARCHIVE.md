@@ -54797,3 +54797,8 @@ Implemented bounded grading-history reads/failure retry, legacy Daily Log CAS, t
 ## 2026-11-19 School location picker
 
 Added the attendance school location picker and Custom fallback, retaining room poster and undo behavior. Integration contract coordinated with Bara; verification recorded in the task handoff.
+
+<!-- pika-session-log-archive-batch:27f90ad59204f8480179c18a4235047a8a247f588f0b2d962a9ffa1bdbb63cba -->
+## 2026-11-23 — Calendar announcements use red-orange
+
+Applied the owner-approved red-orange palette to the shared Calendar announcement tokens in both themes. The existing megaphone inherits the title color, and scheduled grid announcements retain their outline. Updated Pattern Lab and the Calendar identity guidance. The existing semantic contrast contract covers default and hover colors.

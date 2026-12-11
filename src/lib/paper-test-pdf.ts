@@ -34,7 +34,7 @@ const TOKEN = /^[A-Za-z0-9_-]{1,12}$/
 
 type Fonts = { regular: PDFFont; bold: PDFFont; italic: PDFFont; boldItalic: PDFFont; mono: PDFFont }
 type Span = { text: string; font: keyof Fonts }
-type Line = { text: string; font: keyof Fonts; size: number; indent: number; spans?: Span[]; preserve?: boolean }
+type Line = { context?: string; optionLabel?: string; text: string; font: keyof Fonts; size: number; indent: number; spans?: Span[]; preserve?: boolean }
 
 function validate(input: PaperTestPrintInput) {
   if (!TOKEN.test(input.formId) || !input.bookletIds.length || input.bookletIds.some(id => !TOKEN.test(id))) throw new PaperTestPrintError('Form and booklet codes must be 1-12 letters, digits, underscores or hyphens')
@@ -124,8 +124,8 @@ function checkedWidth(font: PDFFont, value: string, size: number, context: strin
   return font.widthOfTextAtSize(value, size)
 }
 
-function wrap(line: Line, fonts: Fonts, context: string): Line[] {
-  const max = RIGHT - LEFT - line.indent
+function wrap(line: Line, fonts: Fonts, context: string, availableWidth: number): Line[] {
+  const max = availableWidth - line.indent
   const spans = line.spans ?? [{ text: line.text, font: line.font }]
   if (line.preserve) {
     const total = spans.reduce((sum, span) => sum + checkedWidth(fonts[span.font], span.text, line.size, context), 0)
@@ -170,6 +170,8 @@ function wrap(line: Line, fonts: Fonts, context: string): Line[] {
   }
   flush()
   if (!result.length) result.push({ ...line, spans: [] })
+  // The option label belongs to its first physical line.
+  for (const continuation of result.slice(1)) continuation.optionLabel = undefined
   return result
 }
 
@@ -185,6 +187,182 @@ async function fontsFor(pdf: PDFDocument): Promise<Fonts> {
 
 function text(page: PDFPage, value: string, x: number, y: number, font: PDFFont, size = 10) {
   try { page.drawText(value, { x, y, size, font, color: BLACK }) } catch { throw new PaperTestPrintError('Content contains characters unsupported by the printable font') }
+}
+
+const BODY_WIDTH = RIGHT - LEFT
+const COLUMN_GAP = 24
+const COLUMN_WIDTH = (BODY_WIDTH - COLUMN_GAP) / 2
+const PAGE_TOP = HEIGHT - 50
+const PAGE_BOTTOM = 55
+const QUESTION_GAP = 10
+const SECTION_HEIGHT = 17
+
+function contentLines(source: string, context: string): Line[] {
+  try {
+    return markdownLines(source).map(line => ({ ...line, context }))
+  } catch (error) {
+    if (error instanceof PaperTestPrintError) throw new PaperTestPrintError(`${context}: ${error.message}`)
+    throw error
+  }
+}
+
+function questionLines(question: PaperTestPrintInput['questions'][number], number: number): Line[] {
+  const context = `Question ${number}`
+  const lines: Line[] = [
+    { text: `${number}. (${question.points} ${question.points === 1 ? 'mark' : 'marks'})`, font: 'bold', size: 11, indent: 0 },
+    ...contentLines(question.text, context),
+  ]
+  if (question.questionType === 'multiple_choice') {
+    question.options.forEach((option, index) => {
+      const letter = String.fromCharCode(65 + index)
+      const optionLines = contentLines(option, `${context}, option ${letter}`)
+      for (const [i, line] of optionLines.entries()) {
+        lines.push({ ...line, indent: line.indent + 26, optionLabel: i === 0 ? letter : undefined })
+      }
+    })
+  }
+  return lines
+}
+
+type ColumnQuestion = { lines: Line[]; height: number }
+
+// Pack the longest ordered prefix that fits on this page, then balance that
+// prefix so the next full-width section can start below both columns.
+function splitColumns(blocks: ColumnQuestion[], start: number, available: number) {
+  let middle = start
+  let leftHeight = 0
+  while (middle < blocks.length && leftHeight + blocks[middle].height <= available) {
+    leftHeight += blocks[middle].height
+    middle++
+  }
+  let end = middle
+  let rightHeight = 0
+  while (end < blocks.length && rightHeight + blocks[end].height <= available) {
+    rightHeight += blocks[end].height
+    end++
+  }
+  while (middle > start + 1) {
+    const transfer = blocks[middle - 1].height
+    if (rightHeight + transfer >= leftHeight) break
+    middle--
+    leftHeight -= transfer
+    rightHeight += transfer
+  }
+  return { middle, end, height: Math.max(leftHeight, rightHeight) }
+}
+
+async function renderQuestionBooklet(input: PaperTestPrintInput): Promise<PDFDocument> {
+  const pdf = await PDFDocument.create()
+  const fonts = await fontsFor(pdf)
+  let page = pdf.addPage([WIDTH, HEIGHT])
+  let y = PAGE_TOP
+  let heading: string | undefined
+  const nextPage = () => {
+    page = pdf.addPage([WIDTH, HEIGHT])
+    y = PAGE_TOP
+  }
+  const draw = (line: Line, left: number, baseline: number) => {
+    if (line.optionLabel) text(page, `${line.optionLabel}.`, left + 10, baseline, fonts.bold, 10)
+    let x = left + line.indent
+    for (const span of line.spans ?? [{ text: line.text, font: line.font }]) {
+      text(page, span.text, x, baseline, fonts[span.font], line.size)
+      x += fonts[span.font].widthOfTextAtSize(span.text, line.size)
+    }
+  }
+  const fit = (lines: Line[], width: number, context: string) =>
+    lines.flatMap(line => wrap(line, fonts, line.context ?? context, width))
+  const writeFull = (lines: Line[], number?: number) => {
+    for (const line of lines) {
+      if (y < PAGE_BOTTOM) {
+        nextPage()
+        if (number !== undefined) {
+          text(page, `Question ${number} (continued)`, LEFT, y, fonts.bold, 10)
+          y -= 18
+        }
+      }
+      draw(line, LEFT, y)
+      y -= line.size + 4
+    }
+  }
+  const beginSection = (bodyHeight: number) => {
+    if (y - bodyHeight - (heading ? SECTION_HEIGHT : 0) < PAGE_BOTTOM) nextPage()
+    if (heading) {
+      text(page, heading, LEFT, y, fonts.bold, 13)
+      y -= SECTION_HEIGHT
+      heading = undefined
+    }
+  }
+
+  const pending: ColumnQuestion[] = []
+  const flushColumns = () => {
+    let start = 0
+    while (start < pending.length) {
+      beginSection(pending[start].height)
+      const { middle, end, height } = splitColumns(pending, start, y - PAGE_BOTTOM)
+      let baseline = y
+      for (let i = start; i < end; i++) {
+        if (i === middle) baseline = y
+        const left = i < middle ? LEFT : LEFT + COLUMN_WIDTH + COLUMN_GAP
+        for (const line of pending[i].lines) {
+          draw(line, left, baseline)
+          baseline -= line.size + 4
+        }
+        baseline -= QUESTION_GAP
+      }
+      y -= height
+      start = end
+    }
+    pending.length = 0
+  }
+
+  writeFull(fit([{ text: input.title, font: 'bold', size: 16, indent: 0 },
+    { text: `Form ${input.formId} - Questions`, font: 'regular', size: 10, indent: 0 },
+    { text: '', font: 'regular', size: 10, indent: 0 }], BODY_WIDTH, 'Test title'))
+
+  let previousType: PaperTestPrintInput['questions'][number]['questionType'] | undefined
+  input.questions.forEach((question, i) => {
+    if (previousType !== question.questionType) {
+      flushColumns()
+      heading = question.questionType === 'multiple_choice' ? 'Multiple choice' : 'Written response'
+      previousType = question.questionType
+    }
+    const context = `Question ${i + 1}`
+    const lines = questionLines(question, i + 1)
+    if (question.questionType === 'multiple_choice') {
+      // Wide source lines need the whole booklet width to preserve indentation.
+      const needsFullWidth = lines.some(line => {
+        const code = line.preserve ? [{ font: line.font, text: line.text }] : line.spans ?? []
+        return code.some(span => span.font === 'mono' &&
+          checkedWidth(fonts.mono, span.text, line.size, line.context ?? context) > COLUMN_WIDTH - line.indent)
+      })
+      if (!needsFullWidth) {
+        const narrow = fit(lines, COLUMN_WIDTH, context)
+        const height = narrow.reduce((sum, line) => sum + line.size + 4, QUESTION_GAP)
+        // Use the space under the title for a first question that would
+        // otherwise displace the entire section to the next page.
+        const startHeight = i === 0 ? y : PAGE_TOP
+        if (height <= startHeight - PAGE_BOTTOM - SECTION_HEIGHT) {
+          pending.push({ lines: narrow, height })
+          return
+        }
+      }
+    }
+    flushColumns()
+    beginSection(40)
+    writeFull(fit(lines, BODY_WIDTH, context), i + 1)
+    y -= QUESTION_GAP
+  })
+  flushColumns()
+  for (const reference of input.references ?? []) {
+    if (!reference.title.trim()) throw new PaperTestPrintError('Reference title is required')
+    const context = `Reference ${reference.title}`
+    beginSection(40)
+    writeFull(fit([{ text: `Reference: ${reference.title}`, font: 'bold', size: 13, indent: 0 },
+      ...contentLines(reference.content, context)], BODY_WIDTH, context))
+    y -= QUESTION_GAP
+  }
+  pdf.getPages().forEach((sheet, i) => text(sheet, `Form ${input.formId} - Questions - Page ${i + 1} of ${pdf.getPageCount()}`, LEFT, 30, fonts.regular, 9))
+  return pdf
 }
 
 export interface PaperAnswerPageMap {
@@ -212,75 +390,7 @@ export async function generatePaperTestPdfs(input: PaperTestPrintInput): Promise
     }
   })
   if (layouts.length * input.bookletIds.length > 520) throw new PaperTestPrintError('This batch exceeds the answer-page print limit')
-  const questions = await PDFDocument.create()
-  const qFonts = await fontsFor(questions)
-  let qPage = questions.addPage([WIDTH, HEIGHT])
-  let y = HEIGHT - 50
-  let continuedQuestion: number | undefined
-  const nextPage = () => {
-    qPage = questions.addPage([WIDTH, HEIGHT])
-    y = HEIGHT - 50
-    if (continuedQuestion !== undefined) {
-      text(qPage, `Question ${continuedQuestion} (continued)`, LEFT, y, qFonts.bold, 10)
-      y -= 18
-    }
-  }
-  const write = (lines: Line[], context = 'Test title') => {
-    for (const line of lines.flatMap(item => wrap(item, qFonts, context))) {
-      if (y < 55) nextPage()
-      let x = LEFT + line.indent
-      for (const span of line.spans ?? [{ text: line.text, font: line.font }]) {
-        text(qPage, span.text, x, y, qFonts[span.font], line.size)
-        x += qFonts[span.font].widthOfTextAtSize(span.text, line.size)
-      }
-      y -= line.size + 4
-    }
-  }
-  write([{ text: input.title, font: 'bold', size: 16, indent: 0 }, { text: `Form ${input.formId} - Questions`, font: 'regular', size: 10, indent: 0 }, { text: '', font: 'regular', size: 10, indent: 0 }])
-  let previousType: PaperTestPrintInput['questions'][number]['questionType'] | undefined
-  input.questions.forEach((q, index) => {
-    if (q.questionType !== previousType) {
-      if (y < 110) nextPage()
-      write([{ text: q.questionType === 'multiple_choice' ? 'Multiple choice' : 'Written response', font: 'bold', size: 13, indent: 0 }])
-      previousType = q.questionType
-    }
-    if (y < 95) nextPage()
-    continuedQuestion = index + 1
-    try {
-      write([{ text: `${index + 1}. (${q.points} ${q.points === 1 ? 'mark' : 'marks'})`, font: 'bold', size: 11, indent: 0 }, ...markdownLines(q.text)], `Question ${index + 1}`)
-    } catch (error) {
-      if (error instanceof PaperTestPrintError && !error.message.startsWith(`Question ${index + 1}:`)) throw new PaperTestPrintError(`Question ${index + 1}: ${error.message}`)
-      throw error
-    }
-    if (q.questionType === 'multiple_choice') q.options.forEach((option, i) => {
-      if (y < 80) nextPage()
-      const letter = String.fromCharCode(65 + i)
-      const context = `Question ${index + 1}, option ${letter}`
-      try {
-        // Keep the label outside the content so every source line shares an origin.
-        const lines = markdownLines(option).map(line => ({ ...line, indent: line.indent + 26 }))
-        text(qPage, `${letter}.`, LEFT + 10, y, qFonts.bold, 10)
-        write(lines, context)
-      } catch (error) {
-        if (error instanceof PaperTestPrintError && !error.message.startsWith(`${context}:`)) throw new PaperTestPrintError(`${context}: ${error.message}`)
-        throw error
-      }
-    })
-    continuedQuestion = undefined
-    y -= 10
-  })
-  for (const reference of input.references ?? []) {
-    if (!reference.title.trim()) throw new PaperTestPrintError('Reference title is required')
-    const context = `Reference ${reference.title}`
-    try {
-      write([{ text: `Reference: ${reference.title}`, font: 'bold', size: 13, indent: 0 }, ...markdownLines(reference.content)], context)
-    } catch (error) {
-      if (error instanceof PaperTestPrintError && !error.message.startsWith(`${context}:`)) throw new PaperTestPrintError(`${context}: ${error.message}`)
-      throw error
-    }
-    y -= 10
-  }
-  questions.getPages().forEach((page, index) => text(page, `Form ${input.formId} - Questions - Page ${index + 1} of ${questions.getPageCount()}`, LEFT, 30, qFonts.regular, 9))
+  const questions = await renderQuestionBooklet(input)
   const answer = await PDFDocument.create()
   const prefs = answer.catalog.getOrCreateViewerPreferences()
   prefs.setDuplex(Duplex.Simplex)

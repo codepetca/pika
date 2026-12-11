@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PDFDocument, Duplex, PrintScaling } from 'pdf-lib'
+import { PDFDocument, Duplex, PrintScaling, StandardFonts } from 'pdf-lib'
 import { extractText } from 'pdfnative'
 import { generatePaperTestPdfs, PaperTestPrintError, type PaperTestPrintInput } from '@/lib/paper-test-pdf'
 
@@ -98,6 +98,70 @@ describe('paper test printing', () => {
       await expect(generatePaperTestPdfs({ ...input, references: [{ title: 'Dataset', content: `See [data](${target}).` }] }))
         .rejects.toThrow(/Reference Dataset:.*link/i)
     }
+  })
+
+  it('flows short multiple-choice questions down the left column, then the right, keeping options with each question', async () => {
+    const questions: PaperTestPrintInput['questions'] = Array.from({ length: 24 }, (_, index) => {
+      const tag = String(index + 1).padStart(2, '0')
+      return { id: `mc-${tag}`, questionType: 'multiple_choice', text: `Prompt${tag}`, options: [`Opt${tag}A`, `Opt${tag}B`], points: 1 }
+    })
+    const { questionsPdf } = await generatePaperTestPdfs({ ...input, questions })
+    const pages = extractText(questionsPdf, { includeRuns: true })
+    const runs = pages.flatMap((page, pageIndex) => (page.runs ?? []).map(run => ({ ...run, pageIndex })))
+    const position = (label: string) => {
+      const hits = runs.filter(run => run.text.includes(label))
+      expect(hits, label).toHaveLength(1)
+      return hits[0]
+    }
+    const measurePdf = await PDFDocument.create()
+    const regularFont = await measurePdf.embedFont(StandardFonts.Helvetica)
+    const first = position('Prompt01')
+    const samePage = questions.map((_, i) => position(`Prompt${String(i + 1).padStart(2, '0')}`)).filter(run => run.pageIndex === first.pageIndex)
+    const left = samePage.filter(run => run.x < 290)
+    const right = samePage.filter(run => run.x > 310)
+    expect(left.length).toBeGreaterThan(1)
+    expect(right.length).toBeGreaterThan(1)
+    expect(samePage).toEqual([...left, ...right])
+    for (const [i] of questions.entries()) {
+      const tag = String(i + 1).padStart(2, '0')
+      const prompt = position(`Prompt${tag}`)
+      for (const option of [`Opt${tag}A`, `Opt${tag}B`]) {
+        const run = position(option)
+        expect(run.pageIndex).toBe(prompt.pageIndex)
+        expect(Math.abs(run.x - prompt.x)).toBeLessThan(40)
+        expect(run.y).toBeLessThan(prompt.y)
+        expect(run.x).toBeGreaterThanOrEqual(45)
+        const textEnd = run.x + regularFont.widthOfTextAtSize(run.text, run.fontSize)
+        expect(textEnd).toBeLessThanOrEqual(567)
+        if (prompt.x < 290) expect(textEnd).toBeLessThan(310)
+        else expect(run.x).toBeGreaterThan(310)
+      }
+    }
+  })
+
+  it('preserves mixed section order and a wide code block without breaking its source line', async () => {
+    const code = 'x'.repeat(75)
+    const questions: PaperTestPrintInput['questions'] = [
+      { id: 'a', questionType: 'multiple_choice', text: 'BeforeWide', options: ['FirstOption', 'SecondOption'], points: 1 },
+      { id: 'b', questionType: 'multiple_choice', text: `WideCode\n\n\`\`\`python\nif True:\n    ${code}\n\`\`\``, options: ['WideOptionA', 'WideOptionB'], points: 1 },
+      { id: 'c', questionType: 'open_response', text: 'WrittenMarker', options: [], points: 5 },
+      { id: 'd', questionType: 'multiple_choice', text: 'AfterWritten', options: ['AfterA', 'AfterB'], points: 1 },
+    ]
+    const { questionsPdf } = await generatePaperTestPdfs({ ...input, questions })
+    const pages = extractText(questionsPdf, { includeRuns: true })
+    const runs = pages.flatMap((page, pageIndex) => (page.runs ?? []).map(run => ({ ...run, pageIndex })))
+    const source = runs.find(run => run.text === `    ${code}`)
+    const opening = runs.find(run => run.text === 'if True:')
+    expect(source, 'full wide code line').toBeDefined()
+    expect(opening).toBeDefined()
+    expect(source!.pageIndex).toBe(opening!.pageIndex)
+    expect(source!.x).toBe(opening!.x)
+    expect(source!.fontName).toMatch(/^Courier/)
+    const all = pages.map(page => page.text).join('\n')
+    expect(all.indexOf('BeforeWide')).toBeLessThan(all.indexOf('WideCode'))
+    expect(all.indexOf('WideCode')).toBeLessThan(all.indexOf('WrittenMarker'))
+    expect(all.indexOf('WrittenMarker')).toBeLessThan(all.indexOf('AfterWritten'))
+    for (const page of pages) expect(page.text).toContain('Form abc123 - Questions - Page')
   })
 
   it('rejects duplicate booklet codes and unsupported content', async () => {
