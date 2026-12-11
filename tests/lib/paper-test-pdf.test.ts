@@ -50,7 +50,7 @@ describe('paper test printing', () => {
     expect(text).toMatch(/ {4}print\("hi"\)/)
     expect(text).toContain('a*b')
     expect(text).toContain('a label')
-    expect(text).not.toContain('https://example.com')
+    expect(text).toContain('a label (https://example.com/)')
     expect(pages[0].runs?.some(run => run.text === 'bold' && /Helvetica-Bold/.test(run.fontName))).toBe(true)
     const pdf = await PDFDocument.load(result.answerBookletsPdf)
     const prefs = pdf.catalog.getOrCreateViewerPreferences()
@@ -75,6 +75,29 @@ describe('paper test printing', () => {
     await expect(generatePaperTestPdfs({ ...input, questions: [{ ...input.questions[0], options: ['OK', 'Hi 🐱'] }] })).rejects.toThrow(/Question 1, option B:.*🐱/)
     await expect(generatePaperTestPdfs({ ...input, references: [{ title: 'Rules', content: 'Hi 🐱' }] })).rejects.toThrow(/Reference Rules:.*🐱/)
     await expect(generatePaperTestPdfs({ ...input, questions: [{ ...input.questions[0], text: '```python\n' + 'x'.repeat(200) + '\n```' }] })).rejects.toThrow(/Question 1: code line is too long/)
+  })
+
+  it('keeps the label outside all lines of a Python answer option', async () => {
+    const result = await generatePaperTestPdfs({ ...input, questions: [{
+      ...input.questions[0], options: ['~~~python\nif True:\n  pass\nprint(1)\n~~~', 'None'],
+    }] })
+    const runs = extractText(result.questionsPdf, { includeRuns: true })[0].runs!
+    const opening = runs.find(run => run.text === 'if True:')!
+    const body = runs.find(run => run.text === '  pass')!
+    const following = runs.find(run => run.text === 'print(1)')!
+    const label = runs.find(run => run.text === 'A.')!
+    expect(opening.x).toBe(following.x)
+    expect(body.x).toBe(opening.x)
+    expect([body, opening, following].every(run => run.fontName.startsWith('Courier'))).toBe(true)
+    expect(label.x).toBeLessThan(opening.x)
+    expect(label.y).toBe(opening.y)
+  })
+
+  it('identifies a link that cannot be carried onto paper without changing the destination', async () => {
+    for (const target of ['/classroom/data', 'javascript:void', 'https://user:pass@example.com/data']) {
+      await expect(generatePaperTestPdfs({ ...input, references: [{ title: 'Dataset', content: `See [data](${target}).` }] }))
+        .rejects.toThrow(/Reference Dataset:.*link/i)
+    }
   })
 
   it('rejects duplicate booklet codes and unsupported content', async () => {

@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, Duplex, PrintScaling, rgb as pdfRgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { renderCode128 } from 'pdfnative'
 import { findNextInlineToken, parseLimitedMarkdownBlocks } from '@/lib/limited-markdown'
+import { isSafeLinkHref } from '@/lib/tiptap-content'
 
 /** Only student-visible content belongs in this contract. */
 export interface PaperTestPrintInput {
@@ -64,8 +65,14 @@ function inlineSpans(value: string, bold = false, italic = false, depth = 0): Sp
     if (token.index) spans.push({ text: rest.slice(0, token.index), font: style })
     if (token.type === 'image') throw new PaperTestPrintError('Images cannot be printed yet')
     if (token.type === 'code') spans.push({ text: token.match[1], font: 'mono' })
-    else if (token.type === 'link') spans.push({ text: token.match[1], font: style })
-    else spans.push(...inlineSpans(token.match[1], bold || token.type === 'bold', italic || token.type === 'italic', depth + 1))
+    else if (token.type === 'link') {
+      const target = token.match[2].trim()
+      if (!isSafeLinkHref(target)) throw new PaperTestPrintError('This link needs a full web or email address to appear on paper')
+      const destination = new URL(target)
+      if (destination.username || destination.password) throw new PaperTestPrintError('Use a link without embedded credentials')
+      const label = token.match[1]
+      spans.push({ text: label === target ? target : `${label} (${destination.href})`, font: style })
+    } else spans.push(...inlineSpans(token.match[1], bold || token.type === 'bold', italic || token.type === 'italic', depth + 1))
     rest = rest.slice(token.index + token.match[0].length)
   }
   return spans
@@ -247,10 +254,12 @@ export async function generatePaperTestPdfs(input: PaperTestPrintInput): Promise
     }
     if (q.questionType === 'multiple_choice') q.options.forEach((option, i) => {
       if (y < 80) nextPage()
-      const context = `Question ${index + 1}, option ${String.fromCharCode(65 + i)}`
+      const letter = String.fromCharCode(65 + i)
+      const context = `Question ${index + 1}, option ${letter}`
       try {
-        const lines = markdownLines(option).map(line => ({ ...line, indent: line.indent + 12 }))
-        lines[0] = { ...lines[0], spans: [{ text: `${String.fromCharCode(65 + i)}. `, font: 'bold' }, ...(lines[0].spans ?? [{ text: lines[0].text, font: lines[0].font }])] }
+        // Keep the label outside the content so every source line shares an origin.
+        const lines = markdownLines(option).map(line => ({ ...line, indent: line.indent + 26 }))
+        text(qPage, `${letter}.`, LEFT + 10, y, qFonts.bold, 10)
         write(lines, context)
       } catch (error) {
         if (error instanceof PaperTestPrintError && !error.message.startsWith(`${context}:`)) throw new PaperTestPrintError(`${context}: ${error.message}`)
