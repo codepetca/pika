@@ -13,6 +13,7 @@ import type {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
+  window.sessionStorage.clear()
 })
 
 function requirement(
@@ -140,6 +141,25 @@ describe('StudentAssignmentSubmissionChecklist', () => {
       '/api/assignment-docs/assignment-1/artifacts/req-link',
       expect.objectContaining({ body: JSON.stringify({ url: saved.url, github_login: 'updated-user', save_github_login: true }) }),
     )
+  })
+
+  it('keeps an explicit attachment account on a URL edit without changing the profile account', async () => {
+    const url = 'https://github.com/team/new-repo'
+    const saved = artifact({ type: 'repo_link', metadata_json: { github_login: 'team-account' } })
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ artifact: { ...saved, url } }) }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<StudentAssignmentSubmissionChecklist
+      assignmentId="assignment-1" requirements={[requirement({ type: 'repo_link' })]} artifacts={[saved]}
+      githubIdentity={{ github_id: 1234, github_login: 'profile-account' }}
+      onArtifactsChange={vi.fn()} onError={vi.fn()}
+    />)
+    const input = screen.getByLabelText('Repository URL')
+    fireEvent.change(input, { target: { value: url } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/assignment-docs/assignment-1/artifacts/req-link',
+      expect.objectContaining({ body: JSON.stringify({ url, github_login: 'team-account', save_github_login: false }) }),
+    ))
   })
 
   it('shows policy warning results as needs review without removing the saved URL', () => {
@@ -319,6 +339,7 @@ describe('StudentAssignmentSubmissionChecklist', () => {
       await expect(ref.current!.savePendingArtifacts()).rejects.toThrow('Enter a valid GitHub username for your repository.')
     })
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid GitHub username')
+    expect(screen.getByLabelText('GitHub username')).toHaveAttribute('aria-invalid', 'true')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -351,6 +372,76 @@ describe('StudentAssignmentSubmissionChecklist', () => {
     })
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(onArtifactsChange).toHaveBeenLastCalledWith([latest])
+  })
+
+  it('restores the latest link when returning to an assignment before its first save resolves', async () => {
+    const earlier = artifact({ url: 'https://example.com/earlier' })
+    const latest = artifact({ url: 'https://example.com/latest' })
+    let finishFirst!: () => void
+    const first = new Promise((resolve) => {
+      finishFirst = () => resolve({ ok: true, json: async () => ({ artifact: earlier }) })
+    })
+    const fetchMock = vi.fn().mockReturnValueOnce(first)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ artifact: latest }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const initialPublish = vi.fn()
+    const props = { assignmentId: 'assignment-1', studentId: 'student-1',
+      requirements: [requirement({})], artifacts: [], githubIdentity: null, onError: vi.fn() }
+    const mounted = render(<StudentAssignmentSubmissionChecklist {...props} onArtifactsChange={initialPublish} />)
+    let input = screen.getByLabelText('URL')
+    fireEvent.change(input, { target: { value: earlier.url } })
+    fireEvent.blur(input)
+    fireEvent.change(input, { target: { value: latest.url } })
+    mounted.unmount()
+    const unrelated = render(<StudentAssignmentSubmissionChecklist
+      {...props} assignmentId="assignment-2" onArtifactsChange={vi.fn()}
+    />)
+    expect(screen.getByLabelText('URL')).toHaveValue('')
+    unrelated.unmount()
+    const ref = createRef<StudentAssignmentSubmissionChecklistHandle>()
+    render(<StudentAssignmentSubmissionChecklist {...props} ref={ref} onArtifactsChange={vi.fn()} />)
+    input = screen.getByLabelText('URL')
+    expect(input).toHaveValue(latest.url)
+    expect(screen.getByText('An unsaved link edit was restored.')).toBeVisible()
+    await act(async () => {
+      const flushing = ref.current!.savePendingArtifacts()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      finishFirst()
+      await expect(flushing).resolves.toEqual([latest])
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(initialPublish).not.toHaveBeenCalled()
+  })
+
+  it.each(['revert', 'clear'])('reasserts the latest link on Submit after an earlier PUT loses its response: %s', async (action) => {
+    const previous = artifact({ url: 'https://example.com/saved' })
+    let failFirst!: () => void
+    const first = new Promise((_resolve, reject) => {
+      failFirst = () => reject(new Error('Response lost after the write'))
+    })
+    const fetchMock = vi.fn()
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ artifact: previous }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const ref = createRef<StudentAssignmentSubmissionChecklistHandle>()
+    render(<StudentAssignmentSubmissionChecklist
+      ref={ref} assignmentId="assignment-1" requirements={[requirement({})]}
+      artifacts={action === 'revert' ? [previous] : []}
+      githubIdentity={null} onArtifactsChange={vi.fn()} onError={vi.fn()}
+    />)
+    const input = screen.getByLabelText('URL')
+    fireEvent.change(input, { target: { value: 'https://example.com/superseded' } })
+    fireEvent.blur(input)
+    fireEvent.change(input, { target: { value: action === 'revert' ? previous.url : '' } })
+    await act(async () => {
+      const flushing = ref.current!.savePendingArtifacts()
+      failFirst()
+      await expect(flushing).resolves.toEqual(action === 'revert' ? [previous] : [])
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][1]).toMatchObject(action === 'revert'
+      ? { method: 'PUT', body: JSON.stringify({ url: previous.url }) }
+      : { method: 'DELETE' })
   })
 
   it('does not publish a save that resolves after the checklist unmounts', async () => {

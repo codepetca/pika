@@ -2049,6 +2049,14 @@ test.describe('student assignment attachments', () => {
     await example.getByRole('button', { name: 'Submit' }).click()
     expect((await override).postDataJSON()).toMatchObject({ github_login: 'student-work' })
     await expect(example.getByText('2 attachments saved.')).toBeVisible()
+    const username = example.getByRole('textbox', { name: 'GitHub username' })
+    await username.fill('-invalid')
+    await expect(username).toHaveAttribute('aria-invalid', 'true')
+    await expect(example.getByRole('alert')).toHaveText('Enter a valid GitHub username for your repository.')
+    await testInfo.attach('student-repo-account-error', {
+      body: await example.screenshot({ path: testInfo.outputPath('student-repo-account-error.png'), animations: 'disabled' }),
+      contentType: 'image/png',
+    })
   })
 
   test('shows one confirmation for all missing attachments', async ({ page }, testInfo) => {

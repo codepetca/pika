@@ -1570,6 +1570,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
         <StudentAssignmentSubmissionChecklist
           ref={submissionChecklistRef}
           assignmentId={assignmentId}
+          studentId={studentIdRef.current}
           requirements={submissionRequirements}
           artifacts={submissionArtifacts}
           githubIdentity={githubIdentity}
