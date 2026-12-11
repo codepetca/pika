@@ -67,7 +67,7 @@ function inlineSpans(value: string, bold = false, italic = false, depth = 0): Sp
     if (token.type === 'code') spans.push({ text: token.match[1], font: 'mono' })
     else if (token.type === 'link') {
       const target = token.match[2].trim()
-      if (!isSafeLinkHref(target)) throw new PaperTestPrintError('This link needs a full web or email address to appear on paper')
+      if (!isSafeLinkHref(target)) throw new PaperTestPrintError('Start this link with https://, http:// or mailto: to print its destination')
       const destination = new URL(target)
       if (destination.username || destination.password) throw new PaperTestPrintError('Use a link without embedded credentials')
       const label = token.match[1]
