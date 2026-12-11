@@ -7,9 +7,10 @@ type Client = ReturnType<typeof getServiceRoleClient>
 
 /** Preserve the existing admission dispatch: contextual owners need not have
  * a global teacher role, while unmatched legacy requests do. */
-export async function authorizePaperTestActor(): Promise<string> {
+export async function authorizePaperTestActor(): Promise<{ actorId: string; actorMode: 'existing' | 'shared' }> {
   const actor = await authorizeSharedTestDetailReadActor()
-  return actor.mode === 'shared' ? actor.user.id : (await requireRole('teacher')).id
+  return actor.mode === 'shared' ? { actorId: actor.user.id, actorMode: 'shared' }
+    : { actorId: (await requireRole('teacher')).id, actorMode: 'existing' }
 }
 
 /** Teacher-only source material. Never send this object to a learner or use it

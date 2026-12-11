@@ -67,6 +67,7 @@ export function PrintTestDialog({ testId, title, initialCopies = 1, onClose }: P
   return (
     <ContentDialog isOpen onClose={onClose} title="Print test" subtitle={title} maxWidth="max-w-md" showFooterClose={false}>
       <div className="space-y-4">
+        <p className="text-sm text-text-muted">Print on Letter paper at actual size. Print one question booklet per student. Print the answer-sheet PDF once, single-sided. Each set has its own code. Text references are included in the question booklet.</p>
         <FormField label="Number of student booklets" error={copiesError || undefined}>
           <Input type="number" min={1} max={100} step={1} value={copies} disabled={busy}
             onChange={event => {
@@ -77,7 +78,6 @@ export function PrintTestDialog({ testId, title, initialCopies = 1, onClose }: P
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <Button onClick={generate} loading={busy} disabled={busy}>{busy ? 'Generating…' : 'Generate PDFs'}</Button>
         {downloads && <div className="flex flex-col items-start gap-2 text-sm">
-          <p className="text-text-muted">Print one question booklet per student. Print the answer-sheet PDF once; each set has its own code.</p>
           <a className="inline-flex min-h-11 items-center text-primary underline hover:text-primary-hover" href={downloads.questions} download={`${filename}${downloads.form ? `-${downloads.form}` : ''}-question-booklet.pdf`}>Download question booklet</a>
           <a className="inline-flex min-h-11 items-center text-primary underline hover:text-primary-hover" href={downloads.answers} download={`${filename}${downloads.form ? `-${downloads.form}` : ''}-answer-sheets.pdf`}>Download answer sheets</a>
         </div>}

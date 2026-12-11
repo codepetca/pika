@@ -196,7 +196,7 @@ for (const [index, name, digest] of [
   [335, '336_workos_email_code_backoff.sql', 'ae156bab70e2e5b716a023a72811ff7ed52ba35f42d7ac7e120570ea64457ef0'],
   [336, '337_teacher_survey_classwork_summary.sql', 'fa76ad63fe9c10b66e6def351dba058d55e4066451644e5153679fe9082d98e7'],
   [337, '338_repolight_late_comment_drafts.sql', 'e1f1899bb1c59150308bb64135157c05c75d15b5fce2a5ea75be26d7814eb314'],
-    [338, '339_paper_test_forms.sql', '864057594e7eabfcdad1c8fa427de72d3ddf5122e61b0f6ec3d2693c4e4fb98e'],
+    [338, '339_paper_test_forms.sql', 'e7e4b086c1a85ceebc8ea5a482e91fb302672a4aa7fdd59d461c7ab88d85a00d'],
 ]) {
   if (paths.length <= index) continue
   assert.equal(paths[index], name, `Unreviewed migration ${index + 1} filename`)

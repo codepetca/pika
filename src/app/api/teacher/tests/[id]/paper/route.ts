@@ -10,13 +10,13 @@ import { paperTestRequestSchema } from '@/lib/validations/paper-test'
 export const dynamic = 'force-dynamic'
 
 export const POST = withErrorHandler('PrintPaperTest', async (request, context) => {
-  const actorId = await authorizePaperTestActor()
+  const actor = await authorizePaperTestActor()
   const { id } = await context.params
   const { testId } = contextualTestDetailQuerySchema.parse({ testId: id })
   const { copies } = paperTestRequestSchema.parse(await readContextualTestOwnerBody(
     request, Date.now() + TEST_OWNER_WORKFLOW_DEADLINE_MS,
   ))
-  const { packet, formId } = await issuePaperTestPacket({ supabase: getServiceRoleClient(), actorId, testId, copies })
+  const { packet, formId } = await issuePaperTestPacket({ supabase: getServiceRoleClient(), ...actor, testId, copies })
   return new NextResponse(new Uint8Array(packet), {
     headers: {
       'Content-Type': 'application/zip',

@@ -14,18 +14,49 @@ create index paper_test_forms_test_idx on private.paper_test_forms (test_id);
 alter table private.paper_test_forms enable row level security;
 revoke all on table private.paper_test_forms from public, anon, authenticated, service_role;
 
+-- Paper forms are not yet included in cold archive exports. Refuse compaction
+-- before source/file work; ordinary hot archive and deletion remain unchanged.
+create function private.paper_test_compaction_guard_v1() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.operation_type = 'compact' and exists (
+    select 1 from private.paper_test_forms f join public.tests t on t.id = f.test_id
+    where t.classroom_id = new.classroom_id
+  ) then
+    raise exception using errcode = '55000', message = 'paper_test_forms_prevent_compaction';
+  end if;
+  return new;
+end;
+$$;
+create trigger paper_test_compaction_guard before insert or update of operation_type
+  on public.classroom_archive_operations for each row execute function private.paper_test_compaction_guard_v1();
+
+-- Also protect existing/in-flight operations and the restore rollback path.
+create function private.paper_test_form_compaction_delete_guard_v1() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if current_setting('pika.classroom_archive_compaction', true) = 'on' then
+    raise exception using errcode = '55000', message = 'paper_test_forms_prevent_compaction';
+  end if;
+  return old;
+end;
+$$;
+create trigger paper_test_form_compaction_delete_guard before delete on private.paper_test_forms
+  for each row execute function private.paper_test_form_compaction_delete_guard_v1();
+revoke all on function private.paper_test_compaction_guard_v1(), private.paper_test_form_compaction_delete_guard_v1() from public, anon, authenticated, service_role;
+
 -- Verify the rendered source at issuance: question edits need not update the
 -- parent timestamp. Keep both portable identities and the actual response FKs.
 create function public.issue_paper_test_form_v1(
   p_actor_id uuid, p_test_id uuid, p_form_code text, p_copies integer,
-  p_source jsonb, p_answer_pages jsonb
+  p_source jsonb, p_answer_pages jsonb, p_actor_mode text
 ) returns text language plpgsql security definer set search_path = '' as $$
 declare
   v_test public.tests%rowtype;
   v_questions jsonb;
   v_question_rows jsonb;
 begin
-  if p_actor_id is null or p_test_id is null or p_form_code is null
+  if p_actor_id is null or p_test_id is null or p_form_code is null or p_actor_mode is null or p_actor_mode not in ('existing', 'shared')
     or p_form_code !~ '^[A-Za-z0-9_-]{12}$' or p_copies is null or p_copies not between 1 and 100
     or jsonb_typeof(p_source) is distinct from 'object'
     or jsonb_typeof(p_answer_pages) is distinct from 'array'
@@ -43,6 +74,11 @@ begin
   if not found then
     raise exception using errcode = 'PT403', message = 'Test unavailable';
   end if;
+  -- Legacy access requires the current role at the write boundary, locked
+  -- against role revocation until issuance commits. Shared owners are bound
+  -- by their classroom relationship, not the global account role.
+  perform 1 from public.users where id = p_actor_id and (p_actor_mode = 'shared' or role = 'teacher') for share;
+  if not found then raise exception using errcode = 'PT403', message = 'Test unavailable'; end if;
   if v_test.status = 'draft'
     or v_test.id::text is distinct from (p_source->>'testId')
     or v_test.classroom_id::text is distinct from (p_source->>'classroomId')
@@ -71,5 +107,5 @@ begin
   return p_form_code;
 end;
 $$;
-revoke all on function public.issue_paper_test_form_v1(uuid, uuid, text, integer, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function public.issue_paper_test_form_v1(uuid, uuid, text, integer, jsonb, jsonb) to service_role;
+revoke all on function public.issue_paper_test_form_v1(uuid, uuid, text, integer, jsonb, jsonb, text) from public, anon, authenticated;
+grant execute on function public.issue_paper_test_form_v1(uuid, uuid, text, integer, jsonb, jsonb, text) to service_role;

@@ -1,5 +1,6 @@
-import { PDFDocument, StandardFonts, rgb as pdfRgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { PDFDocument, StandardFonts, Duplex, PrintScaling, rgb as pdfRgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { renderCode128 } from 'pdfnative'
+import { findNextInlineToken, parseLimitedMarkdownBlocks } from '@/lib/limited-markdown'
 
 /** Only student-visible content belongs in this contract. */
 export interface PaperTestPrintInput {
@@ -30,8 +31,9 @@ export class PaperTestPrintError extends Error {
 const BUBBLE_DIAMETER = 12
 const TOKEN = /^[A-Za-z0-9_-]{1,12}$/
 
-type Fonts = { regular: PDFFont; bold: PDFFont; mono: PDFFont }
-type Line = { text: string; font: keyof Fonts; size: number; indent: number }
+type Fonts = { regular: PDFFont; bold: PDFFont; italic: PDFFont; boldItalic: PDFFont; mono: PDFFont }
+type Span = { text: string; font: keyof Fonts }
+type Line = { text: string; font: keyof Fonts; size: number; indent: number; spans?: Span[]; preserve?: boolean }
 
 function validate(input: PaperTestPrintInput) {
   if (!TOKEN.test(input.formId) || !input.bookletIds.length || input.bookletIds.some(id => !TOKEN.test(id))) throw new PaperTestPrintError('Form and booklet codes must be 1-12 letters, digits, underscores or hyphens')
@@ -50,57 +52,128 @@ function validate(input: PaperTestPrintInput) {
   }
 }
 
-// Supported Markdown is intentionally bounded: preserve code verbatim and reject
-// constructs we cannot faithfully print instead of silently dropping content.
-function markdownLines(source: string): Line[] {
-  const out: Line[] = []
-  let fenced = false
-  for (const raw of source.replace(/\r\n?/g, '\n').split('\n')) {
-    if (/^\s*```/.test(raw)) { fenced = !fenced; continue }
-    if (fenced) { out.push({ text: raw.replace(/\t/g, '    '), font: 'mono', size: 9, indent: 12 }); continue }
-    if (/!\[|\]\(|<\/?(?:div|span|p|img|a|table|script|style|br|strong|em)\b[^>]*>|^\s*\|/i.test(raw.replace(/`[^`]*`/g, ''))) throw new PaperTestPrintError('Images, links, HTML and tables cannot be printed yet')
-    if (/^\s*~~~/.test(raw)) throw new PaperTestPrintError('Unsupported Markdown code fence')
-    const heading = raw.match(/^\s{0,3}#{1,6}\s+(.+)$/)
-    const bullet = raw.match(/^(\s*)([-*+] |\d+\. )(.*)$/)
-    const text = heading ? heading[1] : bullet ? `${bullet[2]}${bullet[3]}` : raw
-    // Inline code and emphasis are represented without delimiters; content stays literal.
-    if ((text.match(/`/g)?.length ?? 0) % 2) throw new PaperTestPrintError('Unclosed inline code')
-    const clean = text.split('`').map((part, index) => index % 2 ? part : part.replace(/\*\*([^*]+)\*\*/g, '$1')).join('')
-    out.push({ text: clean, font: heading ? 'bold' : 'regular', size: heading ? 12 : 10, indent: bullet ? Math.min(bullet[1].length * 4 + 10, 50) : 0 })
+// The same block and inline parser used by the online question preview owns
+// the grammar. Print treats images as unsupported until they can be embedded.
+function inlineSpans(value: string, bold = false, italic = false, depth = 0): Span[] {
+  const spans: Span[] = []
+  const style = bold ? (italic ? 'boldItalic' : 'bold') : (italic ? 'italic' : 'regular')
+  let rest = value.replace(/\t/g, '    ')
+  while (rest) {
+    const token = depth > 6 ? null : findNextInlineToken(rest)
+    if (!token) { spans.push({ text: rest, font: style }); break }
+    if (token.index) spans.push({ text: rest.slice(0, token.index), font: style })
+    if (token.type === 'image') throw new PaperTestPrintError('Images cannot be printed yet')
+    if (token.type === 'code') spans.push({ text: token.match[1], font: 'mono' })
+    else if (token.type === 'link') spans.push({ text: token.match[1], font: style })
+    else spans.push(...inlineSpans(token.match[1], bold || token.type === 'bold', italic || token.type === 'italic', depth + 1))
+    rest = rest.slice(token.index + token.match[0].length)
   }
-  if (fenced) throw new PaperTestPrintError('Unclosed Markdown code fence')
-  return out
+  return spans
 }
 
-function wrap(line: Line, fonts: Fonts): Line[] {
-  const font = fonts[line.font]
-  const max = RIGHT - LEFT - line.indent
-  const result: Line[] = []
-  let rest = line.text
-  // Check encoding up front: pdf-lib's standard fonts reject unsupported glyphs.
-  try { font.encodeText(rest) } catch { throw new PaperTestPrintError('Content contains characters unsupported by the printable font') }
-  if (!rest) return [line]
-  while (rest.length) {
-    let low = 0, high = Math.min(rest.length, 1024)
-    while (low < high) {
-      const mid = Math.ceil((low + high) / 2)
-      if (font.widthOfTextAtSize(rest.slice(0, mid), line.size) <= max) low = mid
-      else high = mid - 1
+function expandCodeTabs(value: string): string {
+  let result = ''
+  let column = 0
+  for (const glyph of value) {
+    if (glyph === '\t') {
+      const count = 8 - column % 8
+      result += ' '.repeat(count)
+      column += count
+    } else {
+      result += glyph
+      column += 1
     }
-    let end = low
-    if (!end) throw new PaperTestPrintError('Content cannot fit on a printable line')
-    if (end < rest.length && line.font !== 'mono') {
-      const space = rest.lastIndexOf(' ', end)
-      if (space > 0) end = space + 1
-    }
-    result.push({ ...line, text: rest.slice(0, end) })
-    rest = rest.slice(end)
   }
   return result
 }
 
+function markdownLines(source: string): Line[] {
+  const lines: Line[] = []
+  const add = (value: string, indent = 0, bold = false, italic = false) => {
+    for (const part of value.split('\n')) {
+      lines.push({ text: part, font: 'regular', size: bold ? 12 : 10, indent, spans: inlineSpans(part, bold, italic) })
+    }
+  }
+  for (const block of parseLimitedMarkdownBlocks(source)) {
+    if (block.type === 'code') {
+      for (const code of block.code.split('\n')) lines.push({ text: expandCodeTabs(code), font: 'mono', size: 9, indent: 12, preserve: true })
+    } else if (block.type === 'heading') add(block.text, 0, true)
+    else if (block.type === 'paragraph') add(block.text)
+    else if (block.type === 'blockquote') add(block.text, 12, false, true)
+    else block.items.forEach((item, index) => add(`${block.type === 'ordered-list' ? `${index + 1}.` : '-'} ${item}`, 12))
+    lines.push({ text: '', font: 'regular', size: 5, indent: 0 })
+  }
+  // The enclosing question/option supplies its own spacing.
+  if (lines.length) lines.pop()
+  return lines
+}
+
+function checkedWidth(font: PDFFont, value: string, size: number, context: string): number {
+  for (const glyph of value) {
+    try { font.encodeText(glyph) } catch {
+      throw new PaperTestPrintError(`${context}: unsupported character ${JSON.stringify(glyph)} (U+${glyph.codePointAt(0)!.toString(16).toUpperCase()})`)
+    }
+  }
+  return font.widthOfTextAtSize(value, size)
+}
+
+function wrap(line: Line, fonts: Fonts, context: string): Line[] {
+  const max = RIGHT - LEFT - line.indent
+  const spans = line.spans ?? [{ text: line.text, font: line.font }]
+  if (line.preserve) {
+    const total = spans.reduce((sum, span) => sum + checkedWidth(fonts[span.font], span.text, line.size, context), 0)
+    if (total > max) {
+      throw new PaperTestPrintError(`${context}: code line is too long to print without changing its meaning`)
+    }
+    return [line]
+  }
+  const result: Line[] = []
+  let current: Span[] = []
+  let width = 0
+  const flush = () => {
+    if (current.length) result.push({ ...line, spans: current })
+    current = []
+    width = 0
+  }
+  const append = (value: string, font: keyof Fonts, pieceWidth: number) => {
+    const last = current[current.length - 1]
+    if (last?.font === font) last.text += value
+    else current.push({ text: value, font })
+    width += pieceWidth
+  }
+  for (const span of spans) {
+    // Keep an inline code span together if it can fit on a fresh line.
+    const pieces = span.font === 'mono' ? [span.text] : (span.text.match(/\s+|\S+/g) ?? [])
+    for (const piece of pieces) {
+      const pieceWidth = checkedWidth(fonts[span.font], piece, line.size, context)
+      const whitespace = /^\s+$/.test(piece) && span.font !== 'mono'
+      if (width + pieceWidth > max && current.length) flush()
+      if (whitespace && !current.length) continue
+      if (pieceWidth <= max) {
+        append(piece, span.font, pieceWidth)
+        continue
+      }
+      // A single oversized word or inline token cannot fit intact.
+      for (const glyph of piece) {
+        const glyphWidth = checkedWidth(fonts[span.font], glyph, line.size, context)
+        if (width + glyphWidth > max && current.length) flush()
+        append(glyph, span.font, glyphWidth)
+      }
+    }
+  }
+  flush()
+  if (!result.length) result.push({ ...line, spans: [] })
+  return result
+}
+
 async function fontsFor(pdf: PDFDocument): Promise<Fonts> {
-  return { regular: await pdf.embedFont(StandardFonts.Helvetica), bold: await pdf.embedFont(StandardFonts.HelveticaBold), mono: await pdf.embedFont(StandardFonts.Courier) }
+  return {
+    regular: await pdf.embedFont(StandardFonts.Helvetica),
+    bold: await pdf.embedFont(StandardFonts.HelveticaBold),
+    italic: await pdf.embedFont(StandardFonts.HelveticaOblique),
+    boldItalic: await pdf.embedFont(StandardFonts.HelveticaBoldOblique),
+    mono: await pdf.embedFont(StandardFonts.Courier),
+  }
 }
 
 function text(page: PDFPage, value: string, x: number, y: number, font: PDFFont, size = 10) {
@@ -136,11 +209,23 @@ export async function generatePaperTestPdfs(input: PaperTestPrintInput): Promise
   const qFonts = await fontsFor(questions)
   let qPage = questions.addPage([WIDTH, HEIGHT])
   let y = HEIGHT - 50
-  const nextPage = () => { qPage = questions.addPage([WIDTH, HEIGHT]); y = HEIGHT - 50 }
-  const write = (lines: Line[]) => {
-    for (const line of lines.flatMap(item => wrap(item, qFonts))) {
+  let continuedQuestion: number | undefined
+  const nextPage = () => {
+    qPage = questions.addPage([WIDTH, HEIGHT])
+    y = HEIGHT - 50
+    if (continuedQuestion !== undefined) {
+      text(qPage, `Question ${continuedQuestion} (continued)`, LEFT, y, qFonts.bold, 10)
+      y -= 18
+    }
+  }
+  const write = (lines: Line[], context = 'Test title') => {
+    for (const line of lines.flatMap(item => wrap(item, qFonts, context))) {
       if (y < 55) nextPage()
-      text(qPage, line.text, LEFT + line.indent, y, qFonts[line.font], line.size)
+      let x = LEFT + line.indent
+      for (const span of line.spans ?? [{ text: line.text, font: line.font }]) {
+        text(qPage, span.text, x, y, qFonts[span.font], line.size)
+        x += qFonts[span.font].widthOfTextAtSize(span.text, line.size)
+      }
       y -= line.size + 4
     }
   }
@@ -153,22 +238,44 @@ export async function generatePaperTestPdfs(input: PaperTestPrintInput): Promise
       previousType = q.questionType
     }
     if (y < 95) nextPage()
-    write([{ text: `${index + 1}. (${q.points} ${q.points === 1 ? 'mark' : 'marks'})`, font: 'bold', size: 11, indent: 0 }, ...markdownLines(q.text)])
+    continuedQuestion = index + 1
+    try {
+      write([{ text: `${index + 1}. (${q.points} ${q.points === 1 ? 'mark' : 'marks'})`, font: 'bold', size: 11, indent: 0 }, ...markdownLines(q.text)], `Question ${index + 1}`)
+    } catch (error) {
+      if (error instanceof PaperTestPrintError && !error.message.startsWith(`Question ${index + 1}:`)) throw new PaperTestPrintError(`Question ${index + 1}: ${error.message}`)
+      throw error
+    }
     if (q.questionType === 'multiple_choice') q.options.forEach((option, i) => {
       if (y < 80) nextPage()
-      const lines = markdownLines(option).map(line => ({ ...line, indent: line.indent + 12 }))
-      lines[0] = { ...lines[0], text: `${String.fromCharCode(65 + i)}. ${lines[0].text}` }
-      write(lines)
+      const context = `Question ${index + 1}, option ${String.fromCharCode(65 + i)}`
+      try {
+        const lines = markdownLines(option).map(line => ({ ...line, indent: line.indent + 12 }))
+        lines[0] = { ...lines[0], spans: [{ text: `${String.fromCharCode(65 + i)}. `, font: 'bold' }, ...(lines[0].spans ?? [{ text: lines[0].text, font: lines[0].font }])] }
+        write(lines, context)
+      } catch (error) {
+        if (error instanceof PaperTestPrintError && !error.message.startsWith(`${context}:`)) throw new PaperTestPrintError(`${context}: ${error.message}`)
+        throw error
+      }
     })
+    continuedQuestion = undefined
     y -= 10
   })
   for (const reference of input.references ?? []) {
     if (!reference.title.trim()) throw new PaperTestPrintError('Reference title is required')
-    write([{ text: `Reference: ${reference.title}`, font: 'bold', size: 13, indent: 0 }, ...markdownLines(reference.content)])
+    const context = `Reference ${reference.title}`
+    try {
+      write([{ text: `Reference: ${reference.title}`, font: 'bold', size: 13, indent: 0 }, ...markdownLines(reference.content)], context)
+    } catch (error) {
+      if (error instanceof PaperTestPrintError && !error.message.startsWith(`${context}:`)) throw new PaperTestPrintError(`${context}: ${error.message}`)
+      throw error
+    }
     y -= 10
   }
-  questions.getPages().forEach((page, index) => text(page, `Questions - Page ${index + 1} of ${questions.getPageCount()}`, LEFT, 30, qFonts.regular, 9))
+  questions.getPages().forEach((page, index) => text(page, `Form ${input.formId} - Questions - Page ${index + 1} of ${questions.getPageCount()}`, LEFT, 30, qFonts.regular, 9))
   const answer = await PDFDocument.create()
+  const prefs = answer.catalog.getOrCreateViewerPreferences()
+  prefs.setDuplex(Duplex.Simplex)
+  prefs.setPrintScaling(PrintScaling.None)
   const aFonts = await fontsFor(answer)
   // Coordinates use PDF points measured from the lower-left corner of a Letter page.
   const answerPageMap: PaperAnswerPageMap[] = layouts.map((layout, i) => ({
@@ -182,6 +289,7 @@ export async function generatePaperTestPdfs(input: PaperTestPrintInput): Promise
     const page = answer.addPage([WIDTH, HEIGHT])
     const code = `P1|${input.formId}|${booklet}|${i + 1}|${layouts.length}`
     let header = input.title
+    try { aFonts.bold.encodeText(header) } catch { header = 'Test' }
     while (header.length && aFonts.bold.widthOfTextAtSize(header, 13) > RIGHT - LEFT) header = header.slice(0, -1)
     if (header !== input.title) header = `${header.slice(0, -3)}...`
     text(page, header, LEFT, 753, aFonts.bold, 13)

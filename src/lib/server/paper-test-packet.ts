@@ -8,6 +8,7 @@ import type { getServiceRoleClient } from '@/lib/supabase'
 export async function issuePaperTestPacket(input: {
   supabase: ReturnType<typeof getServiceRoleClient>
   actorId: string
+  actorMode: 'existing' | 'shared'
   testId: string
   copies: number
 }) {
@@ -35,6 +36,7 @@ export async function issuePaperTestPacket(input: {
   // matching immutable question/key/region map has been committed.
   const { data, error } = await input.supabase.rpc('issue_paper_test_form_v1', {
     p_actor_id: input.actorId,
+    p_actor_mode: input.actorMode,
     p_test_id: input.testId,
     p_form_code: formId,
     p_copies: input.copies,

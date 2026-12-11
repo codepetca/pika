@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, Duplex, PrintScaling } from 'pdf-lib'
+import { extractText } from 'pdfnative'
 import { generatePaperTestPdfs, PaperTestPrintError, type PaperTestPrintInput } from '@/lib/paper-test-pdf'
 
 const input: PaperTestPrintInput = {
@@ -35,6 +36,45 @@ describe('paper test printing', () => {
     expect(result.answerPageMap[1].regions.map(region => region.questionId)).toEqual(['w0', 'w1'])
     expect((await PDFDocument.load(result.answerBookletsPdf)).getPageCount()).toBe(3)
     await expect(generatePaperTestPdfs({ ...many, bookletIds: Array.from({ length: 500 }, (_, i) => `${i}`) })).rejects.toBeInstanceOf(PaperTestPrintError)
+  })
+
+  it('preserves code lines and online Markdown text and requests simplex printing', async () => {
+    const example: PaperTestPrintInput = { ...input, questions: [{
+      ...input.questions[0], text: 'Use **bold**, *italic*, `a*b` and [a label](https://example.com).\n\n~~~python\nif x < 5:\n    print("hi")\n~~~',
+      options: ['One', 'Two'],
+    }], references: [{ title: 'Rules', content: 'Use x × 2.' }] }
+    const result = await generatePaperTestPdfs(example)
+    const pages = extractText(result.questionsPdf, { includeRuns: true })
+    const text = pages.map(page => page.text).join('\n')
+    expect(text).toContain('if x < 5:')
+    expect(text).toMatch(/ {4}print\("hi"\)/)
+    expect(text).toContain('a*b')
+    expect(text).toContain('a label')
+    expect(text).not.toContain('https://example.com')
+    expect(pages[0].runs?.some(run => run.text === 'bold' && /Helvetica-Bold/.test(run.fontName))).toBe(true)
+    const pdf = await PDFDocument.load(result.answerBookletsPdf)
+    const prefs = pdf.catalog.getOrCreateViewerPreferences()
+    expect(prefs.getDuplex()).toBe(Duplex.Simplex)
+    expect(prefs.getPrintScaling()).toBe(PrintScaling.None)
+  })
+
+  it('wraps prose at words, keeps inline code intact, and includes code option labels in fit checks', async () => {
+    const prompt = `${'Wide words '.repeat(8)}**emphasized** followed by \`a_long_inline_code_token\` ending here.`
+    const result = await generatePaperTestPdfs({ ...input, questions: [{ ...input.questions[0], text: prompt }] })
+    const pages = extractText(result.questionsPdf, { includeRuns: true })
+    const contents = pages.map(page => page.text).join('\n')
+    expect(contents).toContain('emphasized')
+    expect(contents).toContain('a_long_inline_code_token')
+    expect(contents).not.toMatch(/Wid\ne words/)
+    expect(pages.flatMap(page => page.runs ?? []).some(run => run.text.includes('a_long_inline_code_token') && /Courier/.test(run.fontName))).toBe(true)
+    await expect(generatePaperTestPdfs({ ...input, questions: [{ ...input.questions[0], options: ['```python\n' + 'x'.repeat(92) + '\n```', 'OK'] }] })).rejects.toThrow(/Question 1, option A: code line is too long/)
+  })
+
+  it('reports the precise question, option, reference and unprintable glyph', async () => {
+    await expect(generatePaperTestPdfs({ ...input, questions: [{ ...input.questions[0], text: 'Hi 🐱' }] })).rejects.toThrow(/Question 1:.*🐱.*U\+1F431/)
+    await expect(generatePaperTestPdfs({ ...input, questions: [{ ...input.questions[0], options: ['OK', 'Hi 🐱'] }] })).rejects.toThrow(/Question 1, option B:.*🐱/)
+    await expect(generatePaperTestPdfs({ ...input, references: [{ title: 'Rules', content: 'Hi 🐱' }] })).rejects.toThrow(/Reference Rules:.*🐱/)
+    await expect(generatePaperTestPdfs({ ...input, questions: [{ ...input.questions[0], text: '```python\n' + 'x'.repeat(200) + '\n```' }] })).rejects.toThrow(/Question 1: code line is too long/)
   })
 
   it('rejects duplicate booklet codes and unsupported content', async () => {

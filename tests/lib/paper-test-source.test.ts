@@ -22,10 +22,10 @@ describe('paper test source', () => {
 
   it('uses admitted contextual identity or the legacy teacher role as appropriate', async () => {
     vi.mocked(authorizeSharedTestDetailReadActor).mockResolvedValueOnce({ mode: 'shared', user: { id: 'owner' } as never })
-    expect(await authorizePaperTestActor()).toBe('owner')
+    expect(await authorizePaperTestActor()).toEqual({ actorId: 'owner', actorMode: 'shared' })
     vi.mocked(authorizeSharedTestDetailReadActor).mockResolvedValueOnce({ mode: 'existing' })
     vi.mocked(requireRole).mockResolvedValueOnce({ id: 'teacher' } as never)
-    expect(await authorizePaperTestActor()).toBe('teacher')
+    expect(await authorizePaperTestActor()).toEqual({ actorId: 'teacher', actorMode: 'existing' })
     expect(requireRole).toHaveBeenCalledWith('teacher')
   })
 

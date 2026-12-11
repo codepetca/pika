@@ -13165,6 +13165,7 @@ export type Database = {
       issue_paper_test_form_v1: {
         Args: {
           p_actor_id: string
+          p_actor_mode: string
           p_answer_pages: Json
           p_copies: number
           p_form_code: string

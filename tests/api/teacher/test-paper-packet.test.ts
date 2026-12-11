@@ -31,7 +31,7 @@ function generate(body: unknown) {
 describe('teacher paper Test issuance', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.mocked(authorizePaperTestActor).mockResolvedValue('teacher')
+    vi.mocked(authorizePaperTestActor).mockResolvedValue({ actorId: 'teacher', actorMode: 'existing' })
     vi.mocked(readPaperTestSource).mockResolvedValue(source)
     rpc.mockImplementation(async (_name, args) => ({ data: args.p_form_code, error: null }))
   })
@@ -45,11 +45,17 @@ describe('teacher paper Test issuance', () => {
     expect((await PDFDocument.load(files['question-booklet.pdf'])).getPageCount()).toBe(1)
     expect((await PDFDocument.load(files['answer-sheets.pdf'])).getPageCount()).toBe(4)
     expect(rpc).toHaveBeenCalledWith('issue_paper_test_form_v1', expect.objectContaining({
-      p_actor_id: 'teacher', p_test_id: testId, p_copies: 4, p_source: source,
+      p_actor_id: 'teacher', p_actor_mode: 'existing', p_test_id: testId, p_copies: 4, p_source: source,
       p_answer_pages: [{ page: 1, regions: [expect.objectContaining({ questionId: 'question', optionCount: 2 })] }],
     }))
     await generate({ copies: 4 })
     expect(rpc.mock.calls[0][1].p_form_code).not.toBe(rpc.mock.calls[1][1].p_form_code)
+  })
+
+  it('passes contextual admission mode to the atomic issue boundary', async () => {
+    vi.mocked(authorizePaperTestActor).mockResolvedValueOnce({ actorId: 'owner', actorMode: 'shared' })
+    expect((await generate({ copies: 1 })).status).toBe(200)
+    expect(rpc).toHaveBeenCalledWith('issue_paper_test_form_v1', expect.objectContaining({ p_actor_id: 'owner', p_actor_mode: 'shared' }))
   })
 
   it.each([0, 1.5, 101, '10'])('rejects invalid count %s before reading the test', async copies => {
