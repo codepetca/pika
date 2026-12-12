@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { withErrorHandler } from '@/lib/api-handler'
 import { getImageValidationError } from '@/lib/image-upload'
+import { parseGitHubRepoReference } from '@/lib/github-repos'
 import { isAssignmentVisibleToStudents } from '@/lib/server/assignments'
 import { assertStudentCanAccessClassroom } from '@/lib/server/classrooms'
 import {
@@ -267,7 +268,8 @@ export const PUT = withErrorHandler('PutAssignmentSubmissionArtifact', async (re
   }
 
   const url = body.url
-  const identity = requirement.type === 'repo_link'
+  const useRepositoryOwner = requirement.type === 'repo_link' && body.use_repository_owner === true
+  const identity = requirement.type === 'repo_link' && !useRepositoryOwner
     ? await loadUserGitHubIdentity(supabase, user.id, {
         requireEvidence: accessMode === 'contextual',
       })
@@ -276,7 +278,9 @@ export const PUT = withErrorHandler('PutAssignmentSubmissionArtifact', async (re
     assertContextualAssignmentGitHubIdentity(user.id, identity)
   }
   const githubLogin = requirement.type === 'repo_link'
-    ? normalizeGitHubLogin(body.github_login ?? identity?.github_login)
+    ? normalizeGitHubLogin(useRepositoryOwner
+        ? parseGitHubRepoReference(url)?.owner
+        : body.github_login ?? identity?.github_login)
     : null
 
   const validation = await validateAssignmentSubmissionArtifactValue({
@@ -293,7 +297,9 @@ export const PUT = withErrorHandler('PutAssignmentSubmissionArtifact', async (re
   const metadata = {
     ...validation.metadata_json,
     ...(githubLogin ? { github_login: githubLogin } : {}),
+    ...(useRepositoryOwner ? { github_login_selection: 'repository_owner' } : {}),
   }
+  const saveGitHubIdentity = !useRepositoryOwner && body.save_github_login !== false
   const validatedAt = new Date().toISOString()
   const identityValidation = requirement.type === 'repo_link' && githubLogin
     ? getGitHubIdentityValidationFromArtifact(validation)
@@ -313,7 +319,7 @@ export const PUT = withErrorHandler('PutAssignmentSubmissionArtifact', async (re
       validationMessage: validation.validation_message,
       validatedAt,
       managedObjectId: null,
-      ...(identityValidation && body.save_github_login !== false
+      ...(identityValidation && saveGitHubIdentity
         ? {
             githubIdentity: {
               login: githubLogin as string,
@@ -363,7 +369,7 @@ export const PUT = withErrorHandler('PutAssignmentSubmissionArtifact', async (re
     requirement.type === 'repo_link'
     && githubLogin
     && identityValidation
-    && body.save_github_login !== false
+    && saveGitHubIdentity
   ) {
     await supabase
       .from('user_github_identities')

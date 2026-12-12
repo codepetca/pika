@@ -192,29 +192,26 @@ structured `repo_link` artifact, then explicitly stored legacy `repo_url`.
 With multiple artifacts, require a selected requirement instead of silently
 choosing the first. Resolve a username only from an explicit analysis override,
 explicit teacher username override, the selected artifact's `github_login`, or
-the legacy document's explicit `github_username`. Repository ownership and email
-must never supply a username. Missing username is a valid repository overview.
+the legacy document's explicit `github_username`. The resolver uses that stored
+selection for an owner-default attachment. It never infers a username from
+repository ownership or email at report time. Missing username is a valid
+repository overview.
 Malformed/unmatched usernames retain the RepoLight bundle's fallback notice.
 
-New student `repo_link` saves require a valid GitHub username. The checklist marks
-the field required and reports an inline error; the server rejects missing or
-malformed usernames before any GitHub request or artifact write. Completion and
-both submission routes also block a new submit of an already saved GitHub repo
-artifact with no usable username, even when missing attachments are acknowledged.
-Explicit blank input is preserved at the request boundary and cannot silently
-fall back to a saved account.
-Generic links, images and entirely missing repo attachments retain their existing
-rules. Repo links already require a GitHub repository URL.
+The student checklist autosaves repository links and defaults a new link to its
+GitHub owner. The server records that selection on the attachment and validates
+the account without writing it to the student's saved GitHub identity. Students
+can choose a different account for a shared or organization repository. Existing
+explicit accounts remain selected. The saved account supplies a suggestion for
+overrides, and a student who changes the account can save that explicit choice.
 
-The checklist can prefill the saved account for a new attachment. Once an artifact
-exists, its saved login value (including blank, null or absent) takes precedence
-over the saved account. The compatibility marker `github_login_selection: 'none'`
-also remains respected. Existing artifacts and submitted work stay readable;
-students must supply their username before saving a repo or submitting again.
-No repository-owner or email inference supplies it. Legacy no-username sources
-remain valid RepoLight repository overviews, and unmatched-contributor fallback
-remains unchanged. This submission requirement does not make the standalone
-RepoLight overview contract require a username.
+The submission gate still requires a usable account selection for a saved
+repository. A legacy attachment with a blank account stays readable and can be
+fixed by selecting the owner or entering a username. The legacy explicit blank
+request and `github_login_selection: 'none'` marker retain their previous
+meaning. Missing attachments still use the normal submit confirmation. Individual
+summaries require captured commits matched to the selected GitHub account.
+When the report has no match, the saved capture remains available for review.
 
 The request period is explicit and half-open. Default to the assignment release
 and due instants; if release is unavailable, use the last 60 local calendar dates
