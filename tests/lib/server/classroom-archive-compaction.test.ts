@@ -546,7 +546,7 @@ describe('classroom archive cold-compaction coordinator', () => {
       { id: TEACHER_ID, email: 'teacher@example.test', role: 'teacher' as const },
       { id: STUDENT_ID, email: 'student@example.test', role: 'student' as const },
     ]
-    const argsFor = (currentId: string) => {
+    const argsFor = (currentId: string, creatorId = STUDENT_ID, subjectId = STUDENT_ID) => {
       const { archive } = buildClassroomArchiveBundle({
         version: 2, archiveId: ARCHIVE_ID, classroomId: CLASSROOM_ID, teacherId: TEACHER_ID,
         createdAt: '2026-07-13T12:00:00.000Z',
@@ -562,8 +562,8 @@ describe('classroom archive cold-compaction coordinator', () => {
         actors: actors.map(actor => ({ ...actor, profile: null })),
         storageObjects: [{
           bucket: 'submission-images', sourcePath: path, contentType: 'image/png', bytes: Buffer.from('image'),
-          managedOwner: { objectId: imageId, purpose: 'student_inline_image', createdByUserId: STUDENT_ID,
-            dataSubjectUserId: STUDENT_ID, resourceType: 'assignment_doc', resourceId: OTHER_ARCHIVE_ID },
+          managedOwner: { objectId: imageId, purpose: 'student_inline_image', createdByUserId: creatorId,
+            dataSubjectUserId: subjectId, resourceType: 'assignment_doc', resourceId: OTHER_ARCHIVE_ID },
         }],
       })
       const verified = verifyClassroomArchiveBundle(archive)
@@ -580,6 +580,11 @@ describe('classroom archive cold-compaction coordinator', () => {
 
     const durable = buildClassroomArchiveV2RestorePlan(args)
     const object = durable.storageObjects[0]
+    expect(object.createdByUserId).toBe(STUDENT_ID)
+    expect(buildClassroomArchiveV2RestorePlan(argsFor(imageId, TEACHER_ID)).storageObjects[0].createdByUserId)
+      .toBe(STUDENT_ID)
+    expect(() => buildClassroomArchiveV2RestorePlan(argsFor(imageId, STUDENT_ID, TEACHER_ID)))
+      .toThrow('Archived submission image ownership does not match its document')
     expect(object.managedObjectId).not.toBe(imageId)
     expect(object.restorePath).not.toBe(path)
     expect(durable.resources.assignment_docs[0].content).toEqual(image({

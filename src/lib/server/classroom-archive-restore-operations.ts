@@ -613,7 +613,7 @@ export async function restoreClassroomArchive(args: {
         path: object.restorePath,
         classroomId: args.classroomId,
         purpose: object.purpose,
-        createdByUserId: args.teacherId,
+        createdByUserId: object.createdByUserId,
         dataSubjectUserId: object.dataSubjectUserId,
         resourceType: object.resourceType || 'classroom_archive_restore',
         resourceId: object.resourceId || args.operationId,

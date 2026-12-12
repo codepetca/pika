@@ -60,7 +60,7 @@ export type ClassroomArchiveRestoreStorageObject = {
   sourceManagedObjectId: string | null
   purpose: 'student_assignment_artifact' | 'student_inline_image'
     | 'teacher_test_material' | 'teacher_authoring_image' | 'test_execution_snapshot' | 'legacy_classroom_file'
-  createdByUserId: string | null
+  createdByUserId: string
   dataSubjectUserId: string | null
   resourceType: string | null
   resourceId: string | null
@@ -386,7 +386,7 @@ function legacyRestoreManagedOwner(args: {
     const [resourceId, dataSubjectUserId] = [...ownerKeys][0].split('\0')
     return {
       purpose: 'student_inline_image',
-      createdByUserId: args.teacherId,
+      createdByUserId: uuidSchema.parse(dataSubjectUserId),
       dataSubjectUserId: uuidSchema.parse(dataSubjectUserId),
       resourceType: 'assignment_doc',
       resourceId: uuidSchema.parse(resourceId),
@@ -706,6 +706,24 @@ function buildClassroomArchiveRestorePlanForVersion(
               teacherId: manifest.teacher_id,
               supabaseOrigin: origin,
             })
+      // The protected image reader binds both creator and data subject to the
+      // student on the assignment document. Older restores recorded the teacher
+      // as uploader. Resolve the student from the verified current/history rows.
+      let createdByUserId = manifest.teacher_id
+      if (owner.purpose === 'student_inline_image') {
+        const sourceOwner = object.managed_owner
+          ? legacyRestoreManagedOwner({
+              object, resources: retainedSourceResources, teacherId: manifest.teacher_id, supabaseOrigin: origin,
+            })
+          : owner
+        if (sourceOwner.purpose !== 'student_inline_image' || owner.resourceType !== sourceOwner.resourceType
+          || owner.resourceId !== sourceOwner.resourceId || owner.dataSubjectUserId !== sourceOwner.dataSubjectUserId
+          || (owner.createdByUserId != null && owner.createdByUserId !== sourceOwner.dataSubjectUserId
+            && owner.createdByUserId !== manifest.teacher_id)) {
+          throw new Error('Archived submission image ownership does not match its document')
+        }
+        createdByUserId = uuidSchema.parse(sourceOwner.dataSubjectUserId)
+      }
       return {
         bucket: object.bucket,
         sourcePath: object.source_path,
@@ -724,7 +742,7 @@ function buildClassroomArchiveRestorePlanForVersion(
         }),
         sourceManagedObjectId: object.managed_owner?.object_id || null,
         purpose: owner.purpose,
-        createdByUserId: owner.createdByUserId,
+        createdByUserId,
         dataSubjectUserId: owner.dataSubjectUserId,
         resourceType: owner.resourceType,
         resourceId: owner.resourceId,
@@ -797,7 +815,7 @@ function buildClassroomArchiveRestorePlanForVersion(
     for (const id of retainedActorIds) {
       if (!coldActorIds.has(id)) unresolvedActorIds.add(id)
     }
-    // The restoring owner supplies the uploader identity. An older Test
+    // The restoring owner supplies the uploader identity for Test files. An older Test
     // file may have a live file-only subject, which still requires strict
     // role checks for the retained row actors.
     for (const object of storageObjects) {

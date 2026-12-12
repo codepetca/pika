@@ -448,7 +448,7 @@ describe('classroom archive restore planning', () => {
     expect(plan.storageObjects.find((object) => object.bucket === 'submission-images'))
       .toEqual(expect.objectContaining({
         purpose: 'student_inline_image',
-        createdByUserId: TEACHER_ID,
+        createdByUserId: STUDENT_ID,
         dataSubjectUserId: STUDENT_ID,
         resourceType: 'assignment_doc',
         resourceId: '20000000-0000-4000-8000-000000000001',
