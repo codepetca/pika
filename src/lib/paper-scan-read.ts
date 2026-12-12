@@ -150,7 +150,7 @@ function pageXObjects(reader: PdfReader, page: PdfDict): PdfDict | null {
   const objects = resolve(reader, resources.get('XObject'))
   return objects && isDict(objects) ? objects : null
 }
-function scanImage(reader: PdfReader, page: PdfDict): PdfStream | null {
+function scanImage(reader: PdfReader, page: PdfDict, placement?: { turns: number }): PdfStream | null {
   const objects = pageXObjects(reader, page)
   if (!objects || objects.size !== 1) return null
   const [resource, value] = [...objects.entries()][0]
@@ -208,8 +208,16 @@ function scanImage(reader: PdfReader, page: PdfDict): PdfStream | null {
         if (![a, b, c, d, e, f].every(Number.isFinite) || a * d - b * c <= 0 ||
             !((Math.abs(b) < .01 && Math.abs(c) < .01) || (Math.abs(a) < .01 && Math.abs(d) < .01))) return null
         const xs = [e, a + e, c + e, a + c + e], ys = [f, b + f, d + f, b + d + f]
-        const toleranceX = (x1 - x0) * .025, toleranceY = (y1 - y0) * .025
+        const margin = placement ? 1e-7 : .025
+        const toleranceX = (x1 - x0) * margin, toleranceY = (y1 - y0) * margin
         if (Math.abs(Math.min(...xs) - x0) > toleranceX || Math.abs(Math.max(...xs) - x1) > toleranceX || Math.abs(Math.min(...ys) - y0) > toleranceY || Math.abs(Math.max(...ys) - y1) > toleranceY) return null
+        if (placement) {
+          // Device-space positive Y points up, but raster row order points down.
+          const pageRotation = inherited(reader, page, 'Rotate') ?? 0
+          if (typeof pageRotation !== 'number' || !Number.isInteger(pageRotation / 90)) return null
+          const imageRotation = Math.round(Math.atan2(b, a) / (Math.PI / 2))
+          placement.turns = ((pageRotation / 90 - imageRotation) % 4 + 4) % 4
+        }
       } else if (!['ri', 'cs', 'CS', 'scn', 'SCN', 'sc', 'SC', 'g', 'G', 'rg', 'RG', 'k', 'K'].includes(String(operator))) return null
       operands.length = 0
     }
@@ -330,6 +338,42 @@ async function imagePixels(reader: PdfReader, image: PdfStream, ordinal: number,
     data[y * width + x] = (inverted ? 1 - bit : bit) * 255
   }
   return { width, height, data }
+}
+
+/** Only the visible pixels of a single confirmed scan page may leave the batch.
+ * Ignore its hidden OCR, metadata and other resources; reject overlays, clipping
+ * and annotations that would make the original image an unsafe substitute. */
+export async function readVisiblePaperPage(
+  reader: PdfReader, ordinal: number, decodeJpeg: PaperScanJpegDecoder, orientByCode = false,
+) {
+  const page = reader.getPage(ordinal - 1)
+  const annots = resolve(reader, page.get('Annots'))
+  const media = inherited(reader, page, 'MediaBox')
+  const crop = inherited(reader, page, 'CropBox')
+  if (crop !== undefined && (!Array.isArray(crop) || !Array.isArray(media) ||
+      crop.length !== 4 || media.length !== 4 || !crop.every((v, i) => v === media[i]))) return null
+  if (page.has('Group') || (annots !== undefined && (!Array.isArray(annots) || annots.length > 0))) return null
+  const placement = { turns: 0 }
+  const image = scanImage(reader, page, placement)
+  if (!image || !['DeviceGray', 'DeviceRGB'].includes(dictGetName(image.dict, 'ColorSpace') ?? '')) return null
+  if (['Alternates', 'OPI', 'F', 'SMaskInData'].some(key => image.dict.has(key))) return null
+  const resources = inherited(reader, page, 'Resources')
+  const colors = resources && isDict(resources) ? resolve(reader, resources.get('ColorSpace')) : undefined
+  if (colors !== undefined && (!isDict(colors) || colors.has('DefaultGray') || colors.has('DefaultRGB'))) return null
+  const pixels = await imagePixels(reader, image, ordinal, decodeJpeg)
+  if (!pixels) return null
+  const visible = orientPaperScanPixels(pixels, placement.turns)
+  if (!orientByCode) return visible
+
+  // Some feeders bake the wrong orientation into an otherwise valid full-page image.
+  // An unreadable/conflicting code keeps the angle the original PDF displays.
+  const qr = await readCompactPaperQr(visible)
+  const linear = readCode128(visible)
+  if (qr === 'unresolved' || linear === 'unresolved' ||
+      (qr && linear && (qr.barcode !== linear.barcode || (linear.singleOrientation && qr.turns !== linear.turns)))) {
+    return visible
+  }
+  return orientPaperScanPixels(visible, qr?.turns ?? (linear?.singleOrientation ? linear.turns : 0))
 }
 
 type NameRun = Pick<ExtractedTextRun, 'text' | 'x' | 'y' | 'fontSize'>

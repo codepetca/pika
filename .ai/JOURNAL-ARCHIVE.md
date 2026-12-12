@@ -54851,3 +54851,8 @@ Admitted classroom participants use a single service-role SQL snapshot for the f
 ## 2026-11-24 — Appearance-only PR Gate path
 
 Added a switch-controlled CI path for exact Calendar announcement palette edits and plain Join helper copy. The current main policy verifies the complete PR diff and the tested merge. Workflow contracts remain required, and the focused job checks the selected surfaces against the actual merge. Shadow mode keeps the normal checks and records focused evidence alongside them. Exact-head rollout, rollback, and hosted evidence are tracked in the rollout PR.
+
+<!-- pika-session-log-archive-batch:a7891588f119f228353a9d38fb072919b04a27cccfaa1aba5d74a49252699486 -->
+## 2026-11-25 — Bound student notification fallback time
+
+Merged main into the notification query branch, shared the RPC deadline with its compatibility fallback, and separated the test-override database assertions. Focused notification API tests passed; migration 331 is unchanged.

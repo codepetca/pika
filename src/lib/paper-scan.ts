@@ -22,6 +22,7 @@ export interface ScanBooklet {
   names: string[]
   pages: { page: number; ordinals: number[]; selected: number | null; missingAccepted: boolean }[]
   ready: boolean
+  imported: boolean
 }
 export interface ScanReview {
   decisions: ScanDecision[]
@@ -37,6 +38,7 @@ interface Batch {
   version: number
   pages: PaperScanPageEvidence[]
   resolutions: ScanDecision[]
+  importedBooklets?: { form: string; booklet: number; studentId: string }[]
 }
 interface Context { forms: PaperScanForm[]; roster: PaperScanStudent[] }
 
@@ -70,6 +72,7 @@ export function buildPaperScanReview(batch: Batch, context: Context): ScanReview
       else acceptedMissing.add(key + '/' + decision.page)
     }
   }
+  const imported = new Map(batch.importedBooklets?.map(item => [item.form + '/' + item.booklet, item.studentId]))
   const groups = new Map<string, ScanBooklet>()
   const unassigned: ScanReview['unassigned'] = []
   const byOrdinal = new Map(batch.pages.map(evidence => [evidence.ordinal, evidence]))
@@ -87,7 +90,7 @@ export function buildPaperScanReview(batch: Batch, context: Context): ScanReview
     let group = groups.get(key)
     if (!group) {
       group = {
-        form: slot.form, booklet: slot.booklet, studentId: null, needsStudent: true, studentConflict: false, ready: false, names: [],
+        form: slot.form, booklet: slot.booklet, studentId: null, needsStudent: true, studentConflict: false, ready: false, imported: imported.has(key), names: [],
         pages: Array.from({ length: form.pageCount }, (_, i) => ({ page: i + 1, ordinals: [], selected: null, missingAccepted: false }))
       }
       groups.set(key, group)
@@ -111,6 +114,12 @@ export function buildPaperScanReview(batch: Batch, context: Context): ScanReview
     group.names = [...names]
     const normalized = new Set([...names].map(normalizedName))
     const onlyName = normalized.size === 1 ? [...normalized][0] : ''
+    const submitted = imported.get(key)
+    if (submitted) {
+      group.studentId = submitted
+      claimed.set(submitted, (claimed.get(submitted) ?? 0) + 1)
+      continue
+    }
     const explicit = students.get(key)
     const matches = explicit ? context.roster.filter(s => s.id === explicit)
       : onlyName.includes(' ') ? context.roster.filter(s => normalizedName(s.name) === onlyName) : []
@@ -121,13 +130,18 @@ export function buildPaperScanReview(batch: Batch, context: Context): ScanReview
   }
   const booklets = [...groups.values()].sort((a, b) => a.form.localeCompare(b.form) || a.booklet - b.booklet)
   for (const group of booklets) {
+    if (group.imported) {
+      group.needsStudent = false
+      group.ready = true
+      continue
+    }
     group.studentConflict = group.studentId !== null && (claimed.get(group.studentId) ?? 0) > 1
     group.needsStudent = group.studentId === null || group.studentConflict
     group.ready = !group.needsStudent && group.pages.every(sheet => sheet.selected !== null || sheet.missingAccepted)
   }
   return {
     id: batch.id, version: batch.version, decisions: batch.resolutions, pageCount: batch.pages.length, booklets, unassigned,
-    readyCount: booklets.filter(group => group.ready).length
+    readyCount: booklets.filter(group => group.ready && !group.imported).length
   }
 }
 
@@ -149,7 +163,7 @@ export function canResolveScan(review: ScanReview, context: Context, decision: S
       decision.booklet <= form.copies && decision.page >= 1 && decision.page <= form.pageCount)
   }
   const group = review.booklets.find(item => item.form === decision.form && item.booklet === decision.booklet)
-  if (!group) return false
+  if (!group || group.imported) return false
   if (decision.kind === 'discardBooklet') return group.studentConflict
   if (decision.kind === 'student') {
     return group.needsStudent && group.studentId !== decision.studentId &&

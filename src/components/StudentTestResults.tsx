@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { Spinner } from '@/components/Spinner'
+import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
 import { QuestionMarkdown } from '@/components/QuestionMarkdown'
 import { summarizeTestQuestionScores, type CompleteTestResultSummary } from '@/lib/test-result-summary'
 import { fetchJSON, fetchJSONWithCache } from '@/lib/request-cache'
@@ -51,6 +52,7 @@ export function StudentTestResults({
   const [payload, setPayload] = useState<ResultsPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [paperScan, setPaperScan] = useState<{ url: string; page_count: number } | null>(null)
   const requestIdRef = useRef(0)
   const requestOwnerId = useId()
 
@@ -82,6 +84,15 @@ export function StudentTestResults({
     }
     loadResults()
   }, [apiBasePath, requestOwnerId, testId])
+
+  useEffect(() => {
+    setPaperScan(null)
+    if (!payload || apiBasePath !== '/api/student/tests') return
+    let active = true
+    void loadPaperScanMetadata(`${apiBasePath}/${encodeURIComponent(testId)}/paper?metadata=1`)
+      .then(scan => { if (active) setPaperScan(scan) })
+    return () => { active = false }
+  }, [apiBasePath, payload, testId])
 
   if (loading) {
     return (
@@ -137,6 +148,11 @@ export function StudentTestResults({
           )}
         </div>
       )}
+
+      {paperScan && <div className="space-y-1">
+        <a className="inline-flex min-h-11 items-center text-sm text-primary underline" href={paperScan.url} target="_blank" rel="noreferrer">View your scanned answer sheets</a>
+        <div className="flex flex-wrap gap-x-3">{Array.from({ length: paperScan.page_count }, (_, index) => <a key={index} className="inline-flex min-h-11 items-center text-sm text-primary underline" href={`${paperScan.url}${paperScan.url.includes('?') ? '&' : '?'}page=${index + 1}`} target="_blank" rel="noreferrer">Page {index + 1}</a>)}</div>
+      </div>}
 
       {questionResults.map((result, index) => {
         const possible = Number(result.points || 0)

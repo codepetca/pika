@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Spinner } from '@/components/Spinner'
+import { Button } from '@/ui'
+import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
 import { QuestionMarkdown } from '@/components/QuestionMarkdown'
 import {
   MultipleChoiceOptionReview,
@@ -275,6 +277,20 @@ export function TestStudentGradingPanel({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [results, setResults] = useState<TestResultsPayload | null>(null)
+  const [paperScan, setPaperScan] = useState<{ url: string; page_count: number } | null>(null)
+  const [showPaper, setShowPaper] = useState(false)
+  const [paperPage, setPaperPage] = useState(1)
+
+  useEffect(() => {
+    setPaperScan(null)
+    setShowPaper(false)
+    setPaperPage(1)
+    if (!selectedStudentId || apiBasePath !== '/api/teacher/tests') return
+    let active = true
+    void loadPaperScanMetadata(`${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1`)
+      .then(scan => { if (active) setPaperScan(scan) })
+    return () => { active = false }
+  }, [apiBasePath, testId, selectedStudentId, refreshToken])
 
   const [gradeDrafts, setGradeDrafts] = useState<Record<string, GradeDraft>>({})
   const [persistedDrafts, setPersistedDrafts] = useState<Record<string, GradeDraft>>({})
@@ -829,6 +845,19 @@ export function TestStudentGradingPanel({
         <p className="text-sm text-text-muted">Select a student from the grading table to review responses.</p>
       ) : (
         <div className="space-y-4">
+          {paperScan && <Button variant="secondary" aria-expanded={showPaper} aria-controls="paper-scan-preview" onClick={() => setShowPaper(open => !open)}>{showPaper ? 'Hide scanned answer sheets' : 'View scanned answer sheets'}</Button>}
+          <div className="flex flex-wrap items-start gap-4">
+          {paperScan && showPaper && <section id="paper-scan-preview" aria-label="Scanned answer sheets" className="min-w-0 flex-[1_1_270px] space-y-2 rounded-control border border-border p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" disabled={paperPage <= 1} onClick={() => setPaperPage(page => page - 1)}>Previous page</Button>
+              <span className="text-sm" role="status">Page {paperPage} of {paperScan.page_count}</span>
+              <Button variant="secondary" disabled={paperPage >= paperScan.page_count} onClick={() => setPaperPage(page => page + 1)}>Next page</Button>
+            </div>
+            <div className="flex flex-wrap gap-1">{Array.from({ length: paperScan.page_count }, (_, index) => <Button key={index} variant={paperPage === index + 1 ? 'primary' : 'ghost'} aria-pressed={paperPage === index + 1} onClick={() => setPaperPage(index + 1)}>Page {index + 1}</Button>)}</div>
+            <a className="inline-flex min-h-11 items-center text-sm text-primary underline" href={`${paperScan.url}${paperScan.url.includes('?') ? '&' : '?'}page=${paperPage}`} target="_blank" rel="noreferrer">Open page {paperPage} in a new tab</a>
+            <iframe title={`Scanned answer sheet, page ${paperPage}`} src={`${paperScan.url}${paperScan.url.includes('?') ? '&' : '?'}page=${paperPage}#toolbar=0&navpanes=0&view=FitH`} className="h-[640px] w-full rounded-control border border-border" />
+          </section>}
+          <div className="min-w-0 flex-[1_1_300px] space-y-4">
           {results.questions.map((question, index) => {
             const answer = selectedStudent.answers[question.id]
             const points = Number(question.points || 0)
@@ -935,6 +964,8 @@ export function TestStudentGradingPanel({
               </div>
             )
           })}
+          </div>
+          </div>
         </div>
       )}
     </div>

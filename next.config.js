@@ -1,9 +1,30 @@
 const { execSync } = require('child_process')
+const fs = require('node:fs')
+const path = require('node:path')
+
+// pnpm installs Next's optional image processor under its virtual store. Native
+// modules run outside webpack, so include the installed platform's binaries and
+// their runtime dependencies in the three scan handlers' production traces.
+const scanTrace = {}
+let scanImageEntry = ''
+try {
+  const entry = require.resolve('sharp', { paths: [require.resolve('next/package.json')] })
+  const modules = fs.realpathSync(path.join(__dirname, 'node_modules'))
+  scanImageEntry = path.posix.join('node_modules', path.relative(modules, entry).split(path.sep).join('/'))
+  const siblings = scanImageEntry.slice(0, scanImageEntry.lastIndexOf('/sharp/'))
+  const files = [siblings + '/{sharp,semver,detect-libc,@img/*}/**/*']
+  scanTrace['/api/student/tests/**/paper'] = files
+  scanTrace['/api/teacher/tests/**/students/**/paper'] = files
+  scanTrace['/api/teacher/tests/**/paper/scans/**/booklets/**/import'] = files
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND') throw error
+}
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  outputFileTracingIncludes: scanTrace,
   devIndicators: process.env.PIKA_E2E_FIXTURES === 'true' ? false : undefined,
   webpack(config, { isServer }) {
     // pdfnative also exports a Node-only stream-to-file helper. The browser
@@ -12,6 +33,7 @@ const nextConfig = {
     return config
   },
   env: {
+    PIKA_PAPER_IMAGE_ENTRY: scanImageEntry,
     NEXT_PUBLIC_APP_VERSION: require('./package.json').version,
     NEXT_PUBLIC_GIT_COMMIT: process.env.VERCEL_GIT_COMMIT_SHA
       || (() => { try { return execSync('git rev-parse HEAD').toString().trim() } catch { return 'unknown' } })(),

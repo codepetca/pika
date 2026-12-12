@@ -49,5 +49,7 @@ describe('paper scan persistence boundary',()=>{
     const {access,rpc}=fixture({deleted:true})
     expect(await deletePaperScanBatch({...access,batchId})).toEqual({deleted:true})
     expect(rpc.mock.calls[0][1]).toMatchObject({p_operation:'delete',p_input:{batchId}})
+    await deletePaperScanBatch({...access,batchId},true)
+    expect(rpc.mock.calls[1][1]).toMatchObject({p_operation:'delete',p_input:{batchId,retireImported:true}})
   })
 })

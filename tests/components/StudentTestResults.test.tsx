@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+vi.mock('@/lib/paper-scan-metadata', () => ({ loadPaperScanMetadata: vi.fn().mockResolvedValue(null) }))
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { StudentTestResults } from '@/components/StudentTestResults'
+import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
 
 describe('StudentTestResults', () => {
   beforeEach(() => {
@@ -70,6 +72,17 @@ describe('StudentTestResults', () => {
     expect(screen.queryByText(/\d+(\.\d+)?%/)).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument()
+  })
+
+  it('links to the student’s isolated returned scan when available', async () => {
+    vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce({ url: '/api/student/tests/test-1/paper?studentId=student-1', page_count: 2 })
+    vi.mocked(global.fetch).mockResolvedValueOnce(jsonResponse({ question_results: [{
+      question_id: 'q1', question_type: 'open_response', question_text: 'Explain.', options: [], points: 1,
+      response_max_chars: 100, correct_option: null, selected_option: null, response_text: 'Answer', score: 1,
+      feedback: null, graded_at: null, is_correct: null,
+    }] }))
+    render(<StudentTestResults testId="test-1" />)
+    expect(await screen.findByRole('link', { name: 'View your scanned answer sheets' })).toHaveAttribute('href', '/api/student/tests/test-1/paper?studentId=student-1')
   })
 
   it('shows loading spinner initially', () => {

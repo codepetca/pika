@@ -17,7 +17,10 @@ const metadataSchema = z.object({
   pageCount: z.number().int().min(1).max(600), version: z.number().int().positive(),
   createdAt: z.string().datetime({offset:true}), updatedAt: z.string().datetime({offset:true}),
 }).strict()
-const batchSchema = metadataSchema.extend({ storagePath:z.string().regex(/^[a-f0-9-]{36}\/[a-f0-9]{64}\/[a-f0-9-]{36}\.pdf$/), pages:z.array(paperScanPageEvidenceSchema).min(1).max(600), resolutions:z.array(paperScanDecisionSchema).max(2400) }).strict()
+const importedBookletsSchema = z.array(z.object({
+  form: z.string().regex(/^[\w-]{12}$/), booklet: z.number().int().min(1).max(100), studentId: z.string().uuid(),
+}).strict()).max(600)
+const batchSchema = metadataSchema.extend({ storagePath:z.string().regex(/^[a-f0-9-]{36}\/[a-f0-9]{64}\/[a-f0-9-]{36}\.pdf$/), pages:z.array(paperScanPageEvidenceSchema).min(1).max(600), resolutions:z.array(paperScanDecisionSchema).max(2400), importedBooklets:importedBookletsSchema.optional() }).strict()
 const contextSchema = z.object({
   forms:z.array(z.object({code:z.string().regex(/^[\w-]{12}$/),copies:z.number().int().min(1).max(100),pageCount:z.number().int().min(1).max(600)}).strict()),
   roster:z.array(z.object({id:z.string().uuid(),name:z.string(),label:z.string().optional()}).strict()),
@@ -33,6 +36,12 @@ async function command(access:PaperScanAccess, operation:'context'|'batch'|'prep
   if (error) {
     if (error.code==='PT403') throw new ApiError(403,'You no longer have access to this Test.')
     if (error.code==='PT404') throw new ApiError(404,'Scan batch unavailable.')
+    if (error.code==='PT409' && error.message==='paper_batch_has_submissions') {
+      throw new ApiError(409,'This batch contains scans attached to saved tests. Confirm that you want to remove those scans.')
+    }
+    if (error.code==='PT409' && error.message==='paper_booklet_already_imported') {
+      throw new ApiError(409,'This decision belongs to a booklet with saved marks and cannot be changed.')
+    }
     if (error.code==='PT409') throw new ApiError(409,'The scan, Test, or roster changed. Reopen the scan review and try again.')
     if (error.code==='PT400') throw new ApiError(400,'Invalid scan request.')
     throw new ApiError(503,'Paper scans could not be saved or read. Please try again.')
@@ -84,6 +93,7 @@ export async function updatePaperScanBatch(access:PaperScanAccess & {batchId:str
 }
 /** Whole packets may contain several students. Removing one queues the existing
  * managed-storage cleanup, and never alters marks or online Test responses. */
-export async function deletePaperScanBatch(access:PaperScanAccess & {batchId:string}) {
-  return decoded(z.object({deleted:z.literal(true)}).strict(),await command(access,'delete',{batchId:access.batchId}))
+export async function deletePaperScanBatch(access:PaperScanAccess & {batchId:string}, retireImported=false) {
+  const input = retireImported ? {batchId:access.batchId,retireImported:true} : {batchId:access.batchId}
+  return decoded(z.object({deleted:z.literal(true)}).strict(),await command(access,'delete',input))
 }

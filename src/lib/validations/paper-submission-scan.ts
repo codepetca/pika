@@ -1,0 +1,17 @@
+import { z } from 'zod'
+import { PAPER_SCAN_MAX_PAGES } from '@/lib/paper-scan'
+
+export const paperStudentParamsSchema = z.object({ id: z.string().uuid() }).strict()
+export const paperTeacherParamsSchema = paperStudentParamsSchema.extend({ studentId: z.string().uuid() })
+export const paperSubmissionQuerySchema = z.object({
+  metadata: z.literal('1').optional(),
+  studentId: z.string().uuid().optional(),
+  page: z.string().regex(/^[1-9]\d{0,2}$/).transform(Number).pipe(z.number().max(PAPER_SCAN_MAX_PAGES)).optional(),
+}).strict().refine(query => !(query.metadata && query.page), 'Choose metadata or one page.')
+
+export const paperSubmissionBindingSchema = z.object({
+  attemptId: z.string().uuid(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  storagePath: z.string().regex(/^[a-f0-9-]{36}\/[a-f0-9]{64}\/[a-f0-9-]{36}\.pdf$/),
+  pageOrdinals: z.array(z.number().int().min(1).max(PAPER_SCAN_MAX_PAGES)).min(1).max(PAPER_SCAN_MAX_PAGES),
+}).strict().nullable()

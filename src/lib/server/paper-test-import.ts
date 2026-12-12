@@ -1,0 +1,103 @@
+import { ApiError } from '@/lib/api-error'
+import { buildPaperScanReview } from '@/lib/paper-scan'
+import { validatePaperSubmissionPages } from '@/lib/server/paper-submission-pdf'
+import { getPaperScanBatch, getPaperScanContext, PAPER_SCAN_BUCKET, type PaperScanAccess } from '@/lib/server/paper-scan-store'
+import { paperBookletImportedSchema, paperBookletQuestionsSchema, type PaperBookletImport } from '@/lib/validations/paper-test-import'
+import type { Json } from '@/types/database.generated'
+
+type BookletAccess = PaperScanAccess & { batchId: string; form: string; booklet: number }
+
+const importConflicts = new Map([
+  ['paper_booklet_already_imported', 'This printed booklet already has a saved submission. Use Test Results to edit its marks.'],
+  ['paper_booklet_unresolved', 'Resolve the booklet match and page exceptions before saving its marks.'],
+  ['paper_form_stale', 'This Test’s questions changed after printing. Print the current Test to use paper marking.'],
+  ['paper_student_match_changed', 'The student match changed. Reopen the booklet and confirm the student before saving.'],
+  ['paper_student_has_work', 'This student already has work for the Test. Paper marking cannot replace it.'],
+  ['paper_classroom_maintenance', 'Classroom maintenance is in progress. Try again later.'],
+  ['paper_review_stale', 'The scan or roster changed. Reopen the booklet to review the current pages.'],
+])
+
+async function command(access: BookletAccess, operation: 'review' | 'import', input: Json = {}) {
+  const { data, error } = await access.supabase.rpc('paper_test_booklet_import_v1', {
+    p_actor_id: access.actorId,
+    p_actor_mode: access.actorMode,
+    p_test_id: access.testId,
+    p_batch_id: access.batchId,
+    p_form_code: access.form,
+    p_booklet: access.booklet,
+    p_operation: operation,
+    p_input: input,
+  })
+  if (error) {
+    if (error.code === 'PT403') throw new ApiError(403, 'You no longer have access to this Test.')
+    if (error.code === 'PT404') throw new ApiError(404, 'Booklet unavailable.')
+    if (error.code === 'PT409' || error.code === '40P01' || error.code === '40001') {
+      throw new ApiError(409, importConflicts.get(error.message) ?? 'The Test changed. Reopen the booklet and try again.')
+    }
+    if (error.code === 'PT400') {
+      throw new ApiError(400, error.message === 'paper_invalid_questions'
+        ? 'Include one answer for every question on this printed form.'
+        : 'Review the selected answers, writing lengths and marks before saving.')
+    }
+    throw new ApiError(503, 'The booklet could not be saved or read. Please try again.')
+  }
+  return data
+}
+
+async function loadBooklet(access: BookletAccess) {
+  const [context, batch] = await Promise.all([getPaperScanContext(access), getPaperScanBatch(access)])
+  const booklet = buildPaperScanReview(batch, context).booklets.find(
+    item => item.form === access.form && item.booklet === access.booklet,
+  )
+  return { context, batch, booklet }
+}
+
+export async function readPaperBookletQuestions(access: BookletAccess) {
+  const { booklet } = await loadBooklet(access)
+  if (!booklet) throw new ApiError(404, 'Booklet unavailable.')
+  const result = paperBookletQuestionsSchema.safeParse(await command(access, 'review'))
+  if (!result.success) throw new ApiError(503, 'The printed questions are unavailable. Please try again.')
+  const ordinals = new Map(booklet.pages.map(page => [page.page, page.selected]))
+  return {
+    imported: result.data.imported,
+    questions: result.data.questions.map(({ pages, ...question }) => ({
+      ...question,
+      pageOrdinals: pages.flatMap(page => {
+        const ordinal = ordinals.get(page)
+        return ordinal ? [ordinal] : []
+      }),
+    })),
+  }
+}
+
+export async function importPaperBooklet(access: BookletAccess, request: PaperBookletImport) {
+  const { context, batch, booklet } = await loadBooklet(access)
+  if (booklet?.studentId && booklet.studentId !== request.studentId) {
+    throw new ApiError(409, 'The student match changed. Reopen the booklet and confirm the student before saving.')
+  }
+  const answers = request.answers.map(row => ({
+    questionId: row.questionId,
+    responseText: row.responseText ?? null,
+    ...(row.selectedOption === undefined ? {} : { selectedOption: row.selectedOption }),
+    score: row.score ?? null,
+    feedback: row.feedback?.trim() || null,
+  }))
+  let witness: Json = null
+  if (!booklet?.imported && booklet?.ready && booklet.studentId && batch.version === request.version) {
+    const pageOrdinals = booklet.pages.flatMap(page => page.selected === null ? [] : [page.selected])
+    // Verify that the exact selected pages can be delivered without exposing
+    // the shared original. The save RPC rejects a concurrent review change.
+    const { data, error } = await access.supabase.storage.from(PAPER_SCAN_BUCKET).download(batch.storagePath)
+    if (error || !data) throw new ApiError(503, 'The scan could not be read. Please try again.')
+    try {
+      await validatePaperSubmissionPages(new Uint8Array(await data.arrayBuffer()), pageOrdinals)
+    } catch {
+      throw new ApiError(422, 'These pages cannot be safely returned. Rescan them as a flattened, image-only PDF.')
+    }
+    witness = { studentId: booklet.studentId, pageOrdinals, roster: context.roster.map(({ id, name }) => ({ id, name })) }
+  }
+
+  const result = paperBookletImportedSchema.safeParse(await command(access, 'import', { studentId: request.studentId, version: request.version, answers, witness }))
+  if (!result.success || result.data.studentId !== request.studentId) throw new ApiError(503, 'The saved booklet could not be verified. Please try again.')
+  return result.data
+}
