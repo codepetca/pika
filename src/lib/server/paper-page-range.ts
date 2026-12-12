@@ -1,12 +1,29 @@
 import { createHash } from 'node:crypto'
 import { degrees, PDFDocument, PDFName } from 'pdf-lib'
-import { dictGetName, dictGetNum, isDict, isName, type PdfReader } from 'pdfnative'
+import { dictGetName, dictGetNum, isDict, isName, type PdfReader, type PdfValue } from 'pdfnative'
 import { ApiError } from '@/lib/api-error'
 import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
 import { getVisiblePaperImage } from '@/lib/paper-scan-read'
 import { paperPageRangeSchema, type PaperPageRange, type PaperPageIndex } from '@/lib/validations/paper-page-index'
 
 type ImageSlice = Pick<PaperPageRange, 'offset' | 'length' | 'sha256'>
+
+// pdfnative applies filters in an array without per-filter predictor steps.
+// Only discard a parameter dictionary when its decoder would give exactly the
+// same pixels as the defaults, including PDF LZW's default EarlyChange of 1.
+function identityParameters(reader: PdfReader, filter: unknown, value: PdfValue) {
+  const entry = reader.resolveValue(value)
+  if (entry === null) return true
+  if (!isDict(entry)) return false
+  const lzw = filter === 'LZWDecode' || filter === 'LZW'
+  if (filter !== 'FlateDecode' && !lzw) return entry.size === 0
+  for (const [key, item] of entry) {
+    if (key === 'Predictor' || (lzw && key === 'EarlyChange')) {
+      if (reader.resolveValue(item) !== 1) return false
+    } else if (!['Columns', 'Colors', 'BitsPerComponent'].includes(key)) return false
+  }
+  return true
+}
 
 function describePage(reader: PdfReader, ordinal: number, locate: (data: Uint8Array) => ImageSlice | null) {
   const visible = getVisiblePaperImage(reader, ordinal)
@@ -30,21 +47,29 @@ function describePage(reader: PdfReader, ordinal: number, locate: (data: Uint8Ar
     inverted = decode[0] === 1
   }
 
-  const parms = dict.get('DecodeParms')
+  const parmEntry = dict.get('DecodeParms')
   let predictor = null
-  // In a filter array a null DecodeParms entry means no parameters for its
-  // corresponding filter. JPEG delivery intentionally declines any DecodeParms.
-  if (filter === 'DCTDecode' && parms !== undefined) return null
-  const noArrayParameters = Array.isArray(filter) && Array.isArray(parms) &&
-    parms.length === filter.length && parms.every(item => item === null)
-  if (parms !== undefined && parms !== null && !noArrayParameters) {
-    if (!isDict(parms) || filter !== 'FlateDecode') return null
-    const kind = dictGetNum(parms, 'Predictor') ?? 1
-    if (kind !== 1) predictor = {
-      Predictor: kind,
-      Columns: dictGetNum(parms, 'Columns') ?? 1,
-      Colors: dictGetNum(parms, 'Colors') ?? 1,
-      BitsPerComponent: dictGetNum(parms, 'BitsPerComponent') ?? 8,
+  if (filter === 'DCTDecode' && parmEntry !== undefined) return null
+  const parms = parmEntry === undefined ? undefined : reader.resolveValue(parmEntry)
+  if (parms !== undefined && parms !== null) {
+    if (Array.isArray(filter)) {
+      const aligned = Array.isArray(parms) ? parms : [parms]
+      if (aligned.length !== filter.length ||
+          !aligned.every((param, i) => identityParameters(reader, filter[i], param))) return null
+    } else {
+      if (!isDict(parms) || filter !== 'FlateDecode') return null
+      if (!identityParameters(reader, filter, parms)) {
+        // Only direct PNG predictor dictionaries are interpreted by the original reader.
+        if (parms !== parmEntry) return null
+        const kind = dictGetNum(parms, 'Predictor')
+        if (kind === undefined) return null
+        predictor = {
+          Predictor: kind,
+          Columns: dictGetNum(parms, 'Columns') ?? 1,
+          Colors: dictGetNum(parms, 'Colors') ?? 1,
+          BitsPerComponent: dictGetNum(parms, 'BitsPerComponent') ?? 8,
+        }
+      }
     }
   }
   const slice = locate(image.data)

@@ -153,15 +153,24 @@ describe('private answer PDF reconstruction', () => {
     expect(buildPaperPageIndex(source).pages.slice(0,2)).toEqual([null,null])
     for (const i of [1,2]) await expect(validatePaperSubmissionPages(source, [i])).rejects.toMatchObject({statusCode:422})
   })
-  it.each(['scalar', 'array without parameters'])('accepts Flate grayscale encoded as %s', async mode => {
+  it.each(['scalar', 'array null', 'array identity', 'array indirect identity', 'ASCIIHex then Flate'])('accepts Flate grayscale encoded as %s', async mode => {
     const pdf = await PDFDocument.create()
     const page = pdf.addPage([100, 100])
-    const encoded = pdf.context.flateStream(new Uint8Array(10000).fill(110), {
+    let encoded = pdf.context.flateStream(new Uint8Array(10000).fill(110), {
       Type:'XObject', Subtype:'Image', Width:100, Height:100, ColorSpace:'DeviceGray', BitsPerComponent:8
     })
     if (mode !== 'scalar') {
-      encoded.dict.set(PDFName.of('Filter'), pdf.context.obj(['FlateDecode']))
-      encoded.dict.set(PDFName.of('DecodeParms'), pdf.context.obj([null]))
+      const identity = pdf.context.obj({ Predictor: 1, Columns: 100, Colors: 1, BitsPerComponent: 8 })
+      const parameter = mode === 'array null' ? null : mode === 'array indirect identity' ? pdf.context.register(identity) : identity
+      if (mode === 'ASCIIHex then Flate') {
+        const ascii = new TextEncoder().encode(Buffer.from(encoded.getContents()).toString('hex') + '>')
+        encoded = PDFRawStream.of(encoded.dict, ascii)
+        encoded.dict.set(PDFName.of('Filter'), pdf.context.obj(['ASCIIHexDecode', 'FlateDecode']))
+        encoded.dict.set(PDFName.of('DecodeParms'), pdf.context.obj([null, parameter]))
+      } else {
+        encoded.dict.set(PDFName.of('Filter'), pdf.context.obj(['FlateDecode']))
+        encoded.dict.set(PDFName.of('DecodeParms'), pdf.context.obj([parameter]))
+      }
     }
     const image = pdf.context.register(encoded)
     page.node.set(PDFName.of('Resources'), pdf.context.obj({XObject:{Scan:image}}))
@@ -171,5 +180,14 @@ describe('private answer PDF reconstruction', () => {
     await expect(validatePaperSubmissionPages(source, [1])).resolves.toBeUndefined()
     const [selected] = buildPaperPageIndex(source).pages
     await expect(validateIndexedPaperPages([selected], fetchRange(source))).resolves.toBeUndefined()
+    const decode = (bytes: Uint8Array) => readVisiblePaperPage(openPdf(bytes), 1, async ({jpeg}) => sharp(jpeg).greyscale().raw().toBuffer())
+    const indexed = await decode(await buildIndexedPaperSubmissionPdf([selected], fetchRange(source)))
+    const expected = await decode(await buildPaperSubmissionPdf(source, [1]))
+    expect(indexed).toEqual(expected)
+
+    if (mode === 'array identity') {
+      encoded.dict.set(PDFName.of('DecodeParms'), pdf.context.obj([{Predictor:2}]))
+      expect(buildPaperPageIndex(await pdf.save()).pages).toEqual([null])
+    }
   })
 })

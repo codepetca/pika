@@ -3,6 +3,9 @@ import { PAPER_SCAN_MAX_BYTES, PAPER_SCAN_MAX_PAGES } from '@/lib/paper-scan'
 
 export const paperScanTestParamsSchema = z.object({ id: z.string().uuid() })
 export const paperScanBatchParamsSchema = paperScanTestParamsSchema.extend({ batchId: z.string().uuid() })
+export const paperScanFileQuerySchema = z.object({
+  page: z.string().regex(/^[1-9]\d{0,2}$/).transform(Number).pipe(z.number().max(PAPER_SCAN_MAX_PAGES)).optional(),
+}).strict()
 export const removePaperScanSchema = z.object({ retireImported: z.literal('true').nullable() }).strict()
 const packet = {
   hash: z.string().regex(/^[a-f0-9]{64}$/),

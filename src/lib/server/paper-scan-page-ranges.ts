@@ -38,9 +38,8 @@ export async function loadPaperPageRanges(source: Source, ordinals: number[]) {
   let selection = await selectPages(source, ordinals)
   const bucket = source.supabase.storage.from(PAPER_SCAN_BUCKET)
   let verifiedBytes: Uint8Array | undefined
-  if (!selection.pages) {
-    // Older staged batches had no index. Derive it from the same immutable object
-    // on first use. Racing builders produce the same index; the database keeps one.
+  async function readVerifiedSource() {
+    if (verifiedBytes) return verifiedBytes
     const { data, error } = await bucket.download(source.storagePath)
     if (error || !data || data.size !== selection.size) throw unavailable()
     const bytes = new Uint8Array(await data.arrayBuffer())
@@ -48,14 +47,20 @@ export async function loadPaperPageRanges(source: Source, ordinals: number[]) {
       throw new ApiError(409, 'The stored scan differs from the confirmed booklet.')
     }
     verifiedBytes = bytes
-    const index = buildPaperPageIndex(bytes)
+    return bytes
+  }
+  if (!selection.pages) {
+    // Older batches acquire a write-once index on first use.
+    const index = buildPaperPageIndex(await readVerifiedSource())
     selection = await selectPages(source, ordinals, index.pages)
   }
   if (!selection.pages) throw unavailable()
-  if (selection.pages.some(page => !page)) throw new ApiError(422, 'This page needs a flattened image scan before it can be shared.')
-  if (verifiedBytes) {
-    const bytes = verifiedBytes
-    return { pages: selection.pages, readRange: async (page: PaperPageRange) => bytes.subarray(page.offset, page.offset + page.length) }
+  if (verifiedBytes || selection.pages.some(page => !page)) {
+    // New imports reject unsupported descriptors. An already-confirmed historical
+    // scan can use the original strict pixel renderer with the verified source.
+    const readRange = async (page: PaperPageRange) =>
+      (await readVerifiedSource()).subarray(page.offset, page.offset + page.length)
+    return { pages: selection.pages, readRange, readVerifiedSource }
   }
   const { data, error } = await bucket.createSignedUrl(source.storagePath, 300)
   if (error || !data?.signedUrl) throw unavailable()
@@ -95,5 +100,5 @@ export async function loadPaperPageRanges(source: Source, ordinals: number[]) {
     if (offset !== bytes.length) throw unavailable()
     return bytes
   }
-  return { pages: selection.pages, readRange }
+  return { pages: selection.pages, readRange, readVerifiedSource }
 }

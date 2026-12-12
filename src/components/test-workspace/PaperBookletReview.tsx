@@ -122,7 +122,7 @@ export function PaperBookletReview({ base, batchId, version, booklet, studentNam
   return <section className="space-y-3 rounded-control bg-surface-2 p-3">
     <h3 className="break-words text-sm font-semibold">{studentName} · <span className="inline-block">{booklet.form} · Booklet {booklet.booklet}</span></h3>
     <div className="flex flex-wrap gap-x-3">
-      {booklet.pages.filter(page => page.selected !== null).map(page => <a key={page.page} className="inline-flex min-h-11 items-center text-sm text-primary underline" href={`${base}/${encodeURIComponent(batchId)}/file#page=${page.selected}`} target="_blank" rel="noreferrer">View page {page.page}</a>)}
+      {booklet.pages.filter(page => page.selected !== null).map(page => <a key={page.page} className="inline-flex min-h-11 items-center text-sm text-primary underline" href={`${base}/${encodeURIComponent(batchId)}/file?page=${page.selected}`} target="_blank" rel="noreferrer">View page {page.page}</a>)}
     </div>
     {!imported && <div className="flex flex-wrap gap-2">
       {!questions && !changingStudent && <Button variant="secondary" disabled={controlsDisabled} onClick={() => void open()}>Review answers</Button>}
@@ -156,7 +156,7 @@ export function PaperBookletReview({ base, batchId, version, booklet, studentNam
       {questions.map((question, index) => <div key={question.id} className="space-y-2 rounded-control bg-surface p-3">
         <p className="text-sm font-semibold">Q{index + 1} · {question.points} points</p>
         <QuestionMarkdown content={question.question_text} />
-        {question.pageOrdinals?.map(ordinal => <a key={ordinal} className="mr-3 inline-flex min-h-11 items-center text-sm text-primary underline" href={`${base}/${encodeURIComponent(batchId)}/file#page=${ordinal}`} target="_blank" rel="noreferrer">View scanned page {ordinal}</a>)}
+        {question.pageOrdinals?.map(ordinal => <a key={ordinal} className="mr-3 inline-flex min-h-11 items-center text-sm text-primary underline" href={`${base}/${encodeURIComponent(batchId)}/file?page=${ordinal}`} target="_blank" rel="noreferrer">View scanned page {ordinal}</a>)}
         {question.question_type === 'multiple_choice' ? <FormField label={`Answer for question ${index + 1}`}>
           <Select value={drafts[question.id]?.selectedOption || ''} placeholder="Select an answer" options={[...question.options.map((option, i) => ({ value: String(i), label: option })), { value: 'blank', label: 'Confirmed blank' }]} disabled={controlsDisabled} onChange={event => update(question.id, { selectedOption: event.target.value })} />
         </FormField> : <>

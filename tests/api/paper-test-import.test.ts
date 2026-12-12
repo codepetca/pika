@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.mocked(getPaperScanBatch).mockResolvedValue(batch)
   vi.mocked(getPaperScanContext).mockResolvedValue({ roster, forms: [{ code: form, copies: 2, pageCount: 2 }], batches: [] })
   rpc.mockResolvedValue({ data: outcome, error: null })
-  vi.mocked(loadPaperPageRanges).mockResolvedValue({ pages: [], readRange: vi.fn() })
+  vi.mocked(loadPaperPageRanges).mockResolvedValue({ pages: [], readRange: vi.fn(), readVerifiedSource: vi.fn() })
 })
 
 describe('paper booklet import API', () => {

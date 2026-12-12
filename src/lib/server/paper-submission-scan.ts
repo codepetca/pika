@@ -4,8 +4,9 @@ import type { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
 import { requireRole } from '@/lib/auth'
 import { authorizeSharedTestDetailReadActor } from '@/lib/server/contextual-test-detail-read'
+import { paperScanPdfResponse } from '@/lib/server/paper-scan-response'
 import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
-import { buildIndexedPaperSubmissionPdf } from '@/lib/server/paper-submission-pdf'
+import { buildIndexedPaperSubmissionPdf, buildPaperSubmissionPdf } from '@/lib/server/paper-submission-pdf'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { paperSubmissionBindingSchema, paperSubmissionQuerySchema } from '@/lib/validations/paper-submission-scan'
 
@@ -57,13 +58,11 @@ export async function servePaperSubmissionScan(input: {
     throw new ApiError(404, 'Scan unavailable')
   }
   const ordinals = query.page ? [original.pageOrdinals[query.page - 1]] : original.pageOrdinals
-  const { pages, readRange } = await loadPaperPageRanges({ supabase: db, testId, storagePath: original.storagePath, sha256: original.sha256 }, ordinals)
-  const pdf = await buildIndexedPaperSubmissionPdf(pages, readRange)
+  const { pages, readRange, readVerifiedSource } = await loadPaperPageRanges({ supabase: db, testId, storagePath: original.storagePath, sha256: original.sha256 }, ordinals)
+  const pdf = pages.some(page => !page)
+    ? await buildPaperSubmissionPdf(await readVerifiedSource(), ordinals)
+    : await buildIndexedPaperSubmissionPdf(pages, readRange)
   // Return, roster, ownership or attempt bindings may change while decoding a scan.
   if (!isDeepStrictEqual(await binding(), original)) throw new ApiError(409, 'Scan access changed. Reload before viewing.')
-  return new NextResponse(Uint8Array.from(pdf), { headers: {
-    'Content-Type': 'application/pdf',
-    'Content-Disposition': 'inline; filename="answer-booklet.pdf"',
-    'X-Content-Type-Options': 'nosniff',
-  } })
+  return paperScanPdfResponse(pdf)
 }

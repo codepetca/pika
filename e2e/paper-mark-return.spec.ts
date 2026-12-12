@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { PDFDocument, StandardFonts, TextRenderingMode, beginText, endText, rgb, setFontAndSize, setTextMatrix, setTextRenderingMode, showText } from 'pdf-lib'
 import { readPaperScan } from '../src/lib/paper-scan-read'
 import { createIsolatedLifecycleFixture } from './helpers/isolated-test-lifecycle'
@@ -66,6 +66,23 @@ async function sheetCodes(bytes: Buffer) {
   const pages = await readPaperScan(new File([Uint8Array.from(bytes)], 'returned.pdf'), undefined, undefined,
     ({ jpeg, width, height }) => sharp(jpeg).resize(width, height, { fit: 'fill' }).greyscale().raw().toBuffer())
   return pages.map(page => page.barcode)
+}
+
+async function expectUnrelatedTeacherCannotPreview(browser: Browser, baseURL: string, previewPath: string) {
+  const fixture = await createIsolatedLifecycleFixture()
+  try {
+    const context = await browser.newContext({ baseURL })
+    try {
+      const page = await context.newPage()
+      page.setDefaultTimeout(requestTimeout)
+      await login(page, fixture.teacherEmail, fixture.password)
+      expect((await context.request.get(previewPath, { timeout: requestTimeout })).status()).toBe(403)
+    } finally {
+      await context.close()
+    }
+  } finally {
+    await fixture.cleanup()
+  }
 }
 
 test('paper Test is marked and returned with only the learner’s confirmed scan pages', async ({ browser, baseURL }, testInfo) => {
@@ -160,9 +177,26 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       await scanDialog.getByLabel(`Student for ${form}, booklet 2`, { exact: true }).selectOption(classmate.id)
       await expect(scanDialog.getByText('2 booklets ready · 4 scanned pages', { exact: true })).toBeVisible()
       const booklet = scanDialog.locator('section').filter({ has: teacher.getByRole('heading', { name: `${studentName} · ${form} · Booklet 1` }) })
-      await expect(booklet.getByRole('link', { name: 'View page 1', exact: true })).toHaveAttribute('href', `${batchUrl}#page=4`)
-      await expect(booklet.getByRole('link', { name: 'View page 2', exact: true })).toHaveAttribute('href', `${batchUrl}#page=2`)
+      const firstPagePreview = `${batchUrl}?page=4`
+      const previewLink = booklet.getByRole('link', { name: 'View page 1', exact: true })
+      await expect(previewLink).toHaveAttribute('href', firstPagePreview)
+      await expect(booklet.getByRole('link', { name: 'View page 2', exact: true })).toHaveAttribute('href', `${batchUrl}?page=2`)
       if (capture) await snapshot('roster-corrected')
+
+      const loadingPreview = teacherContext.waitForEvent('response', {
+        predicate: response => response.url().endsWith(firstPagePreview) && response.request().isNavigationRequest(),
+        timeout: requestTimeout,
+      })
+      await previewLink.click()
+      const preview = await loadingPreview
+      expect(preview.status()).toBe(200)
+      expect(preview.headers()['content-type']).toBe('application/pdf')
+      expect(preview.headers()['content-disposition']).toMatch(/^inline\b/)
+      expect(preview.headers()['cache-control']).toContain('no-store')
+      expect(await sheetCodes(await preview.body())).toEqual([`P1|${form}|001|1|2`])
+      expect((await writerContext.request.get(firstPagePreview, { timeout: requestTimeout })).status()).toBe(403)
+      await expectUnrelatedTeacherCannotPreview(browser, new URL(teacher.url()).origin, firstPagePreview)
+
       await booklet.getByRole('button', { name: 'Review answers' }).click()
       await booklet.getByLabel('Answer for question 1', { exact: true }).selectOption({ label: 'Beta' })
       await booklet.getByLabel('Answer for question 2', { exact: true }).fill(writerAnswer)

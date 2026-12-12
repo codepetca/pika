@@ -103,6 +103,38 @@ describe('paper scan API boundaries', () => {
     expect((await decide(3, { kind: 'undo', index: 0 })).status).toBe(409)
     expect(updatePaperScanBatch).toHaveBeenCalledTimes(1)
   })
+  it('keeps a departed student’s imported decision and removes their stale unimported match', async () => {
+    const form = 'SCANFORM0001'
+    const departed = '03400000-0000-4000-8000-000000000004'
+    const remaining = '03400000-0000-4000-8000-000000000005'
+    const historical = { kind: 'student' as const, form, booklet: 1, studentId: departed }
+    const stale = { ...historical, booklet: 3 }
+    const corrected = { ...historical, booklet: 2, studentId: remaining }
+    const pages = [1, 2, 3].map(ordinal => ({
+      ordinal, barcode: `P1|${form}|00${ordinal}|1|1`, name: null,
+    }))
+    const batch = {
+      id: batchId, version: 2, pages, resolutions: [historical, stale], sha256: '9'.repeat(64),
+      storagePath: 'private', createdAt: '', updatedAt: '', pageCount: 3,
+      importedBooklets: [{ form, booklet: 1, studentId: departed }],
+    }
+    vi.mocked(getPaperScanContext).mockResolvedValue({
+      forms: [{ code: form, copies: 3, pageCount: 1 }], roster: [{ id: remaining, name: 'Current Learner' }], batches: [],
+    })
+    vi.mocked(getPaperScanBatch).mockResolvedValue(batch)
+    vi.mocked(updatePaperScanBatch).mockResolvedValue({ ...batch, version: 3, resolutions: [historical, corrected] })
+    const response = await patch(new NextRequest(`${path}/${batchId}`, {
+      method: 'PATCH', body: JSON.stringify({ version: 2, action: corrected }),
+    }), context)
+    expect(response.status).toBe(200)
+    expect(updatePaperScanBatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      expectedVersion: 2, resolutions: [historical, corrected],
+    }))
+    expect(await response.json()).toMatchObject({
+      booklets: [{ imported: true, studentId: departed }, { ready: true, studentId: remaining }, { needsStudent: true }],
+    })
+  })
+
   it('requires an explicit retirement option before removing attached scans', async () => {
     const removeBatch = (query = '') => remove(new NextRequest(path + '/' + batchId + query, { method: 'DELETE' }), context)
     vi.mocked(deletePaperScanBatch).mockRejectedValueOnce(new ApiError(409, 'Confirm removal of attached scans.'))

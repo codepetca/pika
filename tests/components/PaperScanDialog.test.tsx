@@ -16,7 +16,7 @@ describe('PaperScanDialog', () => {
     render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: /3 pages/ }))
     expect(await screen.findByText('Read names: Synthetic')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'View scanned page 3' })).toHaveAttribute('href', '/api/teacher/tests/test-1/paper/scans/batch-1/file#page=3')
+    expect(screen.getByRole('link', { name: 'View scanned page 3' })).toHaveAttribute('href', '/api/teacher/tests/test-1/paper/scans/batch-1/file?page=3')
     fireEvent.change(screen.getByLabelText('Student for FORM, booklet 1'), { target: { value: 'student-1' } })
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/teacher/tests/test-1/paper/scans/batch-1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ version: 1, action: { kind: 'student', form: 'FORM', booklet: 1, studentId: 'student-1' } }) })))
   })

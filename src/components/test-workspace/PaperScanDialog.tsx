@@ -117,7 +117,7 @@ export function PaperScanDialog({ testId, title, onClose, onImported }: Props) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not remove the batch.') }
     finally { setBusy(false) }
   }
-  const pageLink = (ordinal: number) => `${base}/${encodeURIComponent(review!.id)}/file#page=${ordinal}`
+  const pageLink = (ordinal: number) => `${base}/${encodeURIComponent(review!.id)}/file?page=${ordinal}`
   return <><ContentDialog isOpen onClose={onClose} closeDisabled={busy} title="Scan answer sheets" subtitle={title} maxWidth="max-w-2xl" panelClassName="sm:!max-w-2xl" showFooterClose={false}>
     <div className="space-y-4 text-text-default">
       {error && <div><p role="alert" className="text-sm text-danger">{error}</p>{review && <Button variant="secondary" disabled={busy} onClick={() => void openBatch(review.id, true)}>Reload batch</Button>}</div>}

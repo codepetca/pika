@@ -75,11 +75,13 @@ export async function resolvePaperScan(access: BatchAccess, input: { version: nu
   if (batch.version !== input.version || !allowed) {
     throw new ApiError(409, 'This scan or its roster changed. Reopen the batch to review the current pages.')
   }
-  // Remove stale manual identities when an enrollment changes. Keeping an
-  // obsolete UUID would also prevent unrelated exceptions from being saved.
+  // Imported decisions stay with their receipt after roster removal. Drop stale
+  // unimported decisions so a teacher can correct the remaining booklets.
   const previous = batch.resolutions.filter((decision, index) => {
     if (action.kind === 'undo' && index === action.index) return false
     if (decision.kind === 'student') {
+      if (batch.importedBooklets?.some(receipt => receipt.form === decision.form &&
+        receipt.booklet === decision.booklet && receipt.studentId === decision.studentId)) return true
       return context.roster.some(student => student.id === decision.studentId) &&
         !(action.kind === 'student' && action.form === decision.form && action.booklet === decision.booklet)
     }

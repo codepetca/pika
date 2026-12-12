@@ -14,6 +14,7 @@ try {
   const siblings = scanImageEntry.slice(0, scanImageEntry.lastIndexOf('/sharp/'))
   const files = [siblings + '/{sharp,semver,detect-libc,@img/*}/**/*']
   scanTrace['/api/student/tests/**/paper'] = files
+  scanTrace['/api/teacher/tests/**/paper/scans/**/file'] = files
   scanTrace['/api/teacher/tests/**/students/**/paper'] = files
   scanTrace['/api/teacher/tests/**/paper/scans/**/booklets/**/import'] = files
 } catch (error) {
