@@ -54812,3 +54812,8 @@ Daily-log summaries, developer-feedback extraction, curriculum imports, and guid
 ## 2026-11-24 — Fix immediate assignment posting
 
 Reproduced the Post failure with a zero-byte HTTP request through Next.js. The release endpoint now accepts an empty body and keeps JSON validation for schedule requests. Regression tests cover absent and zero-byte bodies, an empty object, malformed JSON, and JSON null. The affected route and scheduling suites passed 97 tests.
+
+<!-- pika-session-log-archive-batch:f77ad7257afeef6082dbbc258870b9c7a5273d30c0b6976d4844f8c943182149 -->
+## 2026-11-24 — Verify synchronized production promotions
+
+The production classifier can reuse Test & Build and PR Gate for a canonical same-repository promotion after verifying both parent pairs, reconstructing the clean sync, and matching GitHub's test-merge tree. The only permitted differences from current main are the two regular continuity files. Missing or conflicting evidence still selects full CI. The chip release's actual GitHub test merge provides the historical replay.

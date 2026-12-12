@@ -2,14 +2,37 @@ import { describe, expect, it } from 'vitest'
 import { PDFDocument, PDFName, PDFRawStream, degrees } from 'pdf-lib'
 import { deflateSync } from 'node:zlib'
 import { encodeCode128, renderCode128 } from 'pdfnative'
-import { readPaperScan, readPaperBarcodePixels } from '@/lib/paper-scan-read'
+import { readPaperScan, readPaperBarcodePixels, type PaperScanImageObservation } from '@/lib/paper-scan-read'
+import { decodeCompactPaperQr } from '@/lib/paper-scan-qr'
 
-function raster(code: string, turns = 0) {
+const COMPACT_QR = '13675425157064608595156001001003'
+const COMPACT_BARCODE = 'P1|xz7FOxz6SjzU|001|1|3'
+// Version 1-M numeric QR module rows generated once with qrcode-generator.
+// Base-36 row weights keep these symbol fixtures independent of a QR encoder at runtime.
+const QR_ROWS: Record<string, string> = {
+  [COMPACT_QR]: '18n0f mzwh wokd wq59 wspp mwjl 18prz 1z4 twya rocu pwoo 5pza xo5w 5dq 18mnp muau wsp4 wpz2 wsi1 mvuk 18oyt',
+  [COMPACT_QR.slice(0, 23) + '002001003']: '18mf3 mx4x wpr1 wp5p wr4t mvr5 18prz e8 tvde c9ou p3g8 1gp2 eljo 5dq 18mnp mvvq wr48 wqke wtvt mw8s 18qjp',
+  ['2' + COMPACT_QR.slice(1)]: '18osf mwqp woyl wrx9 wr4t mx4x 18prz 4cg ohyx 12stf watz 1047p 8d1g 4sz 18qu0 mvsk wr8a wq37 wqp0 mvqm 18rg7',
+}
+type QrMark = { value: string; x?: number; y?: number }
+function raster(code = '', turns = 0, qrs: QrMark[] = []) {
   const width = 1224, height = 1584
   const pixels = new Uint8Array(width * height).fill(255)
-  for (const match of renderCode128(code, 212, 190, 800, 56).matchAll(/([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re f/g)) {
+  for (const match of (code ? renderCode128(code, 212, 190, 800, 56) : '').matchAll(/([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re f/g)) {
     const [x, y, w, h] = match.slice(1).map(Number)
     for (let row = Math.ceil(y); row < y + h; row++) for (let col = Math.ceil(x); col < x + w; col++) pixels[row * width + col] = 0
+  }
+  for (const { value, x = 1060, y = 64 } of qrs) {
+    const rows = QR_ROWS[value].split(' ').map(row => parseInt(row, 36)), scale = 3
+    for (let row = 0; row < rows.length; row++) {
+      for (let col = 0; col < rows.length; col++) {
+        if (!(rows[row] & (1 << (rows.length - 1 - col)))) continue
+        const top = y + row * scale, left = x + col * scale
+        for (let ink = top; ink < top + scale; ink++) {
+          pixels.fill(0, ink * width + left, ink * width + left + scale)
+        }
+      }
+    }
   }
   if (!turns) return { width, height, data: pixels }
   const rotatedWidth = turns % 2 ? height : width, rotatedHeight = turns % 2 ? width : height
@@ -20,11 +43,28 @@ function raster(code: string, turns = 0) {
   }
   return { width: rotatedWidth, height: rotatedHeight, data: rotated }
 }
+function grayProfile(valid: boolean) {
+  const bytes = new Uint8Array(156)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(0, bytes.length)
+  bytes.set(new TextEncoder().encode(valid ? 'GRAY' : 'CMYK'), 16)
+  bytes.set(new TextEncoder().encode('acsp'), 36)
+  view.setUint32(128, 1)
+  bytes.set(new TextEncoder().encode('kTRC'), 132)
+  view.setUint32(136, 144)
+  view.setUint32(140, 12)
+  bytes.set(new TextEncoder().encode('curv'), 144)
+  return bytes
+}
+
 type HeaderRun = { text: string; x: number; y?: number }
-async function scanPdf(pages: Array<{ code: string; turns?: number; rotation?: number; content?: string; name?: string; opacity?: number; bits?: number; invert?: boolean; header?: HeaderRun[] }>) {
+async function scanPdf(pages: Array<{ code?: string; qrs?: QrMark[]; icc?: 'gray' | 'invalid'; annotation?: boolean; turns?: number; rotation?: number; content?: string; name?: string; opacity?: number; bits?: number; invert?: boolean; header?: HeaderRun[] }>) {
   const doc = await PDFDocument.create()
   for (const entry of pages) {
-    const image = raster(entry.code, entry.turns)
+    const image = raster(entry.code, entry.turns, entry.qrs)
+    const colorSpace = entry.icc
+      ? [PDFName.of('ICCBased'), doc.context.register(PDFRawStream.of(doc.context.obj({ N: 1, Alternate: 'DeviceGray', Filter: 'FlateDecode' }), deflateSync(grayProfile(entry.icc === 'gray'))))]
+      : 'DeviceGray'
     let data = image.data
     if (entry.bits === 1) {
       const stride = Math.ceil(image.width / 8)
@@ -34,7 +74,7 @@ async function scanPdf(pages: Array<{ code: string; turns?: number; rotation?: n
         if (entry.invert ? !white : white) data[y * stride + (x >> 3)] |= 1 << (7 - (x & 7))
       }
     }
-    const ref = doc.context.register(PDFRawStream.of(doc.context.obj({ Type: 'XObject', Subtype: 'Image', Width: image.width, Height: image.height, ColorSpace: 'DeviceGray', BitsPerComponent: entry.bits ?? 8, Filter: 'FlateDecode', ...(entry.invert ? { Decode: [1, 0] } : {}) }), deflateSync(data)))
+    const ref = doc.context.register(PDFRawStream.of(doc.context.obj({ Type: 'XObject', Subtype: 'Image', Width: image.width, Height: image.height, ColorSpace: colorSpace, BitsPerComponent: entry.bits ?? 8, Filter: 'FlateDecode', ...(entry.invert ? { Decode: [1, 0] } : {}) }), deflateSync(data)))
     const page = doc.addPage([612, 792])
     page.node.set(PDFName.of('Resources'), doc.context.obj({ XObject: { Scan: ref } }))
     let source = entry.content ?? 'q 612 0 0 792 0 0 cm /Scan Do Q'
@@ -46,6 +86,9 @@ async function scanPdf(pages: Array<{ code: string; turns?: number; rotation?: n
       if (entry.name) source += entry.opacity === undefined ? ` BT /F1 10 Tf 3 Tr 1 0 0 1 45 714 Tm (${entry.name}) Tj ET` : ` q /OCR gs BT 0 0 0 rg /F1 10 Tf 1 0 0 1 45 714 Tm (${entry.name}) Tj ET Q`
     }
     page.node.set(PDFName.of('Contents'), doc.context.register(PDFRawStream.of(doc.context.obj({}), new TextEncoder().encode(source))))
+    if (entry.annotation) {
+      page.node.set(PDFName.of('Annots'), doc.context.obj([{ Type: 'Annot', Subtype: 'Square', Rect: [500, 700, 600, 780] }]))
+    }
     if (entry.rotation) page.setRotation(degrees(entry.rotation))
   }
   return new File([Uint8Array.from(await doc.save())], 'synthetic-scan.pdf', { type: 'application/pdf' })
@@ -58,6 +101,67 @@ describe('paper scan pixel reader', () => {
     const result = await readPaperScan(await scanPdf(pages), done => progress.push(done))
     expect(result).toEqual(pages.map((page, index) => ({ ordinal: index + 1, barcode: page.code, name: null })))
     expect(progress).toEqual([0, 1, 2, 3, 4])
+  })
+
+  it('converts the compact token losslessly and rejects unknown or out-of-range fields', () => {
+    expect(decodeCompactPaperQr(COMPACT_QR)).toBe(COMPACT_BARCODE)
+    expect(decodeCompactPaperQr('1' + '0'.repeat(22) + '001001001')).toBe('P1|AAAAAAAAAAAA|001|1|1')
+    expect(decodeCompactPaperQr('1' + '4722366482869645213695' + '999999999')).toBe('P1|____________|999|999|999')
+    for (const value of [
+      '1' + '4722366482869645213696' + '001001001',
+      COMPACT_QR.slice(0, 23) + '000001003',
+      COMPACT_QR.slice(0, 23) + '001000003',
+      COMPACT_QR.slice(0, 23) + '001004003',
+      COMPACT_QR.slice(0, 23) + '001001000',
+      '2' + COMPACT_QR.slice(1),
+      COMPACT_QR + '\n',
+    ]) expect(decodeCompactPaperQr(value)).toBeNull()
+  })
+
+  it('reads the compact format from full-page ICC grayscale images at all four orientations without using legacy OCR fields', async () => {
+    const pages = [0, 1, 2, 3].map(turns => ({
+      qrs: [{ value: COMPACT_QR }], turns, icc: 'gray' as const,
+      name: 'First name: Wrong Last name: Header',
+    }))
+    const observed: Array<Omit<PaperScanImageObservation, 'pixels'>> = []
+    const results = await readPaperScan(await scanPdf(pages), undefined, ({ pixels, ...page }) => {
+      expect(pixels).toMatchObject({ width: 1224, height: 1584 })
+      expect(pixels.data[64 * 1224 + 1060]).toBe(0)
+      observed.push(page)
+    })
+    expect(results).toEqual(pages.map((_, index) => ({ ordinal: index + 1, barcode: COMPACT_BARCODE, name: null })))
+    expect(observed.map(({ ordinal, format, qrCorners }) => ({ ordinal, format, topLeft: qrCorners?.topLeft }))).toEqual(
+      pages.map((_, index) => ({ ordinal: index + 1, format: 'compact-qr', topLeft: expect.any(Object) })),
+    )
+    for (const page of observed) {
+      expect(page.qrCorners!.topLeft.x).toBeCloseTo(1060, -1)
+      expect(page.qrCorners!.topLeft.y).toBeCloseTo(64, -1)
+    }
+  })
+
+  it('leaves invalid, misplaced, conflicting or unsupported compact QR evidence for review', async () => {
+    const valid = { value: COMPACT_QR }
+    const conflicting = { value: COMPACT_QR.slice(0, 23) + '002001003', x: 300, y: 400 }
+    const cases = [
+      { qrs: [{ value: '2' + COMPACT_QR.slice(1) }], name: 'First name: Wrong Last name: Header' },
+      { qrs: [{ ...valid, x: 300, y: 400 }] },
+      { qrs: [valid, conflicting] },
+      { qrs: [valid, { ...conflicting, value: COMPACT_QR }] },
+      { qrs: [valid], code: 'P1|xz7FOxz6SjzU|002|1|3' },
+      { qrs: [valid], icc: 'invalid' as const },
+      { qrs: [valid], annotation: true },
+      { qrs: [valid], content: 'q -612 0 0 792 612 0 cm /Scan Do Q' },
+      { qrs: [valid], content: 'q 612 0 0 792 0 0 cm /Scan Do Q 1 g 0 0 612 792 re f' },
+    ]
+    const observed: number[] = []
+    const results = await readPaperScan(await scanPdf(cases), undefined, page => { observed.push(page.ordinal) })
+    expect(results).toEqual(cases.map((_, index) => ({ ordinal: index + 1, barcode: null, name: null })))
+    expect(observed).toEqual([])
+  })
+
+  it('keeps a positioned legacy name when the barcode cannot be read', async () => {
+    const file = await scanPdf([{ name: 'First name: Alex Last name: Ng' }])
+    expect(await readPaperScan(file)).toEqual([{ ordinal: 1, barcode: null, name: 'Alex Ng' }])
   })
 
   it('reads a synthetic raster rotated by 1.5 degrees without claiming a physical scanner check', () => {

@@ -1,9 +1,17 @@
-import { createTokenizer, dictGetName, dictGetNum, extractText, getMaxInflateOutputSize, helveticaWidth, isDict, isStream, parseJPEG, setMaxInflateOutputSize, type ExtractedTextRun, type ParsedDict as PdfDict, type PdfReader, type PdfStream, type PdfValue } from 'pdfnative'
+import { createTokenizer, dictGetName, dictGetNum, extractText, getMaxInflateOutputSize, helveticaWidth, isDict, isName, isStream, parseJPEG, setMaxInflateOutputSize, type ExtractedTextRun, type ParsedDict as PdfDict, type PdfReader, type PdfStream, type PdfValue } from 'pdfnative'
 import { PAPER_SCAN_MAX_BYTES } from '@/lib/paper-scan'
 import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
+import { orientPaperScanPixels, readCompactPaperQr, type PaperScanPixels, type PaperScanQrCorners } from '@/lib/paper-scan-qr'
 
 export interface PaperScanPageRead { ordinal: number; barcode: string | null; name: string | null }
-interface GrayPixels { width: number; height: number; data: Uint8Array }
+type GrayPixels = PaperScanPixels
+export interface PaperScanImageObservation {
+  ordinal: number
+  barcode: string
+  format: 'compact-qr' | 'code128'
+  pixels: PaperScanPixels
+  qrCorners: PaperScanQrCorners | null
+}
 const MAX_IMAGE_PIXELS = 20_000_000
 const MAX_WORK_PIXELS = 3_000_000
 const MAX_STREAM_BYTES = 64 * 1024 * 1024
@@ -83,30 +91,41 @@ function lineCodes(line: Uint8Array): string[] {
   return codes
 }
 
-/** Checksums and Phase 1 grammar are mandatory; conflicting valid codes stay unresolved. */
-export function readPaperBarcodePixels(image: GrayPixels): { barcode: string | null; turns: number } {
-  if (!Number.isInteger(image.width) || !Number.isInteger(image.height) || image.width < 1 || image.height < 1 || image.width * image.height > MAX_IMAGE_PIXELS || image.data.length !== image.width * image.height) return { barcode: null, turns: 0 }
-  const found = new Map<string, number>()
+type Code128Read = { barcode: string; turns: number; singleOrientation: boolean }
+function readCode128(image: GrayPixels): Code128Read | 'unresolved' | null {
+  if (!Number.isInteger(image.width) || !Number.isInteger(image.height) || image.width < 1 || image.height < 1 || image.width * image.height > MAX_IMAGE_PIXELS || image.data.length !== image.width * image.height) return null
+  const found = new Map<string, Set<number>>()
+  const record = (code: string, turns: number) => {
+    const orientations = found.get(code) ?? new Set<number>()
+    orientations.add(turns)
+    found.set(code, orientations)
+  }
   for (let vertical = 0; vertical < 2; vertical++) {
     const length = vertical ? image.height : image.width, breadth = vertical ? image.width : image.height
     const line = new Uint8Array(length)
     for (let sample = 1; sample < 100; sample++) {
       const cross = Math.floor(breadth * sample / 100)
       for (let i = 0; i < length; i++) line[i] = image.data[vertical ? i * image.width + cross : cross * image.width + i]
-      for (const code of lineCodes(line)) found.set(code, vertical ? 3 : 0)
+      for (const code of lineCodes(line)) record(code, vertical ? 3 : 0)
       line.reverse()
-      for (const code of lineCodes(line)) found.set(code, vertical ? 1 : 2)
-      if (found.size > 1) return { barcode: null, turns: 0 }
+      for (const code of lineCodes(line)) record(code, vertical ? 1 : 2)
+      if (found.size > 1) return 'unresolved'
     }
   }
   const entry = found.entries().next().value
-  return entry ? { barcode: entry[0], turns: entry[1] } : { barcode: null, turns: 0 }
+  return entry ? { barcode: entry[0], turns: [...entry[1]].at(-1)!, singleOrientation: entry[1].size === 1 } : null
 }
 
-function boundedDecode<T>(read: () => T): T {
+/** Checksums and Phase 1 grammar are mandatory; conflicting valid codes stay unresolved. */
+export function readPaperBarcodePixels(image: GrayPixels): { barcode: string | null; turns: number } {
+  const read = readCode128(image)
+  return read && read !== 'unresolved' ? { barcode: read.barcode, turns: read.turns } : { barcode: null, turns: 0 }
+}
+
+function boundedDecode<T>(read: () => T, limit = MAX_STREAM_BYTES): T {
   const previous = getMaxInflateOutputSize()
   // pdfnative's inflate bound is global; change it only around synchronous parsing.
-  setMaxInflateOutputSize(Math.min(previous, MAX_STREAM_BYTES))
+  setMaxInflateOutputSize(Math.min(previous, limit))
   try { return read() } finally { setMaxInflateOutputSize(previous) }
 }
 function resolve(reader: PdfReader, value: PdfValue | undefined): PdfValue | undefined { return value === undefined ? undefined : reader.resolveValue(value) }
@@ -126,6 +145,8 @@ function pageXObjects(reader: PdfReader, page: PdfDict): PdfDict | null {
   return objects && isDict(objects) ? objects : null
 }
 function scanImage(reader: PdfReader, page: PdfDict): PdfStream | null {
+  const annotations = resolve(reader, page.get('Annots'))
+  if (annotations !== undefined && (!Array.isArray(annotations) || annotations.length)) return null
   const objects = pageXObjects(reader, page)
   if (!objects || objects.size !== 1) return null
   const [resource, value] = [...objects.entries()][0]
@@ -180,7 +201,8 @@ function scanImage(reader: PdfReader, page: PdfDict): PdfStream | null {
         const [a, b, c, d, e, f] = matrix
         // A full visible page, with axis-aligned edges. Cropped, skewed, masked,
         // transparent, hidden or tiled images are intentionally unsupported.
-        if (!((Math.abs(b) < .01 && Math.abs(c) < .01) || (Math.abs(a) < .01 && Math.abs(d) < .01))) return null
+        if (![a, b, c, d, e, f].every(Number.isFinite) || a * d - b * c <= 0 ||
+            !((Math.abs(b) < .01 && Math.abs(c) < .01) || (Math.abs(a) < .01 && Math.abs(d) < .01))) return null
         const xs = [e, a + e, c + e, a + c + e], ys = [f, b + f, d + f, b + d + f]
         const toleranceX = (x1 - x0) * .025, toleranceY = (y1 - y0) * .025
         if (Math.abs(Math.min(...xs) - x0) > toleranceX || Math.abs(Math.max(...xs) - x1) > toleranceX || Math.abs(Math.min(...ys) - y0) > toleranceY || Math.abs(Math.max(...ys) - y1) > toleranceY) return null
@@ -205,6 +227,47 @@ function shrinkGray(source: Uint8Array, width: number, height: number, channels:
   }
   return { width: w, height: h, data }
 }
+/** Support the ordinary monotonic Gray ICC profiles exported by raster scanners.
+ * Other colorspaces and profile lookup tables require a full color-managed renderer.
+ */
+function isGrayProfile(reader: PdfReader, image: PdfStream): boolean {
+  const colorSpace = resolve(reader, image.dict.get('ColorSpace'))
+  if (!Array.isArray(colorSpace) || colorSpace.length !== 2 || !isName(colorSpace[0]) || colorSpace[0].value !== 'ICCBased') return false
+  const profile = resolve(reader, colorSpace[1])
+  if (!profile || !isStream(profile) || profile.data.length > 32768 || dictGetNum(profile.dict, 'N') !== 1 ||
+      profile.dict.has('Range') || ![undefined, 'DeviceGray'].includes(dictGetName(profile.dict, 'Alternate'))) return false
+  const bytes = boundedDecode(() => reader.decodeStream(profile), 32768)
+  if (bytes.length < 132 || bytes.length > 32768) return false
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const tagCount = view.getUint32(128)
+  const tableEnd = 132 + tagCount * 12
+  // Profile size, GRAY data color space and standard acsp signature.
+  if (view.getUint32(0) !== bytes.length || view.getUint32(16) !== 0x47524159 || view.getUint32(36) !== 0x61637370 || tableEnd > bytes.length) return false
+  const text = new TextDecoder('ascii')
+  let curveOffset: number | undefined, curveLength = 0
+  for (let i = 132; i < tableEnd; i += 12) {
+    const tag = text.decode(bytes.subarray(i, i + 4))
+    const offset = view.getUint32(i + 4), length = view.getUint32(i + 8)
+    if (offset < tableEnd || offset + length > bytes.length || !['desc', 'cprt', 'wtpt', 'bkpt', 'kTRC', 'chad'].includes(tag)) return false
+    if (tag !== 'kTRC') continue
+    if (curveOffset !== undefined) return false
+    curveOffset = offset
+    curveLength = length
+  }
+  if (curveOffset === undefined || curveLength < 12 || view.getUint32(curveOffset) !== 0x63757276) return false // curv
+  const count = view.getUint32(curveOffset + 8)
+  if (12 + count * 2 > curveLength) return false
+  if (count === 0) return true // Identity curve.
+  if (count === 1) return view.getUint16(curveOffset + 12) > 0 // Positive gamma.
+  let previous = view.getUint16(curveOffset + 12)
+  if (previous !== 0) return false
+  for (let i = 1; i < count; i++) {
+    const sample = view.getUint16(curveOffset + 12 + i * 2)
+    if (sample < previous) return false
+    previous = sample
+  }
+  return previous === 65535
+}
 async function imagePixels(reader: PdfReader, image: PdfStream): Promise<GrayPixels | null> {
   const size = dimensions(image)
   if (!size || image.dict.has('SMask') || image.dict.has('Mask') || image.dict.has('ImageMask')) return null
@@ -224,7 +287,9 @@ async function imagePixels(reader: PdfReader, image: PdfStream): Promise<GrayPix
       return shrinkGray(new Uint8Array(context.getImageData(0, 0, canvas.width, canvas.height).data.buffer), canvas.width, canvas.height, 4)
     } finally { bitmap.close(); canvas.width = 0; canvas.height = 0 }
   }
-  const channels = dictGetName(image.dict, 'ColorSpace') === 'DeviceGray' ? 1 : dictGetName(image.dict, 'ColorSpace') === 'DeviceRGB' ? 3 : 0
+  const colorSpace = dictGetName(image.dict, 'ColorSpace')
+  const channels = colorSpace === 'DeviceRGB' ? 3
+    : colorSpace === 'DeviceGray' || isGrayProfile(reader, image) ? 1 : 0
   const bits = dictGetNum(image.dict, 'BitsPerComponent')
   if (!channels || (bits !== 8 && !(bits === 1 && channels === 1)) || (filter !== undefined && filter !== 'FlateDecode')) return null
   const decode = resolve(reader, image.dict.get('Decode'))
@@ -347,8 +412,14 @@ async function localName(image: GrayPixels, turns: number): Promise<string | nul
   } catch { return null } finally { canvas.width = 0; canvas.height = 0; crop.width = 0; crop.height = 0 }
 }
 
-/** Local sequential scan inspection. Unsupported pages remain unresolved for teacher review. */
-export async function readPaperScan(file: File, onProgress?: (done: number, total: number) => void): Promise<PaperScanPageRead[]> {
+/** Local sequential scan inspection. Unsupported pages remain unresolved for teacher review.
+ * The optional evaluation observer receives verified, upright raster evidence in memory.
+ */
+export async function readPaperScan(
+  file: File,
+  onProgress?: (done: number, total: number) => void,
+  observeImage?: (image: PaperScanImageObservation) => void | Promise<void>,
+): Promise<PaperScanPageRead[]> {
   if (!file || !Number.isFinite(file.size) || file.size < 5 || file.size > PAPER_SCAN_MAX_BYTES) throw new Error('Choose a PDF up to 50 MiB.')
   const bytes = new Uint8Array(await file.arrayBuffer())
   if (bytes.length > PAPER_SCAN_MAX_BYTES || new TextDecoder('ascii').decode(bytes.subarray(0, 5)) !== '%PDF-') throw new Error('Choose a valid PDF scan.')
@@ -357,6 +428,7 @@ export async function readPaperScan(file: File, onProgress?: (done: number, tota
   onProgress?.(0, pageCount)
   for (let index = 0; index < pageCount; index++) {
     let barcode: string | null = null, name: string | null = null
+    let observation: PaperScanImageObservation | undefined
     try {
       const page = reader.getPage(index), image = scanImage(reader, page)
       let text: ReturnType<typeof extractText>[number] | undefined
@@ -370,10 +442,24 @@ export async function readPaperScan(file: File, onProgress?: (done: number, tota
       if (image) {
         const pixels = await imagePixels(reader, image)
         if (pixels) {
-          const read = readPaperBarcodePixels(pixels)
-          barcode = read.barcode
-          name = header.name
-          if (!name && barcode && header.allowDeviceOCR) name = await localName(pixels, read.turns)
+          const linear = readCode128(pixels), qr = await readCompactPaperQr(pixels)
+          if (linear !== 'unresolved' && qr !== 'unresolved' && (!linear || !qr || linear.barcode === qr.barcode)) {
+            const code = qr ?? linear
+            barcode = code?.barcode ?? null
+            // Preserve a validated legacy name when a teacher must locate an unreadable barcode.
+            if (!qr && (!linear || linear.singleOrientation)) {
+              name = header.name
+              if (linear && !name && header.allowDeviceOCR) name = await localName(pixels, linear.turns)
+            }
+            // The compact layout has different name fields. Keep teacher review
+            // until there is a reader that validates that layout.
+            if (observeImage && code && (qr || linear?.singleOrientation)) {
+              observation = {
+                ordinal: index + 1, barcode: code.barcode, format: qr ? 'compact-qr' : 'code128',
+                pixels: orientPaperScanPixels(pixels, code.turns), qrCorners: qr?.corners ?? null,
+              }
+            }
+          }
         }
       } else if (!pageXObjects(reader, page)?.size) {
         name = header.name
@@ -382,6 +468,7 @@ export async function readPaperScan(file: File, onProgress?: (done: number, tota
       }
     } catch { /* A failed/unsupported page is retained in the scan review queue. */ }
     results.push({ ordinal: index + 1, barcode, name })
+    if (observation) await observeImage?.(observation)
     onProgress?.(index + 1, pageCount)
     // Yield between pages rather than retaining image buffers for the whole batch.
     await new Promise<void>(resolve => setTimeout(resolve, 0))
