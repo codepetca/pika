@@ -7,6 +7,7 @@ import {
   isMissingStudentPurgeSchemaError,
   runStudentPurgeSafetyNet,
   shouldRequeueStudentPurgeSafetyNet,
+  startStudentPurge,
 } from '@/lib/server/student-purge'
 
 const serviceClient = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), storage: { from: vi.fn() } }))
@@ -26,6 +27,15 @@ const status = {
 
 describe('student purge server boundaries', () => {
   afterEach(() => vi.clearAllMocks())
+
+  it('reports a shared-paper-packet race as an actionable nonretryable409', async () => {
+    serviceClient.rpc.mockResolvedValueOnce({data:null,error:{code:'55000',message:'paper_scan_packets_require_removal_before_student_purge'}})
+    await expect(startStudentPurge({teacherId:'teacher',classroomId:'classroom',studentId:'student',operationId:'operation',
+      confirmation:'student@example.invalid',expectedSourceRevision:1,expectedStorageInventorySha256:'a'.repeat(64),expectedRelationalInventorySha256:'b'.repeat(64)}))
+      .rejects.toMatchObject({code:'paper_scan_packets_require_removal_before_student_purge',status:409,retryable:false,
+        message:expect.stringContaining('Remove paper scan batches')})
+    expect(serviceClient.from).not.toHaveBeenCalled()
+  })
 
   it('treats only missing schema/RPC errors as pre-migration compatibility', () => {
     expect(isMissingStudentPurgeSchemaError({ code: 'PGRST205' })).toBe(true)

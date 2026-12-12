@@ -183,6 +183,29 @@ Eligible Pro and Max teachers can use 100 analyses per workspace per UTC day wit
 
 Teacher Analyze collects through the current late submission and keeps the original due marker. The comment adds a separate late histogram and can be copied from the Repository section. A current revision can append privately after Return while preserving prior feedback and grades. Migration 338 binds late resubmissions to their source snapshot. Risk profile workspace-state. Targeted tests and desktop/mobile light/dark teacher checks cover the late-only case, previous draft text, returned feedback and exact clipboard text. The isolated 001–338 replay verified the rollback contract for draft-only writes and same-link resubmission.
 
+## 2026-12-11 — Explore paper Tests and scan return
+
+Design only at 7d603c7a3. Recommended a frozen form and private scan review before a revision-checked paper import into Tests. Preserve teacher closure, partial Return and existing Gradebook projections. Two Terra medium source traces covered grading and disclosure. Verified 30 unique digital Code 128 page payloads across ten Letter sets and three after splitting the folded two-side rehearsal. Targeted synthetic baseline passed 252 tests across 14 files at the same revision. Physical scanner performance and Python grading calibration remain open. Risk profiles for future work are workspace-state, async-grading, exam-mode and runtime-platform.
+
+## 2026-12-11 — Issue paper Test booklets
+
+Teachers can generate a Letter question booklet and a batch of uniquely coded answer sets from a published Test. Migration 339 saves the issued source, portable-to-row question identities and page regions privately. Verified with 45 synthetic MC questions and three written responses worth 65 marks, 30 individually decoded pages in a ten-booklet batch, denied foreign ownership, a stale question edit and zero attempt/grade writes. Replayed 001–339 on an owned disposable database. Review fixes preserve Python lines, identify every question page and protect issued forms from cold compaction. Rechecked legacy role revocation and shared ownership on a fresh replay. The 159 online Tests and Gradebook regression checks passed. Paper capture and grading are later phases. Risk profiles workspace-state and runtime-platform.
+
+## 2026-12-11 — Print multiple-choice questions in two columns
+
+The Letter question booklet flows multiple-choice prompts and choices down two columns in authored order. Written questions, references and wide code use the full page. The 45-choice, three-written rehearsal fell from seven pages to four. Verified all four rendered pages and matched text and coordinates on all 30 answer pages to the previous batch.
+
+## 2026-12-11 — Put paper Test instructions before question one
+
+Question numbers now share the prompt baseline. The first page explains the one-mark default, gives the calculated mark total and section breakdown, and prints answer-sheet directions and student-facing instructional references. The four-page synthetic sample retains all 30 answer pages' text and coordinates.
+
+## 2026-12-12 — Paper Test scan intake
+
+Added teacher scan intake against issued print forms. Local pixel decoding groups shuffled pages by booklet. Exact roster matches clear automatically, and teachers resolve missing pages, duplicates and uncertain names. A six-page synthetic rehearsal exercised signed private upload, retry, review, download and cross-account denial. Paper imports created zero attempts and responses. A spare-booklet conflict, undo, same-file reimport, physical file removal through the local cleanup worker and classroom purge were rehearsed on disposable data. Physical scanner verification remains open.
+
+## 2026-12-12 — Paper scan simulation and compact QR intake
+
+Replayed the exact synthetic six-page scan through local teacher intake. Added compact QR recognition, bounded grayscale ICC decoding, and an offline suite for optical marks, handwritten Python and grading comparisons. In local browser verification the revised reader grouped both booklets and required two roster choices. Reimport reused the same private evidence. Synthetic OCR and reference grading suggestions stayed separate from the staged upload. The two faded erasures and transcription changes remain reasons to hold grade saves.
 ## 2026-12-11 — Autosave assignment links
 
 Assignment URL attachments save after an edit or when focus leaves the row. Submit waits for pending links and screenshot uploads. Interrupted saves can recover the latest link edit in the same browser tab, and Submit reconciles a write whose response was lost. Leaving before Submit sends prevents that request, and submitted work displays its saved link. A new repo link uses its GitHub owner, and students can select a different account. Existing explicit selections retain their meaning. Verification uses the student attachment example in Pattern Lab and focused save, submit, and RepoLight tests. Risk profile workspace-state.

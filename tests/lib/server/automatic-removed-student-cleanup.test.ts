@@ -5,6 +5,7 @@ import {
   runAutomaticRemovedStudentCleanup,
 } from '@/lib/server/automatic-removed-student-cleanup'
 import { ApiError } from '@/lib/api-error'
+import { PaperScanCleanupPendingError } from '@/lib/server/live-student-cleanup'
 
 const ids = Array.from({ length: 7 }, (_, index) => `${index + 1}0000000-0000-4000-8000-000000000001`)
 const job = { job_id: ids[0], operation_id: ids[1], teacher_id: ids[2], classroom_id: ids[3],
@@ -13,7 +14,8 @@ const job = { job_id: ids[0], operation_id: ids[1], teacher_id: ids[2], classroo
 function fixture(claims: unknown[] = [job, null]) {
   const rpc = vi.fn(async (name: string) => name === 'claim_removed_student_cleanup_job'
     ? { data: claims.shift(), error: null }
-    : name === 'read_repolight_cleanup_subjects_v1' ? { data: [], error: null } : { data: true, error: null })
+    : name === 'read_repolight_cleanup_subjects_v1' ? { data: [], error: null }
+    : name === 'resolve_removed_student_cleanup_attempt_limit_v1' ? { data: 'quarantined', error: null } : { data: true, error: null })
   const cleanup = { reserve: vi.fn().mockResolvedValue({ cleanup_completed: false }),
     advance: vi.fn().mockResolvedValue({ cleanup_completed: true }) }
   return { client: { rpc } as never, cleanup, rpc }
@@ -52,6 +54,7 @@ describe('automatic removed-student cleanup worker', () => {
       teacherId: job.teacher_id, classroomId: job.classroom_id,
       studentId: job.student_id, generationId: job.generation_id })
     expect(f.cleanup.advance).toHaveBeenCalledOnce()
+    expect(f.rpc).not.toHaveBeenCalledWith('resolve_removed_student_cleanup_attempt_limit_v1', expect.anything())
     expect(f.rpc).toHaveBeenCalledWith('release_removed_student_cleanup_job', expect.objectContaining({
       p_job_id: job.job_id, p_lease_token: ids[6], p_completed: true,
     }))
@@ -135,6 +138,32 @@ describe('automatic removed-student cleanup worker', () => {
     expect(await runAutomaticRemovedStudentCleanup({ client: f.client, cleanup: f.cleanup,
       maxAttempts: 3, leaseTokenFactory: () => ids[6] })).toMatchObject({ quarantined: 1 })
     expect(f.cleanup.reserve).not.toHaveBeenCalled()
+  })
+
+  it('keeps a scan hold observed during reservation pending without a provider advance or quarantine', async () => {
+    const f=fixture()
+    f.cleanup.reserve.mockRejectedValueOnce(new PaperScanCleanupPendingError())
+    await expect(runAutomaticRemovedStudentCleanup({client:f.client,cleanup:f.cleanup,leaseTokenFactory:()=>ids[6]}))
+      .resolves.toMatchObject({ok:true,pending:1,failed:0,quarantined:0})
+    expect(f.cleanup.advance).not.toHaveBeenCalled()
+    expect(f.rpc).toHaveBeenCalledWith('release_removed_student_cleanup_job',expect.objectContaining({
+      p_job_id:job.job_id,p_lease_token:ids[6],p_completed:false,p_error_code:'paper_scan_cleanup_pending',
+    }))
+  })
+
+  it('uses an atomic scan-hold decision at the maximum-attempt boundary', async () => {
+    const f=fixture([{...job,attempt_count:3},null])
+    f.rpc.mockImplementation(async name=>name==='claim_removed_student_cleanup_job'
+      ?{data:f.rpc.mock.calls.filter(call=>call[0]===name).length===1?{...job,attempt_count:3}:null,error:null}
+      :{data:'paper_scan_wait',error:null})
+    await expect(runAutomaticRemovedStudentCleanup({client:f.client,cleanup:f.cleanup,maxAttempts:3,leaseTokenFactory:()=>ids[6]}))
+      .resolves.toMatchObject({ok:true,pending:1,failed:0,quarantined:0})
+    expect(f.cleanup.reserve).not.toHaveBeenCalled()
+    expect(f.cleanup.advance).not.toHaveBeenCalled()
+    expect(f.rpc).toHaveBeenCalledWith('resolve_removed_student_cleanup_attempt_limit_v1',{
+      p_job_id:job.job_id,p_lease_token:ids[6],p_max_attempts:3,
+    })
+    expect(f.rpc).not.toHaveBeenCalledWith('release_removed_student_cleanup_job',expect.anything())
   })
 
   it('fails the invocation when retry evidence cannot be persisted', async () => {

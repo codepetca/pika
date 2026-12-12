@@ -29,7 +29,7 @@ export type StudentProviderBinding = z.infer<typeof bindingSchema>
 
 export class StudentProviderCleanupError extends Error {
   constructor(readonly code: 'disabled' | 'binding_invalid' | 'provider_unavailable'
-    | 'persistence_unavailable' | 'terminal_failure' | 'manual_confirmation_required',
+    | 'persistence_unavailable' | 'terminal_failure' | 'manual_confirmation_required' | 'paper_scan_wait',
     readonly retryable = false) {
     super('Student provider cleanup remains pending')
     this.name = 'StudentProviderCleanupError'

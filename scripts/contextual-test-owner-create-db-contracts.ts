@@ -271,7 +271,7 @@ function catalogSql(repository: string) {
    join pg_namespace n on n.oid=c.relnamespace join pg_proc fn on fn.oid=t.tgfoid join pg_namespace fnn on fnn.oid=fn.pronamespace
    where n.nspname='public' and c.relname in ('tests','assessment_drafts') and not t.tgisinternal))
  ) delta;if bad<>0 then raise exception 'Exact noninternal trigger closure differs';end if;
- ${quota253CatalogSql()}${teacherAuthoringImagesCatalogSql()}${billingCatalog.checkSql}
+ ${quota253CatalogSql()}${teacherAuthoringImagesCatalogSql(repository)}${billingCatalog.checkSql}
  if exists(select 1 from pg_trigger t where t.tgrelid in ('public.tests'::regclass,'public.assessment_drafts'::regclass)
    and not t.tgisinternal and (t.tgenabled<>'O' or t.tgdeferrable or t.tginitdeferred))
  then raise exception 'Trigger enable/deferral mode differs';end if;

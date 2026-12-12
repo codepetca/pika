@@ -73,6 +73,24 @@ function operationListQuery(
 
 describe('classroom purge helpers', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('accepts the exact leased paper scan bucket in the hot worker', async () => {
+    const owner='b1800000-0000-4000-8000-000000000001'
+    const query={eq:vi.fn(()=>query),maybeSingle:vi.fn().mockResolvedValue({data:{id:operation.operation_id,
+      classroom_id:operation.classroom_id,teacher_id:owner,status:operation.status,retryable:null,error_code:null,
+      resource_counts:{},attempt_count:1,completed_at:null,purge_scope:'hot_classroom'},error:null})}
+    serviceClient.from.mockImplementation((table:string)=>table==='classroom_purge_operations'?{select:vi.fn(()=>query)}
+      :{select:vi.fn(()=>({eq:vi.fn().mockResolvedValue({data:[],error:null})}))})
+    const remove=vi.fn().mockResolvedValue({error:null})
+    serviceClient.storage.from.mockReturnValue({remove})
+    serviceClient.rpc.mockImplementation(async(name:string,args:Record<string,unknown>)=>({data:name==='claim_classroom_purge_object'
+      ?[{id:'b1800000-0000-4000-8000-000000000101',operation_id:operation.operation_id,storage_bucket:'paper-test-scans',
+        storage_path:'test/hash/reservation.pdf',lease_token:args.p_lease_token}]:true,error:null}))
+    await expect(advanceClassroomPurge(owner,operation.operation_id)).resolves.toMatchObject({advanced:true})
+    expect(serviceClient.storage.from).toHaveBeenCalledWith('paper-test-scans')
+    expect(remove).toHaveBeenCalledWith(['test/hash/reservation.pdf'])
+    expect(serviceClient.rpc).toHaveBeenCalledWith('complete_classroom_purge_object',expect.objectContaining({p_teacher_id:owner}))
+  })
   it('never claims a file or finalizes while the reserved cleanup is pending', async () => {
     vi.mocked(advanceReservedRepoLightCleanup).mockResolvedValueOnce(false)
     const owner = 'b1800000-0000-4000-8000-000000000001'
