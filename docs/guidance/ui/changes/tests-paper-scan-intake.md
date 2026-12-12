@@ -14,3 +14,17 @@ Pika uses the printed form, copy and page number to order the pages. Only bookle
 | Upload state and progress | Create a Tests-specific dialog | One progress indicator for page reading, uploading and grouping |
 
 The original mixed PDF is available only through the teacher's test-scoped file route. Scan intake stages page assignments. Grading and Test Return are separate steps.
+
+## Booklet grading review
+
+Surface: teacher scan intake and grading panel, and student returned Tests. The approved references are the existing Tests scan dialog, grading panel, returned results and Pattern Lab dialog/form controls. Roles: teacher and student. Viewports: desktop and mobile; themes: light and dark. States: ready booklet, review, error, imported, and returned results. Primary signal: a teacher can inspect each page and approve answers before grading; a student can open only their returned scan. Excludes changes to grading and Test Return semantics. Composite-widget review: no new composite widget; use existing dialog and native form controls.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Review answers | Scan intake dialog and form controls | extend | Keeps paper review beside page matching |
+| Enter answers and marks | FormField, Select, Input | reuse | Existing accessible form controls |
+| Scan access | Existing results and grading surfaces | extend | Keeps the scan with the relevant responses |
+
+A shared answer-review component would need another adopter with the same import and approval behavior; visual similarity alone is insufficient.
+
+The grading inspector reuses the existing Button controls for a teacher-selected scan page, with an inline PDF and a new-tab fallback. The scan and response fields sit side by side when the inspector has room and stack at narrow widths. The optional review template contains the form, booklet, student and question identifiers and is only loaded into editable fields; approval remains a separate action.

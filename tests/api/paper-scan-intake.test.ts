@@ -3,9 +3,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { ApiError } from '@/lib/api-error'
 import { GET as viewFile } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/file/route'
 import { POST as upload } from '@/app/api/teacher/tests/[id]/paper/scans/route'
-import { PATCH as patch } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/route'
+import { DELETE as remove, PATCH as patch } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/route'
 import { authorizePaperTestActor } from '@/lib/server/paper-test-source'
-import { getPaperScanBatch, getPaperScanContext, updatePaperScanBatch } from '@/lib/server/paper-scan-store'
+import { deletePaperScanBatch, getPaperScanBatch, getPaperScanContext, updatePaperScanBatch } from '@/lib/server/paper-scan-store'
 import { buildPrivateStorageRedirect } from '@/lib/server/direct-storage-delivery'
 
 vi.mock('@/lib/server/paper-test-source')
@@ -69,6 +69,18 @@ describe('paper scan API boundaries', () => {
       expectedVersion:2, resolutions:[], ...actor, testId:id, batchId,
     }))
   })
+  it('requires an explicit retirement option before removing attached scans', async () => {
+    const removeBatch = (query = '') => remove(new NextRequest(path + '/' + batchId + query, { method: 'DELETE' }), context)
+    vi.mocked(deletePaperScanBatch).mockRejectedValueOnce(new ApiError(409, 'Confirm removal of attached scans.'))
+    expect((await removeBatch()).status).toBe(409)
+    expect(deletePaperScanBatch).toHaveBeenCalledWith(expect.objectContaining({ ...actor, testId: id, batchId }), false)
+    expect((await removeBatch('?retireImported=yes')).status).toBe(400)
+    vi.mocked(deletePaperScanBatch).mockResolvedValueOnce({ deleted: true })
+    const response = await removeBatch('?retireImported=true')
+    expect(await response.json()).toEqual({ deleted: true })
+    expect(deletePaperScanBatch).toHaveBeenLastCalledWith(expect.objectContaining({ ...actor, testId: id, batchId }), true)
+  })
+
   it('rejects a resolution that supplies its own actor or student evidence', async () => {
     const body = { version: 1, action: { kind: 'exclude', ordinal: 1, actorId: id } }
     const response = await patch(new NextRequest(path + '/' + batchId, { method: 'PATCH', body: JSON.stringify(body) }), context)

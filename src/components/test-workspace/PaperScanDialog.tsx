@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react'
 import { Button, ConfirmDialog, ContentDialog, FormField, Input, Select } from '@/ui'
 import { PAPER_SCAN_MAX_BYTES, mayLocateUnassignedPage, type ScanDecision, type ScanReview } from '@/lib/paper-scan'
+import { PaperBookletReview } from './PaperBookletReview'
 
 type Form = { code: string; copies: number; pageCount: number }
 type RosterStudent = { id: string; name: string; label?: string }
 type Batch = { id: string; createdAt: string; pageCount: number }
 type Index = { forms: Form[]; roster: RosterStudent[]; batches: Batch[] }
-type Props = { testId: string; title: string; onClose: () => void }
+type Props = { testId: string; title: string; onClose: () => void; onImported?: (studentId: string) => void }
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init)
@@ -17,7 +18,7 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-export function PaperScanDialog({ testId, title, onClose }: Props) {
+export function PaperScanDialog({ testId, title, onClose, onImported }: Props) {
   const base = `/api/teacher/tests/${encodeURIComponent(testId)}/paper/scans`
   const [index, setIndex] = useState<Index | null>(null)
   const [review, setReview] = useState<ScanReview | null>(null)
@@ -104,11 +105,12 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
       setBusy(false)
     }
   }
+  const hasImportedBooklets = review?.booklets.some(booklet => booklet.imported) ?? false
   async function removeBatch() {
     if (!review || busy) return
     setBusy(true); setError('')
     try {
-      await json(`${base}/${encodeURIComponent(review.id)}`, { method: 'DELETE' })
+      await json(`${base}/${encodeURIComponent(review.id)}${hasImportedBooklets ? '?retireImported=true' : ''}`, { method: 'DELETE' })
       setConfirmRemoval(false); setReview(null)
       await loadIndex()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not remove the batch.') }
@@ -154,6 +156,11 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
           <p className="text-sm text-text-muted">
             No booklet codes were read. Check that you scanned the answer sheets. Try a colour or grayscale PDF with one complete answer page per side.
           </p>}
+        {review.booklets.filter(booklet => booklet.ready).map(booklet => (
+          <PaperBookletReview key={`${review.id}:${review.version}:${booklet.form}:${booklet.booklet}:${booklet.studentId}`} base={base} batchId={review.id}
+            version={review.version} booklet={booklet}
+            studentName={index.roster.find(student => student.id === booklet.studentId)?.name || 'Student'} onImported={onImported} />
+        ))}
         {review.booklets.filter(booklet => !booklet.ready).map(booklet => (
           <section key={`${booklet.form}:${booklet.booklet}`} className="space-y-3 rounded-control bg-surface-2 p-3">
             <h3 className="text-sm font-semibold">{booklet.form} · Booklet {booklet.booklet}</h3>
@@ -258,7 +265,9 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
     </div>
   </ContentDialog>
     <ConfirmDialog isOpen={confirmRemoval} title="Remove scan batch?"
-      description="This removes the scan from Tests and deletes its review decisions. Pika queues the PDF for deletion."
+      description={hasImportedBooklets
+        ? 'Removing this batch removes scan access for every imported student, including returned booklets. Saved answers, marks and feedback stay in Tests. Pika queues the PDF for deletion.'
+        : 'This removes the scan from Tests and deletes its review decisions. Pika queues the PDF for deletion.'}
       confirmLabel="Remove batch" confirmVariant="danger" isCancelDisabled={busy} isConfirmDisabled={busy}
       errorMessage={error || undefined} onCancel={() => { setConfirmRemoval(false); setError('') }} onConfirm={removeBatch} />
     <ConfirmDialog isOpen={discardBooklet !== null} title="Exclude this booklet?"

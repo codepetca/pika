@@ -175,9 +175,12 @@ function quota253CatalogSql() {
 function catalogProbe(repository: string) {
   const billingCatalog = billingTestPublicationProofCatalog(repository)
   const triggers = `values ${triggerPairs.map(([table,name,schema,fn,type]) => `(${q(table)},${q(name)},${q(schema)},${q(fn)},${type})`).join(',')}`
-  const expectedFks = existsSync(resolve(repository, 'supabase/migrations/339_paper_test_forms.sql'))
-    ? [...directFks, 'paper_test_forms_test_id_fkey', ...(existsSync(resolve(repository, 'supabase/migrations/340_paper_scan_intake.sql')) ? ['paper_scan_batches_test_id_fkey'] : [])]
-    : directFks
+  const expectedFks = [
+    ...directFks,
+    ...(existsSync(resolve(repository, 'supabase/migrations/339_paper_test_forms.sql')) ? ['paper_test_forms_test_id_fkey'] : []),
+    ...(existsSync(resolve(repository, 'supabase/migrations/340_paper_scan_intake.sql')) ? ['paper_scan_batches_test_id_fkey'] : []),
+    ...(existsSync(resolve(repository, 'supabase/migrations/341_paper_test_submissions.sql')) ? ['test_paper_submissions_test_id_fkey'] : []),
+  ]
   const fks = `values ${expectedFks.map(name => `(${q(name)})`).join(',')}`
   const functionBody = `declare p pg_proc;actual text[];begin select proc.* into p from pg_proc proc where proc.oid='public.discard_pristine_test_draft_for_owner_v1(uuid,uuid,integer,timestamp with time zone,timestamp with time zone)'::regprocedure;
  if not found or p.proowner::regrole::text<>'postgres' or not p.prosecdef or p.prorettype::regtype::text<>'jsonb' or p.prolang<>(select oid from pg_language where lanname='plpgsql') or p.proconfig is null or pg_catalog.cardinality(p.proconfig)<>2

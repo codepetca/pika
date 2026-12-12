@@ -146,3 +146,53 @@ describe('saved scan decisions', () => {
     expect(await screen.findByText(/Booklet identified; no name was recognized/)).toBeInTheDocument()
   })
 })
+
+describe('ready booklet review', () => {
+  it('prefills a matching reviewed bundle without importing it', async () => {
+    const studentId = '11111111-1111-4111-8111-111111111111'
+    const questionId = '22222222-2222-4222-8222-222222222222'
+    const form = 'form12345678'
+    const ready = { ...review, readyCount: 1, unassigned: [], booklets: [{ ...review.booklets[0], form, studentId, needsStudent: false, ready: true, pages: [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }] }] }
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ ...index, roster: [{ id: studentId, name: 'Synthetic Student' }] })).mockResolvedValueOnce(response(ready))
+      .mockResolvedValueOnce(response({ questions: [{ id: questionId, question_text: 'Explain', question_type: 'open_response', options: [], points: 3 }], imported: false }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: /3 pages/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Review answers' }))
+    const file = new File([''], 'review.json', { type: 'application/json' })
+    Object.defineProperty(file, 'text', { value: async () => JSON.stringify({ format: 'pika-paper-review-v1', form, booklet: 1, studentId, answers: [{ questionId, responseText: 'Reviewed draft', score: 2, feedback: 'Check this' }] }) })
+    const template = (await screen.findByRole('link', { name: 'Download review template' })).getAttribute('href')!
+    expect(JSON.parse(decodeURIComponent(template.split(',')[1]))).toMatchObject({
+      format: 'pika-paper-review-v1', form, booklet: 1, studentId, answers: [{ questionId }],
+    })
+    fireEvent.change(await screen.findByLabelText('Load reviewed answers (optional)'), { target: { files: [file] } })
+    expect(await screen.findByDisplayValue('Reviewed draft')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Check this')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('lets a teacher review answers and approve a versioned import', async () => {
+    const ready = { ...review, readyCount: 1, unassigned: [], booklets: [{ ...review.booklets[0], studentId: 'student-1', needsStudent: false, ready: true, pages: [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }] }] }
+    const questions = [
+      { id: 'q1', question_text: 'Choose', question_type: 'multiple_choice', options: ['A', 'B'], points: 1, pageOrdinals: [1] },
+      { id: 'q2', question_text: 'Explain', question_type: 'open_response', options: [], points: 3, pageOrdinals: [1] },
+    ]
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(index)).mockResolvedValueOnce(response(ready))
+      .mockResolvedValueOnce(response({ questions, imported: false })).mockResolvedValueOnce(response({ studentId: 'student-1' }))
+    const onImported = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} onImported={onImported} />)
+    fireEvent.click(await screen.findByRole('button', { name: /3 pages/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Review answers' }))
+    fireEvent.change(await screen.findByLabelText('Answer for question 1'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('Answer for question 2'), { target: { value: 'Synthetic response' } })
+    fireEvent.change(screen.getByLabelText('Score for question 2'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Comment for question 2'), { target: { value: 'Good work' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Approve and import answers' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/teacher/tests/test-1/paper/scans/batch-1/booklets/FORM.1/import', expect.objectContaining({ method: 'POST', body: JSON.stringify({ version: 1, studentId: 'student-1', answers: [
+      { questionId: 'q1', selectedOption: 1 }, { questionId: 'q2', responseText: 'Synthetic response', score: 2, feedback: 'Good work' },
+    ] }) })))
+    expect(await screen.findByText('Imported. Continue grading in Tests.')).toBeInTheDocument()
+    expect(onImported).toHaveBeenCalledWith('student-1')
+  })
+})

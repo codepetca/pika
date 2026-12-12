@@ -3370,7 +3370,16 @@ export function TeacherTestsTab({
       )}
 
       {scanTest && selectedTestId === scanTest.id && !isReadOnly && (
-        <PaperScanDialog key={`${classroom.id}:${scanTest.id}`} testId={scanTest.id} title={scanTest.title} onClose={() => setScanTest(null)} />
+        <PaperScanDialog key={`${classroom.id}:${scanTest.id}`} testId={scanTest.id} title={scanTest.title} onClose={() => setScanTest(null)}
+          onImported={(studentId) => {
+            resultsReader.invalidate(`${apiBasePath}/${scanTest.id}/results`)
+            setTestGradingPanelRefreshToken(previous => previous + 1)
+            invalidateGradebookForClassroom(classroom.id)
+            onTestGradingDataRefresh?.()
+            setScanTest(null)
+            navigateTestWorkspace({ testId: scanTest.id, mode: 'grading', studentId })
+            if (selectedWorkspaceTab === 'grading') void loadGradingRows({ fresh: true, preserveRows: true })
+          }} />
       )}
 
       <TeacherTestAuthoringDialog
