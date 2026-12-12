@@ -87,6 +87,24 @@ describe('POST /api/teacher/tests/[id]/unsubmit', () => {
     log.mockRestore()
   })
 
+  it('returns a selection-wide conflict and writes no history for imported paper work', async () => {
+    mockSupabaseClient.from = vi.fn(() => ({
+      select: () => ({ eq: vi.fn().mockReturnThis(), in: async () => ({
+        data: [{ student_id: 'online' }, { student_id: 'paper' }], error: null,
+      }) }),
+    }))
+    mockSupabaseClient.rpc.mockResolvedValueOnce({
+      data: null, error: { code: 'PT409', message: 'paper_test_unsubmit_forbidden' },
+    })
+    const response = await POST(new NextRequest('http://localhost/api/teacher/tests/test-1/unsubmit', {
+      method: 'POST', body: JSON.stringify({ student_ids: ['online', 'paper'] }),
+    }), { params: Promise.resolve({ id: 'test-1' }) })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: expect.stringContaining('Select only online attempts to unsubmit.') })
+    expect(mockSupabaseClient.rpc).toHaveBeenCalledTimes(1)
+    expect(mockSupabaseClient.from).toHaveBeenCalledTimes(1)
+  })
+
   it('rejects draft tests', async () => {
     testStatus = 'draft'
     const response = await POST(

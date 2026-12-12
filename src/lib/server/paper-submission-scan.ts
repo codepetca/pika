@@ -1,13 +1,11 @@
-import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { NextResponse } from 'next/server'
 import type { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
 import { requireRole } from '@/lib/auth'
-import { PAPER_SCAN_MAX_BYTES } from '@/lib/paper-scan'
 import { authorizeSharedTestDetailReadActor } from '@/lib/server/contextual-test-detail-read'
-import { PAPER_SCAN_BUCKET } from '@/lib/server/paper-scan-store'
-import { buildPaperSubmissionPdf } from '@/lib/server/paper-submission-pdf'
+import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
+import { buildIndexedPaperSubmissionPdf } from '@/lib/server/paper-submission-pdf'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { paperSubmissionBindingSchema, paperSubmissionQuerySchema } from '@/lib/validations/paper-submission-scan'
 
@@ -58,14 +56,9 @@ export async function servePaperSubmissionScan(input: {
   if (!original || (query.page && query.page > original.pageOrdinals.length)) {
     throw new ApiError(404, 'Scan unavailable')
   }
-  const { data, error } = await db.storage.from(PAPER_SCAN_BUCKET).download(original.storagePath)
-  if (error || !data || data.size > PAPER_SCAN_MAX_BYTES) throw new ApiError(503, 'Unable to load the scan.')
-  const bytes = new Uint8Array(await data.arrayBuffer())
-  if (createHash('sha256').update(bytes).digest('hex') !== original.sha256) {
-    throw new ApiError(409, 'The stored scan no longer matches the confirmed booklet.')
-  }
   const ordinals = query.page ? [original.pageOrdinals[query.page - 1]] : original.pageOrdinals
-  const pdf = await buildPaperSubmissionPdf(bytes, ordinals)
+  const { pages, readRange } = await loadPaperPageRanges({ supabase: db, testId, storagePath: original.storagePath, sha256: original.sha256 }, ordinals)
+  const pdf = await buildIndexedPaperSubmissionPdf(pages, readRange)
   // Return, roster, ownership or attempt bindings may change while decoding a scan.
   if (!isDeepStrictEqual(await binding(), original)) throw new ApiError(409, 'Scan access changed. Reload before viewing.')
   return new NextResponse(Uint8Array.from(pdf), { headers: {

@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET, POST } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/booklets/[booklet]/import/route'
 import { authorizePaperTestActor } from '@/lib/server/paper-test-source'
 import { getPaperScanBatch, getPaperScanContext, PAPER_SCAN_BUCKET } from '@/lib/server/paper-scan-store'
-import { validatePaperSubmissionPages } from '@/lib/server/paper-submission-pdf'
+import { validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
+import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
 import { ApiError } from '@/lib/api-error'
 
 const { rpc, download } = vi.hoisted(() => ({ rpc: vi.fn(), download: vi.fn() }))
@@ -15,6 +16,7 @@ vi.mock('@/lib/server/paper-scan-store', async importOriginal => ({
   getPaperScanContext: vi.fn(),
 }))
 vi.mock('@/lib/server/paper-submission-pdf')
+vi.mock('@/lib/server/paper-scan-page-ranges')
 
 const id = '03410000-0000-4000-8000-000000000001'
 const batchId = '03410000-0000-4000-8000-000000000002'
@@ -47,7 +49,7 @@ beforeEach(() => {
   vi.mocked(getPaperScanBatch).mockResolvedValue(batch)
   vi.mocked(getPaperScanContext).mockResolvedValue({ roster, forms: [{ code: form, copies: 2, pageCount: 2 }], batches: [] })
   rpc.mockResolvedValue({ data: outcome, error: null })
-  download.mockResolvedValue({ data: new Blob(['flattened pages']), error: null })
+  vi.mocked(loadPaperPageRanges).mockResolvedValue({ pages: [], readRange: vi.fn() })
 })
 
 describe('paper booklet import API', () => {
@@ -68,7 +70,7 @@ describe('paper booklet import API', () => {
       expect((await POST(request(body), context)).status).toBe(400)
     }
     expect(rpc).not.toHaveBeenCalled()
-    expect(download).not.toHaveBeenCalled()
+    expect(loadPaperPageRanges).not.toHaveBeenCalled()
   })
 
   it('sends server-resolved student and page evidence in printed order', async () => {
@@ -76,9 +78,9 @@ describe('paper booklet import API', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(await response.json()).toEqual(outcome)
-    expect(download).toHaveBeenCalledWith(storagePath)
+    expect(loadPaperPageRanges).toHaveBeenCalledWith(expect.objectContaining({ storagePath, testId: id, sha256: batch.sha256 }), [3, 1])
     expect(PAPER_SCAN_BUCKET).toBe('paper-test-scans')
-    expect(validatePaperSubmissionPages).toHaveBeenCalledWith(expect.any(Uint8Array), [3, 1])
+    expect(validateIndexedPaperPages).toHaveBeenCalledWith([], expect.any(Function))
     expect(rpc).toHaveBeenCalledWith('paper_test_booklet_import_v1', {
       p_actor_id: actorId, p_actor_mode: 'existing', p_test_id: id, p_batch_id: batchId, p_form_code: form,
       p_booklet: 1, p_operation: 'import',
@@ -91,7 +93,7 @@ describe('paper booklet import API', () => {
   })
 
   it('checks that answers can be returned before attempting a durable save', async () => {
-    vi.mocked(validatePaperSubmissionPages).mockRejectedValue(new Error('unsupported contents'))
+    vi.mocked(validateIndexedPaperPages).mockRejectedValue(new ApiError(422, 'Page requires a flattened scan.'))
     const response = await POST(request({ version: 1, answers: [answer], studentId }), context)
     expect(response.status).toBe(422)
     expect(JSON.stringify(await response.json())).not.toContain('unsupported contents')
@@ -105,7 +107,7 @@ describe('paper booklet import API', () => {
     rpc.mockResolvedValue({ data: { ...outcome, alreadyImported: true }, error: null })
     const response = await POST(request({ version: 1, answers: [answer], studentId }), context)
     expect(await response.json()).toEqual({ ...outcome, alreadyImported: true })
-    expect(download).not.toHaveBeenCalled()
+    expect(loadPaperPageRanges).not.toHaveBeenCalled()
     expect(rpc.mock.calls[0][1].p_input.witness).toBeNull()
   })
 
@@ -114,7 +116,7 @@ describe('paper booklet import API', () => {
     rpc.mockResolvedValue({ data: null, error: { code: 'PT409', message: 'paper_booklet_unresolved' } })
     const response = await POST(request({ version: 1, answers: [answer], studentId }), context)
     expect(response.status).toBe(409)
-    expect(download).not.toHaveBeenCalled()
+    expect(loadPaperPageRanges).not.toHaveBeenCalled()
     expect(rpc.mock.calls[0][1].p_input.witness).toBeNull()
   })
 
@@ -127,7 +129,7 @@ describe('paper booklet import API', () => {
     const response = await POST(request({ version: batch.version, answers: [answer], studentId }), context)
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({ error: expect.stringContaining('student match changed') })
-    expect(download).not.toHaveBeenCalled()
+    expect(loadPaperPageRanges).not.toHaveBeenCalled()
     expect(rpc).not.toHaveBeenCalled()
   })
 

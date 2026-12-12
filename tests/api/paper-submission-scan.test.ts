@@ -1,13 +1,15 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server'
+import { ApiError } from '@/lib/api-error'
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET as student } from '@/app/api/student/tests/[id]/paper/route'
 import { GET as teacher } from '@/app/api/teacher/tests/[id]/students/[studentId]/paper/route'
 
-const { rpc, download, render } = vi.hoisted(() => ({ rpc: vi.fn(), download: vi.fn(), render: vi.fn() }))
-vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({rpc, storage:{from: () => ({ download })}}) }))
-vi.mock('@/lib/server/paper-submission-pdf', () => ({ buildPaperSubmissionPdf: render }))
+const { rpc, selectPages, render } = vi.hoisted(() => ({ rpc: vi.fn(), selectPages: vi.fn(), render: vi.fn() }))
+vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({rpc}) }))
+vi.mock('@/lib/server/paper-submission-pdf', () => ({ buildIndexedPaperSubmissionPdf: render }))
+vi.mock('@/lib/server/paper-scan-page-ranges', () => ({ loadPaperPageRanges: selectPages }))
 vi.mock('@/lib/server/contextual-test-detail-read', () => ({ authorizeSharedTestDetailReadActor: async () => ({mode:'existing'}) }))
 vi.mock('@/lib/auth', () => ({ requireRole: async (audience: string) => ({id: audience === 'teacher' ? owner : self}) }))
 const self = '11111111-1111-4111-8111-111111111111'
@@ -21,7 +23,7 @@ const ctx = {params: Promise.resolve({id:testId})}
 beforeEach(() => {
   vi.resetAllMocks()
   rpc.mockResolvedValue({data: binding})
-  download.mockResolvedValue({data: new Blob([bytes])})
+  selectPages.mockResolvedValue({ pages: [], readRange: vi.fn() })
   render.mockResolvedValue(new Uint8Array([1,2]))
 })
 describe('paper submission scan delivery', () => {
@@ -32,18 +34,19 @@ describe('paper submission scan delivery', () => {
       expect(res.headers.get('Cache-Control')).toBe('private, no-store')
     }
     expect(rpc).not.toHaveBeenCalled()
-    expect(download).not.toHaveBeenCalled()
+    expect(selectPages).not.toHaveBeenCalled()
   })
   it('keeps teacher-only batch locators out of the metadata contract', async () => {
     const res = await student(new NextRequest(path + '?metadata=1'), ctx)
     expect(await res.json()).toEqual({paper_scan:{page_count:2,url:`/api/student/tests/${testId}/paper?studentId=${self}`}})
-    expect(download).not.toHaveBeenCalled()
+    expect(selectPages).not.toHaveBeenCalled()
   })
   it('uses the owner and subject binding and renders only the requested confirmed page', async () => {
     const res = await teacher(new NextRequest(path + '?page=2'), {params:Promise.resolve({id:testId, studentId:self})})
     expect(res.status).toBe(200)
     expect(res.headers.get('Content-Type')).toBe('application/pdf')
-    expect(render).toHaveBeenCalledWith(new TextEncoder().encode(bytes), [1])
+    expect(selectPages).toHaveBeenCalledWith(expect.objectContaining({ testId, storagePath: binding.storagePath, sha256: hash }), [1])
+    expect(render).toHaveBeenCalledWith([], expect.any(Function))
     expect(rpc).toHaveBeenCalledWith('paper_test_submission_scan_v1', expect.objectContaining({
       p_actor_id:owner, p_test_id:testId, p_student_id:self, p_audience:'teacher',
     }))
@@ -53,7 +56,7 @@ describe('paper submission scan delivery', () => {
     const res = await student(new NextRequest(path), ctx)
     expect(res.status).toBe(403)
     expect(res.headers.get('Content-Type')).toContain('application/json')
-    download.mockResolvedValueOnce({data:new Blob(['different bytes'])})
+    selectPages.mockRejectedValueOnce(new ApiError(409, 'Scan changed.'))
     expect((await student(new NextRequest(path), ctx)).status).toBe(409)
     expect(render).toHaveBeenCalledTimes(1)
   })

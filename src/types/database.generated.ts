@@ -13427,6 +13427,16 @@ export type Database = {
         }
         Returns: Json
       }
+      paper_scan_page_index_v1: {
+        Args: {
+          p_new_index?: Json
+          p_ordinals: number[]
+          p_sha256: string
+          p_storage_path: string
+          p_test_id: string
+        }
+        Returns: Json
+      }
       paper_test_booklet_import_v1: {
         Args: {
           p_actor_id: string

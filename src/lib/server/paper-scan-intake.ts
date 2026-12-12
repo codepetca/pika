@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
+import { storeVerifiedPaperPageIndex } from '@/lib/server/paper-scan-page-ranges'
 import { ApiError } from '@/lib/api-error'
-import { buildPaperScanReview, canResolveScan, type PaperScanPageEvidence, type ScanAction } from '@/lib/paper-scan'
+import { buildPaperScanReview, canResolveScan, canUndoScanDecision, type PaperScanPageEvidence, type ScanAction } from '@/lib/paper-scan'
 import { assertDirectUploadMatchesReservation, createManagedUploadAuthorization } from '@/lib/server/direct-storage-delivery'
 import {
   getPaperScanBatch, getPaperScanContext, PAPER_SCAN_BUCKET, preparePaperScanUpload,
@@ -54,8 +55,10 @@ export async function acceptPaperScan(access: PaperScanAccess, upload: Upload & 
   })
   const { data, error } = await access.supabase.storage.from(PAPER_SCAN_BUCKET).download(path)
   if (error || !data) throw new ApiError(503, 'The uploaded scan could not be read. Retry the import.')
-  verifyPaperScanBytes(new Uint8Array(await data.arrayBuffer()), upload, upload.pages.length)
+  const bytes = new Uint8Array(await data.arrayBuffer())
+  verifyPaperScanBytes(bytes, upload, upload.pages.length)
   const batch = await savePaperScanBatch({ ...access, sha256: upload.hash, storagePath: path, pages: upload.pages })
+  await storeVerifiedPaperPageIndex({ ...access, storagePath: path, sha256: upload.hash }, bytes)
   return buildPaperScanReview(batch, context)
 }
 
@@ -68,7 +71,7 @@ export async function resolvePaperScan(access: BatchAccess, input: { version: nu
   const [context, batch] = await Promise.all([getPaperScanContext(access), getPaperScanBatch(access)])
   const review = buildPaperScanReview(batch, context)
   const action = input.action
-  const allowed = action.kind === 'undo' ? Boolean(batch.resolutions[action.index]) : canResolveScan(review, context, action)
+  const allowed = action.kind === 'undo' ? canUndoScanDecision(review, action.index) : canResolveScan(review, context, action)
   if (batch.version !== input.version || !allowed) {
     throw new ApiError(409, 'This scan or its roster changed. Reopen the batch to review the current pages.')
   }

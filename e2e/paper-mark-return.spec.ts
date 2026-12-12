@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import { PDFDocument, StandardFonts, TextRenderingMode, beginText, endText, rgb, setFontAndSize, setTextMatrix, setTextRenderingMode, showText } from 'pdf-lib'
 import { readPaperScan } from '../src/lib/paper-scan-read'
 import { createIsolatedLifecycleFixture } from './helpers/isolated-test-lifecycle'
 
@@ -11,6 +11,7 @@ import { createIsolatedLifecycleFixture } from './helpers/isolated-test-lifecycl
 // PIKA_E2E_LIFECYCLE_FIXTURES=true pnpm exec playwright test e2e/paper-mark-return.spec.ts --project=chromium-desktop --no-deps
 test.skip(process.env.PIKA_E2E_LIFECYCLE_FIXTURES !== 'true', 'Requires disposable local lifecycle fixtures')
 const writerAnswer = '3 * 2'
+const requestTimeout = 45_000
 
 async function login(page: Page, email: string, password: string) {
   await page.goto('/login')
@@ -21,7 +22,7 @@ async function login(page: Page, email: string, password: string) {
 }
 
 async function json<T>(request: APIRequestContext, method: string, path: string, data?: unknown, status = 200): Promise<T> {
-  const response = await request.fetch(path, { method, data })
+  const response = await request.fetch(path, { method, data, timeout: requestTimeout })
   expect(response.status(), `${method} ${path}`).toBe(status)
   return response.json()
 }
@@ -30,20 +31,30 @@ async function makeScan(answerSheets: string, rasterInput: string, rasterPrefix:
   const sheets = await PDFDocument.load(await readFile(answerSheets))
   expect(sheets.getPageCount()).toBe(4)
   const font = await sheets.embedFont(StandardFonts.Helvetica)
-  // Label the synthetic artwork away from the name fields so matching remains
-  // a teacher decision, independent of the browser's optional device OCR.
   for (const [index, page] of sheets.getPages().entries()) {
     const writer = index < 2
     page.drawText(writer ? 'Writer sample' : 'Classmate sample', { x: 48, y: 50, size: 12, font })
+    if (writer) {
+      page.drawText('Fixture', { x: 98, y: 714, size: 10, font })
+      page.drawText('Writer', { x: 300, y: 714, size: 10, font })
+    }
     if (index % 2 === 0) page.drawCircle({ x: writer ? 96 : 75, y: 602, size: 5.5, color: rgb(0.08, 0.08, 0.08) })
     else page.drawText(writer ? writerAnswer : '5 + 1', { x: 52, y: 600, size: 13, font })
   }
   await writeFile(rasterInput, await sheets.save())
   execFileSync('pdftoppm', ['-r', '144', '-jpeg', '-jpegopt', 'quality=95', rasterInput, rasterPrefix])
   const scan = await PDFDocument.create()
+  const ocrFont = await scan.embedFont(StandardFonts.Helvetica)
   for (const index of [4, 2, 3, 1]) {
     const image = await scan.embedJpg(await readFile(`${rasterPrefix}-${index}.jpg`))
-    scan.addPage([612, 792]).drawImage(image, { x: 0, y: 0, width: 612, height: 792 })
+    const page = scan.addPage([612, 792])
+    page.drawImage(image, { x: 0, y: 0, width: 612, height: 792 })
+    if (index <= 2) {
+      // The searchable layer misreads the visible writer as another enrolled learner.
+      const fontKey = page.node.newFontDictionary(ocrFont.name, ocrFont.ref)
+      page.pushOperators(beginText(), setTextRenderingMode(TextRenderingMode.Invisible), setFontAndSize(fontKey, 10),
+        setTextMatrix(1, 0, 0, 1, 45, 714), showText(ocrFont.encodeText('First name: Fixture Last name: Classmate')), endText())
+    }
   }
   return Buffer.from(await scan.save())
 }
@@ -75,7 +86,7 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       const teacher = await teacherContext.newPage()
       const writer = await writerContext.newPage()
       const other = await otherContext.newPage()
-      for (const page of [teacher, writer, other]) page.setDefaultTimeout(45_000)
+      for (const page of [teacher, writer, other]) page.setDefaultTimeout(requestTimeout)
       await login(teacher, owned.teacherEmail, password)
       await login(writer, owned.studentEmail, password)
       await login(other, classmate.email, password)
@@ -122,12 +133,36 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       const source = scanDialog.getByRole('link', { name: 'View scanned PDF', exact: true })
       await expect(source).toBeVisible()
       const batchUrl = (await source.getAttribute('href'))!
-      await scanDialog.getByLabel(`Student for ${form}, booklet 1`, { exact: true }).selectOption(studentId)
+      const wrongMatch = scanDialog.locator('section').filter({ has: teacher.getByRole('heading', { name: `Fixture Classmate · ${form} · Booklet 1` }) })
+      await expect(wrongMatch.getByRole('button', { name: 'Review answers' })).toBeEnabled()
+      const capture = process.env.PIKA_E2E_PAPER_CAPTURES === 'true'
+      const snapshot = (name: string) => teacher.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: 'disabled' })
+      if (capture) await snapshot('roster-auto-match')
+      await wrongMatch.getByRole('button', { name: 'Change student' }).click()
+      const correction = wrongMatch.getByRole('combobox', { name: 'Student', exact: true })
+      await expect(correction).toHaveValue(classmate.id)
+      await correction.selectOption(studentId)
+      if (capture) {
+        for (const colorScheme of ['light', 'dark'] as const) {
+          await teacher.emulateMedia({ colorScheme })
+          await teacher.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), colorScheme)
+          for (const [device, size] of [['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]] as const) {
+            await teacher.setViewportSize(size)
+            await correction.scrollIntoViewIfNeeded()
+            await snapshot(`roster-correction-${device}-${colorScheme}`)
+          }
+        }
+        await teacher.emulateMedia({ colorScheme: 'light' })
+        await teacher.evaluate(() => document.documentElement.classList.remove('dark'))
+        await teacher.setViewportSize(viewport)
+      }
+      await wrongMatch.getByRole('button', { name: 'Save student', exact: true }).click()
       await scanDialog.getByLabel(`Student for ${form}, booklet 2`, { exact: true }).selectOption(classmate.id)
       await expect(scanDialog.getByText('2 booklets ready · 4 scanned pages', { exact: true })).toBeVisible()
       const booklet = scanDialog.locator('section').filter({ has: teacher.getByRole('heading', { name: `${studentName} · ${form} · Booklet 1` }) })
       await expect(booklet.getByRole('link', { name: 'View page 1', exact: true })).toHaveAttribute('href', `${batchUrl}#page=4`)
       await expect(booklet.getByRole('link', { name: 'View page 2', exact: true })).toHaveAttribute('href', `${batchUrl}#page=2`)
+      if (capture) await snapshot('roster-corrected')
       await booklet.getByRole('button', { name: 'Review answers' }).click()
       await booklet.getByLabel('Answer for question 1', { exact: true }).selectOption({ label: 'Beta' })
       await booklet.getByLabel('Answer for question 2', { exact: true }).fill(writerAnswer)
@@ -137,13 +172,40 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       expect(imported.ok()).toBe(true)
       const receipt = await imported.json()
       expect(receipt).toMatchObject({ studentId, alreadyImported: false })
-      const replay = await json(api, 'POST', imported.url(), imported.request().postDataJSON())
+      const accepted = imported.request().postDataJSON()
+      const replay = await json(api, 'POST', imported.url(), accepted)
       expect(replay).toMatchObject({ studentId, attemptId: receipt.attemptId, alreadyImported: true })
+      await json(api, 'POST', imported.url(), { ...accepted, studentId: classmate.id }, 409)
+      await json(api, 'PATCH', batchUrl.replace(/\/file$/, ''), {
+        version: accepted.version, action: { kind: 'student', form, booklet: 1, studentId: classmate.id },
+      }, 409)
+      await teacher.goto(grading)
+      await moreActions.click()
+      await teacher.getByText('Scan answer sheets', { exact: true }).click()
+      await scanDialog.getByRole('button', { name: /4 pages/ }).click()
+      await expect(booklet.getByText('Imported. Continue grading in Tests.', { exact: true })).toBeVisible()
+      await expect(booklet.getByRole('button', { name: 'Change student' })).toHaveCount(0)
+      if (capture) await snapshot('roster-imported-locked')
+      await scanDialog.getByRole('button', { name: 'Close', exact: true }).click()
+
+      await teacher.getByLabel(`Select ${studentName}`, { exact: true }).click()
+      await teacher.getByLabel('Select Fixture Classmate', { exact: true }).click()
+      await teacher.getByRole('button', { name: /Student actions/ }).click()
+      await teacher.getByText('Unsubmit', { exact: true }).click()
+      const unsubmitDialog = teacher.getByRole('dialog', { name: /selected attempt.*unsubmitted/ })
+      const unsubmitting = teacher.waitForResponse(response => response.url().endsWith(`${path}/unsubmit`) && response.request().method() === 'POST')
+      await unsubmitDialog.getByRole('button', { name: 'Mark Unsubmitted', exact: true }).click()
+      const rejected = await unsubmitting
+      expect(rejected.request().postDataJSON()).toEqual({ student_ids: [studentId] })
+      expect(rejected.status()).toBe(409)
+      await expect(unsubmitDialog.getByText('This selection includes imported paper work. All attempts kept their submitted status and grades. Select only online attempts to unsubmit.', { exact: true })).toBeVisible()
+      if (capture) await snapshot('paper-unsubmit-conflict')
+      await unsubmitDialog.getByRole('button', { name: 'Cancel', exact: true }).click()
 
       const studentPath = `/api/student/tests/${created.id}`
       const scanUrl = `${studentPath}/paper?studentId=${studentId}`
-      expect((await writerContext.request.get(scanUrl)).status()).toBe(403)
-      expect((await writerContext.request.get(`${studentPath}/results`)).status()).toBe(403)
+      expect((await writerContext.request.get(scanUrl, { timeout: requestTimeout })).status()).toBe(403)
+      expect((await writerContext.request.get(`${studentPath}/results`, { timeout: requestTimeout })).status()).toBe(403)
 
       await teacher.goto(`${grading}&testStudentId=${studentId}`)
       await expect(teacher.getByLabel('Q1 score', { exact: true })).toHaveValue('5')
@@ -185,15 +247,15 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       await expect(writer.getByText(writerAnswer, { exact: true })).toBeVisible()
       await expect(writer.getByText(feedback, { exact: true })).toBeVisible()
 
-      const pdf = await writerContext.request.get(scanUrl)
+      const pdf = await writerContext.request.get(scanUrl, { timeout: requestTimeout })
       expect(pdf.headers()['content-type']).toBe('application/pdf')
       expect(pdf.headers()['cache-control']).toContain('no-store')
       expect(await sheetCodes(await pdf.body())).toEqual([`P1|${form}|001|1|2`, `P1|${form}|001|2|2`])
       const secondPage = await writer.getByRole('link', { name: 'Page 2', exact: true }).getAttribute('href')
-      expect(await sheetCodes(await (await writerContext.request.get(secondPage!)).body())).toEqual([`P1|${form}|001|2|2`])
-      expect((await otherContext.request.get(scanUrl)).status()).toBe(403)
-      expect((await otherContext.request.get(`${studentPath}/paper`)).status()).toBe(403)
-      expect((await writerContext.request.get(batchUrl)).status()).toBe(403)
+      expect(await sheetCodes(await (await writerContext.request.get(secondPage!, { timeout: requestTimeout })).body())).toEqual([`P1|${form}|001|2|2`])
+      expect((await otherContext.request.get(scanUrl, { timeout: requestTimeout })).status()).toBe(403)
+      expect((await otherContext.request.get(`${studentPath}/paper`, { timeout: requestTimeout })).status()).toBe(403)
+      expect((await writerContext.request.get(batchUrl, { timeout: requestTimeout })).status()).toBe(403)
     } finally {
       await Promise.all([teacherContext.close(), writerContext.close(), otherContext.close()])
     }

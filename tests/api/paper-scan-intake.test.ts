@@ -69,6 +69,40 @@ describe('paper scan API boundaries', () => {
       expectedVersion:2, resolutions:[], ...actor, testId:id, batchId,
     }))
   })
+
+  it('replaces a ready booklet match at the current version and locks it on import', async () => {
+    const form = 'SCANFORM0001'
+    const wrongStudent = '03400000-0000-4000-8000-000000000004'
+    const rightStudent = '03400000-0000-4000-8000-000000000005'
+    const roster = [{ id: wrongStudent, name: 'Wrong Match' }, { id: rightStudent, name: 'Correct Match' }]
+    const original = { kind: 'student' as const, form, booklet: 1, studentId: wrongStudent }
+    const corrected = { ...original, studentId: rightStudent }
+    const batch = {
+      id: batchId, version: 2, pages: [{ ordinal: 1, barcode: `P1|${form}|001|1|1`, name: 'Wrong Match' }],
+      resolutions: [original], sha256: '9'.repeat(64), storagePath: 'private', createdAt: '', updatedAt: '', pageCount: 1,
+    }
+    vi.mocked(getPaperScanContext).mockResolvedValue({ forms: [{ code: form, copies: 1, pageCount: 1 }], roster, batches: [] })
+    vi.mocked(getPaperScanBatch).mockResolvedValue(batch)
+    vi.mocked(updatePaperScanBatch).mockResolvedValue({ ...batch, version: 3, resolutions: [corrected] })
+    const decide = (version: number, action: unknown) => patch(new NextRequest(`${path}/${batchId}`, {
+      method: 'PATCH', body: JSON.stringify({ version, action }),
+    }), context)
+
+    expect((await decide(1, corrected)).status).toBe(409)
+    expect((await decide(2, { ...corrected, studentId: actor.actorId })).status).toBe(409)
+    expect(updatePaperScanBatch).not.toHaveBeenCalled()
+    const success = await decide(2, corrected)
+    expect(success.status).toBe(200)
+    expect(await success.json()).toMatchObject({ version: 3, booklets: [{ studentId: rightStudent, ready: true }] })
+    expect(updatePaperScanBatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expectedVersion: 2, resolutions: [corrected] }))
+
+    vi.mocked(getPaperScanBatch).mockResolvedValue({
+      ...batch, version: 3, resolutions: [corrected], importedBooklets: [{ form, booklet: 1, studentId: rightStudent }],
+    })
+    expect((await decide(3, original)).status).toBe(409)
+    expect((await decide(3, { kind: 'undo', index: 0 })).status).toBe(409)
+    expect(updatePaperScanBatch).toHaveBeenCalledTimes(1)
+  })
   it('requires an explicit retirement option before removing attached scans', async () => {
     const removeBatch = (query = '') => remove(new NextRequest(path + '/' + batchId + query, { method: 'DELETE' }), context)
     vi.mocked(deletePaperScanBatch).mockRejectedValueOnce(new ApiError(409, 'Confirm removal of attached scans.'))

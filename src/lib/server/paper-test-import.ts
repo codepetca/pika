@@ -1,7 +1,8 @@
 import { ApiError } from '@/lib/api-error'
+import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
 import { buildPaperScanReview } from '@/lib/paper-scan'
-import { validatePaperSubmissionPages } from '@/lib/server/paper-submission-pdf'
-import { getPaperScanBatch, getPaperScanContext, PAPER_SCAN_BUCKET, type PaperScanAccess } from '@/lib/server/paper-scan-store'
+import { validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
+import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess } from '@/lib/server/paper-scan-store'
 import { paperBookletImportedSchema, paperBookletQuestionsSchema, type PaperBookletImport } from '@/lib/validations/paper-test-import'
 import type { Json } from '@/types/database.generated'
 
@@ -87,13 +88,8 @@ export async function importPaperBooklet(access: BookletAccess, request: PaperBo
     const pageOrdinals = booklet.pages.flatMap(page => page.selected === null ? [] : [page.selected])
     // Verify that the exact selected pages can be delivered without exposing
     // the shared original. The save RPC rejects a concurrent review change.
-    const { data, error } = await access.supabase.storage.from(PAPER_SCAN_BUCKET).download(batch.storagePath)
-    if (error || !data) throw new ApiError(503, 'The scan could not be read. Please try again.')
-    try {
-      await validatePaperSubmissionPages(new Uint8Array(await data.arrayBuffer()), pageOrdinals)
-    } catch {
-      throw new ApiError(422, 'These pages cannot be safely returned. Rescan them as a flattened, image-only PDF.')
-    }
+    const { pages, readRange } = await loadPaperPageRanges({ ...access, storagePath: batch.storagePath, sha256: batch.sha256 }, pageOrdinals)
+    await validateIndexedPaperPages(pages, readRange)
     witness = { studentId: booklet.studentId, pageOrdinals, roster: context.roster.map(({ id, name }) => ({ id, name })) }
   }
 

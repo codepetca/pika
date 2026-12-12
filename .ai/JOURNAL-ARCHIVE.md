@@ -54856,3 +54856,8 @@ Added a switch-controlled CI path for exact Calendar announcement palette edits 
 ## 2026-11-25 — Bound student notification fallback time
 
 Merged main into the notification query branch, shared the RPC deadline with its compatibility fallback, and separated the test-override database assertions. Focused notification API tests passed; migration 331 is unchanged.
+
+<!-- pika-session-log-archive-batch:7e014dda4936f8d2390881dbc8ca14c522ad26b4551332c450e4f979fb4610de -->
+## 2026-11-25 — Roll out parallel light browser checks
+
+The ordinary hosted UI path can require both light-mode shards under the same Browser Experience Matrix job and PR Gate. Each required job contributes a completion receipt tied to the tested merge, run, and mode. The rollout switch starts off, can select a single reviewed head for shadow or required checks, and supports rollback to serial. Local CI retains serial coverage. The rollout PR records the hosted comparison and failure controls.

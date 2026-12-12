@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { getPaperUnsubmitConflict } from '@/lib/server/test-unsubmit'
 import { ApiError } from '@/lib/api-error'
 import type { getServiceRoleClient } from '@/lib/supabase'
 import { boundedAssignmentListJson } from '@/lib/validations/contextual-assignment-list-read'
@@ -77,6 +78,10 @@ export function createContextualTestOwnerWorkflow(input: {
         const statuses: Record<string, number> = { PT400: 400, PT403: 403, PT404: 404, PT409: 409 }
         const status = statuses[envelope.data.error.code]
         if (envelope.data.data !== null || !status) throw unavailable()
+        if (operation === 'unsubmit' && envelope.data.status === 409) {
+          const conflict = getPaperUnsubmitConflict(envelope.data.error)
+          if (conflict) throw new ApiError(409, conflict)
+        }
         const messages: Record<number, string> = { 400: 'Invalid test operation', 403: 'Forbidden', 404: 'Test document or classroom not found', 409: 'Test changed; reload and retry' }
         throw new ApiError(status, messages[status])
       }

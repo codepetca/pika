@@ -3,7 +3,12 @@ import { resolve } from 'node:path'
 import type { getSharp } from 'next/dist/server/image-optimizer'
 import { ApiError } from '@/lib/api-error'
 import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
+import { openIndexedPaperImage } from '@/lib/server/paper-page-range'
+import { paperPageRangeSchema, type PaperPageRange } from '@/lib/validations/paper-page-index'
+import type { PaperScanPixels } from '@/lib/paper-scan-qr'
 import { readVisiblePaperPage } from '@/lib/paper-scan-read'
+
+export { buildPaperPageIndex } from '@/lib/server/paper-page-range'
 
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
@@ -42,11 +47,36 @@ export async function validatePaperSubmissionPages(bytes: Uint8Array, ordinals: 
  * an embedded thumbnail, text layer or appended attachment stays in the batch. */
 export async function buildPaperSubmissionPdf(bytes: Uint8Array, ordinals: number[]) {
   const read = confirmedPageReader(bytes, ordinals)
+  return encodeAnswerPdf(ordinals, ordinal => read(ordinal, true))
+}
+
+type ReadImageRange = (page: PaperPageRange) => Promise<Uint8Array>
+
+async function indexedPagePixels(
+  page: PaperPageRange | null, readRange: ReadImageRange, orientByCode = false,
+) {
+  const parsed = paperPageRangeSchema.safeParse(page)
+  if (!parsed.success) throw new ApiError(422, 'This page needs a flattened image scan before it can be shared.')
+  const source = await openIndexedPaperImage(parsed.data, await readRange(parsed.data))
+  return confirmedPageReader(source, [1])(1, orientByCode)
+}
+
+export async function validateIndexedPaperPages(pages: readonly (PaperPageRange | null)[], readRange: ReadImageRange) {
+  if (!pages.length) throw new ApiError(409, 'The confirmed pages do not match this scan.')
+  for (const page of pages) await indexedPagePixels(page, readRange)
+}
+
+export async function buildIndexedPaperSubmissionPdf(pages: readonly (PaperPageRange | null)[], readRange: ReadImageRange) {
+  if (!pages.length) throw new ApiError(409, 'The confirmed pages do not match this scan.')
+  return encodeAnswerPdf(pages, page => indexedPagePixels(page, readRange, true))
+}
+
+async function encodeAnswerPdf<T>(pages: readonly T[], read: (page: T) => Promise<PaperScanPixels>) {
   const sharp = scanImageProcessor()
   const pdf = await PDFDocument.create()
   let size = 0
-  for (const ordinal of ordinals) {
-    const { width, height, data } = await read(ordinal, true)
+  for (const entry of pages) {
+    const { width, height, data } = await read(entry)
     const jpeg = await sharp(data, { raw: { width, height, channels: 1 } }).jpeg({ quality: 86 }).toBuffer()
     size += jpeg.length
     if (size > MAX_RESPONSE_BYTES) throw new ApiError(413, 'This booklet is too large for one PDF. Open one page at a time.')

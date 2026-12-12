@@ -19,6 +19,15 @@ describe('paper Test scan intake', () => {
     expect(review.booklets.map(booklet => booklet.pages.map(p => p.selected))).toEqual([[5, 2, 4], [3, 6, 1]])
     expect(review.booklets.map(booklet => booklet.studentId)).toEqual(['s1', 's2'])
   })
+  it('lets a teacher correct a ready auto-match even when no exception was flagged', () => {
+    const pages = [sheet(1, 3, 'Alex Ng'), sheet(1, 2, 'Alex Ng'), sheet(1, 1, 'Alex Ng')]
+    const automatic = makeReview(pages)
+    expect(automatic.booklets[0]).toMatchObject({ studentId: 's1', ready: true, needsStudent: false })
+    const correction: ScanDecision = { kind: 'student', form, booklet: 1, studentId: 's2' }
+    expect(canResolveScan(automatic, { forms, roster }, correction)).toBe(true)
+    expect(canResolveScan(automatic, { forms, roster }, { ...correction, studentId: 's1' })).toBe(false)
+    expect(makeReview(pages, [correction]).booklets[0]).toMatchObject({ studentId: 's2', ready: true, names: ['Alex Ng'] })
+  })
   it('keeps duplicate candidates and missing pages separate until each exception is resolved', () => {
     const pages = [sheet(1, 3, 'Alex Ng'), sheet(1, 1, 'Alex Ng'), sheet(1, 1, 'Sam Rivera')]
     const review = makeReview(pages)

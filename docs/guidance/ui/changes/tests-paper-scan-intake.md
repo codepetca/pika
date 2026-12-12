@@ -29,6 +29,29 @@ A shared answer-review component would need another adopter with the same import
 
 The grading inspector reuses the existing Button controls for a teacher-selected scan page, with an inline PDF and a new-tab fallback. The scan and response fields sit side by side when the inspector has room and stack at narrow widths. The optional review template contains the form, booklet, student and question identifiers and is only loaded into editable fields; approval remains a separate action.
 
+## Correct a booklet match
+
+Before importing a ready booklet, use **Change student** to verify or correct its match. The roster includes the school email when students share a display name. After import, the confirmed student and the decisions that identify their pages are locked.
+
+The teacher scan dialog follows its existing roster resolution controls and Pattern Lab's form controls and modal focus behavior. The acceptance matrix covers teacher desktop and mobile in light and dark themes, including a ready match, an open correction, a saved correction, and an imported booklet. The correction uses a native select inside the same card. Student access is verified through the existing Return flow.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Correct a ready match | Scan intake booklet card | extend | Keep the current match and scanned pages visible together |
+| Choose a different student | FormField and Select | reuse | Use existing roster labels to distinguish students with the same name |
+| Save or cancel | Button | reuse | Keep the correction explicit and cancellable |
+
+## Unsubmit imported paper work
+
+In Tests grading, the teacher can unsubmit online attempts. A selection that includes an imported paper attempt keeps every selected attempt’s grades, feedback and return status. Removing a scan batch preserves this protection.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Explain online eligibility | Tests grading row status control and bulk confirmation | reuse | Both paths use the same confirmation before changing an attempt |
+| Explain a rejected selection | Pattern Lab confirmation dialog with inline error | reuse | The teacher can read the reason and close the dialog to revise their selection |
+
+The affected surface is the teacher’s grading table on desktop and mobile in light and dark themes. Verify an online submission, a paper submission, and a mixed selection. The existing keyboard and focus behavior applies. Students have no recovery controls.
+
 ## Replay the print-to-Return flow locally
 
 Start Pika and a migrated disposable Supabase instance on loopback. Point `E2E_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `SUPABASE_SECRET_KEY` at that stack. With Chromium and Poppler’s `pdftoppm` available, run the opt-in browser regression.
@@ -37,4 +60,10 @@ Start Pika and a migrated disposable Supabase instance on loopback. Point `E2E_B
 PIKA_E2E_LIFECYCLE_FIXTURES=true pnpm exec playwright test e2e/paper-mark-return.spec.ts --project=chromium-desktop --no-deps
 ```
 
-The test prints two booklets, rasterizes and shuffles four pages, confirms the roster matches, imports answers twice, saves a mark and comment, and returns the result. It decodes the student’s PDF to verify page ownership and order. It also checks that a classmate cannot open the booklet and that students cannot open the original batch. The replay uses synthetic responses and creates and removes its own classroom and accounts. Physical scans and handwriting recognition are evaluated separately.
+The test prints two booklets, rasterizes and shuffles four pages, corrects an erroneous OCR match, imports answers twice, saves a mark and comment, and returns the result. It checks that the imported match is locked and that selecting paper work in bulk Unsubmit shows the conflict inline. It decodes the returned PDF to verify page ownership and order. It also checks that the originally matched classmate cannot open the booklet and that students cannot open the original batch. The replay uses synthetic responses and creates and removes its own classroom and accounts. Physical scans and handwriting recognition are evaluated separately. Set `PIKA_E2E_PAPER_CAPTURES=true` to save the interaction screenshots with the Playwright results.
+
+### Storage and page delivery
+
+The private batch PDF remains the single stored scan. At intake, Pika verifies its digest and indexes each supported page image by its byte range and digest. Postgres holds these small descriptors. When a booklet is imported, Pika reads and validates just the confirmed page images. When a teacher or returned student views it, Pika reads those ranges, renders clean pixels, and checks access again before responding. Opening one page reads one image range. An older batch gets its index on first use. Opening the original class batch is a separate teacher action that can transfer the entire PDF.
+
+For a batch where each image occurs once, importing every booklet and opening every returned booklet once uses roughly three batch sizes of Storage downloads including the intake verification. Extra views add the bytes of the images viewed. These estimates exclude HTTP overhead, metadata reads and transfer from Pika to the browser.

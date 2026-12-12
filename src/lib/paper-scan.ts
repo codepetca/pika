@@ -145,8 +145,7 @@ export function buildPaperScanReview(batch: Batch, context: Context): ScanReview
   }
 }
 
-/** Only current exceptions can be resolved. A duplicate choice always points
- * to one occurrence of that logical page in this upload. */
+/** A duplicate choice always points to one occurrence of that logical page in this upload. */
 export function mayLocateUnassignedPage(barcode: string | null) {
   // A readable Phase 1 identity that failed issuance checks belongs to a
   // different form or carries impossible printed coordinates. Never relabel it.
@@ -166,10 +165,19 @@ export function canResolveScan(review: ScanReview, context: Context, decision: S
   if (!group || group.imported) return false
   if (decision.kind === 'discardBooklet') return group.studentConflict
   if (decision.kind === 'student') {
-    return group.needsStudent && group.studentId !== decision.studentId &&
+    return group.studentId !== decision.studentId &&
       context.roster.some(s => s.id === decision.studentId)
   }
   const sheet = group.pages.find(item => item.page === decision.page)
   if (!sheet || sheet.selected !== null || sheet.missingAccepted) return false
   return decision.kind === 'missing' ? !sheet.ordinals.length : sheet.ordinals.length > 1 && sheet.ordinals.includes(decision.ordinal)
+}
+
+export function canUndoScanDecision(review: ScanReview, index: number): boolean {
+  const decision = review.decisions[index]
+  if (!decision) return false
+  return !review.booklets.some(booklet => booklet.imported && (
+    ('form' in decision && booklet.form === decision.form && booklet.booklet === decision.booklet) ||
+    ((decision.kind === 'locate' || decision.kind === 'exclude') && booklet.pages.some(page => page.selected === decision.ordinal))
+  ))
 }

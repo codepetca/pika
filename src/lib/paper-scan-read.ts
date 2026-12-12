@@ -343,9 +343,7 @@ async function imagePixels(reader: PdfReader, image: PdfStream, ordinal: number,
 /** Only the visible pixels of a single confirmed scan page may leave the batch.
  * Ignore its hidden OCR, metadata and other resources; reject overlays, clipping
  * and annotations that would make the original image an unsafe substitute. */
-export async function readVisiblePaperPage(
-  reader: PdfReader, ordinal: number, decodeJpeg: PaperScanJpegDecoder, orientByCode = false,
-) {
+export function getVisiblePaperImage(reader: PdfReader, ordinal: number) {
   const page = reader.getPage(ordinal - 1)
   const annots = resolve(reader, page.get('Annots'))
   const media = inherited(reader, page, 'MediaBox')
@@ -360,9 +358,17 @@ export async function readVisiblePaperPage(
   const resources = inherited(reader, page, 'Resources')
   const colors = resources && isDict(resources) ? resolve(reader, resources.get('ColorSpace')) : undefined
   if (colors !== undefined && (!isDict(colors) || colors.has('DefaultGray') || colors.has('DefaultRGB'))) return null
-  const pixels = await imagePixels(reader, image, ordinal, decodeJpeg)
+  return { image, turns: placement.turns }
+}
+
+export async function readVisiblePaperPage(
+  reader: PdfReader, ordinal: number, decodeJpeg: PaperScanJpegDecoder, orientByCode = false,
+) {
+  const source = getVisiblePaperImage(reader, ordinal)
+  if (!source) return null
+  const pixels = await imagePixels(reader, source.image, ordinal, decodeJpeg)
   if (!pixels) return null
-  const visible = orientPaperScanPixels(pixels, placement.turns)
+  const visible = orientPaperScanPixels(pixels, source.turns)
   if (!orientByCode) return visible
 
   // Some feeders bake the wrong orientation into an otherwise valid full-page image.

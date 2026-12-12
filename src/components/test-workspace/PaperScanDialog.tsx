@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Button, ConfirmDialog, ContentDialog, FormField, Input, Select } from '@/ui'
-import { PAPER_SCAN_MAX_BYTES, mayLocateUnassignedPage, type ScanDecision, type ScanReview } from '@/lib/paper-scan'
+import { PAPER_SCAN_MAX_BYTES, canUndoScanDecision, mayLocateUnassignedPage, type ScanDecision, type ScanReview } from '@/lib/paper-scan'
 import { PaperBookletReview } from './PaperBookletReview'
 
 type Form = { code: string; copies: number; pageCount: number }
@@ -29,6 +29,7 @@ export function PaperScanDialog({ testId, title, onClose, onImported }: Props) {
   const [discardBooklet, setDiscardBooklet] = useState<{ form: string; booklet: number } | null>(null)
   const [error, setError] = useState('')
   const [locations, setLocations] = useState<Record<number, { form: string; booklet: string; page: string }>>({})
+  const studentOptions = index?.roster.map(student => ({ value: student.id, label: student.label || student.name })) || []
 
   async function loadIndex() {
     setError('')
@@ -141,7 +142,7 @@ export function PaperScanDialog({ testId, title, onClose, onImported }: Props) {
       {review && index && <>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-sm" role="status">{review.readyCount} booklets ready · {review.pageCount} scanned pages</p>
+            <p className="text-sm" role="status">{review.readyCount} {review.readyCount === 1 ? 'booklet' : 'booklets'} ready · {review.pageCount} scanned {review.pageCount === 1 ? 'page' : 'pages'}</p>
             <a className="inline-flex min-h-11 items-center text-sm text-primary underline"
               href={`${base}/${encodeURIComponent(review.id)}/file`} target="_blank" rel="noreferrer">
               View scanned PDF
@@ -156,21 +157,21 @@ export function PaperScanDialog({ testId, title, onClose, onImported }: Props) {
           <p className="text-sm text-text-muted">
             No booklet codes were read. Check that you scanned the answer sheets. Try a colour or grayscale PDF with one complete answer page per side.
           </p>}
-        {review.booklets.filter(booklet => booklet.ready).map(booklet => (
-          <PaperBookletReview key={`${review.id}:${review.version}:${booklet.form}:${booklet.booklet}:${booklet.studentId}`} base={base} batchId={review.id}
-            version={review.version} booklet={booklet}
-            studentName={index.roster.find(student => student.id === booklet.studentId)?.name || 'Student'} onImported={onImported} />
-        ))}
+        {review.booklets.filter(booklet => booklet.ready).map(booklet => {
+          const pageSelection = booklet.pages.map(page => page.selected ?? 'missing').join(',')
+          const studentName = studentOptions.find(student => student.value === booklet.studentId)?.label || 'Student'
+          return <PaperBookletReview key={`${review.id}:${booklet.form}:${booklet.booklet}:${booklet.studentId}:${pageSelection}`} base={base} batchId={review.id}
+            version={review.version} booklet={booklet} studentName={studentName} studentOptions={studentOptions}
+            resolving={busy} onChangeStudent={studentId => decide({ kind: 'student', form: booklet.form, booklet: booklet.booklet, studentId })}
+            onImported={onImported} />
+        })}
         {review.booklets.filter(booklet => !booklet.ready).map(booklet => (
           <section key={`${booklet.form}:${booklet.booklet}`} className="space-y-3 rounded-control bg-surface-2 p-3">
             <h3 className="text-sm font-semibold">{booklet.form} · Booklet {booklet.booklet}</h3>
             {booklet.needsStudent && <>
               <FormField label={`Student for ${booklet.form}, booklet ${booklet.booklet}`}>
                 <Select value={booklet.studentId || ''} placeholder="Select student" disabled={busy}
-                  options={index.roster.map(student => ({
-                    value: student.id,
-                    label: student.label || student.name,
-                  }))}
+                  options={studentOptions}
                   onChange={event => void decide({
                     kind: 'student', form: booklet.form, booklet: booklet.booklet, studentId: event.target.value,
                   })} />
@@ -255,7 +256,8 @@ export function PaperScanDialog({ testId, title, onClose, onImported }: Props) {
                 : `${booklet}: excluded`
               return <li key={`${decisionIndex}:${decision.kind}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span>{label}</span>
-                <Button variant="secondary" disabled={busy} aria-label={`Undo ${label}`} onClick={() => void decide({ kind: 'undo', index: decisionIndex })}>Undo</Button>
+                {canUndoScanDecision(review, decisionIndex) && <Button variant="secondary" disabled={busy}
+                  aria-label={`Undo ${label}`} onClick={() => void decide({ kind: 'undo', index: decisionIndex })}>Undo</Button>}
               </li>
             })}
           </ul>

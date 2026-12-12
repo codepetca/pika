@@ -148,6 +148,55 @@ describe('saved scan decisions', () => {
 })
 
 describe('ready booklet review', () => {
+  it('lets a teacher distinguish same-name students and explicitly save a correction', async () => {
+    const roster = [
+      { id: 'student-1', name: 'Synthetic Student', label: 'Synthetic Student (first@example.test)' },
+      { id: 'student-2', name: 'Synthetic Student', label: 'Synthetic Student (second@example.test)' },
+    ]
+    const assigned = { ...review.booklets[0], studentId: 'student-1', needsStudent: false, ready: true, pages: [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }] }
+    const current = { ...review, version: 3, readyCount: 1, booklets: [assigned], unassigned: [] }
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ ...index, roster })).mockResolvedValueOnce(response(current))
+      .mockResolvedValueOnce(response({ ...current, version: 4, booklets: [{ ...assigned, studentId: 'student-2' }] }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: /3 pages/ }))
+    expect(await screen.findByRole('heading', { name: /first@example.test/ })).toBeInTheDocument()
+    const change = screen.getByRole('button', { name: 'Change student' })
+    fireEvent.click(change)
+    const student = screen.getByRole('combobox', { name: 'Student', exact: true })
+    expect(student).toHaveFocus()
+    expect(within(student).getByRole('option', { name: roster[0].label })).toBeInTheDocument()
+    expect(within(student).getByRole('option', { name: roster[1].label })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save student' })).toBeDisabled()
+    fireEvent.change(student, { target: { value: 'student-2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }))
+    expect(change).toHaveFocus()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    fireEvent.click(change)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Student', exact: true }), { target: { value: 'student-2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save student' }))
+    expect(await screen.findByRole('heading', { name: /second@example.test/ })).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/teacher/tests/test-1/paper/scans/batch-1', expect.objectContaining({
+      method: 'PATCH', body: JSON.stringify({ version: 3, action: { kind: 'student', form: 'FORM', booklet: 1, studentId: 'student-2' } }),
+    }))
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('shows an imported booklet with its decisions locked', async () => {
+    const assigned = { ...review.booklets[0], studentId: 'student-1', needsStudent: false, ready: true, imported: true,
+      pages: [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(index)).mockResolvedValueOnce(response({
+      ...review, booklets: [assigned], decisions: [{ kind: 'student', form: 'FORM', booklet: 1, studentId: 'student-1' }],
+    })))
+    render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: /3 pages/ }))
+    expect(await screen.findByText('Imported. Continue grading in Tests.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Change student' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Review answers' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Review saved decisions'))
+    expect(screen.queryByRole('button', { name: /^Undo/ })).not.toBeInTheDocument()
+  })
+
   it('prefills a matching reviewed bundle without importing it', async () => {
     const studentId = '11111111-1111-4111-8111-111111111111'
     const questionId = '22222222-2222-4222-8222-222222222222'
