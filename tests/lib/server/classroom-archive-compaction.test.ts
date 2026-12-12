@@ -853,6 +853,17 @@ describe('classroom archive cold-compaction coordinator', () => {
     ])
   })
 
+  it.each(['beginError', 'completeError'] as const)('preserves issued paper forms on %s', async stage => {
+    const mock = createSupabaseMock({
+      [stage]: { code: '55000', message: 'paper_test_forms_prevent_compaction' },
+    })
+    const result = await compactClassroomArchive(operationArgs(mock))
+    expect(result).toMatchObject({ ok: false, status: 409, error_code: 'paper_test_forms_prevent_compaction', retryable: false })
+    const calls = mock.rpc.mock.calls.map(([name]) => name)
+    if (stage === 'beginError') expect(calls).toEqual(['begin_classroom_archive_compaction_v2'])
+    else expect(calls.at(-1)).toBe('fail_classroom_archive_compaction')
+  })
+
   it('treats the attendance decommission fence as a permanent conflict', async () => {
     const mock = createSupabaseMock({
       beginError: {

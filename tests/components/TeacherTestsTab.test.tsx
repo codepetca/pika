@@ -1422,6 +1422,19 @@ describe('TeacherTestsTab', () => {
     expect(screen.queryByText('Delete test?')).not.toBeInTheDocument()
   })
 
+  it('opens scan management from the normal draft Test while keeping print disabled', async () => {
+    mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test', status: 'draft' })])
+    fetchMock.mockResolvedValueOnce(makeResultsResponse({ testStatus: 'draft' }))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ forms: [], roster: [], batches: [] }) })
+    renderTab()
+    fireEvent.click(await screen.findByText('Unit Test'))
+    expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Print test' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Scan answer sheets' }))
+    expect(await screen.findByRole('dialog', { name: 'Scan answer sheets' })).toBeInTheDocument()
+  })
+
   it('keeps access disabled before publication and disables publishing while markdown edits are pending', async () => {
     mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test', status: 'draft' })])
     fetchMock.mockResolvedValueOnce(makeResultsResponse({ testStatus: 'draft' }))

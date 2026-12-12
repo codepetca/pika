@@ -12977,6 +12977,14 @@ export type Database = {
         }
         Returns: Json
       }
+      get_student_purge_inventory_before_paper_scans_340: {
+        Args: {
+          p_classroom_id: string
+          p_student_id: string
+          p_teacher_id: string
+        }
+        Returns: Json
+      }
       get_student_purge_inventory_before_repolight_293: {
         Args: {
           p_classroom_id: string
@@ -13161,6 +13169,18 @@ export type Database = {
           p_user_id: string
         }
         Returns: Json
+      }
+      issue_paper_test_form_v1: {
+        Args: {
+          p_actor_id: string
+          p_actor_mode: string
+          p_answer_pages: Json
+          p_copies: number
+          p_form_code: string
+          p_source: Json
+          p_test_id: string
+        }
+        Returns: string
       }
       join_classroom_by_code_atomic_v1: {
         Args: {
@@ -13394,6 +13414,16 @@ export type Database = {
           p_assignment_id: string
           p_pal_event?: Json
           p_viewed_at: string
+        }
+        Returns: Json
+      }
+      paper_scan_intake_v1: {
+        Args: {
+          p_actor_id: string
+          p_actor_mode: string
+          p_input?: Json
+          p_operation: string
+          p_test_id: string
         }
         Returns: Json
       }
@@ -14261,6 +14291,14 @@ export type Database = {
       resolve_pal_membership: {
         Args: { p_classroom_id: string; p_student_id: string }
         Returns: Json
+      }
+      resolve_removed_student_cleanup_attempt_limit_v1: {
+        Args: {
+          p_job_id: string
+          p_lease_token: string
+          p_max_attempts: number
+        }
+        Returns: string
       }
       respond_to_survey_for_member_v1: {
         Args: {

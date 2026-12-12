@@ -171,6 +171,18 @@ class ClassroomArchiveCompactionError extends Error {
   }
 }
 
+function checkPaperFormConflict(error: { code?: string; message?: string }, operationStarted: boolean) {
+  if (error.code === '55000' && error.message === 'paper_test_forms_prevent_compaction') {
+    throw new ClassroomArchiveCompactionError(
+      error.message,
+      'This classroom has issued paper Test forms. Keep it archived in place to preserve the printed booklet codes.',
+      409,
+      false,
+      operationStarted,
+    )
+  }
+}
+
 export function resolveClassroomArchiveCompactionOperationId(
   value?: string | null,
 ): string {
@@ -779,6 +791,7 @@ export async function compactClassroomArchive(args: {
       p_restore_contract_version: CLASSROOM_ARCHIVE_V2_VERSION,
     })
     if (beginResponse.error) {
+      checkPaperFormConflict(beginResponse.error, false)
       const decommission = classifyAttendanceDecommissionError(beginResponse.error)
       if (decommission) {
         throw new ClassroomArchiveCompactionError(
@@ -879,6 +892,7 @@ export async function compactClassroomArchive(args: {
       p_restore_contract_version: CLASSROOM_ARCHIVE_V2_VERSION,
     })
     if (completeResponse.error) {
+      checkPaperFormConflict(completeResponse.error, true)
       emitUnexpectedCompactionErrorMetric(operationId, completeResponse.error)
       const missingMigration = isMissingCompactionRpc(completeResponse.error)
       const terminalVerificationError = completeResponse.error.code === '22023'
