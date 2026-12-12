@@ -96,7 +96,7 @@ function compareShadowChoice(choice: (typeof LETTERS)[number] | null, mark: Bubb
 // from `< =`. Keep comments and literal contents as tokens for a conservative
 // lexical comparison. Unsupported tokens abstain and exact comparison remains.
 const JAVA_TOKENS = [
-  /\s+/, /\/\/[^\r\n]*|\/\*[\s\S]*?\*\//,
+  /[ \t\f\r\n]+/, /\/\/[^\r\n]*|\/\*[\s\S]*?\*\//,
   /"""(?:\\[\s\S]|(?!""")[^\\])*"""/,
   /"(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'/,
   /[$_\p{ID_Start}][$\p{ID_Continue}]*/u,
@@ -117,7 +117,7 @@ function javaTokens(text: string): string[] | null {
     const token = lexer.exec(text)?.[0]
     if (!token || (text.startsWith('/*', position) && !token.startsWith('/*')) ||
       (text.startsWith('"""', position) && !token.startsWith('"""'))) return null
-    if (!/^\s+$/.test(token)) tokens.push(token)
+    if (!/^[ \t\f\r\n]+$/.test(token)) tokens.push(token)
   }
   return tokens
 }

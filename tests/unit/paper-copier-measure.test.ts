@@ -106,6 +106,10 @@ describe('paper copier pilot measures', () => {
       .map(answer => answer.contrastJavaTokensMatch)).toEqual([false, false])
     read.writing[1].contrast = 'if (sc0re == 3) print("a b");'
     expect(measurePilot(truth, read, [1], true).booklets[0].writing[1].contrastJavaTokensMatch).toBe(false)
+    const nbsp = measurePilot(truth, { ...read, writing: [
+      { booklet: 1, question: 46, raw: 'if\u00a0(score <= 3) count++;', contrast: null },
+    ] }, [1], true)
+    expect(nbsp.booklets[0].writing[0]).toMatchObject({ rawExact: false, rawJavaTokensMatch: null })
   })
 
   it('rejects missing and duplicate adjudication labels before reporting accuracy', () => {

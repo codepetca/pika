@@ -75,6 +75,7 @@ export async function readPilotScan(file: File, options: { vision: boolean; book
   for (const page of pages) {
     const observation = certified.get(page.ordinal)
     const attemptedJpeg = jpegAttempts.get(page.ordinal)
+    // Local JPEG decoding reports success directly. The intake observer reports only identified images.
     const source = attemptedJpeg ? 'local-imageio-jpeg' : observedOrdinals.has(page.ordinal) ? 'intake-raster' : null
     const issued = pilotPage(page.barcode)
     const booklet = issued && booklets.find(book => book.booklet === issued.booklet)

@@ -41,21 +41,22 @@ Targeted regressions live in `tests/lib/paper-scan-read.test.ts` and `tests/unit
 
 Print the [answer sheets](copier/fixture/blank.pdf) and [writer cards](copier/fixture/writer-cards.pdf) for two volunteers. Follow the [collection instructions](copier/fixture/README.md). The packet uses the rehearsal form and two fictional identities. Keep the six completed sheets together in one shuffled scan. Record the copier settings, and confirm each volunteer’s actual writing and marks against the instructions.
 
-The offline pilot reads the page codes and extracts optical evidence before opening the reference labels. It runs on the original compact layout in this packet. The default development run reads booklet 01. Booklet 02 is available as a separate held-out check after freezing the reader. The synthetic reference includes both correct and intentionally incorrect code. An accurate transcript preserves either kind of answer.
+The offline pilot reads the page codes and extracts optical evidence before opening the reference labels. It runs on the original compact layout in this packet. The default development run reads booklet 01. The checked-in booklet 02 is a separate synthetic smoke test. For a blind physical holdout, keep the actual booklet 02 images, labels and results away from the person tuning the reader until the revision is frozen. The synthetic reference includes both correct and intentionally incorrect code. An accurate transcript preserves either kind of answer.
 
 ```sh
 pnpm benchmark:paper-copier
 pnpm benchmark:paper-copier --vision
-pnpm --silent benchmark:paper-copier --vision --json > development.json
-pnpm --silent benchmark:paper-copier --set holdout --vision --json > holdout.json
+mkdir -p "$HOME/pika-copier-pilot"
+pnpm --silent benchmark:paper-copier --vision --json > "$HOME/pika-copier-pilot/development.json"
+pnpm --silent benchmark:paper-copier --set holdout --vision --json > "$HOME/pika-copier-pilot/holdout.json"
 ```
 
 To evaluate a physical run, copy [labels.json](copier/fixture/labels.json) outside the repo and check it against the original pages **before** looking at the reader output. Correct any copying differences in that local copy. If the writers followed the cards exactly, use a copy of the unchanged labels. Record irreconcilable marks separately and leave that run out of any accuracy claim until adjudicated. Add the two arguments below to the same command. Keep external scans, corrected labels and result JSON local.
 
 ```sh
-pnpm --silent benchmark:paper-copier --vision --json --scan /path/to/pilot.pdf --labels /path/to/verified-labels.json > copier-development.json
+pnpm --silent benchmark:paper-copier --vision --json --scan /path/to/pilot.pdf --labels /path/to/verified-labels.json > "$HOME/pika-copier-pilot/copier-development.json"
 ```
 
-Read the intake exceptions first. Then check how many single marks the shadow policy would accept, how many of those disagree with the observed marks, and how many items would reach a teacher. A faithfully read incorrect student answer counts as a successful reading. The two writing passes retain their exact candidates for comparison. All written answers currently need confirmation. These local counts describe a proposed review workflow; the teacher upload still performs intake only.
+Intake counts page identities and outstanding roster decisions. Inspect per-page geometry and reader diagnostics to determine which answer regions were usable. A page without verified evidence can have an unreadable symbol or an unsupported encoding. Then check how many single marks the shadow policy would accept, how many of those disagree with the observed marks, and how many items would reach a teacher. A faithfully read incorrect student answer counts as a successful reading. The two writing passes retain their exact candidates for comparison. All written answers currently need confirmation. These local counts describe a proposed review workflow; the teacher upload still performs intake only.
 
 Keep the physical development and held-out results separate when comparing reader changes. Record each tested revision with its input digests. Use the same scan and labels to compare how many wrong readings escape review and how much work the teacher would do. When evaluating grading later, preserve a teacher-adjudicated mark separately from the transcription. The copier benchmark makes zero model calls and saves zero grades.

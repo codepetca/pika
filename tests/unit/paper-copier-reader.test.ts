@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
-import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
+import { inflateSync, deflateSync } from 'node:zlib'
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef } from 'pdf-lib'
 import { describe, expect, it, vi } from 'vitest'
 import { readPaperScan } from '@/lib/paper-scan-read'
+import { measurePilot, type PilotLabels } from '../../scripts/paper-scan-sim/copier/measure'
 import { readPilotScan } from '../../scripts/paper-scan-sim/copier/read'
 import { registerPilotWriting } from '../../scripts/paper-scan-sim/copier/writing-registration'
 
@@ -47,6 +49,38 @@ describe('offline copier pilot reader', () => {
     expect(result.bubbles).toHaveLength(45)
     expect(result.bubbles.every(b => b.booklet === 1)).toBe(true)
     expect(result.writing).toEqual([])
+  }, 30_000)
+
+  it('withholds a very faint mark and counts an erasure misread as a single', async () => {
+    // Use a separate in-memory variation. Never modify the frozen PDF or the reader thresholds.
+    const doc = await PDFDocument.load(scan())
+    const resources = doc.getPage(1).node.Resources()!
+    const images = resources.lookup(PDFName.of('XObject'), PDFDict)
+    const ref = images.get(PDFName.of('Im0'))
+    if (!(ref instanceof PDFRef)) throw new Error('Expected the frozen grayscale scan stream.')
+    const image = doc.context.lookup(ref)
+    if (!(image instanceof PDFRawStream)) throw new Error('Expected a raw image stream.')
+    const width = image.dict.lookup(PDFName.of('Width'), PDFNumber).asNumber()
+    const height = image.dict.lookup(PDFName.of('Height'), PDFNumber).asNumber()
+    const pixels = inflateSync(image.contents)
+    function shade(xPt: number, yPt: number, gray: number) {
+      const x = Math.round(xPt * width / 612), y = Math.round(yPt * height / 792)
+      const radius = Math.round(4.5 * width / 612)
+      for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+        if (dx * dx + dy * dy <= radius * radius) pixels[(y + dy) * width + x + dx] = gray
+      }
+    }
+    shade(266, 222, 235) // Q17 B is faint enough to need review.
+    shade(245, 414, 251) // Q23 A is almost fully erased. The C mark remains.
+    doc.context.assign(ref, PDFRawStream.of(image.dict.clone(), deflateSync(pixels)))
+    const read = await readPilotScan(pdfFile(await doc.save()), { vision: false, booklets: [1] })
+    const labels: PilotLabels = JSON.parse(readFileSync(new URL('../../scripts/paper-scan-sim/copier/fixture/labels.json', import.meta.url), 'utf8'))
+    const actual = { ...labels, bubbles: labels.bubbles.map(row =>
+      row.booklet === 1 && row.question === 17 ? { ...row, mark: 'B' as const } : row) }
+    const { bubbles, workload } = measurePilot(actual, read, [1], false).booklets[0]
+    expect(bubbles[16]).toMatchObject({ state: 'uncertain', disposition: 'review' })
+    expect(bubbles[22]).toMatchObject({ shadowChoice: 'C', shadowEvaluation: 'unsafe-erasure' })
+    expect(workload.unsafeErasureShadowSingles).toBe(1)
   }, 30_000)
 
   it('does not expose readings for an incomplete or duplicated booklet', async () => {
