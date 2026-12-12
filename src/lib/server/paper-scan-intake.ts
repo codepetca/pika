@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
 import { ApiError } from '@/lib/api-error'
-import { buildPaperScanReview, canResolveScan, type PaperScanPageEvidence, type ScanDecision } from '@/lib/paper-scan'
+import { buildPaperScanReview, canResolveScan, type PaperScanPageEvidence, type ScanAction } from '@/lib/paper-scan'
 import { assertDirectUploadMatchesReservation, createManagedUploadAuthorization } from '@/lib/server/direct-storage-delivery'
 import {
   getPaperScanBatch, getPaperScanContext, PAPER_SCAN_BUCKET, preparePaperScanUpload,
@@ -64,16 +64,18 @@ export async function loadPaperScanReview(access: BatchAccess) {
   return buildPaperScanReview(batch, context)
 }
 
-export async function resolvePaperScan(access: BatchAccess, input: { version: number; action: ScanDecision }) {
+export async function resolvePaperScan(access: BatchAccess, input: { version: number; action: ScanAction }) {
   const [context, batch] = await Promise.all([getPaperScanContext(access), getPaperScanBatch(access)])
   const review = buildPaperScanReview(batch, context)
-  if (batch.version !== input.version || !canResolveScan(review, context, input.action)) {
+  const action = input.action
+  const allowed = action.kind === 'undo' ? Boolean(batch.resolutions[action.index]) : canResolveScan(review, context, action)
+  if (batch.version !== input.version || !allowed) {
     throw new ApiError(409, 'This scan or its roster changed. Reopen the batch to review the current pages.')
   }
   // Remove stale manual identities when an enrollment changes. Keeping an
   // obsolete UUID would also prevent unrelated exceptions from being saved.
-  const action = input.action
-  const previous = batch.resolutions.filter(decision => {
+  const previous = batch.resolutions.filter((decision, index) => {
+    if (action.kind === 'undo' && index === action.index) return false
     if (decision.kind === 'student') {
       return context.roster.some(student => student.id === decision.studentId) &&
         !(action.kind === 'student' && action.form === decision.form && action.booklet === decision.booklet)
@@ -86,7 +88,7 @@ export async function resolvePaperScan(access: BatchAccess, input: { version: nu
     return true
   })
   const updated = await updatePaperScanBatch({
-    ...access, expectedVersion: input.version, resolutions: [...previous, action],
+    ...access, expectedVersion: input.version, resolutions: action.kind === 'undo' ? previous : [...previous, action],
   })
   return buildPaperScanReview(updated, context)
 }

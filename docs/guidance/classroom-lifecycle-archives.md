@@ -146,8 +146,11 @@ A paper scan batch can contain several students in one PDF. Migration 340 stores
 a private managed bucket and its page assignments in teacher-only staging. Before an
 individual student purge, the teacher removes the classroom's scan batches from Tests and
 managed storage cleanup must finish. This also covers uploaded files awaiting finalization.
-Ordinary batch removal queues the complete PDF for deletion. Online attempts and grades have
-separate lifecycles.
+Batch removal revokes teacher access through Tests and queues the complete PDF for deletion.
+Before a classroom pilot, verify managed storage enforcement and the approved cleanup worker
+in the target environment. The student purge impact screen reports pending scan removal.
+Whole-classroom purge includes the scan files in its existing fenced storage deletion.
+See [managed storage operations](managed-storage-rollout.md).
 
 Shared account tables are not classroom-owned and must not be restored from an archive. Actor
 snapshots may contain the user id, role, email, and student profile identity fields needed for

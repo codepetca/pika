@@ -386,6 +386,7 @@ describe('course blueprint package', () => {
   it.each([
     'https://test.supabase.co/storage/v1/object/public/test-documents/reference.pdf',
     'https://test.supabase.co/storage/v1/object/sign/assignment-artifacts/reference.pdf',
+    'https://test.supabase.co/storage/v1/object/sign/paper-test-scans/example/packet.pdf?token=synthetic',
     'https://test.supabase.co/storage/v1/object/authenticated/submission-images/reference.png',
     'https://test.supabase.co/%73torage/v1/object/public/test-documents/reference.pdf',
     'https://test.supabase.co/%2Fstorage%2Fv1%2Fobject%2Fpublic%2Ftest-documents%2Freference.pdf',
@@ -437,6 +438,7 @@ describe('course blueprint package', () => {
   })
 
   it.each([
+    'https://test.supabase.co/storage/v1/object/sign/paper-test-scans/example/packet.pdf?token=synthetic',
     'https://test.supabase.co/storage%2Fv1%2Fobject%2Fpublic%2Ftest-documents%2Freference.pdf',
     '/%73torage%2Fv1%2Fobject%2Fpublic%2Ftest-documents%2Freference.pdf',
     'Reference:/%73torage%2Fv1%2Fobject%2Fpublic%2Ftest-documents%2Freference.pdf',

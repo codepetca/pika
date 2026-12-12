@@ -12,6 +12,7 @@ export type ScanDecision =
   | { kind: 'locate'; ordinal: number; form: string; booklet: number; page: number }
   | { kind: 'exclude'; ordinal: number }
   | { kind: 'discardBooklet'; form: string; booklet: number }
+export type ScanAction = ScanDecision | { kind: 'undo'; index: number }
 export interface ScanBooklet {
   form: string
   booklet: number
@@ -23,6 +24,7 @@ export interface ScanBooklet {
   ready: boolean
 }
 export interface ScanReview {
+  decisions: ScanDecision[]
   id: string
   version: number
   pageCount: number
@@ -124,7 +126,7 @@ export function buildPaperScanReview(batch: Batch, context: Context): ScanReview
     group.ready = !group.needsStudent && group.pages.every(sheet => sheet.selected !== null || sheet.missingAccepted)
   }
   return {
-    id: batch.id, version: batch.version, pageCount: batch.pages.length, booklets, unassigned,
+    id: batch.id, version: batch.version, decisions: batch.resolutions, pageCount: batch.pages.length, booklets, unassigned,
     readyCount: booklets.filter(group => group.ready).length
   }
 }

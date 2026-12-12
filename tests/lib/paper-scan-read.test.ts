@@ -20,7 +20,8 @@ function raster(code: string, turns = 0) {
   }
   return { width: rotatedWidth, height: rotatedHeight, data: rotated }
 }
-async function scanPdf(pages: Array<{ code: string; turns?: number; rotation?: number; content?: string; name?: string; opacity?: number; bits?: number; invert?: boolean }>) {
+type HeaderRun = { text: string; x: number; y?: number }
+async function scanPdf(pages: Array<{ code: string; turns?: number; rotation?: number; content?: string; name?: string; opacity?: number; bits?: number; invert?: boolean; header?: HeaderRun[] }>) {
   const doc = await PDFDocument.create()
   for (const entry of pages) {
     const image = raster(entry.code, entry.turns)
@@ -37,11 +38,12 @@ async function scanPdf(pages: Array<{ code: string; turns?: number; rotation?: n
     const page = doc.addPage([612, 792])
     page.node.set(PDFName.of('Resources'), doc.context.obj({ XObject: { Scan: ref } }))
     let source = entry.content ?? 'q 612 0 0 792 0 0 cm /Scan Do Q'
-    if (entry.name) {
+    if (entry.name || entry.header) {
       const fonts = doc.context.obj({ F1: doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' })) })
       page.node.Resources()!.set(PDFName.of('Font'), fonts)
       if (entry.opacity !== undefined) page.node.Resources()!.set(PDFName.of('ExtGState'), doc.context.obj({ OCR: doc.context.register(doc.context.obj({ Type: 'ExtGState', ca: entry.opacity })) }))
-      source += entry.opacity === undefined ? ` BT /F1 10 Tf 3 Tr 1 0 0 1 45 714 Tm (${entry.name}) Tj ET` : ` q /OCR gs BT 0 0 0 rg /F1 10 Tf 1 0 0 1 45 714 Tm (${entry.name}) Tj ET Q`
+      if (entry.header) source += entry.header.map(run => ` BT /F1 10 Tf 3 Tr 1 0 0 1 ${run.x} ${run.y ?? 714} Tm (${run.text}) Tj ET`).join(' ')
+      if (entry.name) source += entry.opacity === undefined ? ` BT /F1 10 Tf 3 Tr 1 0 0 1 45 714 Tm (${entry.name}) Tj ET` : ` q /OCR gs BT 0 0 0 rg /F1 10 Tf 1 0 0 1 45 714 Tm (${entry.name}) Tj ET Q`
     }
     page.node.set(PDFName.of('Contents'), doc.context.register(PDFRawStream.of(doc.context.obj({}), new TextEncoder().encode(source))))
     if (entry.rotation) page.setRotation(degrees(entry.rotation))
@@ -56,6 +58,19 @@ describe('paper scan pixel reader', () => {
     const result = await readPaperScan(await scanPdf(pages), done => progress.push(done))
     expect(result).toEqual(pages.map((page, index) => ({ ordinal: index + 1, barcode: page.code, name: null })))
     expect(progress).toEqual([0, 1, 2, 3, 4])
+  })
+
+  it('reads a synthetic raster rotated by 1.5 degrees without claiming a physical scanner check', () => {
+    const source = raster('P1|skew|synthetic|1|1')
+    const data = new Uint8Array(source.data.length).fill(255)
+    const angle = 1.5 * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle)
+    const centerX = source.width / 2, centerY = source.height / 2
+    for (let y = 0; y < source.height; y++) for (let x = 0; x < source.width; x++) {
+      const originalX = Math.round((x - centerX) * cos + (y - centerY) * sin + centerX)
+      const originalY = Math.round(-(x - centerX) * sin + (y - centerY) * cos + centerY)
+      if (originalX >= 0 && originalX < source.width && originalY >= 0 && originalY < source.height) data[y * source.width + x] = source.data[originalY * source.width + originalX]
+    }
+    expect(readPaperBarcodePixels({ ...source, data }).barcode).toBe('P1|skew|synthetic|1|1')
   })
 
   it('decodes monochrome Flate scanner pages with normal and inverted bit polarity', async () => {
@@ -108,6 +123,43 @@ describe('paper scan pixel reader', () => {
       { code: 'P1|form|b5|1|1', name: 'First name: Fake Last name: Overlay', opacity: 1 },
     ]))
     expect(result.map(page => page.name)).toEqual(['Ada Lovelace', null, null, 'Alex Ng', null])
+  })
+
+  it('reads positioned field ink independently of PDF stream order and small baseline offsets', async () => {
+    const labels = [{ text: 'First name: __________________________   Last name: __________________________', x: 45 }]
+    const ink = [{ text: 'Alex', x: 101, y: 718 }, { text: 'Page', x: 305, y: 711 }]
+    const pages = [
+      { code: 'P1|form|b1|1|1', header: [...ink, ...labels] },
+      { code: 'P1|form|b2|1|1', header: [...labels, ...ink.toReversed()] },
+    ]
+    expect((await readPaperScan(await scanPdf(pages))).map(page => page.name)).toEqual(['Alex Page', 'Alex Page'])
+  })
+
+  it('orders compound names within each printed field and accepts separate combined label-value runs', async () => {
+    const result = await readPaperScan(await scanPdf([
+      { code: 'P1|form|b1|1|1', header: [
+        { text: 'Cruz', x: 334, y: 716 }, { text: 'Jane', x: 130, y: 715 },
+        { text: 'Last name:', x: 250 }, { text: 'First name:', x: 45 },
+        { text: 'Mary', x: 100, y: 716 }, { text: 'de la', x: 303, y: 714 },
+      ] },
+      { code: 'P1|form|b2|1|1', header: [{ text: 'Last name: Page', x: 250 }, { text: 'First name: Alex', x: 45 }] },
+    ]))
+    expect(result.map(page => page.name)).toEqual(['Mary Jane de la Cruz', 'Alex Page'])
+  })
+
+  it('leaves conflicting, duplicated, unsupported or incomplete header readings unresolved', async () => {
+    const labels = [{ text: 'First name:', x: 45 }, { text: 'Last name:', x: 250 }]
+    const good = [{ text: 'Alex', x: 100 }, { text: 'Page', x: 305 }]
+    const headers = [
+      [...labels, ...good, { text: 'Alec', x: 100, y: 718 }],
+      [...labels, ...good, { text: 'Page', x: 305 }],
+      [...labels, ...good, { text: 'other header', x: 490 }],
+      [...labels, { text: 'Alex', x: 100 }],
+      [{ text: 'Full name: Alex Page', x: 45 }],
+      [...labels, { text: 'Alex / Alec', x: 100 }, { text: 'Page', x: 305 }],
+      [...labels, { text: 'Alex', x: 100, y: 707 }, { text: 'Alec', x: 130, y: 721 }, { text: 'Page', x: 305 }],
+    ]
+    expect((await readPaperScan(await scanPdf(headers.map((header, index) => ({ code: `P1|form|b${index}|1|1`, header }))))).map(page => page.name)).toEqual(headers.map(() => null))
   })
 
   it('accepts the exact Phase 1 printed barcode line only in its header region', async () => {

@@ -5,7 +5,7 @@ import { GET as viewFile } from '@/app/api/teacher/tests/[id]/paper/scans/[batch
 import { POST as upload } from '@/app/api/teacher/tests/[id]/paper/scans/route'
 import { PATCH as patch } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/route'
 import { authorizePaperTestActor } from '@/lib/server/paper-test-source'
-import { getPaperScanBatch, getPaperScanContext } from '@/lib/server/paper-scan-store'
+import { getPaperScanBatch, getPaperScanContext, updatePaperScanBatch } from '@/lib/server/paper-scan-store'
 import { buildPrivateStorageRedirect } from '@/lib/server/direct-storage-delivery'
 
 vi.mock('@/lib/server/paper-test-source')
@@ -46,6 +46,28 @@ describe('paper scan API boundaries', () => {
       expect(response.status).toBe(400)
     }
     expect(getPaperScanContext).not.toHaveBeenCalled()
+  })
+  it('undoes only the identified saved decision and rejects a stale undo', async () => {
+    const batch = {
+      id: batchId, version: 2, pages: [{ordinal:1, barcode:null, name:null}],
+      resolutions: [{kind:'exclude' as const, ordinal:1}], sha256:'9'.repeat(64),
+      storagePath:'private', createdAt:'', updatedAt:'', pageCount:1,
+    }
+    vi.mocked(getPaperScanBatch).mockResolvedValue(batch)
+    vi.mocked(getPaperScanContext).mockResolvedValue({forms:[], roster:[], batches:[]})
+    vi.mocked(updatePaperScanBatch).mockResolvedValue({...batch, version:3, resolutions:[]})
+    const undo = (version: number, index: number) => patch(new NextRequest(path + '/' + batchId, {
+      method:'PATCH', body:JSON.stringify({version, action:{kind:'undo', index}}),
+    }), context)
+    expect((await undo(1,0)).status).toBe(409)
+    expect((await undo(2,1)).status).toBe(409)
+    expect(updatePaperScanBatch).not.toHaveBeenCalled()
+    const result = await undo(2,0)
+    expect(result.status).toBe(200)
+    expect(await result.json()).toMatchObject({decisions:[], unassigned:[{ordinal:1}], version:3})
+    expect(updatePaperScanBatch).toHaveBeenCalledWith(expect.objectContaining({
+      expectedVersion:2, resolutions:[], ...actor, testId:id, batchId,
+    }))
   })
   it('rejects a resolution that supplies its own actor or student evidence', async () => {
     const body = { version: 1, action: { kind: 'exclude', ordinal: 1, actorId: id } }

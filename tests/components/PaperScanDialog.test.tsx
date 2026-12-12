@@ -47,7 +47,7 @@ describe('scan review safety', () => {
     render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: /3 pages/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Remove batch' }))
-    expect(await screen.findByText('This removes the entire scanned PDF and its review decisions.')).toBeInTheDocument()
+    expect(await screen.findByText('This revokes access to the scan and removes its review decisions. The PDF is queued for physical deletion.')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const confirmation = screen.getByRole('dialog', { name: 'Remove scan batch?' })
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove batch' }))
@@ -110,5 +110,39 @@ describe('competing booklets', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/teacher/tests/test-1/paper/scans/batch-1', expect.objectContaining({
       method: 'PATCH', body: JSON.stringify({ version: 1, action: { kind: 'discardBooklet', form: 'FORM', booklet: 1 } }),
     })))
+  })
+})
+
+
+describe('saved scan decisions', () => {
+  it('shows each saved decision only when expanded and sends a versioned undo', async () => {
+    const decisions = [
+      { kind: 'student', form: 'FORM', booklet: 1, studentId: 'student-1' },
+      { kind: 'duplicate', form: 'FORM', booklet: 1, page: 1, ordinal: 2 },
+      { kind: 'missing', form: 'FORM', booklet: 1, page: 2 },
+      { kind: 'locate', form: 'FORM', booklet: 2, page: 1, ordinal: 3 },
+      { kind: 'exclude', ordinal: 4 },
+      { kind: 'discardBooklet', form: 'FORM', booklet: 2 },
+    ]
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(index)).mockResolvedValueOnce(response({ ...review, decisions }))
+      .mockResolvedValueOnce(response({ ...review, version: 2, decisions: decisions.slice(1) }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: /3 pages/ }))
+    const summary = await screen.findByText('Review saved decisions')
+    expect(summary.closest('details')).not.toHaveAttribute('open')
+    fireEvent.click(summary)
+    expect(screen.getAllByRole('button', { name: /^Undo / })).toHaveLength(6)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo FORM · booklet 1: assigned to Synthetic Student' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/teacher/tests/test-1/paper/scans/batch-1', expect.objectContaining({
+      method: 'PATCH', body: JSON.stringify({ version: 1, action: { kind: 'undo', index: 0 } }),
+    })))
+  })
+  it('explains a decoded booklet with no recognized name', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(index)).mockResolvedValueOnce(response({ ...review, booklets: [{ ...review.booklets[0], names: [] }] })))
+    render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
+    expect(await screen.findByText(/searchable PDF with text recognition/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /3 pages/ }))
+    expect(await screen.findByText(/Booklet identified; no name was recognized/)).toBeInTheDocument()
   })
 })

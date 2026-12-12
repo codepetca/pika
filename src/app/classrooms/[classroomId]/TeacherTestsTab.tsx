@@ -2775,7 +2775,7 @@ export function TeacherTestsTab({
       label: 'Scan answer sheets',
       icon: <ScanLine className="h-4 w-4" aria-hidden="true" />,
       onSelect: () => setScanTest({ id: selectedTestWorkspace.id, title: selectedTestWorkspace.title }),
-      disabled: isReadOnly || isDraftSelectedTest,
+      disabled: isReadOnly,
     },
     deleteTestAction,
   ] : []
@@ -3369,7 +3369,7 @@ export function TeacherTestsTab({
         <PrintTestDialog key={`${classroom.id}:${printTest.id}`} testId={printTest.id} title={printTest.title} initialCopies={Math.max(1, Math.min(100, selectedTestWorkspace?.stats.total_students || 1))} onClose={() => setPrintTest(null)} />
       )}
 
-      {scanTest && selectedTestId === scanTest.id && !isReadOnly && !isDraftSelectedTest && (
+      {scanTest && selectedTestId === scanTest.id && !isReadOnly && (
         <PaperScanDialog key={`${classroom.id}:${scanTest.id}`} testId={scanTest.id} title={scanTest.title} onClose={() => setScanTest(null)} />
       )}
 

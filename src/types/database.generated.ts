@@ -12977,6 +12977,14 @@ export type Database = {
         }
         Returns: Json
       }
+      get_student_purge_inventory_before_paper_scans_340: {
+        Args: {
+          p_classroom_id: string
+          p_student_id: string
+          p_teacher_id: string
+        }
+        Returns: Json
+      }
       get_student_purge_inventory_before_repolight_293: {
         Args: {
           p_classroom_id: string

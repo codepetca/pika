@@ -1,4 +1,4 @@
-import { createTokenizer, dictGetName, dictGetNum, extractText, getMaxInflateOutputSize, isDict, isStream, parseJPEG, setMaxInflateOutputSize, type ParsedDict as PdfDict, type PdfReader, type PdfStream, type PdfValue } from 'pdfnative'
+import { createTokenizer, dictGetName, dictGetNum, extractText, getMaxInflateOutputSize, helveticaWidth, isDict, isStream, parseJPEG, setMaxInflateOutputSize, type ExtractedTextRun, type ParsedDict as PdfDict, type PdfReader, type PdfStream, type PdfValue } from 'pdfnative'
 import { PAPER_SCAN_MAX_BYTES } from '@/lib/paper-scan'
 import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
 
@@ -252,16 +252,75 @@ async function imagePixels(reader: PdfReader, image: PdfStream): Promise<GrayPix
   return { width, height, data }
 }
 
-// Names require both fields, never title text, a barcode, or roster guessing.
-function fullName(text: string): string | null {
-  const match = text.replace(/_/g, ' ').match(/First\s+name\s*:\s*([\p{L}\p{M}][\p{L}\p{M}'’ .-]{0,70}?)\s+Last\s+name\s*:\s*([\p{L}\p{M}][\p{L}\p{M}'’ .-]{0,70})/iu)
-  if (!match) return null
-  const first = match[1].trim(), last = match[2].trim()
-  if (!first || !last || /\b(name|booklet|form|page|question)\b/i.test(`${first} ${last}`)) return null
-  return `${first} ${last}`.replace(/\s+/g, ' ')
+type NameRun = Pick<ExtractedTextRun, 'text' | 'x' | 'y' | 'fontSize'>
+type NameField = 'first' | 'last'
+interface HeaderNameRead { name: string | null; allowDeviceOCR: boolean }
+const NAME_FIELDS = { first: { labelMin: 35, labelMax: 80, inkMinX: 93, inkMaxX: 246 }, last: { labelMin: 235, labelMax: 275, inkMinX: 298, inkMaxX: 455 } }
+function nameValue(text: string): string | null {
+  const value = text.replace(/_/g, ' ').trim().replace(/\s+/g, ' ')
+  return /^[\p{L}\p{M}][\p{L}\p{M}'’ .-]{0,70}$/u.test(value) ? value : null
+}
+/** Use the printed fields rather than PDF content-stream order. OCR alternatives
+ * that overlap, span several baselines or add unsupported header text need review. */
+function readHeaderName(allRuns: readonly NameRun[]): HeaderNameRead {
+  const runs = allRuns.filter(run => Number.isFinite(run.x) && Number.isFinite(run.y) && run.y >= 705 && run.y <= 724 && run.x >= 35 && run.x <= 570 && run.text.trim())
+  const failed = { name: null, allowDeviceOCR: false }
+  if (!runs.length) return { name: null, allowDeviceOCR: true }
+  const labels: Record<NameField, number[]> = { first: [], last: [] }
+  const values: Record<NameField, NameRun[]> = { first: [], last: [] }
+  const ink: NameRun[] = []
+  const addLabel = (field: NameField, run: NameRun, text: string) => {
+    labels[field].push(run.y)
+    if (text.replace(/_/g, '').trim()) values[field].push({ ...run, x: NAME_FIELDS[field].inkMinX + 4, text })
+  }
+  for (const run of runs) {
+    if (!Number.isFinite(run.fontSize) || run.fontSize < 4 || run.fontSize > 24 || /[\r\n\x00-\x1f]/.test(run.text)) return failed
+    const text = run.text.trim()
+    const combined = /^First\s+name\s*:\s*(.*?)\s+Last\s+name\s*:\s*(.*?)$/iu.exec(text)
+    if (combined) {
+      if (run.x < NAME_FIELDS.first.labelMin || run.x > NAME_FIELDS.first.labelMax) return failed
+      addLabel('first', run, combined[1]); addLabel('last', run, combined[2])
+      continue
+    }
+    const single = /^(First|Last)\s+name\s*:\s*(.*?)$/iu.exec(text)
+    if (single) {
+      const field = single[1].toLowerCase() as NameField, box = NAME_FIELDS[field]
+      if (run.x < box.labelMin || run.x > box.labelMax) return failed
+      addLabel(field, run, single[2])
+      continue
+    }
+    if (text.replace(/_/g, '').trim()) ink.push(run)
+  }
+  if (labels.first.length !== 1 || labels.last.length !== 1) return failed
+  for (const run of ink) {
+    const field = (Object.keys(NAME_FIELDS) as NameField[]).find(key => run.x >= NAME_FIELDS[key].inkMinX && run.x <= NAME_FIELDS[key].inkMaxX)
+    if (!field) return failed
+    values[field].push(run)
+  }
+  const parts: string[] = []
+  for (const field of ['first', 'last'] as const) {
+    const pieces = values[field].toSorted((a, b) => a.x - b.x)
+    if (!pieces.length) continue
+    if (Math.max(...pieces.map(run => run.y)) - Math.min(...pieces.map(run => run.y)) > 6) return failed
+    let previousEnd = -Infinity
+    const words: string[] = []
+    for (const run of pieces) {
+      const value = nameValue(run.text)
+      if (!value || Math.abs(run.y - labels[field][0]) > 9 || run.x < previousEnd - 2) return failed
+      previousEnd = run.x + helveticaWidth(value, run.fontSize)
+      if (previousEnd > NAME_FIELDS[field].inkMaxX + 4) return failed
+      words.push(value)
+    }
+    const value = nameValue(words.join(' '))
+    if (!value) return failed
+    parts.push(value)
+  }
+  if (parts.length === 2) return { name: parts.join(' '), allowDeviceOCR: false }
+  // A genuinely blank printed field can use local device OCR, if available.
+  return { name: null, allowDeviceOCR: true }
 }
 async function localName(image: GrayPixels, turns: number): Promise<string | null> {
-  const Detector = (globalThis as unknown as { TextDetector?: new () => { detect(source: HTMLCanvasElement): Promise<Array<{ rawValue: string }>> } }).TextDetector
+  const Detector = (globalThis as unknown as { TextDetector?: new () => { detect(source: HTMLCanvasElement): Promise<Array<{ rawValue: string; boundingBox?: { x: number; y: number; width: number; height: number } }>> } }).TextDetector
   if (!Detector || typeof document === 'undefined') return null
   const canvas = document.createElement('canvas'), crop = document.createElement('canvas')
   try {
@@ -277,7 +336,14 @@ async function localName(image: GrayPixels, turns: number): Promise<string | nul
     context.putImageData(pixels, 0, 0)
     crop.width = Math.ceil(canvas.width * .9); crop.height = Math.ceil(canvas.height * .065)
     target.drawImage(canvas, canvas.width * .055, canvas.height * .065, crop.width, crop.height, 0, 0, crop.width, crop.height)
-    return fullName((await new Detector().detect(crop)).map(row => row.rawValue).join(' '))
+    const readings = await new Detector().detect(crop)
+    // Device OCR is optional. Without positioned readings it cannot safely
+    // distinguish the two fields, so leave the teacher to match the page.
+    if (readings.some(reading => !reading.boundingBox)) return null
+    return readHeaderName(readings.map(reading => {
+      const box = reading.boundingBox!
+      return { text: reading.rawValue, x: 612 * (.055 + box.x / canvas.width), y: 792 * (1 - .065 - (box.y + box.height * .8) / canvas.height), fontSize: 792 * box.height / canvas.height }
+    })).name
   } catch { return null } finally { canvas.width = 0; canvas.height = 0; crop.width = 0; crop.height = 0 }
 }
 
@@ -300,18 +366,17 @@ export async function readPaperScan(file: File, onProgress?: (done: number, tota
         }))[0]
       } catch { /* A failed text layer does not invalidate a visible barcode. */ }
       // OCR layers use PDF coordinates. Only inspect the actual Phase 1 header fields.
-      const nameRuns = text?.runs?.filter(run => run.y >= 703 && run.y <= 732 && run.x >= 35 && run.x <= 570) ?? []
-      const headerName = fullName(nameRuns.map(run => run.text).join(' '))
+      const header = readHeaderName(text?.runs ?? [])
       if (image) {
         const pixels = await imagePixels(reader, image)
         if (pixels) {
           const read = readPaperBarcodePixels(pixels)
           barcode = read.barcode
-          name = headerName
-          if (!name && barcode) name = await localName(pixels, read.turns)
+          name = header.name
+          if (!name && barcode && header.allowDeviceOCR) name = await localName(pixels, read.turns)
         }
       } else if (!pageXObjects(reader, page)?.size) {
-        name = headerName
+        name = header.name
         const codes = new Set(text?.runs?.filter(run => run.x >= 100 && run.x <= 110 && run.y >= 648 && run.y <= 652).map(run => run.text.trim()).filter(isPhase1Code))
         if (codes.size === 1) barcode = [...codes][0]
       }

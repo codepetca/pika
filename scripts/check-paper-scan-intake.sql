@@ -170,4 +170,165 @@ begin
  assert public.paper_scan_intake_v1(actor,'existing',tid,'save',jsonb_build_object('sha256',h,'storagePath',new_path,'pages','[]'::jsonb))=b;
  assert (select count(*) from private.paper_scan_batches where test_id=tid and sha256=h)=1;
 end $$;
+-- Existing impact prerequisites retain precedence; eligible students see the
+-- shared-packet hold before confirmation instead of a failed begin operation.
+do $$
+declare base jsonb; impact jsonb;
+ actor uuid:='ab350000-0000-4000-8000-000000000001';
+ cid uuid:='ab350000-0000-4000-8000-000000000010';
+ learner uuid:='ab350000-0000-4000-8000-000000000004';
+begin
+ base:=public.get_student_purge_inventory_before_paper_scans_340(actor,cid,learner);
+ impact:=public.get_student_purge_inventory(actor,cid,learner);
+ assert impact=base;
+ update public.student_purge_settings set rollout_mode='enabled',canary_teacher_id=null,canary_classroom_id=null,canary_student_id=null;
+ base:=public.get_student_purge_inventory_before_paper_scans_340(actor,cid,learner);
+ assert base->>'deletion_available'='true',base::text;
+ impact:=public.get_student_purge_inventory(actor,cid,learner);
+ assert impact->>'deletion_available'='false' and impact->>'can_reserve_cleanup'='false';
+ assert impact->>'unavailable_reason' like 'Remove paper scan batches%';
+ assert impact->>'cleanup_unavailable_reason'=impact->>'unavailable_reason';
+ assert impact->'resource_counts'=base->'resource_counts' and impact->'storage_counts'=base->'storage_counts';
+end $$;
+
+-- A normal whole-class purge owns live batches AND prior cleanup tombstones.
+-- It must delete the bytes under its own exact lease while references remain,
+-- then cascade private batch rows before deleting managed identities.
+update public.classroom_purge_settings set rollout_mode='enabled',canary_teacher_id=null,canary_classroom_id=null;
+update public.classrooms set archived_at=clock_timestamp() where id='ab350000-0000-4000-8000-000000000010';
+do $$
+declare impact jsonb; result jsonb; leased public.classroom_purge_objects;
+ actor uuid:='ab350000-0000-4000-8000-000000000001';
+ cid uuid:='ab350000-0000-4000-8000-000000000010';
+ operation uuid:='ab350000-0000-4000-8000-000000000080'; token uuid:=gen_random_uuid();
+begin
+ impact:=public.get_hot_archived_classroom_purge_inventory(actor,cid);
+ assert impact->>'deletion_available'='true',impact::text;
+ result:=public.begin_hot_archived_classroom_purge(operation,actor,cid,repeat('e',64),impact);
+ assert result->>'ok'='true',result::text;
+ assert (select count(*) from public.classroom_purge_objects where operation_id=operation and storage_bucket='paper-test-scans')>=3;
+ loop
+   select * into leased from public.claim_classroom_purge_object(operation,actor,token,60);
+   exit when leased.id is null;
+   assert leased.storage_bucket='paper-test-scans';
+   -- An expired lease or missing exact fence cannot authorize referenced bytes.
+   if exists(select 1 from storage.objects where bucket_id=leased.storage_bucket and name=leased.storage_path) then
+     update public.classroom_purge_objects set lease_expires_at=clock_timestamp()-interval '1 second' where id=leased.id;
+     begin
+       delete from storage.objects where bucket_id=leased.storage_bucket and name=leased.storage_path;
+       raise exception 'Expired purge lease deleted a referenced scan';
+     exception when raise_exception then
+       if sqlerrm='Expired purge lease deleted a referenced scan' then raise; end if;
+     end;
+     update public.classroom_purge_objects set lease_expires_at=clock_timestamp()+interval '1 minute' where id=leased.id;
+   end if;
+   delete from storage.objects where bucket_id=leased.storage_bucket and name=leased.storage_path;
+   assert public.complete_classroom_purge_object(leased.id,actor,token);
+ end loop;
+ result:=public.finalize_hot_archived_classroom_purge(operation,actor);
+ assert result->>'operation_status'='completed',result::text;
+ assert not exists(select 1 from public.classrooms where id=cid);
+ assert not exists(select 1 from private.paper_scan_batches where test_id='ab350000-0000-4000-8000-000000000020');
+ assert not exists(select 1 from private.paper_test_forms where test_id='ab350000-0000-4000-8000-000000000020');
+ assert not exists(select 1 from public.managed_storage_objects where classroom_id=cid);
+ assert exists(select 1 from public.users where id=actor);
+end $$;
+set constraints all immediate;
+-- Cold recovery can outlive Test deletion while a scan awaits cleanup.
+-- Reuse the existing cold-purge fixture's archive lineage with synthetic rows.
+insert into public.classrooms(id,teacher_id,title,class_code) values
+ ('ab350000-0000-4000-8000-000000000011','ab350000-0000-4000-8000-000000000001','Cold purge fixture','PSCOLD340');
+insert into public.tests(id,classroom_id,title,created_by,status,documents) values
+ ('ab350000-0000-4000-8000-000000000021','ab350000-0000-4000-8000-000000000011','Cold scan','ab350000-0000-4000-8000-000000000001','closed','[]');
+insert into private.paper_test_forms(form_code,test_id,copies,source,question_rows,answer_pages) values
+ ('SCANFORM0002','ab350000-0000-4000-8000-000000000021',1,'{}','{}','[{"page":1,"regions":[]}]');
+do $$
+declare r jsonb; path text;
+begin
+ r:=public.paper_scan_intake_v1('ab350000-0000-4000-8000-000000000001','existing','ab350000-0000-4000-8000-000000000021','prepare',jsonb_build_object('sha256',repeat('d',64),'byteSize',100));
+ path:=r->>'path';
+ insert into storage.objects(bucket_id,name,metadata) values('paper-test-scans',path,'{"mimetype":"application/pdf","size":100}');
+ perform public.paper_scan_intake_v1('ab350000-0000-4000-8000-000000000001','existing','ab350000-0000-4000-8000-000000000021','save',jsonb_build_object('sha256',repeat('d',64),'storagePath',path,'pages','[{"ordinal":1,"barcode":null,"name":null}]'::jsonb));
+ delete from public.tests where id='ab350000-0000-4000-8000-000000000021';
+end $$;
+set constraints all immediate;
+do $$ begin perform public.begin_managed_storage_upload('ab350000-0000-4000-8000-000000000093','classroom-archives','paper-scan-purge/archive.tar.gz',
+ 'ab350000-0000-4000-8000-000000000011',null,null,'classroom_archive','ab350000-0000-4000-8000-000000000001',null,
+ 'classroom_archive_operation','ab350000-0000-4000-8000-000000000090','application/gzip',1); end $$;
+insert into storage.objects(bucket_id,name) values('classroom-archives','paper-scan-purge/archive.tar.gz');
+do $$ begin
+ perform public.verify_managed_storage_upload('ab350000-0000-4000-8000-000000000093',repeat('a',64));
+ perform public.managed_storage_mark_ready('ab350000-0000-4000-8000-000000000093');
+end $$;
+insert into public.classroom_archive_operations (
+  id, teacher_id, classroom_id, operation_type, request_sha256, status,
+  source_revision, source_schema_migration, source_app_commit, retention,
+  archive_id, storage_bucket, storage_path, artifact_sha256, content_sha256,
+  compressed_byte_size, uncompressed_byte_size, verification,
+  snapshot_created_at, snapshot_expires_at, managed_object_id
+) values (
+  'ab350000-0000-4000-8000-000000000090',
+  'ab350000-0000-4000-8000-000000000001',
+  'ab350000-0000-4000-8000-000000000011',
+  'export', repeat('1', 64), 'completed', 1, '122_cold_fixture', 'fixture',
+  '{"mode":"teacher_managed","delete_after":null}'::jsonb,
+  'ab350000-0000-4000-8000-000000000091', 'classroom-archives',
+  'paper-scan-purge/archive.tar.gz', repeat('a', 64), repeat('b', 64),
+  1, 1, '{}'::jsonb, clock_timestamp() - interval '2 minutes',
+  clock_timestamp() - interval '1 minute',
+  'ab350000-0000-4000-8000-000000000093'
+);
+insert into public.classroom_archives (
+  id, operation_id, classroom_id, teacher_id, format, format_version,
+  source_revision, source_schema_migration, source_app_commit, storage_bucket,
+  storage_path, artifact_sha256, content_sha256, compressed_byte_size,
+  uncompressed_byte_size, resource_counts, storage_object_counts, verification,
+  retention, created_at, verified_at, managed_object_id
+) values (
+  'ab350000-0000-4000-8000-000000000091',
+  'ab350000-0000-4000-8000-000000000090',
+  'ab350000-0000-4000-8000-000000000011',
+  'ab350000-0000-4000-8000-000000000001',
+  'pika.classroom-archive', 1, 1, '122_cold_fixture', 'fixture',
+  'classroom-archives', 'paper-scan-purge/archive.tar.gz', repeat('a', 64),
+  repeat('b', 64), 1, 1, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb,
+  '{"mode":"teacher_managed","delete_after":null}'::jsonb,
+  clock_timestamp() - interval '2 minutes',
+  clock_timestamp() - interval '1 minute',
+  'ab350000-0000-4000-8000-000000000093'
+);
+insert into public.classroom_cold_tombstones (
+  classroom_id, teacher_id, archive_id, title, archived_at, compacted_at,
+  source_revision
+) values (
+  'ab350000-0000-4000-8000-000000000011',
+  'ab350000-0000-4000-8000-000000000001',
+  'ab350000-0000-4000-8000-000000000091', 'Cold purge fixture',
+  clock_timestamp() - interval '3 minutes',
+  clock_timestamp() - interval '1 minute', 1
+);
+delete from public.classrooms where id='ab350000-0000-4000-8000-000000000011';
+update public.cold_classroom_purge_settings set rollout_mode='enabled',canary_teacher_id=null,canary_classroom_id=null;
+do $$
+declare impact jsonb; result jsonb; leased public.classroom_purge_objects; token uuid:=gen_random_uuid();
+ actor uuid:='ab350000-0000-4000-8000-000000000001'; cid uuid:='ab350000-0000-4000-8000-000000000011';
+ archive uuid:='ab350000-0000-4000-8000-000000000091'; operation uuid:='ab350000-0000-4000-8000-000000000081';
+begin
+ impact:=public.get_cold_archived_classroom_purge_inventory(actor,cid,archive);
+ assert impact->>'deletion_available'='true',impact::text;
+ result:=public.begin_cold_archived_classroom_purge(operation,actor,cid,archive,repeat('c',64),impact);
+ assert result->>'ok'='true',result::text;
+ assert exists(select 1 from public.classroom_purge_objects where operation_id=operation and storage_bucket='paper-test-scans');
+ loop
+   select * into leased from public.claim_cold_classroom_purge_object(operation,actor,token,60);
+   exit when leased.id is null;
+   delete from storage.objects where bucket_id=leased.storage_bucket and name=leased.storage_path;
+   assert public.complete_classroom_purge_object(leased.id,actor,token);
+ end loop;
+ result:=public.finalize_cold_archived_classroom_purge(operation,actor);
+ assert result->>'operation_status'='completed',result::text;
+ assert not exists(select 1 from public.managed_storage_objects where classroom_id=cid);
+ assert not exists(select 1 from public.classroom_cold_tombstones where classroom_id=cid);
+ assert exists(select 1 from public.users where id=actor);
+end $$;
 rollback;

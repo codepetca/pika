@@ -18,7 +18,11 @@ export const paperScanDecisionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('discardBooklet'), ...identity }).strict(),
 ])
 export const paperScanPatchSchema = z.object({
-  version: z.number().int().positive(), action: paperScanDecisionSchema,
+  version: z.number().int().positive(),
+  action: z.union([
+    paperScanDecisionSchema,
+    z.object({ kind: z.literal('undo'), index: z.number().int().min(0).max(2399) }).strict(),
+  ]),
 }).strict()
 export const paperScanPageEvidenceSchema = z.object({
   ordinal: positive, barcode: z.string().max(100).nullable(), name: z.string().trim().min(1).max(200).nullable(),

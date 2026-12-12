@@ -88,7 +88,7 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not process the scan.') }
     finally { setBusy(false); setProgress('') }
   }
-  async function decide(action: ScanDecision) {
+  async function decide(action: ScanDecision | { kind: 'undo'; index: number }) {
     if (!review || busy) return false
     setBusy(true); setError('')
     try {
@@ -121,6 +121,7 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
       {!index && !error && <p role="status" className="text-sm text-text-muted">Loading batches…</p>}
       {!index && error && <Button variant="secondary" onClick={() => void loadIndex()}>Retry</Button>}
       {index && !review && <>
+        <p className="text-sm text-text-muted">Use a searchable PDF with text recognition for name matching. Otherwise, some names will need review.</p>
         <FormField label="Scanned PDF"><Input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={event => { setFile(event.target.files?.[0] || null); setError('') }} /></FormField>
         <Button onClick={() => void processFile()} disabled={!file || busy} loading={busy}>{busy ? progress || 'Opening…' : 'Process scan'}</Button>
         {busy && <p className="sr-only" role="status">{progress || 'Opening batch…'}</p>}
@@ -175,7 +176,7 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
                 <a key={ordinal} className="mr-3 inline-flex min-h-11 items-center text-primary underline"
                   href={pageLink(ordinal)} target="_blank" rel="noreferrer">View scanned page {ordinal}</a>
               ))}
-              {booklet.names.length > 0 && <p className="text-sm text-text-muted">Read names: {booklet.names.join(', ')}</p>}
+              {booklet.names.length > 0 ? <p className="text-sm text-text-muted">Read names: {booklet.names.join(', ')}</p> : <p className="text-sm text-text-muted">Booklet identified; no name was recognized. Select the student after viewing the scan.</p>}
             </>}
             {booklet.pages.filter(page => (page.ordinals.length === 0 && !page.missingAccepted) ||
               (page.ordinals.length > 1 && page.selected === null)).map(page => (
@@ -233,12 +234,31 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
             <Button variant="secondary" disabled={busy} onClick={() => void decide({ kind: 'exclude', ordinal: page.ordinal })}>Exclude page</Button>
           </section>
         })}
+        {(review.decisions?.length ?? 0) > 0 && <details>
+          <summary className="min-h-11 cursor-pointer pt-3 text-sm font-medium text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">Review saved decisions</summary>
+          <ul className="space-y-2">
+            {review.decisions.map((decision, decisionIndex) => {
+              const booklet = 'form' in decision ? `${decision.form} · booklet ${decision.booklet}` : ''
+              const student = decision.kind === 'student' ? index.roster.find(item => item.id === decision.studentId) : undefined
+              const label = decision.kind === 'student' ? `${booklet}: assigned to ${student?.label || student?.name || 'student no longer on roster'}`
+                : decision.kind === 'duplicate' ? `${booklet}, page ${decision.page}: use scanned page ${decision.ordinal}`
+                : decision.kind === 'missing' ? `${booklet}, page ${decision.page}: accepted missing`
+                : decision.kind === 'locate' ? `Scanned page ${decision.ordinal}: assigned to ${booklet}, page ${decision.page}`
+                : decision.kind === 'exclude' ? `Scanned page ${decision.ordinal}: excluded`
+                : `${booklet}: excluded`
+              return <li key={`${decisionIndex}:${decision.kind}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span>{label}</span>
+                <Button variant="secondary" disabled={busy} aria-label={`Undo ${label}`} onClick={() => void decide({ kind: 'undo', index: decisionIndex })}>Undo</Button>
+              </li>
+            })}
+          </ul>
+        </details>}
         {review.booklets.every(booklet => booklet.ready) && review.unassigned.length === 0 && <p className="text-sm">No pages need review.</p>}
       </>}
     </div>
   </ContentDialog>
     <ConfirmDialog isOpen={confirmRemoval} title="Remove scan batch?"
-      description="This removes the entire scanned PDF and its review decisions."
+      description="This revokes access to the scan and removes its review decisions. The PDF is queued for physical deletion."
       confirmLabel="Remove batch" confirmVariant="danger" isCancelDisabled={busy} isConfirmDisabled={busy}
       errorMessage={error || undefined} onCancel={() => { setConfirmRemoval(false); setError('') }} onConfirm={removeBatch} />
     <ConfirmDialog isOpen={discardBooklet !== null} title="Exclude this booklet?"

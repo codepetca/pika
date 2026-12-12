@@ -17,6 +17,12 @@ alter table public.managed_storage_objects add constraint managed_storage_object
     and resource_type='paper_scan_test' and resource_id is not null and data_subject_user_id is null
     and content_type='application/pdf' and byte_size between 1 and 52428800)
 );
+-- Classroom deletion owns every managed identity, including historical scan
+-- tombstones. Both hot and cold workers use this same exact-object ledger.
+alter table public.classroom_purge_objects drop constraint classroom_purge_objects_storage_bucket_check;
+alter table public.classroom_purge_objects add constraint classroom_purge_objects_storage_bucket_check check (storage_bucket in (
+  'assignment-artifacts','submission-images','test-documents','classroom-archives','gradex-analytics-extracts','paper-test-scans'
+));
 
 create index managed_paper_scan_reservations_idx on public.managed_storage_objects(resource_id,content_sha256,created_at desc)
   where storage_bucket='paper-test-scans' and status in ('reserved','verified');
@@ -63,13 +69,41 @@ create constraint trigger paper_scan_deleted after delete on private.paper_scan_
 
 -- Shared packets cannot be selectively erased during an individual purge.
 -- Explicit teacher batch removal queues whole-PDF deletion first.
+create function private.paper_scan_blocks_student_purge_v1(p_classroom_id uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+ select exists(select 1 from private.paper_scan_batches b join public.tests t on t.id=b.test_id where t.classroom_id=p_classroom_id)
+   or exists(select 1 from public.managed_storage_objects o where o.classroom_id=p_classroom_id
+     and o.storage_bucket='paper-test-scans' and o.status<>'deleted')
+$$;
+
+-- Preserve every existing ownership, provider, attendance and rollout decision,
+-- including the293 cleanup-admission projection. Add the shared-packet hold only
+-- after the current prerequisite computation would otherwise permit progress.
+alter function public.get_student_purge_inventory(uuid,uuid,uuid) rename to get_student_purge_inventory_before_paper_scans_340;
+create function public.get_student_purge_inventory(p_teacher_id uuid,p_classroom_id uuid,p_student_id uuid) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare original jsonb;
+begin
+ original:=public.get_student_purge_inventory_before_paper_scans_340(p_teacher_id,p_classroom_id,p_student_id);
+ if original->>'ok'='true' and (coalesce((original->>'deletion_available')::boolean,false)
+     or coalesce((original->>'can_reserve_cleanup')::boolean,false))
+   and private.paper_scan_blocks_student_purge_v1(p_classroom_id) then
+   return original||jsonb_build_object('deletion_available',false,'can_reserve_cleanup',false,
+     'unavailable_reason','Remove paper scan batches and let unfinished uploads expire and file cleanup finish before permanently deleting a student.',
+     'cleanup_unavailable_reason','Remove paper scan batches and let unfinished uploads expire and file cleanup finish before permanently deleting a student.');
+ end if;
+ return original;
+end;
+$$;
+revoke all on function public.get_student_purge_inventory_before_paper_scans_340(uuid,uuid,uuid) from public,anon,authenticated,service_role;
+revoke all on function public.get_student_purge_inventory(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.get_student_purge_inventory(uuid,uuid,uuid) to service_role;
+
 create function private.paper_scan_student_purge_guard_v1() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
   perform 1 from public.classrooms where id=new.classroom_id for update;
-  if exists(select 1 from private.paper_scan_batches b join public.tests t on t.id=b.test_id where t.classroom_id=new.classroom_id)
-    or exists(select 1 from public.managed_storage_objects o where o.classroom_id=new.classroom_id
-      and o.storage_bucket='paper-test-scans' and o.status<>'deleted') then
+  if private.paper_scan_blocks_student_purge_v1(new.classroom_id) then
     raise exception using errcode='55000',message='paper_scan_packets_require_removal_before_student_purge';
   end if;
   return new;
@@ -94,6 +128,21 @@ begin
   perform public.managed_storage_exact_lock('paper-test-scans',case when tg_op='DELETE' then old.name else new.name end);
   if o.id is null then raise exception 'paper_scan_reservation_required'; end if;
   if tg_op='DELETE' then
+    -- A whole-class purge may destroy a shared packet while it is referenced.
+    -- The live, teacher-bound fence and exact object lease are the authority;
+    -- a bare operation id or generic cleanup status can never authorize this.
+    if exists(select 1 from public.classroom_purge_objects p
+      join public.classroom_purge_operations op on op.id=p.operation_id
+      where p.managed_storage_object_id=o.id and p.storage_bucket=old.bucket_id and p.storage_path=old.name
+        and p.storage_path_sha256=public.managed_storage_identity_sha256(old.bucket_id,old.name)
+        and p.status='processing' and p.lease_token is not null and p.lease_expires_at>clock_timestamp()
+        and op.classroom_id=o.classroom_id and op.status in ('deleting_objects','failed')
+        and ((op.purge_scope='hot_classroom' and exists(select 1 from public.classroom_purge_fences f
+          where f.operation_id=op.id and f.classroom_id=op.classroom_id and f.teacher_id=op.teacher_id))
+        or (op.purge_scope='cold_classroom' and exists(select 1 from public.cold_classroom_purge_fences f
+          where f.operation_id=op.id and f.classroom_id=op.classroom_id and f.teacher_id=op.teacher_id)))) then
+      return old;
+    end if;
     if o.status<>'cleanup_processing' or public.managed_storage_object_is_referenced(o.id) then raise exception 'paper_scan_cleanup_authority_required'; end if;
     return old;
   end if;
@@ -241,7 +290,7 @@ exception when invalid_text_representation or numeric_value_out_of_range then
  raise exception using errcode='PT400',message='Invalid scan value';
 end;
 $$;
-revoke all on function private.paper_scan_deleted_v1(),private.paper_scan_student_purge_guard_v1(),private.paper_scan_object_guard_v1(),private.paper_scan_batch_json_v1(private.paper_scan_batches) from public,anon,authenticated,service_role;
+revoke all on function private.paper_scan_deleted_v1(),private.paper_scan_blocks_student_purge_v1(uuid),private.paper_scan_student_purge_guard_v1(),private.paper_scan_object_guard_v1(),private.paper_scan_batch_json_v1(private.paper_scan_batches) from public,anon,authenticated,service_role;
 revoke all on function public.paper_scan_intake_v1(uuid,text,uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function public.paper_scan_intake_v1(uuid,text,uuid,text,jsonb) to service_role;
 commit;
