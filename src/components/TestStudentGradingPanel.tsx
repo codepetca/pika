@@ -855,7 +855,7 @@ export function TestStudentGradingPanel({
             </div>
             <div className="flex flex-wrap gap-1">{Array.from({ length: paperScan.page_count }, (_, index) => <Button key={index} variant={paperPage === index + 1 ? 'primary' : 'ghost'} aria-pressed={paperPage === index + 1} onClick={() => setPaperPage(index + 1)}>Page {index + 1}</Button>)}</div>
             <a className="inline-flex min-h-11 items-center text-sm text-primary underline" href={`${paperScan.url}${paperScan.url.includes('?') ? '&' : '?'}page=${paperPage}`} target="_blank" rel="noreferrer">Open page {paperPage} in a new tab</a>
-            <iframe title={`Scanned answer sheet, page ${paperPage}`} src={`${paperScan.url}${paperScan.url.includes('?') ? '&' : '?'}page=${paperPage}#toolbar=0&navpanes=0&view=FitH`} className="h-[640px] w-full rounded-control border border-border" />
+            <iframe title={`Scanned answer sheet, page ${paperPage}`} src={`${paperScan.url}${paperScan.url.includes('?') ? '&' : '?'}page=${paperPage}#toolbar=0&navpanes=0&view=FitH`} className="aspect-[17/22] h-auto w-full rounded-control border border-border" />
           </section>}
           <div className="min-w-0 flex-[1_1_300px] space-y-4">
           {results.questions.map((question, index) => {
