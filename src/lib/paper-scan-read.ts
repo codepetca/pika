@@ -1,0 +1,325 @@
+import { createTokenizer, dictGetName, dictGetNum, extractText, getMaxInflateOutputSize, isDict, isStream, parseJPEG, setMaxInflateOutputSize, type ParsedDict as PdfDict, type PdfReader, type PdfStream, type PdfValue } from 'pdfnative'
+import { PAPER_SCAN_MAX_BYTES } from '@/lib/paper-scan'
+import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
+
+export interface PaperScanPageRead { ordinal: number; barcode: string | null; name: string | null }
+interface GrayPixels { width: number; height: number; data: Uint8Array }
+const MAX_IMAGE_PIXELS = 20_000_000
+const MAX_WORK_PIXELS = 3_000_000
+const MAX_STREAM_BYTES = 64 * 1024 * 1024
+const CODE = /^P1\|[A-Za-z0-9_-]{1,12}\|[A-Za-z0-9_-]{1,12}\|[1-9]\d{0,2}\|[1-9]\d{0,2}$/
+function isPhase1Code(value: string): boolean {
+  if (!CODE.test(value)) return false
+  const parts = value.split('|')
+  return Number(parts[3]) <= Number(parts[4])
+}
+// ISO/IEC 15417 run widths, indexed by Code 128 symbol value.
+const PATTERNS = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112').split(' ').map(p => [...p].map(Number))
+
+function symbolAt(runs: number[], offset: number, stop = false, start = false): number | null {
+  const length = stop ? 7 : 6
+  if (offset + length > runs.length) return null
+  const slice = runs.slice(offset, offset + length)
+  const unit = slice.reduce((a, b) => a + b, 0) / (stop ? 13 : 11)
+  if (unit < 0.75) return null
+  let best: number | null = null, error = 0.32
+  for (let value = stop ? 106 : start ? 103 : 0; value <= (stop ? 106 : 105); value++) {
+    const distances = PATTERNS[value].map((width, i) => Math.abs(slice[i] / unit - width))
+    const candidate = distances.reduce((a, b) => a + b, 0) / length
+    if (Math.max(...distances) <= 0.85 && candidate < error) { best = value; error = candidate }
+  }
+  return best
+}
+
+function decodeSymbols(symbols: number[]): string | null {
+  if (symbols.length < 4 || ![103, 104, 105].includes(symbols[0]) || symbols.at(-1) !== 106) return null
+  const checksum = symbols.at(-2)
+  let sum = symbols[0]
+  for (let i = 1; i < symbols.length - 2; i++) sum += i * symbols[i]
+  if (sum % 103 !== checksum) return null
+  let mode = symbols[0] === 105 ? 'C' : symbols[0] === 103 ? 'A' : 'B', value = ''
+  for (const symbol of symbols.slice(1, -2)) {
+    if (mode === 'C' && symbol < 100) { value += `${symbol}`.padStart(2, '0'); continue }
+    if (symbol === 99) { mode = 'C'; continue }
+    if (symbol === 100) { mode = 'B'; continue }
+    if (symbol === 101) { mode = 'A'; continue }
+    if (symbol > 95) return null // No FNC/SHIFT in Phase 1 tokens.
+    value += String.fromCharCode(mode === 'A' && symbol >= 64 ? symbol - 64 : symbol + 32)
+  }
+  return isPhase1Code(value) ? value : null
+}
+
+function lineCodes(line: Uint8Array): string[] {
+  const runs: number[] = [], starts: number[] = []
+  let black = line[0] < 150, start = 0
+  for (let i = 1; i <= line.length; i++) {
+    if (i === line.length || (line[i] < 150) !== black) {
+      runs.push(i - start); starts.push(start)
+      start = i; black = !black
+    }
+  }
+  const firstBlack = line[0] < 150 ? 0 : 1
+  const codes: string[] = []
+  for (let i = firstBlack; i + 25 < runs.length; i += 2) {
+    const first = symbolAt(runs, i, false, true)
+    if (first === null || first < 103) continue
+    const unit = runs.slice(i, i + 6).reduce((a, b) => a + b) / 11
+    if (i === 0 || runs[i - 1] < unit * 5) continue
+    const symbols = [first]
+    for (let at = i + 6; at < runs.length && symbols.length < 90; at += 6) {
+      if (symbolAt(runs, at, true) === 106) {
+        const trailing = runs[at + 7] ?? line.length - (starts[at + 6] + runs[at + 6])
+        if (trailing >= unit * 5) {
+          const code = decodeSymbols([...symbols, 106])
+          if (code) codes.push(code)
+        }
+        break
+      }
+      const next = symbolAt(runs, at)
+      if (next === null) break
+      symbols.push(next)
+    }
+  }
+  return codes
+}
+
+/** Checksums and Phase 1 grammar are mandatory; conflicting valid codes stay unresolved. */
+export function readPaperBarcodePixels(image: GrayPixels): { barcode: string | null; turns: number } {
+  if (!Number.isInteger(image.width) || !Number.isInteger(image.height) || image.width < 1 || image.height < 1 || image.width * image.height > MAX_IMAGE_PIXELS || image.data.length !== image.width * image.height) return { barcode: null, turns: 0 }
+  const found = new Map<string, number>()
+  for (let vertical = 0; vertical < 2; vertical++) {
+    const length = vertical ? image.height : image.width, breadth = vertical ? image.width : image.height
+    const line = new Uint8Array(length)
+    for (let sample = 1; sample < 100; sample++) {
+      const cross = Math.floor(breadth * sample / 100)
+      for (let i = 0; i < length; i++) line[i] = image.data[vertical ? i * image.width + cross : cross * image.width + i]
+      for (const code of lineCodes(line)) found.set(code, vertical ? 3 : 0)
+      line.reverse()
+      for (const code of lineCodes(line)) found.set(code, vertical ? 1 : 2)
+      if (found.size > 1) return { barcode: null, turns: 0 }
+    }
+  }
+  const entry = found.entries().next().value
+  return entry ? { barcode: entry[0], turns: entry[1] } : { barcode: null, turns: 0 }
+}
+
+function boundedDecode<T>(read: () => T): T {
+  const previous = getMaxInflateOutputSize()
+  // pdfnative's inflate bound is global; change it only around synchronous parsing.
+  setMaxInflateOutputSize(Math.min(previous, MAX_STREAM_BYTES))
+  try { return read() } finally { setMaxInflateOutputSize(previous) }
+}
+function resolve(reader: PdfReader, value: PdfValue | undefined): PdfValue | undefined { return value === undefined ? undefined : reader.resolveValue(value) }
+function inherited(reader: PdfReader, page: PdfDict, key: string): PdfValue | undefined {
+  let node: PdfValue | undefined = page
+  for (let depth = 0; depth < 20 && node && isDict(node); depth++) {
+    const value = node.get(key)
+    if (value !== undefined) return resolve(reader, value)
+    node = resolve(reader, node.get('Parent'))
+  }
+  return undefined
+}
+function pageXObjects(reader: PdfReader, page: PdfDict): PdfDict | null {
+  const resources = inherited(reader, page, 'Resources')
+  if (!resources || !isDict(resources)) return null
+  const objects = resolve(reader, resources.get('XObject'))
+  return objects && isDict(objects) ? objects : null
+}
+function scanImage(reader: PdfReader, page: PdfDict): PdfStream | null {
+  const objects = pageXObjects(reader, page)
+  if (!objects || objects.size !== 1) return null
+  const [resource, value] = [...objects.entries()][0]
+  const image = resolve(reader, value)
+  if (!image || !isStream(image) || dictGetName(image.dict, 'Subtype') !== 'Image') return null
+  const contents = resolve(reader, page.get('Contents'))
+  const streams = Array.isArray(contents) ? contents.map(value => resolve(reader, value)) : [contents]
+  if (streams.length > 20) return null
+  const visible = inherited(reader, page, 'CropBox') ?? inherited(reader, page, 'MediaBox')
+  if (!Array.isArray(visible) || visible.length !== 4 || !visible.every(v => typeof v === 'number' && Number.isFinite(v))) return null
+  const [x0, y0, x1, y1] = visible as number[]
+  if (x1 <= x0 || y1 <= y0) return null
+  type Matrix = [number, number, number, number, number, number]
+  let matrix: Matrix = [1, 0, 0, 1, 0, 0], inText = false, textMode = 0, drawn = 0, fillAlpha = 1, strokeAlpha = 1
+  const stack: Array<{ matrix: Matrix; fillAlpha: number; strokeAlpha: number; textMode: number }> = []
+  for (const stream of streams) {
+    if (!stream || !isStream(stream)) return null
+    const bytes = boundedDecode(() => reader.decodeStream(stream))
+    if (bytes.length > 100_000) return null
+    const tokens = createTokenizer(bytes), operands: Array<string | number> = []
+    for (let token = tokens.next(); token; token = tokens.next()) {
+      if (token.type !== 'keyword') { operands.push(token.value); if (operands.length > 5000) return null; continue }
+      const operator = token.value
+      if (operator === 'BT') inText = true
+      else if (operator === 'ET') inText = false
+      else if (operator === 'Tr') { textMode = Number(operands.at(-1)); if (![0, 1, 2, 3].includes(textMode)) return null }
+      else if (operator === 'gs') {
+        const resources = inherited(reader, page, 'Resources')
+        const states = resources && isDict(resources) ? resolve(reader, resources.get('ExtGState')) : undefined
+        const state = states && isDict(states) && typeof operands.at(-1) === 'string' ? resolve(reader, states.get(String(operands.at(-1)))) : undefined
+        if (!state || !isDict(state) || [...state.keys()].some(key => !['Type', 'ca', 'CA', 'BM'].includes(key))) return null
+        const blend = dictGetName(state, 'BM')
+        if (blend !== undefined && blend !== 'Normal' && blend !== 'Compatible') return null
+        fillAlpha = dictGetNum(state, 'ca') ?? fillAlpha
+        strokeAlpha = dictGetNum(state, 'CA') ?? strokeAlpha
+        if (![fillAlpha, strokeAlpha].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) return null
+      }
+      else if (['Tj', 'TJ', "'", '"'].includes(String(operator))) {
+        const invisible = textMode === 3 || (textMode === 0 && fillAlpha === 0) || (textMode === 1 && strokeAlpha === 0) || (textMode === 2 && fillAlpha === 0 && strokeAlpha === 0)
+        if (!inText || !invisible) return null
+      }
+      else if (inText) {
+        if (!['Tf', 'Td', 'TD', 'Tm', 'T*', 'Tc', 'Tw', 'Tz', 'TL', 'Ts', 'cs', 'CS', 'scn', 'SCN', 'sc', 'SC', 'g', 'G', 'rg', 'RG', 'k', 'K'].includes(String(operator))) return null
+      } else if (operator === 'q') { if (stack.length > 20) return null; stack.push({ matrix: [...matrix], fillAlpha, strokeAlpha, textMode }) }
+      else if (operator === 'Q') { const previous = stack.pop(); if (!previous) return null; matrix = previous.matrix; fillAlpha = previous.fillAlpha; strokeAlpha = previous.strokeAlpha; textMode = previous.textMode }
+      else if (operator === 'cm') {
+        if (operands.length !== 6 || !operands.every(v => typeof v === 'number' && Number.isFinite(v))) return null
+        const [a, b, c, d, e, f] = operands as number[], [aa, bb, cc, dd, ee, ff] = matrix
+        matrix = [aa*a+cc*b, bb*a+dd*b, aa*c+cc*d, bb*c+dd*d, aa*e+cc*f+ee, bb*e+dd*f+ff]
+      } else if (operator === 'Do') {
+        if (operands.length !== 1 || operands[0] !== resource || ++drawn !== 1 || fillAlpha !== 1) return null
+        const [a, b, c, d, e, f] = matrix
+        // A full visible page, with axis-aligned edges. Cropped, skewed, masked,
+        // transparent, hidden or tiled images are intentionally unsupported.
+        if (!((Math.abs(b) < .01 && Math.abs(c) < .01) || (Math.abs(a) < .01 && Math.abs(d) < .01))) return null
+        const xs = [e, a+e, c+e, a+c+e], ys = [f, b+f, d+f, b+d+f]
+        const toleranceX = (x1-x0)*.025, toleranceY = (y1-y0)*.025
+        if (Math.abs(Math.min(...xs)-x0) > toleranceX || Math.abs(Math.max(...xs)-x1) > toleranceX || Math.abs(Math.min(...ys)-y0) > toleranceY || Math.abs(Math.max(...ys)-y1) > toleranceY) return null
+      } else if (!['ri', 'cs', 'CS', 'scn', 'SCN', 'sc', 'SC', 'g', 'G', 'rg', 'RG', 'k', 'K'].includes(String(operator))) return null
+      operands.length = 0
+    }
+  }
+  return drawn === 1 ? image : null
+}
+function dimensions(image: PdfStream) {
+  const width = dictGetNum(image.dict, 'Width') ?? 0, height = dictGetNum(image.dict, 'Height') ?? 0
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 20000 || height > 20000 || width * height > MAX_IMAGE_PIXELS) return null
+  return { width, height }
+}
+function shrinkGray(source: Uint8Array, width: number, height: number, channels: number): GrayPixels {
+  const scale = Math.min(1, Math.sqrt(MAX_WORK_PIXELS / (width * height)), 2400 / width, 2400 / height)
+  const w = Math.max(1, Math.floor(width * scale)), h = Math.max(1, Math.floor(height * scale))
+  const data = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (Math.floor(y / scale) * width + Math.floor(x / scale)) * channels
+    data[y * w + x] = channels === 1 ? source[i] : Math.round(source[i] * .299 + source[i + 1] * .587 + source[i + 2] * .114)
+  }
+  return { width: w, height: h, data }
+}
+async function imagePixels(reader: PdfReader, image: PdfStream): Promise<GrayPixels | null> {
+  const size = dimensions(image)
+  if (!size || image.dict.has('SMask') || image.dict.has('Mask') || image.dict.has('ImageMask')) return null
+  const filter = dictGetName(image.dict, 'Filter')
+  if (filter === 'DCTDecode') {
+    if (image.dict.has('Decode')) return null
+    const jpeg = parseJPEG(image.data)
+    if (jpeg.width !== size.width || jpeg.height !== size.height || typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(image.data)], { type: 'image/jpeg' }))
+    const canvas = document.createElement('canvas')
+    try {
+      const scale = Math.min(1, Math.sqrt(MAX_WORK_PIXELS / (size.width * size.height)), 2400 / size.width, 2400 / size.height)
+      canvas.width = Math.max(1, Math.floor(size.width * scale)); canvas.height = Math.max(1, Math.floor(size.height * scale))
+      const context = canvas.getContext('2d', { willReadFrequently: true })
+      if (!context) return null
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      return shrinkGray(new Uint8Array(context.getImageData(0, 0, canvas.width, canvas.height).data.buffer), canvas.width, canvas.height, 4)
+    } finally { bitmap.close(); canvas.width = 0; canvas.height = 0 }
+  }
+  const channels = dictGetName(image.dict, 'ColorSpace') === 'DeviceGray' ? 1 : dictGetName(image.dict, 'ColorSpace') === 'DeviceRGB' ? 3 : 0
+  const bits = dictGetNum(image.dict, 'BitsPerComponent')
+  if (!channels || (bits !== 8 && !(bits === 1 && channels === 1)) || (filter !== undefined && filter !== 'FlateDecode')) return null
+  const decode = resolve(reader, image.dict.get('Decode'))
+  let inverted = false
+  if (decode !== undefined) {
+    if (channels !== 1 || !Array.isArray(decode) || decode.length !== 2 || !((decode[0] === 0 && decode[1] === 1) || (decode[0] === 1 && decode[1] === 0))) return null
+    inverted = decode[0] === 1
+  }
+  const bytes = boundedDecode(() => reader.decodeStream(image))
+  const stride = Math.ceil(size.width * channels * bits / 8)
+  if (bytes.length !== stride * size.height) return null
+  if (bits === 8) {
+    const pixels = shrinkGray(bytes, size.width, size.height, channels)
+    if (inverted) for (let i = 0; i < pixels.data.length; i++) pixels.data[i] = 255 - pixels.data[i]
+    return pixels
+  }
+  const scale = Math.min(1, Math.sqrt(MAX_WORK_PIXELS / (size.width * size.height)), 2400 / size.width, 2400 / size.height)
+  const width = Math.max(1, Math.floor(size.width * scale)), height = Math.max(1, Math.floor(size.height * scale))
+  const data = new Uint8Array(width * height)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const sourceX = Math.floor(x / scale), sourceY = Math.floor(y / scale)
+    const bit = (bytes[sourceY * stride + (sourceX >> 3)] >> (7 - (sourceX & 7))) & 1
+    data[y * width + x] = (inverted ? 1 - bit : bit) * 255
+  }
+  return { width, height, data }
+}
+
+// Names require both fields, never title text, a barcode, or roster guessing.
+function fullName(text: string): string | null {
+  const match = text.replace(/_/g, ' ').match(/First\s+name\s*:\s*([\p{L}\p{M}][\p{L}\p{M}'’ .-]{0,70}?)\s+Last\s+name\s*:\s*([\p{L}\p{M}][\p{L}\p{M}'’ .-]{0,70})/iu)
+  if (!match) return null
+  const first = match[1].trim(), last = match[2].trim()
+  if (!first || !last || /\b(name|booklet|form|page|question)\b/i.test(`${first} ${last}`)) return null
+  return `${first} ${last}`.replace(/\s+/g, ' ')
+}
+async function localName(image: GrayPixels, turns: number): Promise<string | null> {
+  const Detector = (globalThis as unknown as { TextDetector?: new () => { detect(source: HTMLCanvasElement): Promise<Array<{ rawValue: string }>> } }).TextDetector
+  if (!Detector || typeof document === 'undefined') return null
+  const canvas = document.createElement('canvas'), crop = document.createElement('canvas')
+  try {
+    canvas.width = turns % 2 ? image.height : image.width; canvas.height = turns % 2 ? image.width : image.height
+    const context = canvas.getContext('2d'), target = crop.getContext('2d')
+    if (!context || !target) return null
+    const pixels = context.createImageData(canvas.width, canvas.height)
+    for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
+      const [rx, ry] = turns === 1 ? [image.height - 1 - y, x] : turns === 2 ? [image.width - 1 - x, image.height - 1 - y] : turns === 3 ? [y, image.width - 1 - x] : [x, y]
+      const at = (ry * canvas.width + rx) * 4, value = image.data[y * image.width + x]
+      pixels.data[at] = value; pixels.data[at + 1] = value; pixels.data[at + 2] = value; pixels.data[at + 3] = 255
+    }
+    context.putImageData(pixels, 0, 0)
+    crop.width = Math.ceil(canvas.width * .9); crop.height = Math.ceil(canvas.height * .065)
+    target.drawImage(canvas, canvas.width * .055, canvas.height * .065, crop.width, crop.height, 0, 0, crop.width, crop.height)
+    return fullName((await new Detector().detect(crop)).map(row => row.rawValue).join(' '))
+  } catch { return null } finally { canvas.width = 0; canvas.height = 0; crop.width = 0; crop.height = 0 }
+}
+
+/** Local sequential scan inspection. Unsupported pages remain unresolved for teacher review. */
+export async function readPaperScan(file: File, onProgress?: (done: number, total: number) => void): Promise<PaperScanPageRead[]> {
+  if (!file || !Number.isFinite(file.size) || file.size < 5 || file.size > PAPER_SCAN_MAX_BYTES) throw new Error('Choose a PDF up to 50 MiB.')
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (bytes.length > PAPER_SCAN_MAX_BYTES || new TextDecoder('ascii').decode(bytes.subarray(0, 5)) !== '%PDF-') throw new Error('Choose a valid PDF scan.')
+  const { reader, pageCount } = openPaperScanPdf(bytes)
+  const results: PaperScanPageRead[] = []
+  onProgress?.(0, pageCount)
+  for (let index = 0; index < pageCount; index++) {
+    let barcode: string | null = null, name: string | null = null
+    try {
+      const page = reader.getPage(index), image = scanImage(reader, page)
+      let text: ReturnType<typeof extractText>[number] | undefined
+      try {
+        text = boundedDecode(() => extractText(bytes, {
+          pages: [index], includeRuns: true, maxTextLength: 8000, onStreamError: 'throw',
+        }))[0]
+      } catch { /* A failed text layer does not invalidate a visible barcode. */ }
+      // OCR layers use PDF coordinates. Only inspect the actual Phase 1 header fields.
+      const nameRuns = text?.runs?.filter(run => run.y >= 703 && run.y <= 732 && run.x >= 35 && run.x <= 570) ?? []
+      const headerName = fullName(nameRuns.map(run => run.text).join(' '))
+      if (image) {
+        const pixels = await imagePixels(reader, image)
+        if (pixels) {
+          const read = readPaperBarcodePixels(pixels)
+          barcode = read.barcode
+          name = headerName
+          if (!name && barcode) name = await localName(pixels, read.turns)
+        }
+      } else if (!pageXObjects(reader, page)?.size) {
+        name = headerName
+        const codes = new Set(text?.runs?.filter(run => run.x >= 100 && run.x <= 110 && run.y >= 648 && run.y <= 652).map(run => run.text.trim()).filter(isPhase1Code))
+        if (codes.size === 1) barcode = [...codes][0]
+      }
+    } catch { /* A failed/unsupported page is retained in the scan review queue. */ }
+    results.push({ ordinal: index + 1, barcode, name })
+    onProgress?.(index + 1, pageCount)
+    // Yield between pages rather than retaining image buffers for the whole batch.
+    await new Promise<void>(resolve => setTimeout(resolve, 0))
+  }
+  return results
+}

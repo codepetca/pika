@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-24 — Fix immediate assignment posting
-
-Reproduced the Post failure with a zero-byte HTTP request through Next.js. The release endpoint now accepts an empty body and keeps JSON validation for schedule requests. Regression tests cover absent and zero-byte bodies, an empty object, malformed JSON, and JSON null. The affected route and scheduling suites passed 97 tests.
-
 ## 2026-11-24 — Verify synchronized production promotions
 
 The production classifier can reuse Test & Build and PR Gate for a canonical same-repository promotion after verifying both parent pairs, reconstructing the clean sync, and matching GitHub's test-merge tree. The only permitted differences from current main are the two regular continuity files. Missing or conflicting evidence still selects full CI. The chip release's actual GitHub test merge provides the historical replay.
@@ -186,3 +182,7 @@ The Letter question booklet flows multiple-choice prompts and choices down two c
 ## 2026-12-11 — Put paper Test instructions before question one
 
 Question numbers now share the prompt baseline. The first page explains the one-mark default, gives the calculated mark total and section breakdown, and prints answer-sheet directions and student-facing instructional references. The four-page synthetic sample retains all 30 answer pages' text and coordinates.
+
+## 2026-12-12 — Paper Test scan intake
+
+Added teacher scan intake against issued print forms. Local pixel decoding groups shuffled pages by booklet. Exact roster matches clear automatically, and teachers resolve missing pages, duplicates and uncertain names. A six-page synthetic rehearsal exercised signed private upload, retry, review, download and cross-account denial. Paper imports created zero attempts and responses. Physical scanner verification remains open.

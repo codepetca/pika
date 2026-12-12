@@ -1,0 +1,227 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Button, ConfirmDialog, ContentDialog, FormField, Input, Select } from '@/ui'
+import { PAPER_SCAN_MAX_BYTES, mayLocateUnassignedPage, type ScanDecision, type ScanReview } from '@/lib/paper-scan'
+
+type Form = { code: string; copies: number; pageCount: number }
+type RosterStudent = { id: string; name: string; label?: string }
+type Batch = { id: string; createdAt: string; pageCount: number }
+type Index = { forms: Form[]; roster: RosterStudent[]; batches: Batch[] }
+type Props = { testId: string; title: string; onClose: () => void }
+
+async function json<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init)
+  const body = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(typeof body?.error === 'string' ? body.error : 'Could not complete the request. Try again.')
+  return body as T
+}
+
+export function PaperScanDialog({ testId, title, onClose }: Props) {
+  const base = `/api/teacher/tests/${encodeURIComponent(testId)}/paper/scans`
+  const [index, setIndex] = useState<Index | null>(null)
+  const [review, setReview] = useState<ScanReview | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState('')
+  const [confirmRemoval, setConfirmRemoval] = useState(false)
+  const [discardBooklet, setDiscardBooklet] = useState<{ form: string; booklet: number } | null>(null)
+  const [error, setError] = useState('')
+  const [locations, setLocations] = useState<Record<number, { form: string; booklet: string; page: string }>>({})
+
+  async function loadIndex() {
+    setError('')
+    try {
+      setIndex(await json<Index>(base))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load scan batches.')
+    }
+  }
+  useEffect(() => { void loadIndex() }, [base]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function openBatch(id: string, refreshRoster = false) {
+    setBusy(true); setError('')
+    try {
+      const [nextIndex, nextReview] = await Promise.all([
+        refreshRoster ? json<Index>(base) : index,
+        json<ScanReview>(`${base}/${encodeURIComponent(id)}`),
+      ])
+      setIndex(nextIndex)
+      setReview(nextReview)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not open this batch.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function processFile() {
+    if (!file || busy) return
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) { setError('Choose a PDF file.'); return }
+    if (file.size > PAPER_SCAN_MAX_BYTES) { setError('Choose a PDF no larger than 50 MiB.'); return }
+    setBusy(true); setError(''); setProgress('Reading scan…')
+    try {
+      const bytes = await file.arrayBuffer()
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte => byte.toString(16).padStart(2, '0')).join('')
+      const prepared = await json<{ uploadUrl: string | null; batchId: string | null }>(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'prepare', hash, size: file.size }),
+      })
+      if (prepared.batchId) {
+        setReview(await json<ScanReview>(`${base}/${encodeURIComponent(prepared.batchId)}`))
+      } else {
+        const { readPaperScan } = await import('@/lib/paper-scan-read')
+        const pages = await readPaperScan(file, (done: number, total: number) => setProgress(`Reading page ${done} of ${total}…`))
+        if (prepared.uploadUrl) {
+          setProgress('Uploading scan…')
+          const uploaded = await fetch(prepared.uploadUrl, {
+            method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: file, credentials: 'omit',
+          })
+          if (!uploaded.ok) throw new Error('Upload failed. Try again.')
+        }
+        setProgress('Grouping pages…')
+        setReview(await json<ScanReview>(base, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'finish', hash, size: file.size, pages }),
+        }))
+      }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not process the scan.') }
+    finally { setBusy(false); setProgress('') }
+  }
+  async function decide(action: ScanDecision) {
+    if (!review || busy) return false
+    setBusy(true); setError('')
+    try {
+      setReview(await json<ScanReview>(`${base}/${encodeURIComponent(review.id)}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: review.version, action }),
+      }))
+      return true
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the decision. Reopen the batch and try again.')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function removeBatch() {
+    if (!review || busy) return
+    setBusy(true); setError('')
+    try {
+      await json(`${base}/${encodeURIComponent(review.id)}`, { method: 'DELETE' })
+      setConfirmRemoval(false); setReview(null)
+      await loadIndex()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not remove the batch.') }
+    finally { setBusy(false) }
+  }
+  const pageLink = (ordinal: number) => `${base}/${encodeURIComponent(review!.id)}/file#page=${ordinal}`
+  return <><ContentDialog isOpen onClose={onClose} closeDisabled={busy} title="Scan answer sheets" subtitle={title} maxWidth="max-w-2xl" panelClassName="sm:!max-w-2xl" showFooterClose={false}>
+    <div className="space-y-4 text-text-default">
+      {error && <div><p role="alert" className="text-sm text-danger">{error}</p>{review && <Button variant="secondary" disabled={busy} onClick={() => void openBatch(review.id, true)}>Reload batch</Button>}</div>}
+      {!index && !error && <p role="status" className="text-sm text-text-muted">Loading batches…</p>}
+      {!index && error && <Button variant="secondary" onClick={() => void loadIndex()}>Retry</Button>}
+      {index && !review && <>
+        <FormField label="Scanned PDF"><Input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={event => { setFile(event.target.files?.[0] || null); setError('') }} /></FormField>
+        <Button onClick={() => void processFile()} disabled={!file || busy} loading={busy}>{busy ? progress || 'Opening…' : 'Process scan'}</Button>
+        {busy && <p className="sr-only" role="status">{progress || 'Opening batch…'}</p>}
+        {index.batches.length > 0 && <div><h3 className="text-sm font-semibold">Previous batches</h3><ul className="mt-2 space-y-1">{index.batches.map(batch => <li key={batch.id}><Button variant="ghost" disabled={busy} onClick={() => void openBatch(batch.id)}>{new Date(batch.createdAt).toLocaleString()} · {batch.pageCount} pages</Button></li>)}</ul></div>}
+      </>}
+      {review && index && <>
+        <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm" role="status">{review.readyCount} booklets ready · {review.pageCount} scanned pages</p><a className="inline-flex min-h-11 items-center text-sm text-primary underline" href={`${base}/${encodeURIComponent(review.id)}/file`} target="_blank" rel="noreferrer">View scanned PDF</a></div><div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={busy} onClick={() => setConfirmRemoval(true)}>Remove batch</Button><Button variant="secondary" disabled={busy} onClick={() => { setReview(null); void loadIndex() }}>All batches</Button></div></div>
+        {review.booklets.filter(booklet => !booklet.ready).map(booklet => (
+          <section key={`${booklet.form}:${booklet.booklet}`} className="space-y-3 rounded-control bg-surface-2 p-3">
+            <h3 className="text-sm font-semibold">{booklet.form} · Booklet {booklet.booklet}</h3>
+            {booklet.needsStudent && <>
+              <FormField label={`Student for ${booklet.form}, booklet ${booklet.booklet}`}>
+                <Select value={booklet.studentId || ''} placeholder="Select student" disabled={busy}
+                  options={index.roster.map(student => ({
+                    value: student.id,
+                    label: student.label || student.name,
+                  }))}
+                  onChange={event => void decide({
+                    kind: 'student', form: booklet.form, booklet: booklet.booklet, studentId: event.target.value,
+                  })} />
+              </FormField>
+              {booklet.studentConflict && <div className="space-y-2">
+              <p className="text-sm">More than one booklet is assigned to this student.</p>
+              <Button variant="secondary" disabled={busy} onClick={() => setDiscardBooklet({ form: booklet.form, booklet: booklet.booklet })}>Exclude this booklet</Button>
+            </div>}
+            {booklet.pages.filter(page => page.ordinals.length === 1 || page.selected !== null).flatMap(page => page.selected === null ? page.ordinals : [page.selected]).map(ordinal => (
+                <a key={ordinal} className="mr-3 inline-flex min-h-11 items-center text-primary underline"
+                  href={pageLink(ordinal)} target="_blank" rel="noreferrer">View scanned page {ordinal}</a>
+              ))}
+              {booklet.names.length > 0 && <p className="text-sm text-text-muted">Read names: {booklet.names.join(', ')}</p>}
+            </>}
+            {booklet.pages.filter(page => (page.ordinals.length === 0 && !page.missingAccepted) ||
+              (page.ordinals.length > 1 && page.selected === null)).map(page => (
+              <div key={page.page} className="space-y-1 text-sm">
+                <p>Page {page.page}: {page.ordinals.length ? 'choose the correct scan' : 'missing'}</p>
+                {page.ordinals.map(ordinal => (
+                  <div key={ordinal} className="flex flex-wrap items-center gap-2">
+                    <a className="inline-flex min-h-11 items-center text-primary underline"
+                      href={pageLink(ordinal)} target="_blank" rel="noreferrer">View scanned page {ordinal}</a>
+                    <Button variant="secondary" disabled={busy} onClick={() => void decide({
+                      kind: 'duplicate', form: booklet.form, booklet: booklet.booklet, page: page.page, ordinal,
+                    })}>Use this page</Button>
+                  </div>
+                ))}
+                {!page.ordinals.length && <Button variant="secondary" disabled={busy} onClick={() => void decide({
+                  kind: 'missing', form: booklet.form, booklet: booklet.booklet, page: page.page,
+                })}>Accept missing page</Button>}
+              </div>
+            ))}
+          </section>
+        ))}
+        {review.unassigned.map(page => {
+          const location = locations[page.ordinal] || { form: '', booklet: '', page: '' }
+          const form = index.forms.find(candidate => candidate.code === location.form)
+          const update = (next: Partial<typeof location>) => setLocations(current => ({
+            ...current, [page.ordinal]: { ...location, ...next },
+          }))
+          return <section key={page.ordinal} className="space-y-2 rounded-control bg-surface-2 p-3">
+            <p className="text-sm font-semibold">Unrecognized scanned page {page.ordinal}</p>
+            <a className="inline-flex min-h-11 items-center text-primary underline" href={pageLink(page.ordinal)} target="_blank" rel="noreferrer">
+              View scanned page {page.ordinal}
+            </a>
+            {mayLocateUnassignedPage(page.barcode) ? <><FormField label={`Form for scanned page ${page.ordinal}`}>
+              <Select value={location.form} placeholder="Select form" disabled={busy}
+                options={index.forms.map(item => ({ value: item.code, label: item.code }))}
+                onChange={event => update({ form: event.target.value, booklet: '', page: '' })} />
+            </FormField>
+            {form && <div className="flex flex-wrap gap-3">
+              <FormField label={`Booklet for scanned page ${page.ordinal}`}>
+                <Select value={location.booklet} placeholder="Select booklet" disabled={busy}
+                  options={Array.from({ length: form.copies }, (_, i) => ({ value: String(i + 1), label: `Booklet ${i + 1}` }))}
+                  onChange={event => update({ booklet: event.target.value })} />
+              </FormField>
+              <FormField label={`Page for scanned page ${page.ordinal}`}>
+                <Select value={location.page} placeholder="Select page" disabled={busy}
+                  options={Array.from({ length: form.pageCount }, (_, i) => ({ value: String(i + 1), label: `Page ${i + 1}` }))}
+                  onChange={event => update({ page: event.target.value })} />
+              </FormField>
+            </div>}
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={busy || !location.form || !location.booklet || !location.page} onClick={() => void decide({
+                kind: 'locate', ordinal: page.ordinal, form: location.form, booklet: Number(location.booklet), page: Number(location.page),
+              })}>Assign page</Button>
+            </div></> : <p className="text-sm">This page has a different or invalid printed code and cannot be assigned to this test.</p>}
+            <Button variant="secondary" disabled={busy} onClick={() => void decide({ kind: 'exclude', ordinal: page.ordinal })}>Exclude page</Button>
+          </section>
+        })}
+        {review.booklets.every(booklet => booklet.ready) && review.unassigned.length === 0 && <p className="text-sm">No pages need review.</p>}
+      </>}
+    </div>
+  </ContentDialog>
+  <ConfirmDialog isOpen={confirmRemoval} title="Remove scan batch?"
+    description="This removes the entire scanned PDF and its review decisions."
+    confirmLabel="Remove batch" confirmVariant="danger" isCancelDisabled={busy} isConfirmDisabled={busy}
+    errorMessage={error || undefined} onCancel={() => { setConfirmRemoval(false); setError('') }} onConfirm={removeBatch} />
+  <ConfirmDialog isOpen={discardBooklet !== null} title="Exclude this booklet?"
+    description="All pages in this booklet will be excluded from this scan. The original PDF will be kept."
+    confirmLabel="Exclude booklet" confirmVariant="danger" isCancelDisabled={busy} isConfirmDisabled={busy}
+    errorMessage={error || undefined} onCancel={() => { setDiscardBooklet(null); setError('') }}
+    onConfirm={async () => {
+      if (discardBooklet && await decide({ kind: 'discardBooklet', ...discardBooklet })) setDiscardBooklet(null)
+    }} />
+  </>
+}

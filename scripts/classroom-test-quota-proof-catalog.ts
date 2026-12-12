@@ -78,5 +78,6 @@ export function disposableClassroomTestQuotaProofCatalog(
     ...(migrations.length >= 327 ? ['private.billing_live_email_notices'] : []),
     ...(migrations.length >= 328 ? ['private.billing_live_full_refunds'] : []),
     ...(migrations.length >= 339 ? ['private.paper_test_forms'] : []),
+    ...(migrations.length >= 340 ? ['private.paper_scan_batches'] : []),
   ])].sort())
 }

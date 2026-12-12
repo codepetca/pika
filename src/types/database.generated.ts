@@ -13409,6 +13409,16 @@ export type Database = {
         }
         Returns: Json
       }
+      paper_scan_intake_v1: {
+        Args: {
+          p_actor_id: string
+          p_actor_mode: string
+          p_input?: Json
+          p_operation: string
+          p_test_id: string
+        }
+        Returns: Json
+      }
       patch_assignment_ai_grading_item_with_lease_v1: {
         Args: { p_item_id: string; p_lease_token: string; p_patch: Json }
         Returns: {

@@ -176,7 +176,7 @@ function catalogProbe(repository: string) {
   const billingCatalog = billingTestPublicationProofCatalog(repository)
   const triggers = `values ${triggerPairs.map(([table,name,schema,fn,type]) => `(${q(table)},${q(name)},${q(schema)},${q(fn)},${type})`).join(',')}`
   const expectedFks = existsSync(resolve(repository, 'supabase/migrations/339_paper_test_forms.sql'))
-    ? [...directFks, 'paper_test_forms_test_id_fkey']
+    ? [...directFks, 'paper_test_forms_test_id_fkey', ...(existsSync(resolve(repository, 'supabase/migrations/340_paper_scan_intake.sql')) ? ['paper_scan_batches_test_id_fkey'] : [])]
     : directFks
   const fks = `values ${expectedFks.map(name => `(${q(name)})`).join(',')}`
   const functionBody = `declare p pg_proc;actual text[];begin select proc.* into p from pg_proc proc where proc.oid='public.discard_pristine_test_draft_for_owner_v1(uuid,uuid,integer,timestamp with time zone,timestamp with time zone)'::regprocedure;
