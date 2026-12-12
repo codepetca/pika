@@ -2,8 +2,9 @@
 
 import { ChangeEvent, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Camera, CheckCircle2, FolderGit2, Link2, Upload } from 'lucide-react'
-import { Button, CircularProgress, FormField, Input } from '@/ui'
-import { normalizeGitHubLogin, REQUIRED_REPOSITORY_GITHUB_LOGIN_MESSAGE } from '@/lib/github-repos'
+import { Button, CircularProgress, FormField, Input, SaveStatus } from '@/ui'
+import { normalizeGitHubLogin, parseGitHubRepoReference, REQUIRED_REPOSITORY_GITHUB_LOGIN_MESSAGE } from '@/lib/github-repos'
+import { safeSessionGetJson, safeSessionRemove, safeSessionSetJson } from '@/lib/client-storage'
 import {
   getSubmissionRequirementCompletion,
 } from '@/lib/assignment-submission-requirements'
@@ -15,10 +16,12 @@ import type {
 
 interface StudentAssignmentSubmissionChecklistProps {
   assignmentId: string
+  studentId?: string | null
   requirements: AssignmentSubmissionRequirement[]
   artifacts: AssignmentSubmissionArtifact[]
   githubIdentity: UserGitHubIdentity | null
   disabled?: boolean
+  readOnly?: boolean
   onArtifactsChange: (artifacts: AssignmentSubmissionArtifact[]) => void
   onError: (message: string) => void
 }
@@ -27,7 +30,24 @@ export interface StudentAssignmentSubmissionChecklistHandle {
   savePendingArtifacts: () => Promise<AssignmentSubmissionArtifact[]>
 }
 
-type DraftState = Record<string, { url: string; githubLogin: string }>
+type LinkDraft = { url: string; githubLogin: string | null }
+type LinkEdit = LinkDraft & { editId: string }
+type LinkSaveError = { message: string; field?: keyof LinkDraft }
+type PendingLinkSave = { draft: LinkEdit; done: Promise<void> }
+type LinkRecovery = { draft: LinkEdit; uncertain: boolean }
+
+const LINK_AUTOSAVE_DELAY_MS = 650
+// Same-tab reopens must wait for any request started by the previous editor.
+const activeLinkSaves = new Map<string, PendingLinkSave>()
+
+function updateLinkRecovery(key: string, id: string, next: LinkRecovery | null, editId?: string) {
+  const recoveries = safeSessionGetJson<Record<string, LinkRecovery>>(key) ?? {}
+  if (editId !== undefined && recoveries[id]?.draft.editId !== editId) return
+  if (next) recoveries[id] = next
+  else delete recoveries[id]
+  if (Object.keys(recoveries).length) safeSessionSetJson(key, recoveries)
+  else safeSessionRemove(key)
+}
 
 function RequirementIcon({ type }: { type: AssignmentSubmissionRequirement['type'] }) {
   if (type === 'repo_link') return <FolderGit2 className="h-4 w-4" aria-hidden="true" />
@@ -48,160 +68,243 @@ function StatusIcon({ item }: { item: ReturnType<typeof getSubmissionRequirement
   return <AlertCircle className="h-4 w-4 text-warning" aria-hidden="true" />
 }
 
-function savedGithubLogin(artifact: AssignmentSubmissionArtifact | null | undefined, githubIdentity: UserGitHubIdentity | null) {
-  if (!artifact) return githubIdentity?.github_login ?? ''
-  if (artifact.metadata_json?.github_login_selection === 'none') return ''
-  return typeof artifact.metadata_json?.github_login === 'string' ? artifact.metadata_json.github_login : ''
+function savedLink(artifact: AssignmentSubmissionArtifact | undefined): LinkDraft {
+  const metadata = artifact?.metadata_json
+  const githubLogin = artifact?.type !== 'repo_link' || metadata?.github_login_selection === 'repository_owner'
+    ? null
+    : metadata?.github_login_selection !== 'none' && typeof metadata?.github_login === 'string'
+      ? metadata.github_login
+      : ''
+  return { url: artifact?.url ?? '', githubLogin }
 }
 
-function buildDraftState(
-  requirements: AssignmentSubmissionRequirement[],
-  artifacts: AssignmentSubmissionArtifact[],
-  githubIdentity: UserGitHubIdentity | null
-): DraftState {
-  const artifactByRequirementId = new Map(artifacts.map((artifact) => [artifact.requirement_id, artifact]))
-  const next: DraftState = {}
+function linkChanged(draft: LinkDraft, artifact: AssignmentSubmissionArtifact | undefined) {
+  const saved = savedLink(artifact)
+  const url = draft.url.trim()
+  return url !== saved.url.trim() ||
+    (Boolean(url) && (draft.githubLogin?.trim() ?? null) !== (saved.githubLogin?.trim() ?? null))
+}
 
-  for (const requirement of requirements) {
-    const artifact = artifactByRequirementId.get(requirement.id)
-    next[requirement.id] = {
-      url: artifact?.url ?? '',
-      githubLogin: savedGithubLogin(artifact,githubIdentity),
+function linkDraftError(requirement: AssignmentSubmissionRequirement, draft: LinkDraft): LinkSaveError | null {
+  const url = draft.url.trim()
+  if (!url) return null
+  try {
+    const { protocol } = new URL(url)
+    if (protocol !== 'https:' && protocol !== 'http:') return { field: 'url', message: 'Enter a public http or https URL.' }
+  } catch {
+    return { field: 'url', message: 'Enter a public http or https URL.' }
+  }
+  if (url.length > 2_048) return { field: 'url', message: 'Enter a URL of 2,048 characters or fewer.' }
+  if (requirement.type === 'repo_link') {
+    const repo = parseGitHubRepoReference(url)
+    if (!repo) return { field: 'url', message: 'Repo link must point to a GitHub repository.' }
+    if (!normalizeGitHubLogin(draft.githubLogin ?? repo.owner)) {
+      return draft.githubLogin === null
+        ? { field: 'url', message: 'Enter a valid GitHub repository URL.' }
+        : { field: 'githubLogin', message: REQUIRED_REPOSITORY_GITHUB_LOGIN_MESSAGE }
     }
   }
-
-  return next
-}
-
-function normalizeDraftValue(value: string | null | undefined) {
-  return (value ?? '').trim()
+  return null
 }
 
 export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignmentSubmissionChecklistHandle, StudentAssignmentSubmissionChecklistProps>(function StudentAssignmentSubmissionChecklist({
   assignmentId,
+  studentId,
   requirements,
   artifacts,
   githubIdentity,
-  disabled = false,
+  disabled: disableEdits = false,
+  readOnly = false,
   onArtifactsChange,
   onError,
 }, ref) {
-  const [drafts, setDrafts] = useState<DraftState>(() => buildDraftState(requirements, artifacts, githubIdentity))
+  const disabled = disableEdits || readOnly
+  const recoveryKey = studentId ? `assignment-link-edits:${studentId}:${assignmentId}` : null
+  const [drafts, setDrafts] = useState<Record<string, LinkEdit>>({})
+  const [savingLinks, setSavingLinks] = useState<Set<string>>(() => new Set())
+  const [linkErrors, setLinkErrors] = useState<Record<string, LinkSaveError | null>>({})
+  const [editingAccounts, setEditingAccounts] = useState<Set<string>>(() => new Set())
   const [savingRequirementId, setSavingRequirementId] = useState<string | null>(null)
-  const [githubLoginErrors, setGithubLoginErrors] = useState<Record<string, string>>({})
   const [failedImageRequirementIds, setFailedImageRequirementIds] = useState<Set<string>>(() => new Set())
+  const draftsRef = useRef<Record<string, LinkEdit>>({})
+  const uncertainLinksRef = useRef(new Set<string>())
+  const latestArtifactsRef = useRef(artifacts)
+  const mountedRef = useRef(false)
+  const linkTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const pendingLinkSavesRef = useRef(new Map<string, PendingLinkSave>())
   const failedImageRequirementIdsRef = useRef(new Set<string>())
   const pendingImageUploadsRef = useRef(new Map<string, Promise<void>>())
-  const uploadedImageArtifactsRef = useRef(new Map<string, AssignmentSubmissionArtifact>())
 
   useEffect(() => {
-    setDrafts(buildDraftState(requirements, artifacts, githubIdentity))
-  }, [artifacts, githubIdentity, requirements])
+    mountedRef.current = true
+    const timers = linkTimersRef.current
+    return () => {
+      mountedRef.current = false
+      for (const timer of timers.values()) clearTimeout(timer)
+      timers.clear()
+    }
+  }, [])
+
+  useEffect(() => {
+    latestArtifactsRef.current = artifacts
+  }, [artifacts])
+
+  useEffect(() => {
+    if (!recoveryKey) return
+    const recovered = safeSessionGetJson<Record<string, LinkRecovery>>(recoveryKey)
+    if (!recovered) return
+    const nextDrafts: Record<string, LinkEdit> = {}
+    const nextErrors: Record<string, LinkSaveError> = {}
+    for (const [id, entry] of Object.entries(recovered)) {
+      const draft = entry?.draft
+      if (!draft || typeof draft.editId !== 'string' || typeof draft.url !== 'string' ||
+          (draft.githubLogin !== null && typeof draft.githubLogin !== 'string')) continue
+      if (entry.uncertain) uncertainLinksRef.current.add(id)
+      nextDrafts[id] = draft
+      nextErrors[id] = { message: 'An unsaved link edit was restored.' }
+    }
+    draftsRef.current = nextDrafts
+    setDrafts(nextDrafts)
+    setLinkErrors(nextErrors)
+  }, [recoveryKey])
 
   const completion = useMemo(
     () => getSubmissionRequirementCompletion(requirements, artifacts),
     [artifacts, requirements]
   )
 
-  function updateDraft(requirementId: string, patch: Partial<DraftState[string]>) {
-    setGithubLoginErrors((current) => ({ ...current, [requirementId]: '' }))
-    setDrafts((current) => ({
-      ...current,
-      [requirementId]: {
-        url: current[requirementId]?.url ?? '',
-        githubLogin: current[requirementId]?.githubLogin ?? '',
-        ...patch,
-      },
-    }))
+  function publishArtifact(requirementId: string, artifact: AssignmentSubmissionArtifact | null) {
+    const remaining = latestArtifactsRef.current.filter((item) => item.requirement_id !== requirementId)
+    const next = artifact ? [...remaining, artifact] : remaining
+    latestArtifactsRef.current = next
+    onArtifactsChange(next)
   }
 
-  function replaceArtifactInList(
-    currentArtifacts: AssignmentSubmissionArtifact[],
-    nextArtifact: AssignmentSubmissionArtifact
+  function stopLinkTimer(requirementId: string) {
+    clearTimeout(linkTimersRef.current.get(requirementId))
+    linkTimersRef.current.delete(requirementId)
+  }
+
+  function updateDraft(requirement: AssignmentSubmissionRequirement, patch: Partial<LinkDraft>) {
+    const id = requirement.id
+    const artifact = latestArtifactsRef.current.find((item) => item.requirement_id === id)
+    const draft = { ...savedLink(artifact), ...draftsRef.current[id], ...patch, editId: crypto.randomUUID() }
+    draftsRef.current = { ...draftsRef.current, [id]: draft }
+    if (recoveryKey) updateLinkRecovery(recoveryKey, id, { draft, uncertain: uncertainLinksRef.current.has(id) })
+    setDrafts(draftsRef.current)
+    setLinkErrors((current) => ({ ...current, [id]: null }))
+    stopLinkTimer(id)
+    linkTimersRef.current.set(id, setTimeout(() => autoSaveLink(requirement), LINK_AUTOSAVE_DELAY_MS))
+  }
+
+  function settleDraft(id: string, draft: LinkEdit) {
+    if (recoveryKey) updateLinkRecovery(recoveryKey, id, null, draft.editId)
+    if (!mountedRef.current || draftsRef.current[id]?.editId !== draft.editId) return
+    const next = { ...draftsRef.current }
+    delete next[id]
+    draftsRef.current = next
+    setDrafts(next)
+    setLinkErrors((current) => ({ ...current, [id]: null }))
+  }
+
+  async function persistLink(
+    requirement: AssignmentSubmissionRequirement,
+    draft: LinkEdit,
+    artifact: AssignmentSubmissionArtifact | undefined,
   ) {
-    const filtered = currentArtifacts.filter((artifact) => artifact.requirement_id !== nextArtifact.requirement_id)
-    return [...filtered, nextArtifact]
+    const id = requirement.id
+    const url = draft.url.trim()
+    const login = normalizeGitHubLogin(draft.githubLogin)
+    const savedLogin = normalizeGitHubLogin(savedLink(artifact).githubLogin)
+    const body = requirement.type === 'repo_link'
+      ? { url, ...(draft.githubLogin === null
+          ? { use_repository_owner: true }
+          : { github_login: login, save_github_login: login?.toLowerCase() !== savedLogin?.toLowerCase() }) }
+      : { url }
+    const response = await fetch(`/api/assignment-docs/${assignmentId}/artifacts/${id}`, url ? {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    } : { method: 'DELETE' })
+    const data = await response.json()
+    if (!response.ok) throw new Error(data.error || 'Failed to save the link.')
+    uncertainLinksRef.current.delete(id)
+    if (mountedRef.current) publishArtifact(id, url ? data.artifact as AssignmentSubmissionArtifact : null)
+    settleDraft(id, draft)
   }
 
-  async function persistUrlArtifact(requirement: AssignmentSubmissionRequirement) {
-    const draft = drafts[requirement.id] ?? { url: '', githubLogin: '' }
-    validateDraftGitHubLogin(requirement, draft)
-    setSavingRequirementId(requirement.id)
-    onError('')
+  async function flushLink(requirement: AssignmentSubmissionRequirement, beforeSubmit = false) {
+    const id = requirement.id
+    const pendingSaves = recoveryKey ? activeLinkSaves : pendingLinkSavesRef.current
+    const saveKey = recoveryKey ? `${recoveryKey}:${id}` : id
+    stopLinkTimer(id)
+    while (mountedRef.current) {
+      if (!beforeSubmit && linkTimersRef.current.has(id)) return
+      let pending = pendingSaves.get(saveKey)
+      if (!pending) {
+        const draft = draftsRef.current[id]
+        const artifact = latestArtifactsRef.current.find((item) => item.requirement_id === id)
+        if (!draft) return
+        if (!uncertainLinksRef.current.has(id) && !linkChanged(draft, artifact)) {
+          settleDraft(id, draft)
+          return
+        }
+        const error = linkDraftError(requirement, draft)
+        if (error) {
+          setLinkErrors((current) => ({ ...current, [id]: error }))
+          throw new Error(error.message)
+        }
 
-    try {
-      const response = await fetch(`/api/assignment-docs/${assignmentId}/artifacts/${requirement.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          url: draft.url,
-          ...(requirement.type === 'repo_link'
-            ? {
-                github_login: draft.githubLogin,
-                save_github_login: true,
-              }
-            : {}),
-        }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Failed to save submission')
-      return data.artifact as AssignmentSubmissionArtifact
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to save attachment'
-      onError(message)
-      throw new Error(message)
-    } finally {
-      setSavingRequirementId(null)
+        setLinkErrors((current) => ({ ...current, [id]: null }))
+        setSavingLinks((current) => new Set(current).add(id))
+        // A lost HTTP response may follow a committed write. Replay the current
+        // edit even when it matches the artifact that was last read.
+        uncertainLinksRef.current.add(id)
+        if (recoveryKey) updateLinkRecovery(recoveryKey, id, { draft, uncertain: true })
+        const done = persistLink(requirement, draft, artifact).catch((error: unknown) => {
+          if (mountedRef.current && draftsRef.current[id] === draft) {
+            const message = error instanceof Error ? error.message : 'Failed to save the link.'
+            setLinkErrors((current) => ({ ...current, [id]: { message } }))
+          }
+          throw error
+        }).finally(() => {
+          pendingSaves.delete(saveKey)
+          if (!mountedRef.current) return
+          setSavingLinks((current) => {
+            const next = new Set(current)
+            next.delete(id)
+            return next
+          })
+        })
+        pending = { draft, done }
+        pendingSaves.set(saveKey, pending)
+      }
+      try {
+        await pending.done
+      } catch (error) {
+        if (draftsRef.current[id]?.editId === pending.draft.editId) throw error
+      }
     }
   }
 
-  function validateDraftGitHubLogin(requirement: AssignmentSubmissionRequirement, draft: DraftState[string]) {
-    if (requirement.type === 'repo_link' && draft.url.trim() && !normalizeGitHubLogin(draft.githubLogin)) {
-      setGithubLoginErrors((current) => ({ ...current, [requirement.id]: REQUIRED_REPOSITORY_GITHUB_LOGIN_MESSAGE }))
-      onError(REQUIRED_REPOSITORY_GITHUB_LOGIN_MESSAGE)
-      throw new Error(REQUIRED_REPOSITORY_GITHUB_LOGIN_MESSAGE)
-    }
-  }
-
-  async function saveUrlArtifact(requirement: AssignmentSubmissionRequirement) {
-    try {
-      const nextArtifact = await persistUrlArtifact(requirement)
-      onArtifactsChange(replaceArtifactInList(artifacts, nextArtifact))
-    } catch {
-      // The shared error region already explains why the save stopped.
-    }
+  function autoSaveLink(requirement: AssignmentSubmissionRequirement) {
+    void flushLink(requirement).catch(() => {
+      // The attachment row shows its own save error.
+    })
   }
 
   useImperativeHandle(ref, () => ({
     async savePendingArtifacts() {
-      let nextArtifacts = artifacts
-
       await Promise.all(pendingImageUploadsRef.current.values())
-      for (const uploadedArtifact of uploadedImageArtifactsRef.current.values()) {
-        nextArtifacts = replaceArtifactInList(nextArtifacts, uploadedArtifact)
-      }
+      if (!mountedRef.current) throw new Error('Attachment saving was interrupted.')
       if (failedImageRequirementIdsRef.current.size > 0) {
         throw new Error('Retry the failed image upload or choose to continue without it.')
       }
-
-      for (const requirement of requirements) {
-        if (requirement.type === 'image') continue
-        const draft = drafts[requirement.id] ?? { url: '', githubLogin: '' }
-        validateDraftGitHubLogin(requirement, draft)
-        const savedArtifact = nextArtifacts.find((artifact) => artifact.requirement_id === requirement.id)
-        const savedLogin = savedGithubLogin(savedArtifact,githubIdentity)
-        const hasChanges =
-          normalizeDraftValue(draft.url) !== normalizeDraftValue(savedArtifact?.url) ||
-          (requirement.type === 'repo_link' &&
-            normalizeDraftValue(draft.githubLogin) !== normalizeDraftValue(savedLogin))
-
-        if (!hasChanges) continue
-        const nextArtifact = await persistUrlArtifact(requirement)
-        nextArtifacts = replaceArtifactInList(nextArtifacts, nextArtifact)
-        onArtifactsChange(nextArtifacts)
-      }
-
-      return nextArtifacts
+      await Promise.all(requirements
+        .filter((requirement) => requirement.type !== 'image')
+        .map((requirement) => flushLink(requirement, true)))
+      if (!mountedRef.current) throw new Error('Attachment saving was interrupted.')
+      return latestArtifactsRef.current
     },
   }))
 
@@ -232,19 +335,18 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || 'Failed to upload image')
         const nextArtifact = data.artifact as AssignmentSubmissionArtifact
-        uploadedImageArtifactsRef.current.set(requirement.id, nextArtifact)
-        let nextArtifacts = artifacts
-        for (const uploadedArtifact of uploadedImageArtifactsRef.current.values()) {
-          nextArtifacts = replaceArtifactInList(nextArtifacts, uploadedArtifact)
-        }
-        onArtifactsChange(nextArtifacts)
+        if (mountedRef.current) publishArtifact(requirement.id, nextArtifact)
       } catch (error) {
-        failedImageRequirementIdsRef.current.add(requirement.id)
-        setFailedImageRequirementIds((current) => new Set(current).add(requirement.id))
-        onError(error instanceof Error ? error.message : 'Failed to upload image')
+        if (mountedRef.current) {
+          failedImageRequirementIdsRef.current.add(requirement.id)
+          setFailedImageRequirementIds((current) => new Set(current).add(requirement.id))
+          onError(error instanceof Error ? error.message : 'Failed to upload image')
+        }
       } finally {
         input.value = ''
-        setSavingRequirementId((current) => current === requirement.id ? null : current)
+        if (mountedRef.current) {
+          setSavingRequirementId((current) => current === requirement.id ? null : current)
+        }
       }
     })()
 
@@ -280,13 +382,16 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
       <div className="divide-y divide-border">
         {completion.items.map((item) => {
           const requirement = item.requirement
-          const draft = drafts[requirement.id] ?? { url: '', githubLogin: '' }
-          const isSaving = savingRequirementId === requirement.id
-          const savedLogin = savedGithubLogin(item.artifact,githubIdentity)
-          const hasChanges =
-            normalizeDraftValue(draft.url) !== normalizeDraftValue(item.artifact?.url) ||
-            (requirement.type === 'repo_link' &&
-              normalizeDraftValue(draft.githubLogin) !== normalizeDraftValue(savedLogin))
+          const id = requirement.id
+          const draft = (!readOnly ? drafts[id] : undefined) ?? savedLink(item.artifact ?? undefined)
+          const isUploading = savingRequirementId === id
+          const isRepoLink = requirement.type === 'repo_link'
+          const linkError = readOnly ? null : linkErrors[id]
+          const editingAccount = !readOnly && (editingAccounts.has(id) || linkError?.field === 'githubLogin')
+          const hasLinkChanges = !readOnly && requirement.type !== 'image' &&
+            (uncertainLinksRef.current.has(id) || linkChanged(draft, item.artifact ?? undefined))
+          const repoOwner = isRepoLink ? parseGitHubRepoReference(draft.url)?.owner : undefined
+          const account = draft.githubLogin ?? repoOwner
 
           return (
             <div key={requirement.id} className="grid gap-3 px-4 py-3 lg:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
@@ -300,8 +405,18 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
                     <p className="mt-0.5 text-xs text-text-muted">{requirement.instructions}</p>
                   ) : null}
                   <div className="mt-1 flex items-center gap-1.5 text-xs text-text-muted">
-                    <StatusIcon item={item} />
-                    <span>{item.statusLabel}</span>
+                    {!readOnly && savingLinks.has(id) ? (
+                      <SaveStatus status="saving" />
+                    ) : linkError ? (
+                      <SaveStatus status="error" />
+                    ) : hasLinkChanges ? (
+                      <SaveStatus status="unsaved" />
+                    ) : (
+                      <>
+                        <StatusIcon item={item} />
+                        <span>{item.statusLabel}</span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -319,19 +434,19 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
                       type="file"
                       accept="image/png,image/jpeg,image/gif,image/webp"
                       className="sr-only"
-                      disabled={disabled || isSaving}
+                      disabled={disabled || isUploading}
                       onChange={(event) => uploadImageArtifact(requirement, event)}
                     />
                     <span className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text-default hover:bg-surface-hover">
                       <Upload className="h-4 w-4" aria-hidden="true" />
-                      {isSaving ? 'Uploading...' : item.isPresent ? 'Replace' : 'Upload'}
+                      {isUploading ? 'Uploading...' : item.isPresent ? 'Replace' : 'Upload'}
                     </span>
                   </label>
                   {failedImageRequirementIds.has(requirement.id) ? (
                     <Button
                       type="button"
                       variant="secondary"
-                      disabled={disabled || isSaving}
+                      disabled={disabled || isUploading}
                       onClick={() => dismissFailedImageUpload(requirement.id)}
                     >
                       {item.isPresent ? 'Keep current image' : 'Continue without image'}
@@ -339,41 +454,83 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
                   ) : null}
                 </div>
               ) : (
-                <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
-                  <div className={requirement.type === 'repo_link' ? 'grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(9rem,0.35fr)]' : ''}>
-                    <FormField label={requirement.type === 'repo_link' ? 'Repository URL' : 'URL'}>
-                      <Input
-                        value={draft.url}
-                        disabled={disabled || isSaving}
-                        placeholder={requirement.type === 'repo_link' ? 'https://github.com/owner/repo' : 'https://example.com'}
-                        onChange={(event) => updateDraft(requirement.id, { url: event.target.value })}
-                      />
-                    </FormField>
-                    {requirement.type === 'repo_link' ? (
-                      <FormField label="GitHub username" required error={githubLoginErrors[requirement.id]} hint="Enter the GitHub username you used for this work.">
-                        <Input
-                          value={draft.githubLogin}
-                          disabled={disabled || isSaving}
-                          placeholder="username"
-                          onChange={(event) => updateDraft(requirement.id, { githubLogin: event.target.value })}
-                        />
-                      </FormField>
-                    ) : null}
-                  </div>
-                  <div className="flex items-end">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={disabled || isSaving || !hasChanges}
-                      onClick={() => saveUrlArtifact(requirement)}
-                    >
-                      {isSaving ? 'Saving...' : 'Save'}
-                    </Button>
-                  </div>
+                <div
+                  className="min-w-0 space-y-2"
+                  onBlur={(event) => {
+                    if (!disabled && !event.currentTarget.contains(event.relatedTarget)) autoSaveLink(requirement)
+                  }}
+                >
+                  <FormField label={isRepoLink ? 'Repository URL' : 'URL'} error={linkError?.field === 'url' ? linkError.message : undefined}>
+                    <Input
+                      value={draft.url}
+                      disabled={disabled}
+                      placeholder={isRepoLink ? 'https://github.com/owner/repo' : 'https://example.com'}
+                      onChange={(event) => updateDraft(requirement, { url: event.target.value })}
+                    />
+                  </FormField>
+                  {isRepoLink && repoOwner ? (
+                    editingAccount ? (
+                      <>
+                        <FormField label="GitHub username" error={linkError?.field === 'githubLogin' ? linkError.message : undefined}>
+                          <Input
+                            autoFocus
+                            value={draft.githubLogin ?? repoOwner}
+                            disabled={disabled}
+                            placeholder={githubIdentity?.github_login ?? 'username'}
+                            onChange={(event) => updateDraft(requirement, { githubLogin: event.target.value })}
+                          />
+                        </FormField>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={disabled}
+                          onClick={() => {
+                            updateDraft(requirement, { githubLogin: null })
+                            setEditingAccounts((current) => {
+                              const next = new Set(current)
+                              next.delete(id)
+                              return next
+                            })
+                          }}
+                        >
+                          Use repository owner
+                        </Button>
+                      </>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-x-2">
+                        {account ? (
+                          <p className="text-xs text-text-muted">Using GitHub account <strong>{account}</strong></p>
+                        ) : null}
+                        {!disabled ? (
+                          <>
+                            {!account ? (
+                              <Button type="button" variant="ghost" size="sm" onClick={() => updateDraft(requirement, { githubLogin: null })}>
+                                Use repository owner
+                              </Button>
+                            ) : null}
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setEditingAccounts((current) => new Set(current).add(id))}>
+                              Change GitHub account
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                    )
+                  ) : null}
+                  {linkError && !linkError.field ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p role="alert" className="text-xs text-danger">{linkError.message}</p>
+                      {!disabled ? (
+                        <Button type="button" variant="ghost" size="sm" onClick={() => autoSaveLink(requirement)}>
+                          Retry
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               )}
 
-              {item.artifact?.validation_message ? (
+              {!hasLinkChanges && item.artifact?.validation_message ? (
                 <p className="lg:col-start-2 text-xs text-warning">{item.artifact.validation_message}</p>
               ) : null}
             </div>

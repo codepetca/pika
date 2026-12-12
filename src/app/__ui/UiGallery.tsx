@@ -183,6 +183,7 @@ const QUICK_LINK_LABELS: Record<string, string> = {
 interface Props {
   role: Role
   assignmentControllerFixture?: boolean
+  assignmentAttachmentsFixture?: boolean
   testControllerFixture?: boolean
   createClassroomControllerFixture?: boolean
 }
@@ -192,7 +193,7 @@ function AppMessageExample() {
   return <Button size="sm" onClick={() => showMessage({ text: 'AI grading in progress', tone: 'loading', durationMs: 0 })}>Show header message</Button>
 }
 
-export function UiGallery({ role, assignmentControllerFixture = false, testControllerFixture = false, createClassroomControllerFixture = false }: Props) {
+export function UiGallery({ role, assignmentControllerFixture = false, assignmentAttachmentsFixture = false, testControllerFixture = false, createClassroomControllerFixture = false }: Props) {
   const { theme, mounted, toggleTheme } = useTheme()
   const [activeTab, setActiveTab] = useState<'details' | 'history'>('details')
   const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable')
@@ -812,7 +813,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, testContr
             {role === 'teacher' && testControllerFixture && <TestControllerPattern />}
             {role === 'teacher' && testControllerFixture && <SurveyControllerPattern />}
             {role === 'teacher' && createClassroomControllerFixture && <CreateClassroomControllerPattern />}
-            {role === 'student' && <StudentAssignmentAttachmentsPattern />}
+            {role === 'student' && <StudentAssignmentAttachmentsPattern editable={assignmentAttachmentsFixture} />}
             <PatternSection id="guided-assignment-markdown" eyebrow="Assignment instructions"
               title="Guided assignment Markdown" description="The production assignment renderer with a fixed coding reference for both classroom roles.">
               <div data-testid="guided-assignment-markdown-reference">
