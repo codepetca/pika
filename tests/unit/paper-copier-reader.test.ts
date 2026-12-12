@@ -23,7 +23,8 @@ const grayJpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQ
 
 async function jpegScan(issue?: 'color-transform' | 'annotation') {
   const pdf = await PDFDocument.create()
-  const image = await pdf.embedJpg(grayJpeg)
+  // pdf-lib reads from the start of the ArrayBuffer. Node Buffers can share a larger slab.
+  const image = await pdf.embedJpg(Uint8Array.from(grayJpeg))
   const page = pdf.addPage([612, 792])
   page.drawImage(image, { x: 0, y: 0, width: 612, height: 792 })
   if (issue === 'color-transform') {
