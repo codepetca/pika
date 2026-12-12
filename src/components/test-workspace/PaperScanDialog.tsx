@@ -124,10 +124,35 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
         <FormField label="Scanned PDF"><Input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={event => { setFile(event.target.files?.[0] || null); setError('') }} /></FormField>
         <Button onClick={() => void processFile()} disabled={!file || busy} loading={busy}>{busy ? progress || 'Opening…' : 'Process scan'}</Button>
         {busy && <p className="sr-only" role="status">{progress || 'Opening batch…'}</p>}
-        {index.batches.length > 0 && <div><h3 className="text-sm font-semibold">Previous batches</h3><ul className="mt-2 space-y-1">{index.batches.map(batch => <li key={batch.id}><Button variant="ghost" disabled={busy} onClick={() => void openBatch(batch.id)}>{new Date(batch.createdAt).toLocaleString()} · {batch.pageCount} pages</Button></li>)}</ul></div>}
+        {index.batches.length > 0 && <div>
+          <h3 className="text-sm font-semibold">Previous batches</h3>
+          <ul className="mt-2 space-y-1">
+            {index.batches.map(batch => <li key={batch.id}>
+              <Button variant="ghost" disabled={busy} onClick={() => void openBatch(batch.id)}>
+                {new Date(batch.createdAt).toLocaleString()} · {batch.pageCount} pages
+              </Button>
+            </li>)}
+          </ul>
+        </div>}
       </>}
       {review && index && <>
-        <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm" role="status">{review.readyCount} booklets ready · {review.pageCount} scanned pages</p><a className="inline-flex min-h-11 items-center text-sm text-primary underline" href={`${base}/${encodeURIComponent(review.id)}/file`} target="_blank" rel="noreferrer">View scanned PDF</a></div><div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={busy} onClick={() => setConfirmRemoval(true)}>Remove batch</Button><Button variant="secondary" disabled={busy} onClick={() => { setReview(null); void loadIndex() }}>All batches</Button></div></div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm" role="status">{review.readyCount} booklets ready · {review.pageCount} scanned pages</p>
+            <a className="inline-flex min-h-11 items-center text-sm text-primary underline"
+              href={`${base}/${encodeURIComponent(review.id)}/file`} target="_blank" rel="noreferrer">
+              View scanned PDF
+            </a>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirmRemoval(true)}>Remove batch</Button>
+            <Button variant="secondary" disabled={busy} onClick={() => { setReview(null); void loadIndex() }}>All batches</Button>
+          </div>
+        </div>
+        {review.unassigned.length === review.pageCount && review.unassigned.every(page => !page.barcode) &&
+          <p className="text-sm text-text-muted">
+            No booklet codes were read. Check that you scanned the answer sheets. Try a colour or grayscale PDF with one complete answer page per side.
+          </p>}
         {review.booklets.filter(booklet => !booklet.ready).map(booklet => (
           <section key={`${booklet.form}:${booklet.booklet}`} className="space-y-3 rounded-control bg-surface-2 p-3">
             <h3 className="text-sm font-semibold">{booklet.form} · Booklet {booklet.booklet}</h3>
@@ -143,10 +168,10 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
                   })} />
               </FormField>
               {booklet.studentConflict && <div className="space-y-2">
-              <p className="text-sm">More than one booklet is assigned to this student.</p>
-              <Button variant="secondary" disabled={busy} onClick={() => setDiscardBooklet({ form: booklet.form, booklet: booklet.booklet })}>Exclude this booklet</Button>
-            </div>}
-            {booklet.pages.filter(page => page.ordinals.length === 1 || page.selected !== null).flatMap(page => page.selected === null ? page.ordinals : [page.selected]).map(ordinal => (
+                <p className="text-sm">More than one booklet is assigned to this student.</p>
+                <Button variant="secondary" disabled={busy} onClick={() => setDiscardBooklet({ form: booklet.form, booklet: booklet.booklet })}>Exclude this booklet</Button>
+              </div>}
+              {booklet.pages.filter(page => page.ordinals.length === 1 || page.selected !== null).flatMap(page => page.selected === null ? page.ordinals : [page.selected]).map(ordinal => (
                 <a key={ordinal} className="mr-3 inline-flex min-h-11 items-center text-primary underline"
                   href={pageLink(ordinal)} target="_blank" rel="noreferrer">View scanned page {ordinal}</a>
               ))}
@@ -154,22 +179,22 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
             </>}
             {booklet.pages.filter(page => (page.ordinals.length === 0 && !page.missingAccepted) ||
               (page.ordinals.length > 1 && page.selected === null)).map(page => (
-              <div key={page.page} className="space-y-1 text-sm">
-                <p>Page {page.page}: {page.ordinals.length ? 'choose the correct scan' : 'missing'}</p>
-                {page.ordinals.map(ordinal => (
-                  <div key={ordinal} className="flex flex-wrap items-center gap-2">
-                    <a className="inline-flex min-h-11 items-center text-primary underline"
-                      href={pageLink(ordinal)} target="_blank" rel="noreferrer">View scanned page {ordinal}</a>
-                    <Button variant="secondary" disabled={busy} onClick={() => void decide({
-                      kind: 'duplicate', form: booklet.form, booklet: booklet.booklet, page: page.page, ordinal,
-                    })}>Use this page</Button>
-                  </div>
-                ))}
-                {!page.ordinals.length && <Button variant="secondary" disabled={busy} onClick={() => void decide({
-                  kind: 'missing', form: booklet.form, booklet: booklet.booklet, page: page.page,
-                })}>Accept missing page</Button>}
-              </div>
-            ))}
+                <div key={page.page} className="space-y-1 text-sm">
+                  <p>Page {page.page}: {page.ordinals.length ? 'choose the correct scan' : 'missing'}</p>
+                  {page.ordinals.map(ordinal => (
+                    <div key={ordinal} className="flex flex-wrap items-center gap-2">
+                      <a className="inline-flex min-h-11 items-center text-primary underline"
+                        href={pageLink(ordinal)} target="_blank" rel="noreferrer">View scanned page {ordinal}</a>
+                      <Button variant="secondary" disabled={busy} onClick={() => void decide({
+                        kind: 'duplicate', form: booklet.form, booklet: booklet.booklet, page: page.page, ordinal,
+                      })}>Use this page</Button>
+                    </div>
+                  ))}
+                  {!page.ordinals.length && <Button variant="secondary" disabled={busy} onClick={() => void decide({
+                    kind: 'missing', form: booklet.form, booklet: booklet.booklet, page: page.page,
+                  })}>Accept missing page</Button>}
+                </div>
+              ))}
           </section>
         ))}
         {review.unassigned.map(page => {
@@ -188,23 +213,23 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
                 options={index.forms.map(item => ({ value: item.code, label: item.code }))}
                 onChange={event => update({ form: event.target.value, booklet: '', page: '' })} />
             </FormField>
-            {form && <div className="flex flex-wrap gap-3">
-              <FormField label={`Booklet for scanned page ${page.ordinal}`}>
-                <Select value={location.booklet} placeholder="Select booklet" disabled={busy}
-                  options={Array.from({ length: form.copies }, (_, i) => ({ value: String(i + 1), label: `Booklet ${i + 1}` }))}
-                  onChange={event => update({ booklet: event.target.value })} />
-              </FormField>
-              <FormField label={`Page for scanned page ${page.ordinal}`}>
-                <Select value={location.page} placeholder="Select page" disabled={busy}
-                  options={Array.from({ length: form.pageCount }, (_, i) => ({ value: String(i + 1), label: `Page ${i + 1}` }))}
-                  onChange={event => update({ page: event.target.value })} />
-              </FormField>
-            </div>}
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={busy || !location.form || !location.booklet || !location.page} onClick={() => void decide({
-                kind: 'locate', ordinal: page.ordinal, form: location.form, booklet: Number(location.booklet), page: Number(location.page),
-              })}>Assign page</Button>
-            </div></> : <p className="text-sm">This page has a different or invalid printed code and cannot be assigned to this test.</p>}
+              {form && <div className="flex flex-wrap gap-3">
+                <FormField label={`Booklet for scanned page ${page.ordinal}`}>
+                  <Select value={location.booklet} placeholder="Select booklet" disabled={busy}
+                    options={Array.from({ length: form.copies }, (_, i) => ({ value: String(i + 1), label: `Booklet ${i + 1}` }))}
+                    onChange={event => update({ booklet: event.target.value })} />
+                </FormField>
+                <FormField label={`Page for scanned page ${page.ordinal}`}>
+                  <Select value={location.page} placeholder="Select page" disabled={busy}
+                    options={Array.from({ length: form.pageCount }, (_, i) => ({ value: String(i + 1), label: `Page ${i + 1}` }))}
+                    onChange={event => update({ page: event.target.value })} />
+                </FormField>
+              </div>}
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={busy || !location.form || !location.booklet || !location.page} onClick={() => void decide({
+                  kind: 'locate', ordinal: page.ordinal, form: location.form, booklet: Number(location.booklet), page: Number(location.page),
+                })}>Assign page</Button>
+              </div></> : <p className="text-sm">This page has a different or invalid printed code and cannot be assigned to this test.</p>}
             <Button variant="secondary" disabled={busy} onClick={() => void decide({ kind: 'exclude', ordinal: page.ordinal })}>Exclude page</Button>
           </section>
         })}
@@ -212,16 +237,16 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
       </>}
     </div>
   </ContentDialog>
-  <ConfirmDialog isOpen={confirmRemoval} title="Remove scan batch?"
-    description="This removes the entire scanned PDF and its review decisions."
-    confirmLabel="Remove batch" confirmVariant="danger" isCancelDisabled={busy} isConfirmDisabled={busy}
-    errorMessage={error || undefined} onCancel={() => { setConfirmRemoval(false); setError('') }} onConfirm={removeBatch} />
-  <ConfirmDialog isOpen={discardBooklet !== null} title="Exclude this booklet?"
-    description="All pages in this booklet will be excluded from this scan. The original PDF will be kept."
-    confirmLabel="Exclude booklet" confirmVariant="danger" isCancelDisabled={busy} isConfirmDisabled={busy}
-    errorMessage={error || undefined} onCancel={() => { setDiscardBooklet(null); setError('') }}
-    onConfirm={async () => {
-      if (discardBooklet && await decide({ kind: 'discardBooklet', ...discardBooklet })) setDiscardBooklet(null)
-    }} />
+    <ConfirmDialog isOpen={confirmRemoval} title="Remove scan batch?"
+      description="This removes the entire scanned PDF and its review decisions."
+      confirmLabel="Remove batch" confirmVariant="danger" isCancelDisabled={busy} isConfirmDisabled={busy}
+      errorMessage={error || undefined} onCancel={() => { setConfirmRemoval(false); setError('') }} onConfirm={removeBatch} />
+    <ConfirmDialog isOpen={discardBooklet !== null} title="Exclude this booklet?"
+      description="All pages in this booklet will be excluded from this scan. The original PDF will be kept."
+      confirmLabel="Exclude booklet" confirmVariant="danger" isCancelDisabled={busy} isConfirmDisabled={busy}
+      errorMessage={error || undefined} onCancel={() => { setDiscardBooklet(null); setError('') }}
+      onConfirm={async () => {
+        if (discardBooklet && await decide({ kind: 'discardBooklet', ...discardBooklet })) setDiscardBooklet(null)
+      }} />
   </>
 }

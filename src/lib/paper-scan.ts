@@ -53,7 +53,7 @@ function normalizedName(name: string) {
 
 export function buildPaperScanReview(batch: Batch, context: Context): ScanReview {
   const forms = new Map(context.forms.map(form => [form.code, form]))
-  const assignments = new Map<number, Extract<ScanDecision, {kind:'locate'|'exclude'}>>()
+  const assignments = new Map<number, Extract<ScanDecision, { kind: 'locate' | 'exclude' }>>()
   const students = new Map<string, string>()
   const selections = new Map<string, number>()
   const acceptedMissing = new Set<string>()
@@ -84,11 +84,13 @@ export function buildPaperScanReview(batch: Batch, context: Context): ScanReview
     if (discardedBooklets.has(key)) continue
     let group = groups.get(key)
     if (!group) {
-      group = { form: slot.form, booklet: slot.booklet, studentId: null, needsStudent: true, studentConflict: false, ready: false, names: [],
-        pages: Array.from({length:form.pageCount}, (_, i) => ({page:i+1, ordinals:[], selected:null, missingAccepted:false})) }
+      group = {
+        form: slot.form, booklet: slot.booklet, studentId: null, needsStudent: true, studentConflict: false, ready: false, names: [],
+        pages: Array.from({ length: form.pageCount }, (_, i) => ({ page: i + 1, ordinals: [], selected: null, missingAccepted: false }))
+      }
       groups.set(key, group)
     }
-    group.pages[slot.page-1].ordinals.push(evidence.ordinal)
+    group.pages[slot.page - 1].ordinals.push(evidence.ordinal)
   }
   const claimed = new Map<string, number>()
   for (const [key, group] of groups) {
@@ -115,14 +117,16 @@ export function buildPaperScanReview(batch: Batch, context: Context): ScanReview
       claimed.set(matches[0].id, (claimed.get(matches[0].id) ?? 0) + 1)
     }
   }
-  const booklets = [...groups.values()].sort((a,b) => a.form.localeCompare(b.form) || a.booklet-b.booklet)
+  const booklets = [...groups.values()].sort((a, b) => a.form.localeCompare(b.form) || a.booklet - b.booklet)
   for (const group of booklets) {
     group.studentConflict = group.studentId !== null && (claimed.get(group.studentId) ?? 0) > 1
     group.needsStudent = group.studentId === null || group.studentConflict
     group.ready = !group.needsStudent && group.pages.every(sheet => sheet.selected !== null || sheet.missingAccepted)
   }
-  return {id:batch.id, version:batch.version, pageCount:batch.pages.length, booklets, unassigned,
-    readyCount:booklets.filter(group => group.ready).length}
+  return {
+    id: batch.id, version: batch.version, pageCount: batch.pages.length, booklets, unassigned,
+    readyCount: booklets.filter(group => group.ready).length
+  }
 }
 
 /** Only current exceptions can be resolved. A duplicate choice always points

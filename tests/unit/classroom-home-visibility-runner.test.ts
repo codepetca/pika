@@ -51,7 +51,7 @@ describe('isolated home visibility proof runner source contracts', () => {
   it('executes the complete current 340 manifest and seals the exact reviewed extension', () => {
     const result = runManifest()
     expect(result.status, result.stderr).toBe(0)
-    expect(result.stdout.trim().split('\n')).toHaveLength(355)
+    expect(result.stdout.trim().split('\n')).toHaveLength(356)
     expect(result.stdout).toContain(`${REPOLIGHT_REPORT_SERVICE_REVIEWED_MIGRATION.sha256}  supabase/migrations/${REPOLIGHT_REPORT_SERVICE_REVIEWED_MIGRATION.name}`)
   })
 
@@ -61,7 +61,7 @@ describe('isolated home visibility proof runner source contracts', () => {
       mkdirSync(join(repository, 'supabase')); mkdirSync(join(repository, 'scripts'))
       const migrations = join(repository, 'supabase/migrations')
       cpSync('supabase/migrations', migrations, { recursive: true })
-      for (const proof of ['disposable-billing-replay-tail.json', 'disposable-classroom-cutoff-replay-tail.json', 'disposable-assignment-release-replay-tail.json', 'disposable-live-trial-replay-tail.json', 'disposable-live-payment-replay-tail.json', 'check-classroom-home-visibility-database.sql', 'check-classroom-home-recovery-database.sql', 'check-classroom-home-visibility-contention.mjs', 'check-classroom-admission-registry-database.sql', 'check-classroom-admission-registry-contention.mjs', 'check-classroom-public-auto-admission.sql', 'check-classroom-public-auto-admission-native-catalog.sql', 'check-classroom-admission-account-deletion.sql', 'check-classroom-home-visibility-database.sh']) cpSync(join('scripts', proof), join(repository, 'scripts', proof))
+      for (const proof of ['disposable-billing-replay-tail.json', 'disposable-classroom-cutoff-replay-tail.json', 'disposable-assignment-release-replay-tail.json', 'disposable-live-trial-replay-tail.json', 'disposable-live-payment-replay-tail.json', 'check-classroom-home-visibility-database.sql', 'check-classroom-home-recovery-database.sql', 'check-classroom-home-visibility-contention.mjs', 'check-classroom-admission-registry-database.sql', 'check-classroom-admission-registry-contention.mjs', 'check-classroom-public-auto-admission.sql', 'check-classroom-public-auto-admission-native-catalog.sql', 'check-classroom-admission-account-deletion.sql', 'check-paper-scan-intake.sql', 'check-classroom-home-visibility-database.sh']) cpSync(join('scripts', proof), join(repository, 'scripts', proof))
       mkdirSync(join(repository, 'src/lib/server'), { recursive: true })
       cpSync('src/lib/server/classroom-admission-manifest.ts', join(repository, 'src/lib/server/classroom-admission-manifest.ts'))
       const before = runManifest(repository)
@@ -118,6 +118,12 @@ describe('isolated home visibility proof runner source contracts', () => {
       }
       else { expect(result.status).not.toBe(0); expect(result.stderr).toContain('AssertionError') }
     } finally { rmSync(repository, { recursive: true, force: true }) }
+  })
+
+  it('invokes the sealed paper scan rollback contract only for replay340 and later', () => {
+    expect(runner).toContain(`...(paths.length >= 340 ? ['scripts/check-paper-scan-intake.sql'] : [])`)
+    expect(runner).toContain('if [[ -f "$root/supabase/migrations/340_paper_scan_intake.sql" ]]; then\n  if ! sql < "$root/scripts/check-paper-scan-intake.sql"')
+    expect(readFileSync('.github/workflows/ci.yml','utf8')).toContain('run: bash scripts/check-classroom-home-visibility-database.sh')
   })
 
   it('binds the source extension to application-only migration bytes', () => {

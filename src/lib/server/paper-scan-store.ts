@@ -17,7 +17,7 @@ const metadataSchema = z.object({
   pageCount: z.number().int().min(1).max(600), version: z.number().int().positive(),
   createdAt: z.string().datetime({offset:true}), updatedAt: z.string().datetime({offset:true}),
 }).strict()
-const batchSchema = metadataSchema.extend({ pages:z.array(paperScanPageEvidenceSchema).min(1).max(600), resolutions:z.array(paperScanDecisionSchema).max(2400) }).strict()
+const batchSchema = metadataSchema.extend({ storagePath:z.string().regex(/^[a-f0-9-]{36}\/[a-f0-9]{64}\/[a-f0-9-]{36}\.pdf$/), pages:z.array(paperScanPageEvidenceSchema).min(1).max(600), resolutions:z.array(paperScanDecisionSchema).max(2400) }).strict()
 const contextSchema = z.object({
   forms:z.array(z.object({code:z.string().regex(/^[\w-]{12}$/),copies:z.number().int().min(1).max(100),pageCount:z.number().int().min(1).max(600)}).strict()),
   roster:z.array(z.object({id:z.string().uuid(),name:z.string(),label:z.string().optional()}).strict()),
@@ -44,25 +44,43 @@ function decoded<T>(schema:z.ZodType<T>,value:unknown):T {
   if (!result.success) throw new ApiError(503,'The paper scan record is unavailable. Please try again.')
   return result.data
 }
+function assertStorageScope(testId:string,sha256:string,path:string) {
+  const [test,hash,file,...extra]=path.split('/')
+  if (extra.length || test!==testId.toLowerCase() || hash!==sha256
+    || !file?.endsWith('.pdf') || !z.string().uuid().safeParse(file.slice(0,-4)).success) {
+    throw new ApiError(503,'The paper scan record is unavailable. Please try again.')
+  }
+}
+function decodedBatch(access:PaperScanAccess & {batchId?:string;sha256?:string},value:unknown):PaperScanBatch {
+  const batch=decoded(batchSchema,value)
+  if ((access.batchId && batch.id!==access.batchId) || (access.sha256 && batch.sha256!==access.sha256)) {
+    throw new ApiError(503,'The paper scan record is unavailable. Please try again.')
+  }
+  assertStorageScope(access.testId,batch.sha256,batch.storagePath)
+  return batch
+}
 
 export async function getPaperScanContext(access:PaperScanAccess):Promise<PaperScanContext> {
   return decoded(contextSchema,await command(access,'context'))
 }
 export async function getPaperScanBatch(access:PaperScanAccess & {batchId:string}):Promise<PaperScanBatch> {
-  return decoded(batchSchema,await command(access,'batch',{batchId:access.batchId}))
+  return decodedBatch(access,await command(access,'batch',{batchId:access.batchId}))
 }
 /** Reserve immutable bytes before issuing a signed upload. Existing uploads may
  * be finished again; a committed hash always returns its original batch. */
 export async function preparePaperScanUpload(access:PaperScanAccess & {sha256:string;byteSize:number}) {
-  return decoded(z.object({path:z.string(),uploaded:z.boolean()}).strict(),await command(access,'prepare',{sha256:access.sha256,byteSize:access.byteSize}))
+  const upload=decoded(z.object({path:z.string(),uploaded:z.boolean()}).strict(),await command(access,'prepare',{sha256:access.sha256,byteSize:access.byteSize}))
+  assertStorageScope(access.testId,access.sha256,upload.path)
+  return upload
 }
 /** Caller verifies PDF bytes, digest and decoded page count before this write.
  * The transaction independently checks stored size/MIME, ownership and forms. */
-export async function savePaperScanBatch(access:PaperScanAccess & {sha256:string;pages:PaperScanPageEvidence[]}):Promise<PaperScanBatch> {
-  return decoded(batchSchema,await command(access,'save',{sha256:access.sha256,pages:access.pages.map(page=>({...page}))}))
+export async function savePaperScanBatch(access:PaperScanAccess & {sha256:string;storagePath:string;pages:PaperScanPageEvidence[]}):Promise<PaperScanBatch> {
+  assertStorageScope(access.testId,access.sha256,access.storagePath)
+  return decodedBatch(access,await command(access,'save',{sha256:access.sha256,storagePath:access.storagePath,pages:access.pages.map(page=>({...page}))}))
 }
 export async function updatePaperScanBatch(access:PaperScanAccess & {batchId:string;expectedVersion:number;resolutions:ScanDecision[]}):Promise<PaperScanBatch> {
-  return decoded(batchSchema,await command(access,'update',{batchId:access.batchId,expectedVersion:access.expectedVersion,resolutions:access.resolutions.map(resolution=>({...resolution}))}))
+  return decodedBatch(access,await command(access,'update',{batchId:access.batchId,expectedVersion:access.expectedVersion,resolutions:access.resolutions.map(resolution=>({...resolution}))}))
 }
 /** Whole packets may contain several students. Removing one queues the existing
  * managed-storage cleanup, and never alters marks or online Test responses. */

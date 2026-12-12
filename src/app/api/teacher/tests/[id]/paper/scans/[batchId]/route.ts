@@ -8,23 +8,23 @@ import { paperScanBatchParamsSchema, paperScanPatchSchema } from '@/lib/validati
 import { readContextualTestOwnerBody, TEST_OWNER_WORKFLOW_DEADLINE_MS } from '@/lib/validations/contextual-test-owner-workflow'
 
 export const dynamic = 'force-dynamic'
-const privateResponse = {cacheControl:'private, no-store'}
+const privateResponse = { cacheControl: 'private, no-store' }
 
 export const GET = withErrorHandler('ReadPaperScan', async (_request, context) => {
   const actor = await authorizePaperTestActor()
-  const {id:testId,batchId} = paperScanBatchParamsSchema.parse(await context.params)
-  return NextResponse.json(await loadPaperScanReview({supabase:getServiceRoleClient(), testId, batchId, ...actor}))
+  const { id: testId, batchId } = paperScanBatchParamsSchema.parse(await context.params)
+  return NextResponse.json(await loadPaperScanReview({ supabase: getServiceRoleClient(), testId, batchId, ...actor }))
 }, privateResponse)
 
 export const PATCH = withErrorHandler('ResolvePaperScan', async (request, context) => {
   const actor = await authorizePaperTestActor()
-  const {id:testId,batchId} = paperScanBatchParamsSchema.parse(await context.params)
+  const { id: testId, batchId } = paperScanBatchParamsSchema.parse(await context.params)
   const body = paperScanPatchSchema.parse(await readContextualTestOwnerBody(request, Date.now() + TEST_OWNER_WORKFLOW_DEADLINE_MS))
-  return NextResponse.json(await resolvePaperScan({supabase:getServiceRoleClient(), testId, batchId, ...actor}, body))
+  return NextResponse.json(await resolvePaperScan({ supabase: getServiceRoleClient(), testId, batchId, ...actor }, body))
 }, privateResponse)
 
 export const DELETE = withErrorHandler('RemovePaperScan', async (_request, context) => {
   const actor = await authorizePaperTestActor()
-  const {id:testId,batchId} = paperScanBatchParamsSchema.parse(await context.params)
-  return NextResponse.json(await deletePaperScanBatch({supabase:getServiceRoleClient(), testId, batchId, ...actor}))
+  const { id: testId, batchId } = paperScanBatchParamsSchema.parse(await context.params)
+  return NextResponse.json(await deletePaperScanBatch({ supabase: getServiceRoleClient(), testId, batchId, ...actor }))
 }, privateResponse)

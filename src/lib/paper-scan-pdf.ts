@@ -14,7 +14,7 @@ export function openPaperScanPdf(bytes: Uint8Array) {
     const root = reader.getCatalog().get('Pages')
     const invalid = () => new Error('Choose a PDF with a readable page tree.')
     if (!root) throw invalid()
-    const pending: Array<{value: PdfValue; depth: number}> = [{ value: root, depth: 0 }]
+    const pending: Array<{ value: PdfValue; depth: number }> = [{ value: root, depth: 0 }]
     const seen = new Set<PdfValue>()
     let pageCount = 0
     while (pending.length) {

@@ -172,7 +172,7 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
     [336, '337_teacher_survey_classwork_summary.sql', 'fa76ad63fe9c10b66e6def351dba058d55e4066451644e5153679fe9082d98e7'],
     [337, '338_repolight_late_comment_drafts.sql', 'e1f1899bb1c59150308bb64135157c05c75d15b5fce2a5ea75be26d7814eb314'],
     [338, '339_paper_test_forms.sql', 'e7e4b086c1a85ceebc8ea5a482e91fb302672a4aa7fdd59d461c7ab88d85a00d'],
-    [339, '340_paper_scan_intake.sql', '9d2896365bd9897078302d3b94cf4305cb4d78207ba98ddab1377df6812f26e4'],
+    [339, '340_paper_scan_intake.sql', 'c3bdf9733623f2ba9d83ec7aa048ba400ce9cce7a466160af3c2a3080cec38bc'],
   ] as const) {
     if (migrations.length <= index) continue
     const migration = migrations[index]

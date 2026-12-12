@@ -23,7 +23,7 @@ declare
  tid constant uuid:='ab350000-0000-4000-8000-000000000020';
  cid constant uuid:='ab350000-0000-4000-8000-000000000010';
  student constant uuid:='ab350000-0000-4000-8000-000000000003';
- r jsonb; b jsonb; b2 jsonb; object_id uuid; h text:=repeat('a',64); path text;
+ r jsonb; b jsonb; b2 jsonb; object_id uuid; h text:=repeat('a',64); path text; expired_path text;
  pages jsonb:='[{"ordinal":1,"barcode":"P1|SCANFORM0001|001|2|2","name":"Synthetic Learner"},{"ordinal":2,"barcode":"P1|SCANFORM0001|001|1|2","name":null}]';
  decision jsonb;
 begin
@@ -46,15 +46,32 @@ begin
    raise exception 'Student read accepted';
  exception when sqlstate 'PT403' then null; end;
  r:=public.paper_scan_intake_v1(actor,'existing',tid,'prepare',jsonb_build_object('sha256',h,'byteSize',100));
- path:=r->>'path'; assert path=tid::text||'/'||h||'.pdf'; assert r->>'uploaded'='false';
+ path:=r->>'path'; assert path like tid::text||'/'||h||'/%'; assert r->>'uploaded'='false';
  assert public.paper_scan_intake_v1(actor,'existing',tid,'prepare',jsonb_build_object('sha256',h,'byteSize',100))=r;
+ -- An interrupted reservation may expire without leaving a durable batch.
+ expired_path:=path;
+ update public.managed_storage_objects set reservation_expires_at=clock_timestamp()-interval '1 second'
+   where storage_bucket='paper-test-scans' and storage_path=expired_path;
+ r:=public.paper_scan_intake_v1(actor,'existing',tid,'prepare',jsonb_build_object('sha256',h,'byteSize',100));
+ path:=r->>'path'; assert path<>expired_path and r->>'uploaded'='false';
  begin
-   perform public.paper_scan_intake_v1(actor,'existing',tid,'save',jsonb_build_object('sha256',h,'pages',pages));
+   insert into storage.objects(bucket_id,name,metadata) values('paper-test-scans',expired_path,'{"mimetype":"application/pdf","size":100}');
+   raise exception 'Expired upload reservation accepted';
+ exception when raise_exception then
+   if sqlerrm='Expired upload reservation accepted' then raise; end if;
+ end;
+ begin
+   perform public.paper_scan_intake_v1(actor,'existing',tid,'save',jsonb_build_object('sha256',h,'storagePath',expired_path,'pages',pages));
+   raise exception 'Replaced reservation accepted';
+ exception when sqlstate 'PT409' then null; end;
+ begin
+   perform public.paper_scan_intake_v1(actor,'existing',tid,'save',jsonb_build_object('sha256',h,'storagePath',path,'pages',pages));
    raise exception 'Missing upload accepted';
  exception when sqlstate 'PT409' then null; end;
  insert into storage.objects(bucket_id,name,metadata) values('paper-test-scans',path,'{"mimetype":"application/pdf","size":100}');
- b:=public.paper_scan_intake_v1(actor,'existing',tid,'save',jsonb_build_object('sha256',h,'pages',pages));
- assert b->>'version'='1' and b->>'pageCount'='2';
+ b:=public.paper_scan_intake_v1(actor,'existing',tid,'save',jsonb_build_object('sha256',h,'storagePath',path,'pages',pages));
+ assert b->>'version'='1' and b->>'pageCount'='2' and b->>'storagePath'=path;
+ r:=public.paper_scan_intake_v1(actor,'existing',tid,'context'); assert r::text not like '%storagePath%' and r::text not like '%'||path||'%';
  assert public.paper_scan_intake_v1(actor,'existing',tid,'save',jsonb_build_object('sha256',h,'pages','[]'::jsonb))=b;
  select managed_object_id into object_id from private.paper_scan_batches where id=(b->>'id')::uuid;
  assert public.managed_storage_object_is_referenced(object_id);
@@ -127,12 +144,30 @@ end $$;
 -- Only this rollback transaction enables the existing cleanup protocol.
 update public.managed_storage_settings set mode='enforced',activated_at=now(),readiness_verified_at=now(),readiness_digest=repeat('f',64);
 do $$
-declare o public.managed_storage_objects; token uuid:=gen_random_uuid();
+declare o public.managed_storage_objects; token uuid:=gen_random_uuid(); r jsonb; b jsonb; old_path text;
+ actor constant uuid:='ab350000-0000-4000-8000-000000000001';
+ tid constant uuid:='ab350000-0000-4000-8000-000000000020';
+ h text:=repeat('a',64); new_path text;
 begin
- select * into o from public.claim_managed_storage_cleanup(token,25,120) where storage_bucket='paper-test-scans';
- assert o.id is not null and o.status='cleanup_processing';
- delete from storage.objects where bucket_id=o.storage_bucket and name=o.storage_path;
- assert public.complete_managed_storage_cleanup(o.id,token);
- assert exists(select 1 from public.managed_storage_objects where id=o.id and status='deleted');
+ select storage_path into old_path from public.managed_storage_objects where storage_bucket='paper-test-scans' and status='cleanup_pending';
+ for o in select * from public.claim_managed_storage_cleanup(token,25,120) where storage_bucket='paper-test-scans' loop
+   assert o.status='cleanup_processing';
+   if o.storage_path=old_path then
+     r:=public.paper_scan_intake_v1(actor,'existing',tid,'prepare',jsonb_build_object('sha256',h,'byteSize',100));
+     assert r->>'path'<>old_path and r->>'uploaded'='false';
+   end if;
+   delete from storage.objects where bucket_id=o.storage_bucket and name=o.storage_path;
+   assert public.complete_managed_storage_cleanup(o.id,token);
+   assert exists(select 1 from public.managed_storage_objects where id=o.id and status='deleted');
+ end loop;
+ -- Tombstones stay durable; the same valid PDF gets a fresh immutable identity.
+ r:=public.paper_scan_intake_v1(actor,'existing',tid,'prepare',jsonb_build_object('sha256',h,'byteSize',100));
+ new_path:=r->>'path'; assert new_path<>old_path and r->>'uploaded'='false';
+ insert into storage.objects(bucket_id,name,metadata) values('paper-test-scans',new_path,'{"mimetype":"application/pdf","size":100}');
+ b:=public.paper_scan_intake_v1(actor,'existing',tid,'save',jsonb_build_object('sha256',h,'storagePath',new_path,
+   'pages','[{"ordinal":1,"barcode":null,"name":null}]'::jsonb));
+ assert b->>'storagePath'=new_path and b->>'sha256'=h;
+ assert public.paper_scan_intake_v1(actor,'existing',tid,'save',jsonb_build_object('sha256',h,'storagePath',new_path,'pages','[]'::jsonb))=b;
+ assert (select count(*) from private.paper_scan_batches where test_id=tid and sha256=h)=1;
 end $$;
 rollback;

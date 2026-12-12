@@ -18,6 +18,9 @@ alter table public.managed_storage_objects add constraint managed_storage_object
     and content_type='application/pdf' and byte_size between 1 and 52428800)
 );
 
+create index managed_paper_scan_reservations_idx on public.managed_storage_objects(resource_id,content_sha256,created_at desc)
+  where storage_bucket='paper-test-scans' and status in ('reserved','verified');
+
 create table private.paper_scan_batches (
   id uuid primary key default gen_random_uuid(),
   test_id uuid not null references public.tests(id) on delete cascade,
@@ -103,9 +106,10 @@ create trigger paper_scan_object_guard before insert or update or delete on stor
   for each row execute function private.paper_scan_object_guard_v1();
 
 create function private.paper_scan_batch_json_v1(b private.paper_scan_batches) returns jsonb
-language sql immutable set search_path='' as $$
+language sql stable set search_path='' as $$
  select jsonb_build_object('id',b.id,'sha256',b.sha256,'pageCount',jsonb_array_length(b.pages),
-   'version',b.version,'createdAt',b.created_at,'updatedAt',b.updated_at,'pages',b.pages,'resolutions',b.resolutions)
+   'version',b.version,'createdAt',b.created_at,'updatedAt',b.updated_at,'pages',b.pages,'resolutions',b.resolutions,
+   'storagePath',(select storage_path from public.managed_storage_objects where id=b.managed_object_id))
 $$;
 
 -- One service-only transaction boundary. Read DTOs contain no answer keys,
@@ -114,7 +118,7 @@ create function public.paper_scan_intake_v1(p_actor_id uuid,p_actor_mode text,p_
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  t public.tests; c public.classrooms; b private.paper_scan_batches; o public.managed_storage_objects;
- h text; path text; n integer; item jsonb; f private.paper_test_forms; version_value integer;
+ h text; path text; object_id uuid; n integer; item jsonb; f private.paper_test_forms; version_value integer;
 begin
  if p_actor_id is null or p_actor_mode is null or p_actor_mode not in ('existing','shared') or p_test_id is null
    or p_operation is null or p_operation not in ('context','batch','prepare','save','update','delete')
@@ -155,24 +159,41 @@ begin
    end if;
  end if;
  if p_operation in ('prepare','save') then
-   h:=p_input->>'sha256'; path:=t.id::text||'/'||h||'.pdf';
+   h:=p_input->>'sha256';
    if h is null or h!~'^[a-f0-9]{64}$' then raise exception using errcode='PT400',message='Invalid PDF digest'; end if;
    if not exists(select 1 from private.paper_test_forms where test_id=t.id) then raise exception using errcode='PT409',message='Print a Test form before importing scans'; end if;
-   select * into o from public.managed_storage_objects where storage_bucket='paper-test-scans' and storage_path=path for update;
+   -- Serialize this Test/digest independently of the immutable storage path.
+   -- A cleanup tombstone or expired lease must never poison future uploads.
+   perform pg_advisory_xact_lock(hashtextextended('paper_scan:'||t.id::text||':'||h,0));
+   select * into b from private.paper_scan_batches where test_id=t.id and sha256=h;
+   if found then
+     if p_operation='save' then return private.paper_scan_batch_json_v1(b); end if;
+     select * into o from public.managed_storage_objects where id=b.managed_object_id for update;
+   else
+     select * into o from public.managed_storage_objects where storage_bucket='paper-test-scans'
+       and classroom_id=c.id and resource_type='paper_scan_test' and resource_id=t.id and content_sha256=h
+       and status in ('reserved','verified') and reservation_expires_at>clock_timestamp()
+       order by created_at desc,id desc limit 1 for update;
+   end if;
    if p_operation='prepare' then
      n:=(p_input->>'byteSize')::integer;
      if n is null or n not between 1 and 52428800 then raise exception using errcode='PT400',message='Invalid PDF size'; end if;
      if o.id is null then
-       select * into o from public.begin_managed_storage_upload(gen_random_uuid(),'paper-test-scans',path,c.id,null,null,
+       object_id:=gen_random_uuid(); path:=t.id::text||'/'||h||'/'||object_id::text||'.pdf';
+       select * into o from public.begin_managed_storage_upload(object_id,'paper-test-scans',path,c.id,null,null,
          'teacher_test_material',p_actor_id,null,'paper_scan_test',t.id,'application/pdf',n);
+       update public.managed_storage_objects set content_sha256=h where id=o.id returning * into o;
      end if;
-     if o.classroom_id is distinct from c.id or o.resource_id is distinct from t.id or o.byte_size is distinct from n
-       or o.status not in ('reserved','verified','ready') then raise exception using errcode='PT409',message='Scan upload unavailable'; end if;
-     return jsonb_build_object('path',path,'uploaded',exists(select 1 from storage.objects where bucket_id='paper-test-scans' and name=path));
+     if o.classroom_id is distinct from c.id or o.resource_id is distinct from t.id or o.content_sha256 is distinct from h
+       or o.byte_size is distinct from n or o.status not in ('reserved','verified','ready') then
+       raise exception using errcode='PT409',message='Scan upload unavailable'; end if;
+     return jsonb_build_object('path',o.storage_path,'uploaded',exists(select 1 from storage.objects where bucket_id='paper-test-scans' and name=o.storage_path));
    end if;
-   select * into b from private.paper_scan_batches where test_id=t.id and sha256=h;
-   if found then return private.paper_scan_batch_json_v1(b); end if;
-   if o.id is null or o.classroom_id is distinct from c.id or o.resource_id is distinct from t.id or o.status not in ('reserved','verified') then
+   path:=p_input->>'storagePath';
+   if o.id is null or path is null or path is distinct from o.storage_path
+     or path is distinct from t.id::text||'/'||h||'/'||o.id::text||'.pdf'
+     or o.classroom_id is distinct from c.id or o.resource_id is distinct from t.id or o.content_sha256 is distinct from h
+     or o.status not in ('reserved','verified') or o.reservation_expires_at<=clock_timestamp() then
      raise exception using errcode='PT409',message='Scan upload unavailable'; end if;
    if jsonb_typeof(p_input->'pages') is distinct from 'array' then raise exception using errcode='PT400',message='Invalid page evidence'; end if;
    n:=jsonb_array_length(p_input->'pages');

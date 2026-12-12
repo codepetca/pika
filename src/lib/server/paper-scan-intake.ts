@@ -45,7 +45,9 @@ export async function acceptPaperScan(access: PaperScanAccess, upload: Upload & 
 
   // The browser reads pixels locally. Only a verified immutable upload can
   // back these teacher-supplied observations. No student response is created.
-  const path = access.testId + '/' + upload.hash + '.pdf'
+  const reservation = await preparePaperScanUpload({ ...access, sha256: upload.hash, byteSize: upload.size })
+  if (!reservation.uploaded) throw new ApiError(409, 'The scan upload expired or is incomplete. Choose the PDF again.')
+  const path = reservation.path
   await assertDirectUploadMatchesReservation({
     supabase: access.supabase, bucket: PAPER_SCAN_BUCKET, path,
     expectedByteSize: upload.size, expectedContentType: 'application/pdf',
@@ -53,7 +55,7 @@ export async function acceptPaperScan(access: PaperScanAccess, upload: Upload & 
   const { data, error } = await access.supabase.storage.from(PAPER_SCAN_BUCKET).download(path)
   if (error || !data) throw new ApiError(503, 'The uploaded scan could not be read. Retry the import.')
   verifyPaperScanBytes(new Uint8Array(await data.arrayBuffer()), upload, upload.pages.length)
-  const batch = await savePaperScanBatch({ ...access, sha256: upload.hash, pages: upload.pages })
+  const batch = await savePaperScanBatch({ ...access, sha256: upload.hash, storagePath: path, pages: upload.pages })
   return buildPaperScanReview(batch, context)
 }
 

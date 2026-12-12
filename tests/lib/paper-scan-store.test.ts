@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getPaperScanContext, getPaperScanBatch, updatePaperScanBatch, deletePaperScanBatch, type PaperScanAccess } from '@/lib/server/paper-scan-store'
+import { getPaperScanContext, getPaperScanBatch, preparePaperScanUpload, updatePaperScanBatch, deletePaperScanBatch, type PaperScanAccess } from '@/lib/server/paper-scan-store'
 
 const actorId='ab350000-0000-4000-8000-000000000001'
 const testId='ab350000-0000-4000-8000-000000000020'
@@ -22,9 +22,19 @@ describe('paper scan persistence boundary',()=>{
     await expect(getPaperScanContext(access)).rejects.toMatchObject({statusCode:503})
   })
   it('round-trips evidence and numeric booklet resolutions without a source snapshot',async()=>{
-    const batch={...metadata,pages:[{ordinal:1,barcode:'P1|SCANFORM0001|001|1|1',name:null}],resolutions:[{kind:'student',form:'SCANFORM0001',booklet:1,studentId:actorId}]}
+    const batch={...metadata,storagePath:testId+'/'+metadata.sha256+'/'+batchId+'.pdf',pages:[{ordinal:1,barcode:'P1|SCANFORM0001|001|1|1',name:null}],resolutions:[{kind:'student',form:'SCANFORM0001',booklet:1,studentId:actorId}]}
     const {access}=fixture(batch)
     expect(await getPaperScanBatch({...access,batchId})).toEqual(batch)
+  })
+  it.each(['other-test','other-hash'])('rejects a signed-upload target scoped to %s',async defect=>{
+    const path=(defect==='other-test'?actorId:testId)+'/'+(defect==='other-hash'?'b'.repeat(64):metadata.sha256)+'/'+batchId+'.pdf'
+    const {access}=fixture({path,uploaded:false})
+    await expect(preparePaperScanUpload({...access,sha256:metadata.sha256,byteSize:100})).rejects.toMatchObject({statusCode:503})
+  })
+  it.each(['other-test','other-hash'])('rejects a batch whose private path points to %s',async defect=>{
+    const storagePath=(defect==='other-test'?actorId:testId)+'/'+(defect==='other-hash'?'b'.repeat(64):metadata.sha256)+'/'+batchId+'.pdf'
+    const {access}=fixture({...metadata,storagePath,pages:[{ordinal:1,barcode:null,name:null}],resolutions:[]})
+    await expect(getPaperScanBatch({...access,batchId})).rejects.toMatchObject({statusCode:503})
   })
   it('passes the expected version and maps concurrent-save rejection to409',async()=>{
     const {access,rpc}=fixture(null,{code:'PT409',message:'private database details'})

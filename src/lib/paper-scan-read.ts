@@ -174,16 +174,16 @@ function scanImage(reader: PdfReader, page: PdfDict): PdfStream | null {
       else if (operator === 'cm') {
         if (operands.length !== 6 || !operands.every(v => typeof v === 'number' && Number.isFinite(v))) return null
         const [a, b, c, d, e, f] = operands as number[], [aa, bb, cc, dd, ee, ff] = matrix
-        matrix = [aa*a+cc*b, bb*a+dd*b, aa*c+cc*d, bb*c+dd*d, aa*e+cc*f+ee, bb*e+dd*f+ff]
+        matrix = [aa * a + cc * b, bb * a + dd * b, aa * c + cc * d, bb * c + dd * d, aa * e + cc * f + ee, bb * e + dd * f + ff]
       } else if (operator === 'Do') {
         if (operands.length !== 1 || operands[0] !== resource || ++drawn !== 1 || fillAlpha !== 1) return null
         const [a, b, c, d, e, f] = matrix
         // A full visible page, with axis-aligned edges. Cropped, skewed, masked,
         // transparent, hidden or tiled images are intentionally unsupported.
         if (!((Math.abs(b) < .01 && Math.abs(c) < .01) || (Math.abs(a) < .01 && Math.abs(d) < .01))) return null
-        const xs = [e, a+e, c+e, a+c+e], ys = [f, b+f, d+f, b+d+f]
-        const toleranceX = (x1-x0)*.025, toleranceY = (y1-y0)*.025
-        if (Math.abs(Math.min(...xs)-x0) > toleranceX || Math.abs(Math.max(...xs)-x1) > toleranceX || Math.abs(Math.min(...ys)-y0) > toleranceY || Math.abs(Math.max(...ys)-y1) > toleranceY) return null
+        const xs = [e, a + e, c + e, a + c + e], ys = [f, b + f, d + f, b + d + f]
+        const toleranceX = (x1 - x0) * .025, toleranceY = (y1 - y0) * .025
+        if (Math.abs(Math.min(...xs) - x0) > toleranceX || Math.abs(Math.max(...xs) - x1) > toleranceX || Math.abs(Math.min(...ys) - y0) > toleranceY || Math.abs(Math.max(...ys) - y1) > toleranceY) return null
       } else if (!['ri', 'cs', 'CS', 'scn', 'SCN', 'sc', 'SC', 'g', 'G', 'rg', 'RG', 'k', 'K'].includes(String(operator))) return null
       operands.length = 0
     }

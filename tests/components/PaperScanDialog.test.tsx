@@ -90,10 +90,12 @@ describe('scan retries', () => {
 
 describe('competing booklets', () => {
   it('allows matching a spare to an already assigned student and confirms exclusion', async () => {
-    const conflict = { ...review, booklets: [
-      { ...review.booklets[0], studentId: 'student-1', studentConflict: true },
-      { ...review.booklets[0], booklet: 2, studentId: 'student-1', studentConflict: true },
-    ] }
+    const conflict = {
+      ...review, booklets: [
+        { ...review.booklets[0], studentId: 'student-1', studentConflict: true },
+        { ...review.booklets[0], booklet: 2, studentId: 'student-1', studentConflict: true },
+      ]
+    }
     const fetchMock = vi.fn().mockResolvedValueOnce(response(index)).mockResolvedValueOnce(response(conflict))
       .mockResolvedValueOnce(response({ ...review, version: 2 }))
     vi.stubGlobal('fetch', fetchMock)
