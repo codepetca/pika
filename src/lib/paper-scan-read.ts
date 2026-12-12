@@ -12,6 +12,12 @@ export interface PaperScanImageObservation {
   pixels: PaperScanPixels
   qrCorners: PaperScanQrCorners | null
 }
+export type PaperScanJpegDecoder = (image: {
+  ordinal: number
+  jpeg: Uint8Array
+  width: number
+  height: number
+}) => Promise<Uint8Array | null>
 const MAX_IMAGE_PIXELS = 20_000_000
 const MAX_WORK_PIXELS = 3_000_000
 const MAX_STREAM_BYTES = 64 * 1024 * 1024
@@ -266,19 +272,30 @@ function isGrayProfile(reader: PdfReader, image: PdfStream): boolean {
   }
   return previous === 65535
 }
-async function imagePixels(reader: PdfReader, image: PdfStream): Promise<GrayPixels | null> {
+async function imagePixels(reader: PdfReader, image: PdfStream, ordinal: number, decodeJpeg?: PaperScanJpegDecoder): Promise<GrayPixels | null> {
   const size = dimensions(image)
   if (!size || image.dict.has('SMask') || image.dict.has('Mask') || image.dict.has('ImageMask')) return null
   const filter = dictGetName(image.dict, 'Filter')
   if (filter === 'DCTDecode') {
     if (image.dict.has('Decode')) return null
     const jpeg = parseJPEG(image.data)
-    if (jpeg.width !== size.width || jpeg.height !== size.height || typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null
+    if (jpeg.width !== size.width || jpeg.height !== size.height) return null
+    const scale = Math.min(1, Math.sqrt(MAX_WORK_PIXELS / (size.width * size.height)), 2400 / size.width, 2400 / size.height)
+    const width = Math.max(1, Math.floor(size.width * scale)), height = Math.max(1, Math.floor(size.height * scale))
+    if (decodeJpeg) {
+      const color = dictGetName(image.dict, 'ColorSpace')
+      // External decoders receive only native-approved visible image bytes. Decline
+      // PDF-specific image interpretations that a standalone JPEG cannot reproduce.
+      if (image.dict.has('DecodeParms') || (color !== 'DeviceGray' && color !== 'DeviceRGB') ||
+          jpeg.colorSpace !== `/${color}` || jpeg.bitsPerComponent !== 8 || dictGetNum(image.dict, 'BitsPerComponent') !== 8) return null
+      const data = await decodeJpeg({ ordinal, jpeg: image.data, width, height })
+      return data?.length === width * height ? { width, height, data } : null
+    }
+    if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null
     const bitmap = await createImageBitmap(new Blob([Uint8Array.from(image.data)], { type: 'image/jpeg' }))
     const canvas = document.createElement('canvas')
     try {
-      const scale = Math.min(1, Math.sqrt(MAX_WORK_PIXELS / (size.width * size.height)), 2400 / size.width, 2400 / size.height)
-      canvas.width = Math.max(1, Math.floor(size.width * scale)); canvas.height = Math.max(1, Math.floor(size.height * scale))
+      canvas.width = width; canvas.height = height
       const context = canvas.getContext('2d', { willReadFrequently: true })
       if (!context) return null
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
@@ -417,6 +434,7 @@ export async function readPaperScan(
   file: File,
   onProgress?: (done: number, total: number) => void,
   observeImage?: (image: PaperScanImageObservation) => void | Promise<void>,
+  decodeJpeg?: PaperScanJpegDecoder,
 ): Promise<PaperScanPageRead[]> {
   if (!file || !Number.isFinite(file.size) || file.size < 5 || file.size > PAPER_SCAN_MAX_BYTES) throw new Error('Choose a PDF up to 50 MiB.')
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -443,7 +461,7 @@ export async function readPaperScan(
       // OCR layers use PDF coordinates. Only inspect the actual Phase 1 header fields.
       const header = readHeaderName(text?.runs ?? [])
       if (image) {
-        const pixels = await imagePixels(reader, image)
+        const pixels = await imagePixels(reader, image, index + 1, decodeJpeg)
         if (pixels) {
           const linear = readCode128(pixels), qr = await readCompactPaperQr(pixels)
           if (linear !== 'unresolved' && qr !== 'unresolved' && (!linear || !qr || linear.barcode === qr.barcode)) {

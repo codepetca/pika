@@ -36,3 +36,26 @@ Compare the two suggestions for each question to measure sensitivity to the read
 3. Evaluate any proposed grading change with the same questions and synthetic rubrics. Before enabling paper grade saves, adjudicate physical copier samples, define when to request a transcription or mark decision, and exercise the online return path using those confirmed responses.
 
 Targeted regressions live in `tests/lib/paper-scan-read.test.ts` and `tests/unit/paper-scan-simulation*.test.ts`.
+
+## Java and Python copier pilot
+
+Print the [answer sheets](copier/fixture/blank.pdf) and [writer cards](copier/fixture/writer-cards.pdf) for two volunteers. Follow the [collection instructions](copier/fixture/README.md). The packet uses the rehearsal form and two fictional identities. Keep the six completed sheets together in one shuffled scan. Record the copier settings, and confirm each volunteer’s actual writing and marks against the instructions.
+
+The offline pilot reads the page codes and extracts optical evidence before opening the reference labels. It runs on the original compact layout in this packet. The default development run reads booklet 01. Booklet 02 is available as a separate held-out check after freezing the reader. The synthetic reference includes both correct and intentionally incorrect code. An accurate transcript preserves either kind of answer.
+
+```sh
+pnpm benchmark:paper-copier
+pnpm benchmark:paper-copier --vision
+pnpm --silent benchmark:paper-copier --vision --json > development.json
+pnpm --silent benchmark:paper-copier --set holdout --vision --json > holdout.json
+```
+
+To evaluate a physical run, copy [labels.json](copier/fixture/labels.json) outside the repo and check it against the original pages **before** looking at the reader output. Correct any copying differences in that local copy. If the writers followed the cards exactly, use a copy of the unchanged labels. Record irreconcilable marks separately and leave that run out of any accuracy claim until adjudicated. Add the two arguments below to the same command. Keep external scans, corrected labels and result JSON local.
+
+```sh
+pnpm --silent benchmark:paper-copier --vision --json --scan /path/to/pilot.pdf --labels /path/to/verified-labels.json > copier-development.json
+```
+
+Read the intake exceptions first. Then check how many single marks the shadow policy would accept, how many of those disagree with the observed marks, and how many items would reach a teacher. A faithfully read incorrect student answer counts as a successful reading. The two writing passes retain their exact candidates for comparison. All written answers currently need confirmation. These local counts describe a proposed review workflow; the teacher upload still performs intake only.
+
+Keep the physical development and held-out results separate when comparing reader changes. Record each tested revision with its input digests. Use the same scan and labels to compare how many wrong readings escape review and how much work the teacher would do. When evaluating grading later, preserve a teacher-adjudicated mark separately from the transcription. The copier benchmark makes zero model calls and saves zero grades.
