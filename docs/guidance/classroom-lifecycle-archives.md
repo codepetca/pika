@@ -149,7 +149,9 @@ managed storage cleanup must finish. This also covers uploaded files awaiting fi
 Batch removal revokes teacher access through Tests and queues the complete PDF for deletion.
 Before a classroom pilot, verify managed storage enforcement and the approved cleanup worker
 in the target environment. The student purge impact screen reports pending scan removal.
-Whole-classroom purge includes the scan files in its existing fenced storage deletion.
+Automatic removed-student cleanup leaves affected jobs pending and preserves their retry
+budget while a mixed packet remains. Whole-classroom purge includes the scan files in
+its existing fenced storage deletion.
 See [managed storage operations](managed-storage-rollout.md).
 
 Shared account tables are not classroom-owned and must not be restored from an archive. Actor

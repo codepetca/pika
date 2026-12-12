@@ -258,7 +258,7 @@ export function PaperScanDialog({ testId, title, onClose }: Props) {
     </div>
   </ContentDialog>
     <ConfirmDialog isOpen={confirmRemoval} title="Remove scan batch?"
-      description="This revokes access to the scan and removes its review decisions. The PDF is queued for physical deletion."
+      description="This removes the scan from Tests and deletes its review decisions. Pika queues the PDF for deletion."
       confirmLabel="Remove batch" confirmVariant="danger" isCancelDisabled={busy} isConfirmDisabled={busy}
       errorMessage={error || undefined} onCancel={() => { setConfirmRemoval(false); setError('') }} onConfirm={removeBatch} />
     <ConfirmDialog isOpen={discardBooklet !== null} title="Exclude this booklet?"

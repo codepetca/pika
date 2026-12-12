@@ -14292,6 +14292,14 @@ export type Database = {
         Args: { p_classroom_id: string; p_student_id: string }
         Returns: Json
       }
+      resolve_removed_student_cleanup_attempt_limit_v1: {
+        Args: {
+          p_job_id: string
+          p_lease_token: string
+          p_max_attempts: number
+        }
+        Returns: string
+      }
       respond_to_survey_for_member_v1: {
         Args: {
           p_actor_id: string

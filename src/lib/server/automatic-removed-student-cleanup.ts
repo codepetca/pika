@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
 import { getServiceRoleClient } from '@/lib/supabase'
-import { isLiveStudentCleanupEnabled, liveStudentCleanup } from '@/lib/server/live-student-cleanup'
-import type { StudentProviderScope } from '@/lib/server/student-provider-cleanup'
+import { isLiveStudentCleanupEnabled, liveStudentCleanup, PaperScanCleanupPendingError } from '@/lib/server/live-student-cleanup'
+import { StudentProviderCleanupError, type StudentProviderScope } from '@/lib/server/student-provider-cleanup'
 
 const claimSchema = z.object({
   job_id: z.string().uuid(),
@@ -99,8 +99,16 @@ export async function runAutomaticRemovedStudentCleanup(input: {
     const scope = { operationId: job.operation_id, teacherId: job.teacher_id,
       classroomId: job.classroom_id, studentId: job.student_id, generationId: job.generation_id }
     try {
-      if (job.attempt_count >= maxAttempts)
-        throw new ApiError(409, 'Automatic cleanup attempt limit reached')
+      if (job.attempt_count >= maxAttempts) {
+        const result = await client.rpc('resolve_removed_student_cleanup_attempt_limit_v1', {
+          p_job_id: job.job_id, p_lease_token: leaseToken, p_max_attempts: maxAttempts,
+        })
+        if (result.error || !['paper_scan_wait', 'quarantined'].includes(String(result.data))) {
+          metrics.retry_recording_failed += 1
+        } else if (result.data === 'paper_scan_wait') metrics.pending += 1
+        else { metrics.failed += 1; metrics.quarantined += 1 }
+        continue
+      }
       if (await hasUnresolvedRepoLightSubjects(scope, client)) {
         if (!await release(client, { jobId: job.job_id, leaseToken, completed: false,
           errorCode: 'repolight_manual_confirmation_required' })) metrics.retry_recording_failed += 1
@@ -121,6 +129,13 @@ export async function runAutomaticRemovedStudentCleanup(input: {
       else if (completed) metrics.completed += 1
       else metrics.pending += 1
     } catch (error) {
+      if (error instanceof PaperScanCleanupPendingError
+        || (error instanceof StudentProviderCleanupError && error.code === 'paper_scan_wait')) {
+        if (!await release(client, { jobId: job.job_id, leaseToken, completed: false,
+          errorCode: 'paper_scan_cleanup_pending' })) metrics.retry_recording_failed += 1
+        else metrics.pending += 1
+        continue
+      }
       if (error instanceof RepoLightManualCleanupRequiredError) {
         if (!await release(client, { jobId: job.job_id, leaseToken, completed: false, errorCode: 'repolight_manual_confirmation_required' })) metrics.retry_recording_failed += 1
         else metrics.pending += 1

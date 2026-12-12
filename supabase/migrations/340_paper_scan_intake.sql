@@ -76,6 +76,126 @@ language sql stable security definer set search_path='' as $$
      and o.storage_bucket='paper-test-scans' and o.status<>'deleted')
 $$;
 
+-- Existing queue gates and lease/identity retention remain unchanged. Known
+-- scan holds are excluded before a claim can charge the attempt budget.
+create or replace function public.claim_removed_student_cleanup_job(p_lease_token uuid)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare v_job private.removed_student_cleanup_jobs;
+begin
+  if p_lease_token is null then
+    raise exception using errcode='22023',message='removed_student_cleanup_lease_required';
+  end if;
+  perform 1 from private.student_provider_cleanup_settings
+    where singleton and automatic_enabled and enabled and live_enabled for share;
+  if not found then
+    raise exception using errcode='55000',message='removed_student_cleanup_disabled';
+  end if;
+  perform 1 from private.removed_student_academic_settings
+    where singleton and enabled for share;
+  if not found then
+    raise exception using errcode='55000',message='removed_student_cleanup_academic_disabled';
+  end if;
+  perform 1 from public.managed_storage_settings
+    where singleton and mode='enforced' for share;
+  if not found then
+    raise exception using errcode='55000',message='removed_student_cleanup_storage_not_enforced';
+  end if;
+  select * into v_job from private.removed_student_cleanup_jobs job
+  where ((job.status in ('queued','retry_wait') and job.next_attempt_at<=clock_timestamp())
+     or (job.status='processing' and job.lease_expires_at<=clock_timestamp()))
+    and not private.paper_scan_blocks_student_purge_v1(job.classroom_id)
+  order by job.next_attempt_at,job.created_at,job.id
+  for update skip locked limit 1;
+  if not found then return null; end if;
+  update private.removed_student_cleanup_jobs set
+    status='processing',lease_token=p_lease_token,
+    lease_expires_at=clock_timestamp()+interval '2 minutes',
+    attempt_count=attempt_count+1,updated_at=clock_timestamp()
+  where id=v_job.id returning * into v_job;
+  return jsonb_build_object(
+    'job_id',v_job.id,'operation_id',v_job.operation_id,
+    'teacher_id',v_job.teacher_id,'classroom_id',v_job.classroom_id,
+    'student_id',v_job.student_id,'generation_id',v_job.generation_id,
+    'attempt_count',v_job.attempt_count);
+end;
+$$;
+
+create or replace function public.release_removed_student_cleanup_job(
+  p_job_id uuid,p_lease_token uuid,p_completed boolean,
+  p_error_code text default null,p_retry_delay_seconds integer default 300)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare v_job private.removed_student_cleanup_jobs;
+begin
+  if p_job_id is null or p_lease_token is null or p_completed is null
+    or (p_error_code is not null and p_error_code !~ '^[a-z0-9_]{1,64}$')
+    or p_retry_delay_seconds<30 or p_retry_delay_seconds>3600 then
+    raise exception using errcode='22023',message='removed_student_cleanup_release_invalid';
+  end if;
+  select * into v_job from private.removed_student_cleanup_jobs
+    where id=p_job_id for update;
+  if not found or v_job.status<>'processing' or v_job.lease_token<>p_lease_token
+    or v_job.lease_expires_at<=clock_timestamp() then
+    raise exception using errcode='40001',message='removed_student_cleanup_lease_stale';
+  end if;
+  if p_completed then
+    update private.removed_student_cleanup_jobs set
+      status='completed',teacher_id=null,classroom_id=null,student_id=null,generation_id=null,lease_token=null,
+      lease_expires_at=null,last_error_code=null,completed_at=clock_timestamp(),quarantined_at=null,
+      updated_at=clock_timestamp() where id=p_job_id;
+  elsif p_error_code='paper_scan_cleanup_pending' then
+    -- A failed reserve never reached provider transport. Keep the stable job
+    -- and exact lease check, but refund this scan-blocked claim's budget debit.
+    update private.removed_student_cleanup_jobs set
+      status='retry_wait',lease_token=null,lease_expires_at=null,quarantined_at=null,
+      attempt_count=greatest(attempt_count-1,0),last_error_code=p_error_code,
+      next_attempt_at=clock_timestamp()+make_interval(secs=>p_retry_delay_seconds),
+      updated_at=clock_timestamp() where id=p_job_id;
+  elsif p_error_code='cleanup_quarantined' then
+    update private.removed_student_cleanup_jobs set
+      status='quarantined',lease_token=null,lease_expires_at=null,
+      last_error_code=p_error_code,quarantined_at=clock_timestamp(),updated_at=clock_timestamp()
+    where id=p_job_id;
+  else
+    update private.removed_student_cleanup_jobs set
+      status='retry_wait',lease_token=null,lease_expires_at=null,quarantined_at=null,
+      last_error_code=coalesce(p_error_code,'cleanup_pending'),
+      next_attempt_at=clock_timestamp()+make_interval(secs=>p_retry_delay_seconds),
+      updated_at=clock_timestamp() where id=p_job_id;
+  end if;
+  return true;
+end;
+$$;
+
+-- Ordinary claims add no round trip. Only the worker's exhausted-attempt
+-- boundary uses this atomic decision: a concurrent scan is a refunded wait,
+-- while an unblocked exhausted job keeps the existing terminal quarantine.
+create function public.resolve_removed_student_cleanup_attempt_limit_v1(
+ p_job_id uuid,p_lease_token uuid,p_max_attempts integer
+) returns text language plpgsql security definer set search_path='' as $$
+declare v_classroom_id uuid; v_job private.removed_student_cleanup_jobs;
+begin
+ if p_job_id is null or p_lease_token is null or p_max_attempts is null or p_max_attempts not between 1 and 100000 then
+   raise exception using errcode='22023',message='removed_student_cleanup_attempt_limit_invalid'; end if;
+ select classroom_id into v_classroom_id from private.removed_student_cleanup_jobs where id=p_job_id;
+ -- Match scan intake's classroom serialization before taking the queue row.
+ perform 1 from public.classrooms where id=v_classroom_id for update;
+ select * into v_job from private.removed_student_cleanup_jobs where id=p_job_id for update;
+ if not found or v_job.status<>'processing' or v_job.lease_token<>p_lease_token
+   or v_job.lease_expires_at<=clock_timestamp() or v_job.classroom_id is distinct from v_classroom_id then
+   raise exception using errcode='40001',message='removed_student_cleanup_lease_stale'; end if;
+ if v_job.attempt_count<p_max_attempts then
+   raise exception using errcode='22023',message='removed_student_cleanup_attempt_limit_not_reached'; end if;
+ if private.paper_scan_blocks_student_purge_v1(v_job.classroom_id) then
+   perform public.release_removed_student_cleanup_job(p_job_id,p_lease_token,false,'paper_scan_cleanup_pending',240);
+   return 'paper_scan_wait';
+ end if;
+ perform public.release_removed_student_cleanup_job(p_job_id,p_lease_token,false,'cleanup_quarantined',240);
+ return 'quarantined';
+end;
+$$;
+revoke all on function public.resolve_removed_student_cleanup_attempt_limit_v1(uuid,uuid,integer) from public,anon,authenticated;
+grant execute on function public.resolve_removed_student_cleanup_attempt_limit_v1(uuid,uuid,integer) to service_role;
+
 -- Preserve every existing ownership, provider, attendance and rollout decision,
 -- including the293 cleanup-admission projection. Add the shared-packet hold only
 -- after the current prerequisite computation would otherwise permit progress.

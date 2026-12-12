@@ -332,3 +332,138 @@ begin
  assert exists(select 1 from public.users where id=actor);
 end $$;
 rollback;
+
+-- Genuine automatic removal queue integration, entirely rolled back. No live
+-- provider transport: only local reservation/lease RPCs and synthetic metadata.
+begin;
+set local statement_timeout='30s';
+set local storage.allow_delete_query='true';
+do $$ begin
+ assert not exists(select 1 from vault.decrypted_secrets where name in
+   ('pika_removed_student_cleanup_worker_url','pika_removed_student_cleanup_worker_secret')),
+   'Automatic cleanup fixture requires no worker transport secrets';
+ assert not has_function_privilege('anon','public.resolve_removed_student_cleanup_attempt_limit_v1(uuid,uuid,integer)','execute');
+ assert not has_function_privilege('authenticated','public.resolve_removed_student_cleanup_attempt_limit_v1(uuid,uuid,integer)','execute');
+end $$;
+insert into public.users(id,email,role,workos_user_id) values
+ ('ab370000-0000-4000-8000-000000000001','scan-auto-owner@example.invalid','teacher','user_scan_auto_owner'),
+ ('ab370000-0000-4000-8000-000000000002','scan-auto-student@example.invalid','student','user_scan_auto_student');
+insert into public.student_profiles(user_id,first_name,last_name) values('ab370000-0000-4000-8000-000000000002','Synthetic','Removal');
+insert into public.classrooms(id,teacher_id,title,class_code) values
+ ('ab370000-0000-4000-8000-000000000010','ab370000-0000-4000-8000-000000000001','Automatic paper hold','PSAUTO340');
+insert into public.classroom_roster(id,classroom_id,email) values
+ ('ab370000-0000-4000-8000-000000000020','ab370000-0000-4000-8000-000000000010','scan-auto-student@example.invalid');
+update private.student_provider_cleanup_settings set enabled=true,live_enabled=true,automatic_enabled=true,
+ eligible_after=clock_timestamp()-interval '1 second',pal_origin='https://pal.example.invalid',
+ pal_integration_id='ab370000-0000-4000-8000-000000000040',bara_origin='https://bara.example.invalid',installation_ref='scan_auto_fixture' where singleton;
+update private.removed_student_academic_settings set enabled=true where singleton;
+update public.managed_storage_settings set mode='enforced',activated_at=clock_timestamp(),
+ readiness_verified_at=clock_timestamp(),readiness_digest=repeat('e',64) where singleton;
+insert into public.classroom_enrollments(id,classroom_id,student_id,created_at) values
+ ('ab370000-0000-4000-8000-000000000030','ab370000-0000-4000-8000-000000000010','ab370000-0000-4000-8000-000000000002',clock_timestamp());
+insert into public.attendance_roster_mappings(classroom_id) values('ab370000-0000-4000-8000-000000000010');
+insert into public.attendance_principal_mappings(user_id) values('ab370000-0000-4000-8000-000000000001');
+insert into public.attendance_participant_mappings(classroom_id,student_id) values
+ ('ab370000-0000-4000-8000-000000000010','ab370000-0000-4000-8000-000000000002');
+insert into public.tests(id,classroom_id,title,created_by,status,documents) values
+ ('ab370000-0000-4000-8000-000000000050','ab370000-0000-4000-8000-000000000010','Automatic hold scan','ab370000-0000-4000-8000-000000000001','closed','[]');
+insert into private.paper_test_forms(form_code,test_id,copies,source,question_rows,answer_pages) values
+ ('AUTOSCAN0001','ab370000-0000-4000-8000-000000000050',1,'{}','{}','[{"page":1,"regions":[]}]');
+create function pg_temp.add_automatic_scan_hold(p_digest text) returns uuid language plpgsql as $$
+declare r jsonb; batch jsonb;
+begin
+ r:=public.paper_scan_intake_v1('ab370000-0000-4000-8000-000000000001','existing','ab370000-0000-4000-8000-000000000050','prepare',jsonb_build_object('sha256',p_digest,'byteSize',100));
+ insert into storage.objects(bucket_id,name,metadata) values('paper-test-scans',r->>'path','{"mimetype":"application/pdf","size":100}');
+ batch:=public.paper_scan_intake_v1('ab370000-0000-4000-8000-000000000001','existing','ab370000-0000-4000-8000-000000000050','save',jsonb_build_object('sha256',p_digest,'storagePath',r->>'path','pages','[{"ordinal":1,"barcode":null,"name":null}]'::jsonb));
+ return (batch->>'id')::uuid;
+end $$;
+do $$ begin
+ perform public.remove_classroom_students_preserving_data('ab370000-0000-4000-8000-000000000001',
+   'ab370000-0000-4000-8000-000000000010',array['ab370000-0000-4000-8000-000000000020'::uuid]);
+ assert exists(select 1 from private.removed_student_cleanup_jobs where generation_id='ab370000-0000-4000-8000-000000000030'
+   and status='queued' and attempt_count=0), 'Real removal must enqueue the exact eligible generation';
+end $$;
+create temporary table automatic_scan_job_identity on commit drop as select id,operation_id
+ from private.removed_student_cleanup_jobs where generation_id='ab370000-0000-4000-8000-000000000030';
+-- A scan arrives after claim, immediately before automatic reserve. The real
+-- fence rejects reserve, and the lease-checked hold release refunds its debit.
+do $$
+declare job jsonb; batch_id uuid; i integer; token uuid:=gen_random_uuid();
+begin
+ job:=public.claim_removed_student_cleanup_job(token);
+ assert job->>'attempt_count'='1';
+ batch_id:=pg_temp.add_automatic_scan_hold(repeat('a',64));
+ begin
+   perform public.reserve_automatic_live_student_cleanup_v1((job->>'operation_id')::uuid,(job->>'teacher_id')::uuid,
+     (job->>'classroom_id')::uuid,(job->>'student_id')::uuid,(job->>'generation_id')::uuid);
+   raise exception 'Automatic reserve bypassed concurrent paper scan';
+ exception when sqlstate '55000' then assert sqlerrm='paper_scan_packets_require_removal_before_student_purge'; end;
+ assert not exists(select 1 from private.student_provider_cleanup_bindings where operation_id=(job->>'operation_id')::uuid);
+ assert not exists(select 1 from public.student_purge_operations where id=(job->>'operation_id')::uuid);
+ assert public.release_removed_student_cleanup_job((job->>'job_id')::uuid,token,false,'paper_scan_cleanup_pending',240);
+ update private.removed_student_cleanup_jobs set next_attempt_at=clock_timestamp()-interval '1 second' where id=(job->>'job_id')::uuid;
+ for i in 1..400 loop
+   assert public.claim_removed_student_cleanup_job(gen_random_uuid()) is null;
+ end loop;
+ assert exists(select 1 from private.removed_student_cleanup_jobs where id=(job->>'job_id')::uuid
+   and operation_id=(job->>'operation_id')::uuid and status='retry_wait' and attempt_count=0
+   and last_error_code='paper_scan_cleanup_pending' and quarantined_at is null);
+ perform public.paper_scan_intake_v1((job->>'teacher_id')::uuid,'existing','ab370000-0000-4000-8000-000000000050','delete',jsonb_build_object('batchId',batch_id));
+end $$;
+set constraints private.paper_scan_deleted immediate;
+do $$
+declare item public.managed_storage_objects; token uuid:=gen_random_uuid(); i integer;
+begin
+ -- Removing the batch alone is insufficient while its PDF awaits cleanup.
+ for i in 1..100 loop assert public.claim_removed_student_cleanup_job(gen_random_uuid()) is null; end loop;
+ for item in select * from public.claim_managed_storage_cleanup(token,25,120) where storage_bucket='paper-test-scans' loop
+   delete from storage.objects where bucket_id=item.storage_bucket and name=item.storage_path;
+   assert public.complete_managed_storage_cleanup(item.id,token);
+ end loop;
+end $$;
+-- At the maximum-attempt boundary, the atomic decision must observe a scan
+-- arriving after claim, refund the debit, and retain a recoverable same-job wait.
+do $$
+declare job jsonb; batch_id uuid; token uuid:=gen_random_uuid(); i integer;
+begin
+ job:=public.claim_removed_student_cleanup_job(token);
+ assert job->>'attempt_count'='1';
+ batch_id:=pg_temp.add_automatic_scan_hold(repeat('b',64));
+ assert public.resolve_removed_student_cleanup_attempt_limit_v1((job->>'job_id')::uuid,token,1)='paper_scan_wait';
+ assert exists(select 1 from private.removed_student_cleanup_jobs where id=(job->>'job_id')::uuid
+   and status='retry_wait' and attempt_count=0 and quarantined_at is null);
+ begin
+   perform public.release_removed_student_cleanup_job((job->>'job_id')::uuid,token,false,'paper_scan_cleanup_pending',240);
+   raise exception 'A stale hold release refunded twice';
+ exception when serialization_failure then null; end;
+ update private.removed_student_cleanup_jobs set next_attempt_at=clock_timestamp()-interval '1 second' where id=(job->>'job_id')::uuid;
+ for i in 1..400 loop assert public.claim_removed_student_cleanup_job(gen_random_uuid()) is null; end loop;
+ perform public.paper_scan_intake_v1((job->>'teacher_id')::uuid,'existing','ab370000-0000-4000-8000-000000000050','delete',jsonb_build_object('batchId',batch_id));
+end $$;
+set constraints private.paper_scan_deleted immediate;
+do $$
+declare item public.managed_storage_objects; job jsonb; binding jsonb; token uuid:=gen_random_uuid(); i integer;
+begin
+ for i in 1..100 loop assert public.claim_removed_student_cleanup_job(gen_random_uuid()) is null; end loop;
+ for item in select * from public.claim_managed_storage_cleanup(token,25,120) where storage_bucket='paper-test-scans' loop
+   delete from storage.objects where bucket_id=item.storage_bucket and name=item.storage_path;
+   assert public.complete_managed_storage_cleanup(item.id,token);
+ end loop;
+ job:=public.claim_removed_student_cleanup_job(token);
+ assert job->>'attempt_count'='1';
+ assert (job->>'job_id')::uuid=(select id from automatic_scan_job_identity);
+ assert (job->>'operation_id')::uuid=(select operation_id from automatic_scan_job_identity);
+ assert job->>'generation_id'='ab370000-0000-4000-8000-000000000030';
+ binding:=public.reserve_automatic_live_student_cleanup_v1((job->>'operation_id')::uuid,(job->>'teacher_id')::uuid,
+   (job->>'classroom_id')::uuid,(job->>'student_id')::uuid,(job->>'generation_id')::uuid);
+ assert binding->>'operation_id'=job->>'operation_id' and binding->>'pal_schema_version'='2';
+ assert binding->'pal_receipt'='null'::jsonb and binding->'bara_receipt'='null'::jsonb;
+ assert exists(select 1 from public.student_purge_fences where operation_id=(job->>'operation_id')::uuid);
+ assert exists(select 1 from private.removed_student_cleanup_jobs where id=(job->>'job_id')::uuid
+   and status='processing' and attempt_count=1 and quarantined_at is null);
+ -- Once unblocked, the original exhausted-attempt policy remains terminal.
+ assert public.resolve_removed_student_cleanup_attempt_limit_v1((job->>'job_id')::uuid,token,1)='quarantined';
+ assert exists(select 1 from private.removed_student_cleanup_jobs where id=(job->>'job_id')::uuid
+   and status='quarantined' and attempt_count=1 and quarantined_at is not null);
+end $$;
+rollback;

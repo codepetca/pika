@@ -47,7 +47,7 @@ describe('scan review safety', () => {
     render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: /3 pages/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Remove batch' }))
-    expect(await screen.findByText('This revokes access to the scan and removes its review decisions. The PDF is queued for physical deletion.')).toBeInTheDocument()
+    expect(await screen.findByText('This removes the scan from Tests and deletes its review decisions. Pika queues the PDF for deletion.')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const confirmation = screen.getByRole('dialog', { name: 'Remove scan batch?' })
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove batch' }))
