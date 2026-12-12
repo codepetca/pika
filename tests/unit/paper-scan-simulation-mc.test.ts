@@ -25,6 +25,8 @@ describe('offline ICS3C bubble evaluation', () => {
     expect(read.readings.slice(0, 4).map(({ state, selectedOption }) => [state, selectedOption])).toEqual([
       ['single', 1], ['multiple', null], ['blank', null], ['uncertain', null],
     ])
+    expect(read.readings[1].markedOptions).toEqual([0, 1])
+    expect(read.readings[1].darkness).toHaveLength(4)
     expect(read.readings).toHaveLength(45)
   })
 

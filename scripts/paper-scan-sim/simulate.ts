@@ -19,6 +19,7 @@ interface Answer {
   question: number
   observable: 'filled' | 'blank' | 'double' | 'light' | 'erased'
   intended: string | null
+  additional_mark: string | null
 }
 interface Truth {
   shuffle_order: { booklet: string; page: number }[]
@@ -59,22 +60,28 @@ export async function simulate(vision: boolean) {
     const observation = optical.get(Number(booklet.split('-')[1]))
     const readings = observation?.readings ?? []
     if (observation?.alignment !== 'verified' || readings.length !== key.multiple_choice.length) failures.push(`${booklet}: incomplete MC registration`)
-    let correctAgainstTestKey = 0
+    let correctAgainstTestKey = 0, safeSinglesCorrectAgainstTestKey = 0
     const rows = readings.map((r, i) => {
       const expected = key.multiple_choice[i]
       const letter = r.selectedOption === null ? null : 'ABCD'[r.selectedOption]
       if (r.question !== expected.question) failures.push(`${booklet}/${i+1}: wrong row`)
-      if (letter !== null && letter === 'ABCD'[r.question % 4]) correctAgainstTestKey++
+      if (letter !== null && letter === 'ABCD'[r.question % 4]) {
+        correctAgainstTestKey++
+        if (expected.observable !== 'erased' && expected.observable !== 'double') safeSinglesCorrectAgainstTestKey++
+      }
       const shouldReview = expected.observable === 'erased' || expected.observable === 'double'
-      const correct = shouldReview ? r.selectedOption === null && r.state !== 'blank'
+      const expectedDouble = [expected.intended, expected.additional_mark].sort().join(',')
+      const detectedDouble = r.markedOptions.map(option => 'ABCD'[option]).sort().join(',')
+      const correct = expected.observable === 'double' ? r.state === 'multiple' && detectedDouble === expectedDouble
+        : expected.observable === 'erased' ? r.selectedOption === null && r.state !== 'blank'
         : expected.observable === 'blank' ? r.state === 'blank' : r.state === 'single' && letter === expected.intended
       // Track known erasures separately. A missing, ambiguous or new confidently-wrong single still fails.
       if (!correct && !(expected.observable === 'erased' && r.state === 'single' && letter === expected.intended)) {
         failures.push(`${booklet}/${r.question}: ${r.state} ${letter ?? ''}; expected ${expected.observable}`)
       }
-      return { question: r.question, state: r.state, selection: letter, expectedState: expected.observable, unsafeSingle: shouldReview && r.selectedOption !== null }
+      return { question: r.question, state: r.state, selection: letter, markedOptions: r.markedOptions.map(option => 'ABCD'[option]), darkness: r.darkness, expectedState: expected.observable, unsafeSingle: shouldReview && r.selectedOption !== null }
     })
-    return { booklet, alignment: observation?.alignment ?? 'unsupported', correctAgainstTestKey, rows }
+    return { booklet, alignment: observation?.alignment ?? 'unsupported', correctAgainstTestKey, safeSinglesCorrectAgainstTestKey, rows }
   })
   const writing = variants.map(crop => {
     const [book, q, style, processing = 'raw'] = crop.id.split('/')
@@ -82,15 +89,15 @@ export async function simulate(vision: boolean) {
     const candidate = transcribeLines(lines, crop.widthInPoints)
     const expected = truth.booklets[displayCode(Number(book))].written[q].transcription
     return { booklet: displayCode(Number(book)), question: Number(q), style, processing, candidate, expected,
-      exact: style === 'blank' ? candidate === '' : candidate === expected,
+      exact: style === 'blank' || style === 'ruled-blank' ? candidate === '' : candidate === expected,
       disposition: candidate ? 'confirm-transcription' : 'inspect-unreadable-or-blank' }
   })
   if (vision && writing.length !== 12 * WRITING_CASES.length) failures.push('Missing handwriting observations')
-  if (writing.some(w => w.style === 'blank' && w.candidate)) failures.push('OCR hallucinated an answer on a blank crop')
+  if (writing.some(w => (w.style === 'blank' || w.style === 'ruled-blank') && w.candidate)) failures.push('OCR hallucinated an answer on a blank crop')
   let syntaxMatch: boolean[] = []
   if (vision) {
     const proc = spawnSync('python3', [resolve(directory, 'python-equivalence.py')], {
-      input: JSON.stringify(writing.map(w => [w.candidate, w.style === 'blank' ? '' : w.expected])),
+      input: JSON.stringify(writing.map(w => [w.candidate, w.style === 'blank' || w.style === 'ruled-blank' ? '' : w.expected])),
       encoding: 'utf8', timeout: 10_000,
     })
     if (proc.error || proc.status !== 0) throw new Error('Python 3 syntax comparison failed.')
@@ -110,7 +117,7 @@ async function main() {
     console.log(`Intake: ${run.intake.pageCount} pages, ${run.intake.booklets.length} booklets, ${run.intake.unassigned.length} unidentified pages, ${run.intake.booklets.filter(b => b.needsStudent).length} student matches to review.`)
     for (const book of run.multipleChoice) {
       const count = (state: string) => book.rows.filter(r => r.state === state).length
-      console.log(`${book.booklet} simulated MC: ${book.correctAgainstTestKey} keyed choices, ${count('single')} apparent single, ${count('blank')} blank, ${count('multiple')} multiple, ${count('uncertain')} uncertain, ${book.rows.filter(r => r.unsafeSingle).length} unsafe single.`)
+      console.log(`${book.booklet} simulated MC: ${book.correctAgainstTestKey} apparent keyed choices (${book.safeSinglesCorrectAgainstTestKey} excluding known unsafe erasures), ${count('single')} apparent single, ${count('blank')} blank, ${count('multiple')} multiple, ${count('uncertain')} uncertain, ${book.rows.filter(r => r.unsafeSingle).length} unsafe single.`)
     }
     if (run.writing.length) for (const style of WRITING_CASES) {
       for (const processing of ['raw', 'contrast']) {

@@ -8,6 +8,7 @@ export type BubbleReading = {
   question: number
   state: 'single' | 'multiple' | 'blank' | 'uncertain'
   selectedOption: number | null
+  markedOptions: number[]
   darkness: number[]
 }
 export type MultipleChoiceRead = { alignment: 'verified' | 'unsupported'; readings: BubbleReading[] }
@@ -78,7 +79,7 @@ export function readIcs3cMultipleChoice(image: GrayImage, transform: TemplateTra
     const strong = darkness.flatMap((v, i) => v >= 0.18 ? [i] : [])
     const faint = darkness.some(v => v >= 0.025 && v < 0.18)
     const state = strong.length > 1 ? 'multiple' : faint ? 'uncertain' : strong.length === 1 ? 'single' : 'blank'
-    readings.push({ question, state, selectedOption: state === 'single' ? strong[0] : null, darkness })
+    readings.push({ question, state, selectedOption: state === 'single' ? strong[0] : null, markedOptions: strong, darkness })
   }
   return { alignment: 'verified', readings }
 }

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 
 interface Raster { width: number; height: number; data: Uint8Array }
-export const WRITING_CASES = ['original', 'light-pencil', 'crossed-line', 'blank'] as const
+export const WRITING_CASES = ['original', 'light-pencil', 'crossed-line', 'blank', 'ruled-blank'] as const
 export type WritingCase = (typeof WRITING_CASES)[number]
 export type HandwritingCrop = { id: string; width: number; height: number; pixels: Buffer; widthInPoints: number }
 export interface VisionLine { text: string; x: number; top: number; confidence: number }
@@ -18,7 +18,19 @@ export function writingCrop(pixels: Raster, booklet: number, question: number, s
   const x0 = Math.round(left * sx), y0 = Math.round(top * sy)
   const width = Math.round(right * sx) - x0, height = Math.round(bottom * sy) - y0
   const data = Buffer.alloc(width * height, 255)
-  if (style !== 'blank') {
+  if (style === 'ruled-blank') {
+    // This fixed synthetic fixture has no writing in the right-hand strip
+    // x=490..550 points of each response region. Reflect it across each row
+    // to preserve printed rules and scanner texture without copying responses.
+    const stripStart = Math.round(490 * sx), stripEnd = Math.round(550 * sx)
+    const stripWidth = stripEnd - stripStart
+    if (stripWidth < 2 || stripEnd > pixels.width) throw new Error('Unsupported ruled-blank raster')
+    for (let row = 0; row < height; row++) for (let x = 0; x < width; x++) {
+      const phase = x % (2 * stripWidth)
+      const offset = phase < stripWidth ? phase : 2 * stripWidth - phase - 1
+      data[row * width + x] = pixels.data[(y0 + row) * pixels.width + stripStart + offset]
+    }
+  } else if (style !== 'blank') {
     for (let row = 0; row < height; row++) {
       const start = (y0 + row) * pixels.width + x0
       data.set(pixels.data.subarray(start, start + width), row * width)

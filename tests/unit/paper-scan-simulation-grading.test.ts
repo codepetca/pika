@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gradeSynthetic } from '../../scripts/paper-scan-sim/grade-synthetic'
 
@@ -31,13 +32,17 @@ describe('synthetic paper grading calibration', () => {
   })
 
   it('grades only observed original OCR text and abstains on missing crops', async () => {
-    simulate.mockResolvedValueOnce({ failures: [], writing: [
+    simulate.mockResolvedValueOnce({ failures: [], fixtureSha256: 'synthetic-pdf-hash', writing: [
       { booklet: '7MP4-01', question: 46, style: 'original', processing: 'raw', candidate: 'retum n * 2' },
       { booklet: '7MP4-01', question: 47, style: 'original', processing: 'raw', candidate: '' },
       { booklet: '7MP4-02', question: 48, style: 'blank', processing: 'raw', candidate: 'DO_NOT_SEND' },
     ] })
     const result = await gradeSynthetic('ocr')
     expect(fetch).toHaveBeenCalledTimes(1)
+    expect(result[0]).toMatchObject({
+      candidate: 'retum n * 2', candidateSha256: createHash('sha256').update('retum n * 2').digest('hex'),
+      inputFixtureSha256: 'synthetic-pdf-hash', provenance: { promptVersion: expect.any(String), providerRequestCount: 1 },
+    })
     const payload = String(vi.mocked(fetch).mock.calls[0][1]?.body)
     expect(payload).toContain('retum n * 2')
     expect(payload).not.toContain('DO_NOT_SEND')

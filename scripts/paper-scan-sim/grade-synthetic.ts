@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { release } from 'node:os'
+import type { TestGradingProvenance } from '@/lib/grading/contracts'
 import { pathToFileURL } from 'node:url'
 import { suggestTestOpenResponseGrade, TestAiGradingError } from '@/lib/ai-test-grading'
 import { buildAiSanitizationContext } from '@/lib/ai-sanitization'
@@ -17,7 +19,7 @@ const rubrics = {
 } as const
 
 type Result = { submission: string; question: number; maxPoints: number } & (
-  | { status: 'suggestion'; score: number; comment: string; provider: string; model: string }
+  | { status: 'suggestion'; score: number; comment: string; provider: string; model: string; provenance: TestGradingProvenance; candidate: string; candidateSha256: string; inputFixtureSha256: string }
   | { status: 'error' | 'not_attempted'; reason: string }
 )
 
@@ -31,10 +33,12 @@ export async function gradeSynthetic(source: 'reference' | 'ocr', style: Writing
   const roster = booklets.map(book => ({ firstName: fixture.booklets[book].identity.first, lastName: fixture.booklets[book].identity.last }))
   const sanitizationContext = buildAiSanitizationContext(roster)
   const texts = new Map<string, string>()
+  let inputFixtureSha256 = FIXTURE_HASH
   if (source === 'ocr') {
     const { simulate } = await import('./simulate')
     const run = await simulate(true)
     if (run.failures.length) throw new Error('Scan evidence failed validation; no OCR candidates will be graded.')
+    inputFixtureSha256 = run.fixtureSha256
     for (const reading of run.writing) {
       if (reading.style === style && reading.processing === processing) texts.set(reading.booklet + '/' + reading.question, reading.candidate)
     }
@@ -64,7 +68,8 @@ export async function gradeSynthetic(source: 'reference' | 'ocr', style: Writing
         responseMonospace: true, promptProfile: 'manual', sanitizationContext,
       })
       results.push({ ...base, status: 'suggestion', score: suggestion.score, comment: suggestion.feedback,
-        provider: suggestion.provenance.provider, model: suggestion.model })
+        provider: suggestion.provenance.provider, model: suggestion.model, provenance: suggestion.provenance,
+        candidate: responseText, candidateSha256: createHash('sha256').update(responseText).digest('hex'), inputFixtureSha256 })
     } catch (error) {
       // Do not print provider-controlled messages or any response content.
       const reason = error instanceof TestAiGradingError ? error.kind : 'unavailable_or_stopped'
@@ -81,11 +86,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if ((source !== 'reference' && source !== 'ocr') || flag !== '--run' ||
       process.argv.length > (source === 'reference' ? 4 : 6) || !validStyle ||
       (processing !== 'raw' && processing !== 'contrast')) {
-    console.error('Usage: grade-synthetic.ts reference --run | ocr --run [original|light-pencil|crossed-line|blank] [raw|contrast]')
+    console.error(`Usage: grade-synthetic.ts reference --run | ocr --run [${WRITING_CASES.join('|')}] [raw|contrast]`)
     process.exitCode = 2
   } else {
     gradeSynthetic(source, validStyle, processing).then(results => {
-      console.log(JSON.stringify({ input: source, style, processing, rubric: 'synthetic evaluation rubric', results }, null, 2))
+      console.log(JSON.stringify({ input: source, style, processing, reader: source === 'ocr' ? { engine: 'macOS Vision', darwinRelease: release() } : null,
+        referenceSha256: FIXTURE_HASH, rubric: rubrics, results }, null, 2))
       if (results.some(result => result.status === 'error')) process.exitCode = 1
     }).catch(error => {
       console.error('Synthetic evaluation failed:', error instanceof Error ? error.message : 'unknown error')

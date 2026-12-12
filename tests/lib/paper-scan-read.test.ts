@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PDFDocument, PDFName, PDFRawStream, degrees } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFRawStream, PDFString, degrees } from 'pdf-lib'
 import { deflateSync } from 'node:zlib'
 import { encodeCode128, renderCode128 } from 'pdfnative'
 import { readPaperScan, readPaperBarcodePixels, type PaperScanImageObservation } from '@/lib/paper-scan-read'
@@ -58,7 +58,7 @@ function grayProfile(valid: boolean) {
 }
 
 type HeaderRun = { text: string; x: number; y?: number }
-async function scanPdf(pages: Array<{ code?: string; qrs?: QrMark[]; icc?: 'gray' | 'invalid'; annotation?: boolean; turns?: number; rotation?: number; content?: string; name?: string; opacity?: number; bits?: number; invert?: boolean; header?: HeaderRun[] }>) {
+async function scanPdf(pages: Array<{ code?: string; qrs?: QrMark[]; icc?: 'gray' | 'invalid'; annotation?: boolean; optionalImage?: boolean; turns?: number; rotation?: number; content?: string; name?: string; opacity?: number; bits?: number; invert?: boolean; header?: HeaderRun[] }>) {
   const doc = await PDFDocument.create()
   for (const entry of pages) {
     const image = raster(entry.code, entry.turns, entry.qrs)
@@ -74,7 +74,17 @@ async function scanPdf(pages: Array<{ code?: string; qrs?: QrMark[]; icc?: 'gray
         if (entry.invert ? !white : white) data[y * stride + (x >> 3)] |= 1 << (7 - (x & 7))
       }
     }
-    const ref = doc.context.register(PDFRawStream.of(doc.context.obj({ Type: 'XObject', Subtype: 'Image', Width: image.width, Height: image.height, ColorSpace: colorSpace, BitsPerComponent: entry.bits ?? 8, Filter: 'FlateDecode', ...(entry.invert ? { Decode: [1, 0] } : {}) }), deflateSync(data)))
+    const optionalGroup = entry.optionalImage
+      ? doc.context.register(doc.context.obj({ Type: 'OCG', Name: PDFString.of('Hidden scan raster') }))
+      : undefined
+    if (optionalGroup) {
+      doc.catalog.set(PDFName.of('OCProperties'), doc.context.obj({ OCGs: [optionalGroup], D: { BaseState: 'OFF' } }))
+    }
+    const ref = doc.context.register(PDFRawStream.of(doc.context.obj({
+      Type: 'XObject', Subtype: 'Image', Width: image.width, Height: image.height, ColorSpace: colorSpace,
+      BitsPerComponent: entry.bits ?? 8, Filter: 'FlateDecode',
+      ...(entry.invert ? { Decode: [1, 0] } : {}), ...(optionalGroup ? { OC: optionalGroup } : {}),
+    }), deflateSync(data)))
     const page = doc.addPage([612, 792])
     page.node.set(PDFName.of('Resources'), doc.context.obj({ XObject: { Scan: ref } }))
     let source = entry.content ?? 'q 612 0 0 792 0 0 cm /Scan Do Q'
@@ -150,6 +160,7 @@ describe('paper scan pixel reader', () => {
       { qrs: [valid], code: 'P1|xz7FOxz6SjzU|002|1|3' },
       { qrs: [valid], icc: 'invalid' as const },
       { qrs: [valid], annotation: true },
+      { qrs: [valid], optionalImage: true },
       { qrs: [valid], content: 'q -612 0 0 792 612 0 cm /Scan Do Q' },
       { qrs: [valid], content: 'q 612 0 0 792 0 0 cm /Scan Do Q 1 g 0 0 612 792 re f' },
     ]
@@ -214,6 +225,7 @@ describe('paper scan pixel reader', () => {
       { code: 'P1|form|b3|1|1', content: 'q 0 0 10 10 re W n 612 0 0 792 0 0 cm /Scan Do Q' },
       { code: 'P1|form|b4|1|1', content: 'q /Hidden gs 612 0 0 792 0 0 cm /Scan Do Q' },
       { code: 'P1|form|b5|1|1', content: 'q 612 0 0 792 0 0 cm /Scan Do Q 1 g 0 0 612 792 re f' },
+      { code: 'P1|form|b6|1|1', optionalImage: true },
     ])
     expect((await readPaperScan(file)).every(page => page.barcode === null && page.name === null)).toBe(true)
   })
@@ -271,6 +283,15 @@ describe('paper scan pixel reader', () => {
     doc.addPage([612, 792]).drawText('P1|printform|b1|1|1', { x: 106, y: 650, size: 8 })
     const result = await readPaperScan(new File([Uint8Array.from(await doc.save())], 'digital-print.pdf'))
     expect(result[0].barcode).toBe('P1|printform|b1|1|1')
+  })
+
+  it('leaves annotated vector pages unresolved even when they contain the exact printed barcode text', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([612, 792])
+    page.drawText('P1|printform|b1|1|1', { x: 106, y: 650, size: 8 })
+    page.node.set(PDFName.of('Annots'), doc.context.obj([{ Type: 'Annot', Subtype: 'Square', Rect: [100, 648, 250, 666] }]))
+    const result = await readPaperScan(new File([Uint8Array.from(await doc.save())], 'annotated-print.pdf'))
+    expect(result).toEqual([{ ordinal: 1, barcode: null, name: null }])
   })
 
   it('rejects oversized and non-PDF input before decoding', async () => {

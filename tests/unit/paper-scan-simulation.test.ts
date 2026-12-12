@@ -11,6 +11,10 @@ describe('frozen paper scan rehearsal', () => {
     ])
     expect(run.intake.booklets.every(b => b.needsStudent && !b.ready)).toBe(true)
     expect(run.multipleChoice.map(b => b.rows.length)).toEqual([45, 45])
+    expect(run.multipleChoice.map(b => [b.correctAgainstTestKey, b.safeSinglesCorrectAgainstTestKey])).toEqual([[38, 37], [38, 37]])
+    expect(run.multipleChoice.map(b => b.rows.filter(r => r.state === 'multiple').map(r => [r.question, r.markedOptions]))).toEqual([[[8, ['A', 'B']]], [[16, ['A', 'B']]]])
+    expect(run.multipleChoice.every(b => b.rows.every(r => r.darkness.length === 4))).toBe(true)
+    expect(run.multipleChoice.map(b => b.rows.filter(r => r.unsafeSingle).map(r => r.question))).toEqual([[42], [39]])
     expect(run.handwritingEngine).toBe('not run')
     expect(run.writing).toEqual([])
   }, 30_000)
@@ -23,6 +27,18 @@ describe('frozen paper scan rehearsal', () => {
     ]
     expect(transcribeLines(lines, 523)).toBe('def odd(n):\n    if n % 2 = 1:\n        refurn True')
     expect(transcribeLines([], 523)).toBe('')
+  })
+
+  it('preserves blank ruling from the fixture margin while excluding written pixels', () => {
+    const data = new Uint8Array(612 * 792).fill(255)
+    for (let x = 43; x < 566; x++) data[150 * 612 + x] = 190
+    data[140 * 612 + 100] = 0
+    const pixels = { width: 612, height: 792, data }
+    const blank = writingCrop(pixels, 1, 46, 'blank')
+    const ruled = writingCrop(pixels, 1, 46, 'ruled-blank')
+    expect(blank.pixels.every(p => p === 255)).toBe(true)
+    expect(ruled.pixels.filter(p => p === 190)).toHaveLength(ruled.width)
+    expect(ruled.pixels).not.toContain(0)
   })
 
   it('applies independent handwriting variations to the same answer crop without including the identity fields', () => {

@@ -145,13 +145,11 @@ function pageXObjects(reader: PdfReader, page: PdfDict): PdfDict | null {
   return objects && isDict(objects) ? objects : null
 }
 function scanImage(reader: PdfReader, page: PdfDict): PdfStream | null {
-  const annotations = resolve(reader, page.get('Annots'))
-  if (annotations !== undefined && (!Array.isArray(annotations) || annotations.length)) return null
   const objects = pageXObjects(reader, page)
   if (!objects || objects.size !== 1) return null
   const [resource, value] = [...objects.entries()][0]
   const image = resolve(reader, value)
-  if (!image || !isStream(image) || dictGetName(image.dict, 'Subtype') !== 'Image') return null
+  if (!image || !isStream(image) || dictGetName(image.dict, 'Subtype') !== 'Image' || image.dict.has('OC')) return null
   const contents = resolve(reader, page.get('Contents'))
   const streams = Array.isArray(contents) ? contents.map(value => resolve(reader, value)) : [contents]
   if (streams.length > 20) return null
@@ -430,7 +428,12 @@ export async function readPaperScan(
     let barcode: string | null = null, name: string | null = null
     let observation: PaperScanImageObservation | undefined
     try {
-      const page = reader.getPage(index), image = scanImage(reader, page)
+      const page = reader.getPage(index)
+      const annotations = resolve(reader, page.get('Annots'))
+      if (annotations !== undefined && (!Array.isArray(annotations) || annotations.length)) {
+        throw new Error('Annotated scan page requires review.')
+      }
+      const image = scanImage(reader, page)
       let text: ReturnType<typeof extractText>[number] | undefined
       try {
         text = boundedDecode(() => extractText(bytes, {
