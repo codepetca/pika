@@ -12,6 +12,8 @@ import type {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
+  window.sessionStorage.clear()
 })
 
 function requirement(
@@ -68,7 +70,7 @@ describe('StudentAssignmentSubmissionChecklist', () => {
     expect(status).toBeInTheDocument()
     expect(status.parentElement?.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByDisplayValue('https://codehs.com/sandbox/example')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   })
 
   it('uses the teacher label and generic URL copy for link requirements', () => {
@@ -91,54 +93,73 @@ describe('StudentAssignmentSubmissionChecklist', () => {
     expect(screen.getByText('Saved')).toBeInTheDocument()
   })
 
-  it('disables saving an unchanged link until the student edits it', () => {
-    render(
-      <StudentAssignmentSubmissionChecklist
-        assignmentId="assignment-1"
-        requirements={[requirement({})]}
-        artifacts={[artifact({})]}
-        githubIdentity={null}
-        onArtifactsChange={vi.fn()}
-        onError={vi.fn()}
-      />
+  it('debounces link edits and saves the last URL without a button', async () => {
+    vi.useFakeTimers()
+    const nextArtifact = artifact({ url: 'https://codehs.com/sandbox/updated' })
+    const fetchMock = vi.fn(async () => ({
+      ok: true, json: async () => ({ artifact: nextArtifact }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const onArtifactsChange = vi.fn()
+    render(<StudentAssignmentSubmissionChecklist
+      assignmentId="assignment-1" requirements={[requirement({})]} artifacts={[artifact({})]}
+      githubIdentity={null} onArtifactsChange={onArtifactsChange} onError={vi.fn()}
+    />)
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    const url = screen.getByLabelText('URL')
+    fireEvent.change(url, { target: { value: 'https://codehs.com/sandbox/up' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    fireEvent.change(url, { target: { value: nextArtifact.url } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(fetchMock).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/assignment-docs/assignment-1/artifacts/req-link',
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ url: nextArtifact.url }) }),
     )
-
-    const urlInput = screen.getByLabelText('URL')
-    const saveButton = screen.getByRole('button', { name: 'Save' })
-
-    expect(saveButton).toBeDisabled()
-
-    fireEvent.change(urlInput, { target: { value: 'https://codehs.com/sandbox/updated' } })
-
-    expect(saveButton).toBeEnabled()
+    expect(onArtifactsChange).toHaveBeenCalledWith([nextArtifact])
   })
 
-  it('enables saving a repo link when the GitHub username changes', () => {
-    render(
-      <StudentAssignmentSubmissionChecklist
-        assignmentId="assignment-1"
-        requirements={[requirement({
-          type: 'repo_link',
-          label: 'Project repo',
-        })]}
-        artifacts={[artifact({
-          type: 'repo_link',
-          metadata_json: { github_login: 'saved-user' },
-        })]}
-        githubIdentity={{ github_id: 1234, github_login: 'saved-user' }}
-        onArtifactsChange={vi.fn()}
-        onError={vi.fn()}
-      />
+  it('autosaves a manually corrected GitHub account, preserving the repository URL', async () => {
+    const saved = artifact({ type: 'repo_link', metadata_json: { github_login: 'saved-user' } })
+    const changed = { ...saved, metadata_json: { github_login: 'updated-user' } }
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ artifact: changed }) }))
+    vi.stubGlobal('fetch', fetchMock)
+    const onArtifactsChange = vi.fn()
+    render(<StudentAssignmentSubmissionChecklist
+      assignmentId="assignment-1" requirements={[requirement({ type: 'repo_link' })]}
+      artifacts={[saved]} githubIdentity={null} onArtifactsChange={onArtifactsChange} onError={vi.fn()}
+    />)
+    expect(screen.getByText('saved-user')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Change GitHub account' }))
+    const account = screen.getByLabelText('GitHub username')
+    fireEvent.change(account, { target: { value: 'updated-user' } })
+    fireEvent.blur(account)
+    await waitFor(() => expect(onArtifactsChange).toHaveBeenCalledWith([changed]))
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/assignment-docs/assignment-1/artifacts/req-link',
+      expect.objectContaining({ body: JSON.stringify({ url: saved.url, github_login: 'updated-user', save_github_login: true }) }),
     )
+  })
 
-    const githubInput = screen.getByRole('textbox', { name: 'GitHub username' })
-    const saveButton = screen.getByRole('button', { name: 'Save' })
-
-    expect(saveButton).toBeDisabled()
-
-    fireEvent.change(githubInput, { target: { value: 'updated-user' } })
-
-    expect(saveButton).toBeEnabled()
+  it('keeps an explicit attachment account on a URL edit without changing the profile account', async () => {
+    const url = 'https://github.com/team/new-repo'
+    const saved = artifact({ type: 'repo_link', metadata_json: { github_login: 'team-account' } })
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ artifact: { ...saved, url } }) }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<StudentAssignmentSubmissionChecklist
+      assignmentId="assignment-1" requirements={[requirement({ type: 'repo_link' })]} artifacts={[saved]}
+      githubIdentity={{ github_id: 1234, github_login: 'profile-account' }}
+      onArtifactsChange={vi.fn()} onError={vi.fn()}
+    />)
+    const input = screen.getByLabelText('Repository URL')
+    fireEvent.change(input, { target: { value: url } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/assignment-docs/assignment-1/artifacts/req-link',
+      expect.objectContaining({ body: JSON.stringify({ url, github_login: 'team-account', save_github_login: false }) }),
+    ))
   })
 
   it('shows policy warning results as needs review without removing the saved URL', () => {
@@ -202,7 +223,7 @@ describe('StudentAssignmentSubmissionChecklist', () => {
   })
 
   it('does not send GitHub fields when saving a standard link', async () => {
-    const fetchMock = vi.fn(async () => ({
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({
       ok: true,
       json: async () => ({ artifact: artifact({ url: 'https://example.com/final' }) }),
     }))
@@ -222,7 +243,7 @@ describe('StudentAssignmentSubmissionChecklist', () => {
     fireEvent.change(screen.getByLabelText('URL'), {
       target: { value: 'https://example.com/final' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.blur(screen.getByLabelText('URL'))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     const request = fetchMock.mock.calls[0]?.[1]
@@ -262,51 +283,220 @@ describe('StudentAssignmentSubmissionChecklist', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue without image' }))
     await expect(ref.current!.savePendingArtifacts()).resolves.toEqual([])
   })
-  it('prefills a saved account only for a new repo attachment',()=>{
-    const props = {assignmentId:'assignment-1',requirements:[requirement({type:'repo_link'})],githubIdentity:{github_id:1234,github_login:'saved-account'},onArtifactsChange:vi.fn(),onError:vi.fn()}
-    const {rerender} = render(<StudentAssignmentSubmissionChecklist {...props} artifacts={[]} />)
-    expect(screen.getByRole('textbox', { name: 'GitHub username' })).toHaveValue('saved-account')
-    rerender(<StudentAssignmentSubmissionChecklist {...props} artifacts={[artifact({type:'repo_link',metadata_json:{}})]} />)
-    expect(screen.getByRole('textbox', { name: 'GitHub username' })).toHaveValue('')
+  it('uses the repository owner by default even when a different profile account exists', async () => {
+    const url = 'https://github.com/oscart11/finalproject'
+    const saved = artifact({ type: 'repo_link', url, metadata_json: {
+      github_login: 'oscart11', github_login_selection: 'repository_owner',
+    } })
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ artifact: saved }) }))
+    vi.stubGlobal('fetch', fetchMock)
+    const ref = createRef<StudentAssignmentSubmissionChecklistHandle>()
+    render(<StudentAssignmentSubmissionChecklist
+      ref={ref} assignmentId="assignment-1" requirements={[requirement({type: 'repo_link'})]}
+      artifacts={[]} githubIdentity={{github_id: 1234, github_login: 'saved-account'}}
+      onArtifactsChange={vi.fn()} onError={vi.fn()}
+    />)
+    fireEvent.change(screen.getByLabelText('Repository URL'), { target: { value: url } })
+    expect(screen.getByText('oscart11')).toBeInTheDocument()
+    expect(screen.queryByLabelText('GitHub username')).not.toBeInTheDocument()
+    await act(async () => { await expect(ref.current!.savePendingArtifacts()).resolves.toEqual([saved]) })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/assignment-docs/assignment-1/artifacts/req-link',
+      expect.objectContaining({ body: JSON.stringify({ url, use_repository_owner: true }) }),
+    )
   })
 
-  it.each([{}, {github_login:null}, {github_login:''}, {github_login:'saved-account',github_login_selection:'none'}])('keeps existing blank usernames readable but blocks a new submit without network: %j',async(metadata)=>{
-    const ref = createRef<StudentAssignmentSubmissionChecklistHandle>()
-    const saved = artifact({type:'repo_link',metadata_json:metadata})
-    const fetchMock = vi.fn();vi.stubGlobal('fetch',fetchMock)
-    render(<StudentAssignmentSubmissionChecklist ref={ref} assignmentId="assignment-1" requirements={[requirement({type:'repo_link'})]} artifacts={[saved]} githubIdentity={{github_id:1234,github_login:'saved-account'}} onArtifactsChange={vi.fn()} onError={vi.fn()} />)
-    expect(screen.getByRole('textbox', { name: 'GitHub username' })).toHaveValue('')
-    expect(screen.getByRole('button',{name:'Save'})).toBeDisabled()
-    await act(async () => {
-      await expect(ref.current!.savePendingArtifacts()).rejects.toThrow('Enter a valid GitHub username for your repository.')
-    })
-    expect(screen.getByRole('textbox', { name: 'GitHub username' })).toHaveAttribute('aria-invalid', 'true')
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
+  it.each([{}, {github_login: null}, {github_login: ''}, {github_login: 'saved-account', github_login_selection: 'none'}])(
+    'keeps the missing account visible on a legacy attachment until the student chooses one: %j',
+    async (metadata) => {
+      const ref = createRef<StudentAssignmentSubmissionChecklistHandle>()
+      const saved = artifact({type: 'repo_link', metadata_json: metadata})
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      render(<StudentAssignmentSubmissionChecklist
+        ref={ref} assignmentId="assignment-1" requirements={[requirement({type: 'repo_link'})]}
+        artifacts={[saved]} githubIdentity={null} onArtifactsChange={vi.fn()} onError={vi.fn()}
+      />)
+      expect(screen.getByText('Fix needed')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Use repository owner' })).toBeEnabled()
+      await expect(ref.current!.savePendingArtifacts()).resolves.toEqual([saved])
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
 
-  it('requires a username and blocks clearing it without saving over the existing attachment', async () => {
-    const ref = createRef<StudentAssignmentSubmissionChecklistHandle>()
-    const onArtifactsChange = vi.fn()
-    const onError = vi.fn()
+  it('keeps an existing attachment while a manually entered account is blank', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
+    const ref = createRef<StudentAssignmentSubmissionChecklistHandle>()
     render(<StudentAssignmentSubmissionChecklist
       ref={ref} assignmentId="assignment-1" requirements={[requirement({ type: 'repo_link' })]}
       artifacts={[artifact({ type: 'repo_link', metadata_json: { github_login: 'saved-account' } })]}
-      githubIdentity={null} onArtifactsChange={onArtifactsChange} onError={onError}
+      githubIdentity={null} onArtifactsChange={vi.fn()} onError={vi.fn()}
     />)
-    const username = screen.getByRole('textbox', { name: 'GitHub username' })
-    expect(username).toBeRequired()
-    expect(screen.queryByText(/Leave blank to analyze all contributors/)).not.toBeInTheDocument()
-    fireEvent.change(username, { target: { value: '   ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(username).toHaveAttribute('aria-invalid', 'true'))
-    expect(onError).toHaveBeenCalledWith('Enter a valid GitHub username for your repository.')
-    expect(onArtifactsChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Change GitHub account' }))
+    fireEvent.change(screen.getByLabelText('GitHub username'), { target: { value: '   ' } })
+    await act(async () => {
+      await expect(ref.current!.savePendingArtifacts()).rejects.toThrow('Enter a valid GitHub username for your repository.')
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid GitHub username')
+    expect(screen.getByLabelText('GitHub username')).toHaveAttribute('aria-invalid', 'true')
     expect(fetchMock).not.toHaveBeenCalled()
-    fireEvent.change(username, { target: { value: 'corrected-user' } })
-    expect(username).not.toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('serializes edits to one link and flushes the latest value before submission', async () => {
+    const old = artifact({ url: 'https://example.com/first' })
+    const latest = artifact({ url: 'https://example.com/latest' })
+    let finishFirstSave!: (response: { ok: boolean; json: () => Promise<{ artifact: AssignmentSubmissionArtifact }> }) => void
+    const firstSave = new Promise<{ ok: boolean; json: () => Promise<{ artifact: AssignmentSubmissionArtifact }> }>(
+      (resolve) => { finishFirstSave = resolve },
+    )
+    const fetchMock = vi.fn()
+      .mockReturnValueOnce(firstSave)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ artifact: latest }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const ref = createRef<StudentAssignmentSubmissionChecklistHandle>()
+    const onArtifactsChange = vi.fn()
+    render(<StudentAssignmentSubmissionChecklist
+      ref={ref} assignmentId="assignment-1" requirements={[requirement({})]} artifacts={[]}
+      githubIdentity={null} onArtifactsChange={onArtifactsChange} onError={vi.fn()}
+    />)
+    const input = screen.getByLabelText('URL')
+    fireEvent.change(input, { target: { value: old.url } })
+    fireEvent.blur(input)
+    fireEvent.change(input, { target: { value: latest.url } })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      const flushed = ref.current!.savePendingArtifacts()
+      finishFirstSave({ ok: true, json: async () => ({ artifact: old }) })
+      await expect(flushed).resolves.toEqual([latest])
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(onArtifactsChange).toHaveBeenLastCalledWith([latest])
+  })
+
+  it('restores the latest link when returning to an assignment before its first save resolves', async () => {
+    const earlier = artifact({ url: 'https://example.com/earlier' })
+    const latest = artifact({ url: 'https://example.com/latest' })
+    let finishFirst!: () => void
+    const first = new Promise((resolve) => {
+      finishFirst = () => resolve({ ok: true, json: async () => ({ artifact: earlier }) })
+    })
+    const fetchMock = vi.fn().mockReturnValueOnce(first)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ artifact: latest }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const initialPublish = vi.fn()
+    const props = { assignmentId: 'assignment-1', studentId: 'student-1',
+      requirements: [requirement({})], artifacts: [], githubIdentity: null, onError: vi.fn() }
+    const mounted = render(<StudentAssignmentSubmissionChecklist {...props} onArtifactsChange={initialPublish} />)
+    let input = screen.getByLabelText('URL')
+    fireEvent.change(input, { target: { value: earlier.url } })
+    fireEvent.blur(input)
+    fireEvent.change(input, { target: { value: latest.url } })
+    mounted.unmount()
+    const unrelated = render(<StudentAssignmentSubmissionChecklist
+      {...props} assignmentId="assignment-2" onArtifactsChange={vi.fn()}
+    />)
+    expect(screen.getByLabelText('URL')).toHaveValue('')
+    unrelated.unmount()
+    const ref = createRef<StudentAssignmentSubmissionChecklistHandle>()
+    render(<StudentAssignmentSubmissionChecklist {...props} ref={ref} onArtifactsChange={vi.fn()} />)
+    input = screen.getByLabelText('URL')
+    expect(input).toHaveValue(latest.url)
+    expect(screen.getByText('An unsaved link edit was restored.')).toBeVisible()
+    await act(async () => {
+      const flushing = ref.current!.savePendingArtifacts()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      finishFirst()
+      await expect(flushing).resolves.toEqual([latest])
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(initialPublish).not.toHaveBeenCalled()
+  })
+
+  it('displays the submitted attachment while preserving an unsaved edit for later', () => {
+    const saved = artifact({ url: 'https://example.com/submitted' })
+    const props = { assignmentId: 'assignment-1', studentId: 'student-1',
+      requirements: [requirement({})], artifacts: [saved], githubIdentity: null,
+      onArtifactsChange: vi.fn(), onError: vi.fn() }
+    const editing = render(<StudentAssignmentSubmissionChecklist {...props} />)
+    fireEvent.change(screen.getByLabelText('URL'), { target: { value: 'https://example.com/unsaved' } })
+    editing.unmount()
+
+    const submitted = render(<StudentAssignmentSubmissionChecklist {...props} readOnly />)
+    expect(screen.getByLabelText('URL')).toHaveValue(saved.url)
+    expect(screen.getByLabelText('URL')).toBeDisabled()
+    expect(screen.queryByText('An unsaved link edit was restored.')).not.toBeInTheDocument()
+
+    submitted.rerender(<StudentAssignmentSubmissionChecklist {...props} />)
+    expect(screen.getByLabelText('URL')).toHaveValue('https://example.com/unsaved')
+    expect(screen.getByText('An unsaved link edit was restored.')).toBeVisible()
+  })
+
+  it.each(['revert', 'clear'])('reasserts the latest link on Submit after an earlier PUT loses its response: %s', async (action) => {
+    const previous = artifact({ url: 'https://example.com/saved' })
+    let failFirst!: () => void
+    const first = new Promise((_resolve, reject) => {
+      failFirst = () => reject(new Error('Response lost after the write'))
+    })
+    const fetchMock = vi.fn()
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ artifact: previous }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const ref = createRef<StudentAssignmentSubmissionChecklistHandle>()
+    render(<StudentAssignmentSubmissionChecklist
+      ref={ref} assignmentId="assignment-1" requirements={[requirement({})]}
+      artifacts={action === 'revert' ? [previous] : []}
+      githubIdentity={null} onArtifactsChange={vi.fn()} onError={vi.fn()}
+    />)
+    const input = screen.getByLabelText('URL')
+    fireEvent.change(input, { target: { value: 'https://example.com/superseded' } })
+    fireEvent.blur(input)
+    fireEvent.change(input, { target: { value: action === 'revert' ? previous.url : '' } })
+    await act(async () => {
+      const flushing = ref.current!.savePendingArtifacts()
+      failFirst()
+      await expect(flushing).resolves.toEqual(action === 'revert' ? [previous] : [])
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][1]).toMatchObject(action === 'revert'
+      ? { method: 'PUT', body: JSON.stringify({ url: previous.url }) }
+      : { method: 'DELETE' })
+  })
+
+  it('does not publish a save that resolves after the checklist unmounts', async () => {
+    const saved = artifact({ url: 'https://example.com/old-assignment' })
+    let finish!: () => void
+    const fetchMock = vi.fn(() => new Promise((resolve) => {
+      finish = () => resolve({ ok: true, json: async () => ({ artifact: saved }) })
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const onArtifactsChange = vi.fn()
+    const { unmount } = render(<StudentAssignmentSubmissionChecklist
+      assignmentId="assignment-1" requirements={[requirement({})]} artifacts={[]}
+      githubIdentity={null} onArtifactsChange={onArtifactsChange} onError={vi.fn()}
+    />)
+    const input = screen.getByLabelText('URL')
+    fireEvent.change(input, { target: { value: saved.url } })
+    fireEvent.blur(input)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    unmount()
+    await act(async () => { finish() })
+    expect(onArtifactsChange).not.toHaveBeenCalled()
+  })
+
+  it('removes the saved attachment when its URL is cleared', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ ok: true }) }))
+    vi.stubGlobal('fetch', fetchMock)
+    const onArtifactsChange = vi.fn()
+    render(<StudentAssignmentSubmissionChecklist
+      assignmentId="assignment-1" requirements={[requirement({})]} artifacts={[artifact({})]}
+      githubIdentity={null} onArtifactsChange={onArtifactsChange} onError={vi.fn()}
+    />)
+    const input = screen.getByLabelText('URL')
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(onArtifactsChange).toHaveBeenCalledWith([]))
+    expect(fetchMock).toHaveBeenCalledWith('/api/assignment-docs/assignment-1/artifacts/req-link', { method: 'DELETE' })
   })
 
   it('does not block missing-attachment confirmation for a completely empty repository row', async () => {

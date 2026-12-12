@@ -3879,6 +3879,72 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     await waitFor(() => expect(ref.current?.isSubmitted).toBe(true))
   })
 
+  it.each(['content', 'attachment'])('stops Submit after leaving during the pending %s save', async (phase) => {
+    const fetchMock = vi.mocked(fetch)
+    let finishHeldSave: (() => void) | undefined
+    const timestamp = makeDoc().updated_at
+    const attachment = {
+      id: 'artifact-1', assignment_doc_id: 'doc-1', student_id: 'student-1', requirement_id: 'req-link',
+      type: 'link', url: 'https://example.com/saved', storage_path: null, metadata_json: {},
+      validation_status: 'valid', validation_message: null, validated_at: timestamp,
+      created_at: timestamp, updated_at: timestamp,
+    }
+    const requirement = {
+      id: 'req-link', assignment_id: 'assignment-1', type: 'link', label: 'Link', instructions: '',
+      required: true, position: 0, validation_policy_json: {}, created_at: timestamp, updated_at: timestamp,
+    }
+    const savedDoc = { ...makeDoc(), content: latestDraft }
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/history')) return Response.json({ history: [] })
+      if (url.endsWith('/assignment-docs/assignment-1') && !init?.method) {
+        return Response.json({
+          assignment: makeAssignment(), doc: makeDoc(), feedback_entries: [],
+          submission_requirements: [requirement], submission_artifacts: [attachment], wasFirstView: false,
+        })
+      }
+      if (url.endsWith('/assignment-docs/assignment-1') && init?.method === 'PATCH') {
+        const reply = () => Response.json({ doc: savedDoc, historyEntry: null })
+        if (phase === 'content') return new Promise((resolve) => { finishHeldSave = () => resolve(reply()) })
+        return reply()
+      }
+      if (url.endsWith('/artifacts/req-link') && init?.method === 'PUT' && phase === 'attachment') {
+        return new Promise((resolve) => {
+          finishHeldSave = () => resolve(Response.json({
+            artifact: { ...attachment, url: 'https://example.com/in-flight' },
+          }))
+        })
+      }
+      throw new Error(`Unexpected request: ${init?.method ?? 'GET'} ${url}`)
+    })
+    const ref = createRef<StudentAssignmentEditorHandle>()
+    const { unmount } = render(
+      <StudentAssignmentEditor
+        ref={ref} classroomId="classroom-1" assignmentId="assignment-1" variant="embedded"
+      />,
+    )
+
+    const input = await screen.findByLabelText('URL')
+    fireEvent.click(screen.getByRole('button', { name: 'Edit response' }))
+    if (phase === 'attachment') {
+      fireEvent.change(input, { target: { value: 'https://example.com/in-flight' } })
+      fireEvent.blur(input)
+    }
+    fireEvent.change(input, { target: { value: 'https://example.com/latest' } })
+
+    let submission!: Promise<void>
+    await act(async () => { submission = ref.current!.submit() })
+    await waitFor(() => expect(finishHeldSave).toBeTypeOf('function'))
+    unmount()
+    await act(async () => {
+      finishHeldSave!()
+      await submission
+    })
+
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/submit'))).toHaveLength(0)
+    expect(window.sessionStorage.getItem('assignment-link-edits:student-1:assignment-1')).toContain('https://example.com/latest')
+  })
+
   it('waits for a pending image upload and blocks submission when that upload fails', async () => {
     const fetchMock = global.fetch as ReturnType<typeof vi.fn>
     let resolveUpload: ((value: any) => void) | undefined

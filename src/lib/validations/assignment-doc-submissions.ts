@@ -53,6 +53,7 @@ export const assignmentArtifactPutRequestSchema = z.object({
   // Preserve explicit blank input so repo validation cannot fall back to a saved account.
   github_login: z.string().trim().max(39).optional(),
   save_github_login: z.boolean().optional(),
+  use_repository_owner: z.literal(true).optional(),
 }).strict()
 
 export const assignmentDocRestoreRequestSchema = z.object({
