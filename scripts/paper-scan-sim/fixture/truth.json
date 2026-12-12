@@ -1,0 +1,633 @@
+{
+  "description": "Synthetic only; state describes visible pencil markings, intention is the selected answer where applicable.",
+  "booklets": {
+    "7MP4-01": {
+      "identity": {
+        "first": "Mara",
+        "last": "Bellamy",
+        "id": "726419385"
+      },
+      "identity_present_on_pages": [
+        1,
+        2,
+        3
+      ],
+      "multiple_choice": [
+        {
+          "question": 1,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 2,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 3,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 4,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 5,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 6,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 7,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 8,
+          "intended": "A",
+          "observable": "double",
+          "additional_mark": "B"
+        },
+        {
+          "question": 9,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 10,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 11,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 12,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 13,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 14,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 15,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 16,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 17,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 18,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 19,
+          "intended": null,
+          "observable": "blank",
+          "additional_mark": null
+        },
+        {
+          "question": 20,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 21,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 22,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 23,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 24,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 25,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 26,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 27,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 28,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 29,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 30,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 31,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 32,
+          "intended": "A",
+          "observable": "light",
+          "additional_mark": null
+        },
+        {
+          "question": 33,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 34,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 35,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 36,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 37,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 38,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 39,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 40,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 41,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 42,
+          "intended": "C",
+          "observable": "erased",
+          "additional_mark": null
+        },
+        {
+          "question": 43,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 44,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 45,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        }
+      ],
+      "written": {
+        "46": {
+          "transcription": "def double(n):\n    return n * 2",
+          "intended_meaning": "doubles an integer"
+        },
+        "47": {
+          "transcription": "def is_odd(n):\n    return n % 2 == 1",
+          "intended_meaning": "tests oddness"
+        },
+        "48": {
+          "transcription": "total = 0\nfor n in range(1, 11):\n    if n % 2 == 1:\n        total = total + n\nprint(total)",
+          "intended_meaning": "prints sum of odd integers from 1 through 10"
+        }
+      }
+    },
+    "7MP4-02": {
+      "identity": {
+        "first": "Elliot",
+        "last": "Navarro",
+        "id": "638205714"
+      },
+      "identity_present_on_pages": [
+        1,
+        2,
+        3
+      ],
+      "multiple_choice": [
+        {
+          "question": 1,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 2,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 3,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 4,
+          "intended": "A",
+          "observable": "light",
+          "additional_mark": null
+        },
+        {
+          "question": 5,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 6,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 7,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 8,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 9,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 10,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 11,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 12,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 13,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 14,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 15,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 16,
+          "intended": "A",
+          "observable": "double",
+          "additional_mark": "B"
+        },
+        {
+          "question": 17,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 18,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 19,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 20,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 21,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 22,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 23,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 24,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 25,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 26,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 27,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 28,
+          "intended": null,
+          "observable": "blank",
+          "additional_mark": null
+        },
+        {
+          "question": 29,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 30,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 31,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 32,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 33,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 34,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 35,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 36,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 37,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 38,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 39,
+          "intended": "D",
+          "observable": "erased",
+          "additional_mark": null
+        },
+        {
+          "question": 40,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 41,
+          "intended": "B",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 42,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 43,
+          "intended": "D",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 44,
+          "intended": "A",
+          "observable": "filled",
+          "additional_mark": null
+        },
+        {
+          "question": 45,
+          "intended": "C",
+          "observable": "filled",
+          "additional_mark": null
+        }
+      ],
+      "written": {
+        "46": {
+          "transcription": "def double(x):\n    return x + 2",
+          "intended_meaning": "adds two instead of doubling"
+        },
+        "47": {
+          "transcription": "def odd(num):\n    return num % 2 != 0",
+          "intended_meaning": "tests oddness"
+        },
+        "48": {
+          "transcription": "total = 0\nfor i in range(1, 10):\n    if i % 2 == 1:\n        total += i\nprint(total)",
+          "intended_meaning": "sums odd numbers from 1 through 9 inclusive"
+        }
+      }
+    }
+  },
+  "shuffle_order": [
+    {
+      "booklet": "7MP4-02",
+      "page": 2,
+      "rotation_degrees": 180
+    },
+    {
+      "booklet": "7MP4-01",
+      "page": 1,
+      "rotation_degrees": 0
+    },
+    {
+      "booklet": "7MP4-02",
+      "page": 3,
+      "rotation_degrees": 0
+    },
+    {
+      "booklet": "7MP4-01",
+      "page": 3,
+      "rotation_degrees": 0
+    },
+    {
+      "booklet": "7MP4-02",
+      "page": 1,
+      "rotation_degrees": 0
+    },
+    {
+      "booklet": "7MP4-01",
+      "page": 2,
+      "rotation_degrees": 0
+    }
+  ]
+}

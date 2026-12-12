@@ -5,6 +5,8 @@ import { teacherAuthoringImageTriggerRowsSql, teacherAuthoringImagesCatalogSql }
  * frozen SQL against its sealed disposable target. */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { TestOwnerPristineDiscardFixture } from './contextual-test-pristine-discard-proof-fixture'
 
 export const TEST_OWNER_PRISTINE_DISCARD_DB_CAPS = Object.freeze({ sqlBytes: 256 * 1024, actionMs: 35_000, requestMs: 12_000 })
@@ -173,7 +175,10 @@ function quota253CatalogSql() {
 function catalogProbe(repository: string) {
   const billingCatalog = billingTestPublicationProofCatalog(repository)
   const triggers = `values ${triggerPairs.map(([table,name,schema,fn,type]) => `(${q(table)},${q(name)},${q(schema)},${q(fn)},${type})`).join(',')}`
-  const fks = `values ${directFks.map(name => `(${q(name)})`).join(',')}`
+  const expectedFks = existsSync(resolve(repository, 'supabase/migrations/339_paper_test_forms.sql'))
+    ? [...directFks, 'paper_test_forms_test_id_fkey', ...(existsSync(resolve(repository, 'supabase/migrations/340_paper_scan_intake.sql')) ? ['paper_scan_batches_test_id_fkey'] : [])]
+    : directFks
+  const fks = `values ${expectedFks.map(name => `(${q(name)})`).join(',')}`
   const functionBody = `declare p pg_proc;actual text[];begin select proc.* into p from pg_proc proc where proc.oid='public.discard_pristine_test_draft_for_owner_v1(uuid,uuid,integer,timestamp with time zone,timestamp with time zone)'::regprocedure;
  if not found or p.proowner::regrole::text<>'postgres' or not p.prosecdef or p.prorettype::regtype::text<>'jsonb' or p.prolang<>(select oid from pg_language where lanname='plpgsql') or p.proconfig is null or pg_catalog.cardinality(p.proconfig)<>2
  or not p.proconfig @> array['search_path=""','lock_timeout=1s'] or pg_catalog.has_function_privilege('anon',p.oid,'execute')
@@ -188,7 +193,7 @@ function catalogProbe(repository: string) {
  or pg_catalog.has_function_privilege('anon','public.discard_pristine_test_draft_atomic(uuid,uuid,integer,timestamp with time zone)','EXECUTE')
  or pg_catalog.has_function_privilege('authenticated','public.discard_pristine_test_draft_atomic(uuid,uuid,integer,timestamp with time zone)','EXECUTE') then raise exception 'Legacy discard capability differs';end if;end;`
   const triggerBody = `declare bad integer;begin select count(*) into bad from (((select c.relname::text,t.tgname::text,nf.nspname::text,p.proname::text,t.tgtype::integer from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace join pg_proc p on p.oid=t.tgfoid join pg_namespace nf on nf.oid=p.pronamespace where n.nspname='public' and c.relname in ('tests','assessment_drafts') and not t.tgisinternal) except (select * from (${triggers} union all ${teacherAuthoringImageTriggerRowsSql(['tests', 'assessment_drafts'], true)} union all ${billingCatalog.triggerRowSql(true)}) expected(table_name,trigger_name,function_schema,function_name,trigger_type))) union all ((select * from (${triggers} union all ${teacherAuthoringImageTriggerRowsSql(['tests', 'assessment_drafts'], true)} union all ${billingCatalog.triggerRowSql(true)}) expected(table_name,trigger_name,function_schema,function_name,trigger_type)) except (select c.relname::text,t.tgname::text,nf.nspname::text,p.proname::text,t.tgtype::integer from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace join pg_proc p on p.oid=t.tgfoid join pg_namespace nf on nf.oid=p.pronamespace where n.nspname='public' and c.relname in ('tests','assessment_drafts') and not t.tgisinternal))) delta;
- if bad<>0 or exists(select 1 from pg_trigger where tgrelid in ('public.tests'::regclass,'public.assessment_drafts'::regclass) and not tgisinternal and (tgenabled<>'O' or tgdeferrable or tginitdeferred)) then raise exception 'Exact18 trigger closure differs';end if;${quota253CatalogSql()}${teacherAuthoringImagesCatalogSql()}${billingCatalog.checkSql}end;`
+ if bad<>0 or exists(select 1 from pg_trigger where tgrelid in ('public.tests'::regclass,'public.assessment_drafts'::regclass) and not tgisinternal and (tgenabled<>'O' or tgdeferrable or tginitdeferred)) then raise exception 'Exact18 trigger closure differs';end if;${quota253CatalogSql()}${teacherAuthoringImagesCatalogSql(repository)}${billingCatalog.checkSql}end;`
   const fkBody = `declare bad integer;begin select count(*) into bad from (((select c.conname::text from pg_constraint c where c.confrelid='public.tests'::regclass and c.contype='f') except (select * from (${fks}) expected(name))) union all ((select * from (${fks}) expected(name)) except (select c.conname::text from pg_constraint c where c.confrelid='public.tests'::regclass and c.contype='f'))) delta;
  if bad<>0 or exists(select 1 from pg_constraint c where c.confrelid='public.tests'::regclass and c.contype='f' and (not (c.confdeltype='c') or c.condeferrable or c.condeferred))
  or exists(select 1 from pg_constraint c where c.conrelid='public.assessment_drafts'::regclass and c.confrelid='public.tests'::regclass) then raise exception 'Exact direct Test FK actions differ; confdeltype=''c'' required';end if;end;`

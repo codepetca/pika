@@ -177,7 +177,7 @@ function catalogSql(routines: ReturnType<typeof reachableFunctions>, repository:
  or exists((${expectedTriggerRows}) except (${actualTriggers}))
  or exists(select 1 from pg_catalog.pg_trigger t where t.tgrelid='public.tests'::regclass and not t.tgisinternal and(t.tgenabled<>'O' or t.tgdeferrable or t.tginitdeferred))
  then raise exception 'Exact14 Test trigger closure differs';end if;
- ${teacherAuthoringImagesCatalogSql()}${billingCatalog.checkSql}
+ ${teacherAuthoringImagesCatalogSql(repository)}${billingCatalog.checkSql}
  if (select count(*) from private.classroom_test_quota_settings)<>1
  or not exists(select 1 from private.classroom_test_quota_settings where singleton and not enabled)
  then raise exception 'Dormant quota setting differs';end if;
