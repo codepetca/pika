@@ -13,8 +13,7 @@ import {
   verifyClassroomArchiveBundle,
 } from '@/lib/server/classroom-archive-format'
 import {
-  buildClassroomArchiveV2RestorePlan,
-  rewriteClassroomArchiveAuthoringImageUrls,
+  buildClassroomArchiveCompactionRehearsalPlan,
   type ClassroomArchiveV2RestorePlan,
 } from '@/lib/server/classroom-archive-restore'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -479,13 +478,12 @@ async function downloadAndVerifyArchive(args: {
   }
   let restorePlan: ClassroomArchiveV2RestorePlan
   try {
-    restorePlan = buildClassroomArchiveV2RestorePlan({
+    restorePlan = buildClassroomArchiveCompactionRehearsalPlan({
       verified,
       artifactChecksumVerified: true,
       operationId: args.operationId,
       currentActors,
       supabaseUrl: args.supabaseUrl,
-      deriveLegacyManagedOwnership: false,
     })
   } catch {
     throw new ClassroomArchiveCompactionError(
@@ -497,11 +495,6 @@ async function downloadAndVerifyArchive(args: {
   }
   return {
     restorePlan,
-    // The database rehearsal is rolled back and never uploads synthetic restore
-    // paths. Null preserves the current relational column shape; durable managed
-    // identities are exercised by the real restore flow. Image URL references
-    // use existing source identities so source triggers can rebuild their ledger.
-    compactionResources: compactionRehearsalResources(restorePlan),
     cleanupObjects: verified.manifest.storage_objects.map((object): CleanupObject => ({
       storage_bucket: object.bucket,
       storage_path: object.source_path,
@@ -530,39 +523,6 @@ function rowBatches(rows: ClassroomArchiveV2RestorePlan['resources'][string]) {
   }
   if (batch.length > 0) batches.push(batch)
   return batches
-}
-
-function stripRehearsalManagedStorageIdentities(
-  value: unknown,
-  sourceImageIds: ReadonlyMap<string, string>,
-): unknown {
-  if (typeof value === 'string') return rewriteClassroomArchiveAuthoringImageUrls(value, sourceImageIds)
-  if (Array.isArray(value)) return value.map(item => stripRehearsalManagedStorageIdentities(item, sourceImageIds))
-  if (!value || typeof value !== 'object') return value
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>)
-    .map(([key, item]) => [
-      'managed_object_id',
-      'managed_object_ids',
-      'snapshot_managed_object_id',
-    ].includes(key)
-      ? [key, null]
-      : [key, stripRehearsalManagedStorageIdentities(item, sourceImageIds)]))
-}
-
-function compactionRehearsalResources(
-  plan: ClassroomArchiveV2RestorePlan,
-): ClassroomArchiveV2RestorePlan['resources'] {
-  // These identities still exist throughout the rollback-only rehearsal. Fresh
-  // restore identities are reserved only by the separate durable restore flow.
-  const sourceImageIds = new Map(plan.storageObjects.flatMap(object =>
-    object.purpose === 'teacher_authoring_image' && object.sourceManagedObjectId
-      ? [[object.managedObjectId.toLowerCase(), object.sourceManagedObjectId] as const]
-      : [],
-  ))
-  return Object.fromEntries(Object.entries(plan.resources).map(([table, rows]) => [
-    table,
-    rows.map((row) => stripRehearsalManagedStorageIdentities(row, sourceImageIds)),
-  ])) as ClassroomArchiveV2RestorePlan['resources']
 }
 
 async function stageRestorePreflight(args: {
@@ -855,7 +815,7 @@ export async function compactClassroomArchive(args: {
       supabase: args.supabase,
       operationId,
       teacherId,
-      resources: verified.compactionResources,
+      resources: verified.restorePlan.resources,
     })
     await stageCleanupObjects({
       supabase: args.supabase,

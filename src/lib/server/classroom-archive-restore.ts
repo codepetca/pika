@@ -449,8 +449,7 @@ function collectResourceAuthoringImageIds(resources: Record<string, JsonObject[]
   return ids
 }
 
-/** Apply the same protected-image URL grammar in restore and its rollback rehearsal. */
-export function rewriteClassroomArchiveAuthoringImageUrls(
+function rewriteClassroomArchiveAuthoringImageUrls(
   value: string,
   managedIds: ReadonlyMap<string, string>,
 ): string {
@@ -481,6 +480,7 @@ function rewriteResourceValue(args: {
   table: string
   key?: string
   inTestDocuments?: boolean
+  preserveSourceIdentities: boolean
   supabaseOrigin: string
   restoredPaths: Map<string, string>
   restoredManagedIds: Map<string, string>
@@ -549,11 +549,28 @@ function rewriteResourceValue(args: {
   }
   if (directIdentity) embeddedIdentities.add(directIdentity)
   if (embeddedIdentities.size === 1) {
-    rewritten.managed_object_id = [...embeddedIdentities][0]
+    const [identity] = embeddedIdentities
+    if (args.preserveSourceIdentities && value.managed_object_id != null
+      && value.managed_object_id !== identity) {
+      throw new Error('Archive managed identity does not match its source path')
+    }
+    rewritten.managed_object_id = identity
   } else if (embeddedIdentities.size > 1) {
-    rewritten.managed_object_ids = [...embeddedIdentities].sort()
+    const identities = [...embeddedIdentities].sort()
+    if (args.preserveSourceIdentities && value.managed_object_ids != null
+      && (!Array.isArray(value.managed_object_ids)
+        || [...value.managed_object_ids].sort().join(',') !== identities.join(','))) {
+      throw new Error('Archive managed identities do not match their source paths')
+    }
+    rewritten.managed_object_ids = identities
   }
-  if (snapshotIdentity) rewritten.snapshot_managed_object_id = snapshotIdentity
+  if (snapshotIdentity) {
+    if (args.preserveSourceIdentities && value.snapshot_managed_object_id != null
+      && value.snapshot_managed_object_id !== snapshotIdentity) {
+      throw new Error('Archive snapshot identity does not match its source path')
+    }
+    rewritten.snapshot_managed_object_id = snapshotIdentity
+  }
   return rewritten
 }
 
@@ -562,7 +579,6 @@ type BuildClassroomArchiveRestorePlanArgs = {
   artifactChecksumVerified: boolean
   operationId: string
   supabaseUrl: string
-  deriveLegacyManagedOwnership?: boolean
 } & (
   | { currentActors: CurrentActor[]; coldActorIds?: ReadonlySet<string> }
   | { coldActorIds: ReadonlySet<string>; currentActors?: never }
@@ -570,6 +586,7 @@ type BuildClassroomArchiveRestorePlanArgs = {
 
 function buildClassroomArchiveRestorePlanForVersion(
   args: BuildClassroomArchiveRestorePlanArgs,
+  target: 'restore' | 'compaction-rehearsal',
 ): ClassroomArchiveV2RestorePlan {
   if (!args.artifactChecksumVerified) {
     throw new Error('Classroom archive artifact checksum was not verified')
@@ -675,7 +692,7 @@ function buildClassroomArchiveRestorePlanForVersion(
             resourceType: object.managed_owner.resource_type,
             resourceId: object.managed_owner.resource_id,
           }
-        : args.deriveLegacyManagedOwnership === false
+        : target === 'compaction-rehearsal'
           ? {
               purpose: 'legacy_classroom_file' as const,
               createdByUserId: manifest.teacher_id,
@@ -717,37 +734,40 @@ function buildClassroomArchiveRestorePlanForVersion(
         bytes,
       }
     })
-  const restoredPaths = new Map(
-    storageObjects.map((object) => [
-      `${object.bucket}\0${object.sourcePath}`,
-      object.restorePath,
-    ]),
-  )
-  const restoredManagedIds = new Map(
-    storageObjects.map((object) => [
-      `${object.bucket}\0${object.sourcePath}`,
-      object.managedObjectId,
-    ]),
-  )
-  const restoredManagedIdsBySourceId = new Map(
-    storageObjects.flatMap((object) => object.sourceManagedObjectId
-      ? [[object.sourceManagedObjectId.toLowerCase(), object.managedObjectId] as const]
-      : []),
-  )
-  const rewrittenSourceResources = Object.fromEntries(
+  // Rehearsal reinstates the original keys. A legacy path without an inline
+  // identity can use its exact archived owner, never a future reservation.
+  const rehearsal = target === 'compaction-rehearsal'
+  const restoredPaths = new Map<string, string>()
+  const restoredManagedIds = new Map<string, string>()
+  const restoredManagedIdsBySourceId = new Map<string, string>()
+  for (const object of storageObjects) {
+    const key = `${object.bucket}\0${object.sourcePath}`
+    if (!rehearsal) restoredPaths.set(key, object.restorePath)
+    const id = rehearsal ? object.sourceManagedObjectId : object.managedObjectId
+    if (!id) continue
+    restoredManagedIds.set(key, id)
+    if (object.sourceManagedObjectId) restoredManagedIdsBySourceId.set(object.sourceManagedObjectId.toLowerCase(), id)
+  }
+  const rewrittenResources = Object.fromEntries(
     Object.entries(retainedSourceResources).map(([table, rows]) => [
       table,
-      rows.map((row) => rewriteResourceValue({
-        value: row,
-        table,
-        supabaseOrigin: origin,
-        restoredPaths,
-        restoredManagedIds,
-        restoredManagedIdsBySourceId,
-      }) as JsonObject),
+      rows.map((row) => {
+        const projected = rewriteResourceValue({
+          value: row,
+          table,
+          supabaseOrigin: origin,
+          restoredPaths,
+          restoredManagedIds,
+          restoredManagedIdsBySourceId,
+          preserveSourceIdentities: rehearsal,
+        }) as JsonObject
+        // Artifacts archived before managed ownership lack this relational column.
+        return rehearsal && table === 'assignment_submission_artifacts'
+          ? { managed_object_id: null, ...projected }
+          : projected
+      }),
     ]),
   )
-  const rewrittenResources = rewrittenSourceResources
   validateRetiredAssessmentEnvelopeGraph({
     classroomId: manifest.classroom_id,
     records: rewrittenResources.classroom_retired_assessment_records || [],
@@ -850,5 +870,11 @@ function buildClassroomArchiveRestorePlanForVersion(
 export function buildClassroomArchiveV2RestorePlan(
   args: BuildClassroomArchiveRestorePlanArgs,
 ): ClassroomArchiveV2RestorePlan {
-  return buildClassroomArchiveRestorePlanForVersion(args)
+  return buildClassroomArchiveRestorePlanForVersion(args, 'restore')
+}
+
+export function buildClassroomArchiveCompactionRehearsalPlan(
+  args: BuildClassroomArchiveRestorePlanArgs,
+): ClassroomArchiveV2RestorePlan {
+  return buildClassroomArchiveRestorePlanForVersion(args, 'compaction-rehearsal')
 }

@@ -4,7 +4,7 @@ import {
   CLASSROOM_ARCHIVE_V2_RESTORE_ORDER,
 } from '@/lib/contracts/classroom-archive-resources'
 import { buildClassroomArchiveBundle, verifyClassroomArchiveBundle } from '@/lib/server/classroom-archive-format'
-import { buildClassroomArchiveV2RestorePlan } from '@/lib/server/classroom-archive-restore'
+import { buildClassroomArchiveCompactionRehearsalPlan, buildClassroomArchiveV2RestorePlan } from '@/lib/server/classroom-archive-restore'
 import {
   CLASSROOM_ARCHIVE_COMPACTION_OBJECT_BATCH_SIZE,
   compactClassroomArchive,
@@ -511,7 +511,7 @@ describe('classroom archive cold-compaction coordinator', () => {
     if (!verified.ok) throw new Error(verified.error)
     const plan = buildClassroomArchiveV2RestorePlan({ verified, artifactChecksumVerified: true,
       operationId: OPERATION_ID, currentActors: [{ id: TEACHER_ID, email: 'teacher@example.test', role: 'teacher' }],
-      supabaseUrl: 'https://project.supabase.co', deriveLegacyManagedOwnership: false })
+      supabaseUrl: 'https://project.supabase.co' })
     const restoredId = plan.storageObjects[0].managedObjectId
     expect(restoredId).not.toBe(AUTHORING_IMAGE_ID)
     expect(JSON.stringify(plan.resources.assignments)).toContain(restoredId)
@@ -532,6 +532,60 @@ describe('classroom archive cold-compaction coordinator', () => {
     // The independent real restore plan retains its fresh managed identity.
     expect(JSON.stringify(plan.resources.assignments)).toContain(restoredId)
     expect(mock.rpc.mock.calls.some(([name]) => name === 'begin_managed_storage_upload')).toBe(false)
+  })
+
+  it('rehearses current and historical student images at their exact source keys', () => {
+    const imageId = '00000000-0000-4000-8000-000000000009'
+    const path = `${STUDENT_ID}/image.png`
+    const src = `https://project.supabase.co/storage/v1/object/public/submission-images/${path}`
+    const attrs = { src, storage_bucket: 'submission-images', storage_path: path }
+    const image = (attributes: Record<string, string>) => ({
+      type: 'doc', content: [{ type: 'image', attrs: attributes }],
+    })
+    const actors = [
+      { id: TEACHER_ID, email: 'teacher@example.test', role: 'teacher' as const },
+      { id: STUDENT_ID, email: 'student@example.test', role: 'student' as const },
+    ]
+    const argsFor = (currentId: string) => {
+      const { archive } = buildClassroomArchiveBundle({
+        version: 2, archiveId: ARCHIVE_ID, classroomId: CLASSROOM_ID, teacherId: TEACHER_ID,
+        createdAt: '2026-07-13T12:00:00.000Z',
+        source: { schemaMigration: '082_verified_classroom_archive_exports', appCommit: 'abcdef1' },
+        retention: { mode: 'teacher_managed', delete_after: null },
+        resources: {
+          ...emptyResources(), classrooms: [{ id: CLASSROOM_ID, teacher_id: TEACHER_ID }],
+          assignment_docs: [{ id: OTHER_ARCHIVE_ID, student_id: STUDENT_ID,
+            content: image({ ...attrs, managed_object_id: currentId }) }],
+          assignment_doc_history: [{ id: OTHER_CLASSROOM_ID, assignment_doc_id: OTHER_ARCHIVE_ID,
+            snapshot: image({ src }) }],
+        },
+        actors: actors.map(actor => ({ ...actor, profile: null })),
+        storageObjects: [{
+          bucket: 'submission-images', sourcePath: path, contentType: 'image/png', bytes: Buffer.from('image'),
+          managedOwner: { objectId: imageId, purpose: 'student_inline_image', createdByUserId: STUDENT_ID,
+            dataSubjectUserId: STUDENT_ID, resourceType: 'assignment_doc', resourceId: OTHER_ARCHIVE_ID },
+        }],
+      })
+      const verified = verifyClassroomArchiveBundle(archive)
+      if (!verified.ok) throw new Error(verified.error)
+      return { verified, artifactChecksumVerified: true, operationId: OPERATION_ID,
+        currentActors: actors, supabaseUrl: 'https://project.supabase.co' }
+    }
+    const args = argsFor(imageId)
+    const rehearsal = buildClassroomArchiveCompactionRehearsalPlan(args)
+    expect(rehearsal.resources.assignment_docs[0].content).toEqual(image({ ...attrs, managed_object_id: imageId }))
+    expect(rehearsal.resources.assignment_doc_history[0].snapshot).toEqual(image({ src, managed_object_id: imageId }))
+    expect(() => buildClassroomArchiveCompactionRehearsalPlan(argsFor(OTHER_CLASSROOM_ID)))
+      .toThrow('Archive managed identity does not match its source path')
+
+    const durable = buildClassroomArchiveV2RestorePlan(args)
+    const object = durable.storageObjects[0]
+    expect(object.managedObjectId).not.toBe(imageId)
+    expect(object.restorePath).not.toBe(path)
+    expect(durable.resources.assignment_docs[0].content).toEqual(image({
+      ...attrs, storage_path: object.restorePath, managed_object_id: object.managedObjectId,
+      src: src.replace(path, object.restorePath),
+    }))
   })
 
   it('refuses compaction when current actors cannot satisfy a restore preflight', async () => {
