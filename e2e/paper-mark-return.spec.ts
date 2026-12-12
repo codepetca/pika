@@ -76,7 +76,9 @@ async function expectUnrelatedTeacherCannotPreview(browser: Browser, baseURL: st
       const page = await context.newPage()
       page.setDefaultTimeout(requestTimeout)
       await login(page, fixture.teacherEmail, fixture.password)
-      expect((await context.request.get(previewPath, { timeout: requestTimeout })).status()).toBe(403)
+      const denied = await context.request.get(previewPath, { timeout: requestTimeout })
+      expect(denied.status()).toBe(403)
+      expect(denied.headers()['content-type']).toContain('application/json')
     } finally {
       await context.close()
     }
@@ -193,8 +195,16 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       expect(preview.headers()['content-type']).toBe('application/pdf')
       expect(preview.headers()['content-disposition']).toMatch(/^inline\b/)
       expect(preview.headers()['cache-control']).toContain('no-store')
-      expect(await sheetCodes(await preview.body())).toEqual([`P1|${form}|001|1|2`])
-      expect((await writerContext.request.get(firstPagePreview, { timeout: requestTimeout })).status()).toBe(403)
+      // Chromium hands the navigation body to its PDF viewer. Read the same
+      // private URL with the teacher context's authenticated request client.
+      const delivered = await api.get(firstPagePreview, { timeout: requestTimeout })
+      expect(delivered.status()).toBe(200)
+      const previewBytes = await delivered.body()
+      expect(await sheetCodes(previewBytes)).toEqual([`P1|${form}|001|1|2`])
+      if (capture) await testInfo.attach('pre-import-teacher-preview', { body: previewBytes, contentType: 'application/pdf' })
+      const denied = await writerContext.request.get(firstPagePreview, { timeout: requestTimeout })
+      expect(denied.status()).toBe(403)
+      expect(denied.headers()['content-type']).toContain('application/json')
       await expectUnrelatedTeacherCannotPreview(browser, new URL(teacher.url()).origin, firstPagePreview)
 
       await booklet.getByRole('button', { name: 'Review answers' }).click()
