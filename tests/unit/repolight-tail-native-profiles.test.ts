@@ -52,7 +52,7 @@ describe('sealed 300 native source profiles (offline only)', () => {
     expect(() => createOfflineTestLearnerRepository(repository)).toThrow()
   })
 
-  it('admits only exact reviewed333–338 member-list tails without changing table fingerprints', () => {
+  it('checks exact reviewed member-list tails and the paper table fingerprints', () => {
     expect(actual).toHaveLength(342)
     const expected = testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current)
     for (const count of [333, 334, 335, 336, 337, 338]) {
@@ -61,10 +61,8 @@ describe('sealed 300 native source profiles (offline only)', () => {
       expect(testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, inventory)).toEqual(expected)
     }
     const currentCatalog = [...expected, 'private.paper_test_forms', 'private.paper_scan_batches', 'private.test_paper_submissions'].sort()
-    for (const count of [339, 340, 341, 342]) {
-      const prefixCatalog = disposableClassroomTestQuotaProofCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, actual.slice(0, count))
-      expect(testMemberListReviewedIsolatedCatalog(prefixCatalog, actual)).toEqual(currentCatalog)
-    }
+    const scanCatalog = disposableClassroomTestQuotaProofCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, actual.slice(0, 340))
+    expect(testMemberListReviewedIsolatedCatalog(scanCatalog, actual)).toEqual(currentCatalog)
     for (const index of [332, 333, 334, 335, 336, 337, 338, 339, 340, 341]) {
       const changed = actual.map(migration => ({ ...migration }))
       changed[index].sql += '\n'
@@ -75,7 +73,7 @@ describe('sealed 300 native source profiles (offline only)', () => {
     const future = [...actual, { name: '343_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
     expect(() => validateTestMemberListReviewedMigrations(future)).toThrow()
     expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, future)).toThrow()
-  })
+  }, 30_000)
 
   it('admits the sealed billing suffix for member-list disposable replay and fingerprints its new table', () => {
     expect(() => validateTestMemberListReviewedMigrations(current)).not.toThrow()

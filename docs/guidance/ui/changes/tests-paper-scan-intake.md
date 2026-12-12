@@ -28,3 +28,13 @@ Surface: teacher scan intake and grading panel, and student returned Tests. The 
 A shared answer-review component would need another adopter with the same import and approval behavior; visual similarity alone is insufficient.
 
 The grading inspector reuses the existing Button controls for a teacher-selected scan page, with an inline PDF and a new-tab fallback. The scan and response fields sit side by side when the inspector has room and stack at narrow widths. The optional review template contains the form, booklet, student and question identifiers and is only loaded into editable fields; approval remains a separate action.
+
+## Replay the print-to-Return flow locally
+
+Start Pika and a migrated disposable Supabase instance on loopback. Point `E2E_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `SUPABASE_SECRET_KEY` at that stack. With Chromium and Poppler’s `pdftoppm` available, run the opt-in browser regression.
+
+```sh
+PIKA_E2E_LIFECYCLE_FIXTURES=true pnpm exec playwright test e2e/paper-mark-return.spec.ts --project=chromium-desktop --no-deps
+```
+
+The test prints two booklets, rasterizes and shuffles four pages, confirms the roster matches, imports answers twice, saves a mark and comment, and returns the result. It decodes the student’s PDF to verify page ownership and order. It also checks that a classmate cannot open the booklet and that students cannot open the original batch. The replay uses synthetic responses and creates and removes its own classroom and accounts. Physical scans and handwriting recognition are evaluated separately.
