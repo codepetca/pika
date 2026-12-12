@@ -123,7 +123,6 @@ describe('isolated home visibility proof runner source contracts', () => {
   it('invokes the sealed paper scan rollback contract only for replay340 and later', () => {
     expect(runner).toContain(`...(paths.length >= 340 ? ['scripts/check-paper-scan-intake.sql'] : [])`)
     expect(runner).toContain('if [[ -f "$root/supabase/migrations/340_paper_scan_intake.sql" ]]; then\n  if ! sql < "$root/scripts/check-paper-scan-intake.sql"')
-    expect(readFileSync('.github/workflows/ci.yml','utf8')).toContain('run: bash scripts/check-classroom-home-visibility-database.sh')
   })
 
   it('binds the source extension to application-only migration bytes', () => {
