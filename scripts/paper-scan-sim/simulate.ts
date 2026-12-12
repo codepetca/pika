@@ -65,11 +65,12 @@ export async function simulate(vision: boolean) {
       const expected = key.multiple_choice[i]
       const letter = r.selectedOption === null ? null : 'ABCD'[r.selectedOption]
       if (r.question !== expected.question) failures.push(`${booklet}/${i+1}: wrong row`)
+      const matchesIntendedSingle = (expected.observable === 'filled' || expected.observable === 'light') &&
+        r.state === 'single' && letter === expected.intended
       if (letter !== null && letter === 'ABCD'[r.question % 4]) {
         correctAgainstTestKey++
-        if (expected.observable !== 'erased' && expected.observable !== 'double') safeSinglesCorrectAgainstTestKey++
+        if (matchesIntendedSingle) safeSinglesCorrectAgainstTestKey++
       }
-      const shouldReview = expected.observable === 'erased' || expected.observable === 'double'
       const expectedDouble = [expected.intended, expected.additional_mark].sort().join(',')
       const detectedDouble = r.markedOptions.map(option => 'ABCD'[option]).sort().join(',')
       const correct = expected.observable === 'double' ? r.state === 'multiple' && detectedDouble === expectedDouble
@@ -79,7 +80,7 @@ export async function simulate(vision: boolean) {
       if (!correct && !(expected.observable === 'erased' && r.state === 'single' && letter === expected.intended)) {
         failures.push(`${booklet}/${r.question}: ${r.state} ${letter ?? ''}; expected ${expected.observable}`)
       }
-      return { question: r.question, state: r.state, selection: letter, markedOptions: r.markedOptions.map(option => 'ABCD'[option]), darkness: r.darkness, expectedState: expected.observable, unsafeSingle: shouldReview && r.selectedOption !== null }
+      return { question: r.question, state: r.state, selection: letter, markedOptions: r.markedOptions.map(option => 'ABCD'[option]), darkness: r.darkness, expectedState: expected.observable, unsafeSingle: r.selectedOption !== null && !matchesIntendedSingle }
     })
     return { booklet, alignment: observation?.alignment ?? 'unsupported', correctAgainstTestKey, safeSinglesCorrectAgainstTestKey, rows }
   })
@@ -87,9 +88,9 @@ export async function simulate(vision: boolean) {
     const [book, q, style, processing = 'raw'] = crop.id.split('/')
     const lines = candidates!.get(crop.id)!
     const candidate = transcribeLines(lines, crop.widthInPoints)
-    const expected = truth.booklets[displayCode(Number(book))].written[q].transcription
+    const expected = style === 'blank' || style === 'ruled-blank' ? '' : truth.booklets[displayCode(Number(book))].written[q].transcription
     return { booklet: displayCode(Number(book)), question: Number(q), style, processing, candidate, expected,
-      exact: style === 'blank' || style === 'ruled-blank' ? candidate === '' : candidate === expected,
+      exact: candidate === expected,
       disposition: candidate ? 'confirm-transcription' : 'inspect-unreadable-or-blank' }
   })
   if (vision && writing.length !== 12 * WRITING_CASES.length) failures.push('Missing handwriting observations')
@@ -97,7 +98,7 @@ export async function simulate(vision: boolean) {
   let syntaxMatch: boolean[] = []
   if (vision) {
     const proc = spawnSync('python3', [resolve(directory, 'python-equivalence.py')], {
-      input: JSON.stringify(writing.map(w => [w.candidate, w.style === 'blank' || w.style === 'ruled-blank' ? '' : w.expected])),
+      input: JSON.stringify(writing.map(w => [w.candidate, w.expected])),
       encoding: 'utf8', timeout: 10_000,
     })
     if (proc.error || proc.status !== 0) throw new Error('Python 3 syntax comparison failed.')
