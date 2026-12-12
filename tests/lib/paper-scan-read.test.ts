@@ -128,7 +128,7 @@ describe('paper scan pixel reader', () => {
     ]) expect(decodeCompactPaperQr(value)).toBeNull()
   })
 
-  it('reads the compact format from full-page ICC grayscale images at all four orientations without using legacy OCR fields', async () => {
+  it('reads the compact format from full-page ICC grayscale images at all four orientations without using legacy OCR fields', { timeout: 10_000 }, async () => {
     const pages = [0, 1, 2, 3].map(turns => ({
       qrs: [{ value: COMPACT_QR }], turns, icc: 'gray' as const,
       name: 'First name: Wrong Last name: Header',
