@@ -98,6 +98,36 @@ describe('GET /api/student/tests/[id]', () => {
     })
   })
 
+  it.each(['retained', 'deleted', 'replaced'])('checks the response identity when no attempt was loaded and work was %s', async change => {
+    let checked = false
+    rpc.mockImplementationOnce(() => ({ abortSignal: async () => {
+      checked = true
+      return { data: { mode: 'online' }, error: null }
+    } }))
+    mockSupabaseClient.from.mockImplementation((table: string) => {
+      const query = { eq: vi.fn().mockReturnThis() }
+      if (table === 'test_attempts') return { select: () => ({ ...query, maybeSingle: async () => ({ data: null, error: null }) }) }
+      if (table === 'test_responses') {
+        return { select: () => ({ ...query, then: (resolve: (value: unknown) => void) => {
+          const id = checked && change === 'replaced' ? 'new' : 'original'
+          const data = checked && change === 'deleted' ? [] : [{ id, question_id: 'q', response_text: 'Private answer' }]
+          resolve({ data, error: null })
+        } }) }
+      }
+      if (table === 'test_questions' || table === 'test_focus_events') {
+        return { select: () => ({ ...query, order: async () => ({ data: [], error: null }) }) }
+      }
+      throw new Error(`Unexpected table: ${table}`)
+    })
+    const response = await GET(new NextRequest('http://localhost/api/student/tests/test-1'), {
+      params: Promise.resolve({ id: 'test-1' }),
+    })
+    expect(checked).toBe(true)
+    expect(response.status).toBe(change === 'retained' ? 200 : 409)
+    if (change === 'retained') expect(await response.json()).toMatchObject({ student_responses: { q: { response_text: 'Private answer' } } })
+    else expect(await response.json()).toEqual({ error: 'Test access changed; reload and retry' })
+  })
+
   it('returns 500 when checking submitted test responses fails', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     ;(mockSupabaseClient.from as any) = vi.fn((table: string) => {

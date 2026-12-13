@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { NextResponse } from 'next/server'
 import { handleContextualTestLearnerRequest } from '@/lib/server/contextual-test-learner-workflow'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -163,18 +164,20 @@ export const GET = withErrorHandler('GetStudentTest', async (request, context) =
   }
 
   let studentResponses: TestResponses = draftResponses
+  const loadResponses = () => supabase.from('test_responses')
+    .select('id, question_id, selected_option, response_text')
+    .eq('test_id', testId)
+    .eq('student_id', user.id)
+  let legacyResponses: Map<string, unknown> | undefined
   if (hasSubmitted || isLockedForGrading) {
-    const { data: allResponses, error: allResponsesError } = await supabase
-      .from('test_responses')
-      .select('question_id, selected_option, response_text')
-      .eq('test_id', testId)
-      .eq('student_id', user.id)
+    const { data: allResponses, error: allResponsesError } = await loadResponses()
 
     if (allResponsesError) {
       logServerError('test.student_detail_submitted_responses', allResponsesError)
       return NextResponse.json({ error: 'Failed to fetch test progress' }, { status: 500 })
     }
 
+    if (!attempt) legacyResponses = new Map((allResponses ?? []).map(row => [row.id, row]))
     const submittedResponses: TestResponses = {}
     for (const response of allResponses || []) {
       if (typeof response.selected_option === 'number') {
@@ -218,6 +221,14 @@ export const GET = withErrorHandler('GetStudentTest', async (request, context) =
     }, { headers: studentPaperReviewHeaders })
   }
 
+  if (legacyResponses) {
+    // Historical responses can predate attempts. Confirm the rows survived
+    // classification in case a paper import and its deletion raced this read.
+    const { data, error } = await loadResponses()
+    if (error || !isDeepStrictEqual(legacyResponses, new Map((data ?? []).map(row => [row.id, row])))) {
+      return NextResponse.json({ error: 'Test access changed; reload and retry' }, { status: 409 })
+    }
+  }
   return NextResponse.json({
     test: { ...responseTest, documents: await resolveTestDocumentUploadContentTypes(test.documents, test.classroom_id, supabase) },
     questions: questions || [],
