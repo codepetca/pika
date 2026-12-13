@@ -14,13 +14,20 @@ export async function readStudentPaperTestReview(input: {
   actorId: string
   testId: string
   actorMode: 'existing' | 'shared'
+  expectedAttemptId?: string
+  requireReturn?: boolean
   signal?: AbortSignal
 }): Promise<StudentPaperTestReviewMode> {
+  if (input.requireReturn && !input.expectedAttemptId) {
+    throw new ApiError(503, 'Unable to verify test review access')
+  }
   const { data, error } = await input.supabase.rpc('paper_test_review_v1', {
     p_actor_id: input.actorId,
     p_test_id: input.testId,
     p_actor_mode: input.actorMode,
     p_audience: 'student',
+    ...(input.expectedAttemptId === undefined ? {} : { p_expected_attempt_id: input.expectedAttemptId }),
+    ...(input.requireReturn ? { p_require_return: true } : {}),
   }).abortSignal(input.signal ? AbortSignal.any([input.signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000))
 
   if (error?.code === 'PT403') throw new ApiError(403, 'Forbidden')
@@ -55,7 +62,7 @@ export async function assertLegacyStudentTestSnapshotAccess(input: {
   signal: AbortSignal
 }) {
   if (!input.attempt.is_submitted) return
-  if (await readStudentPaperTestReview({ ...input, actorMode: 'existing' }) !== 'online') {
+  if (await readStudentPaperTestReview({ ...input, actorMode: 'existing', expectedAttemptId: input.attempt.id }) !== 'online') {
     throw new ApiError(403, 'This paper test is available through returned results')
   }
   const { data, error } = await input.supabase.from('test_attempts').select('id')

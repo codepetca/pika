@@ -9,7 +9,8 @@ alter table private.paper_test_review_settings enable row level security;
 revoke all on table private.paper_test_review_settings from public, anon, authenticated, service_role;
 
 create function public.paper_test_review_v1(
-  p_actor_id uuid, p_test_id uuid, p_actor_mode text, p_audience text, p_enabled boolean default null
+  p_actor_id uuid, p_test_id uuid, p_actor_mode text, p_audience text, p_enabled boolean default null,
+  p_expected_attempt_id uuid default null, p_require_return boolean default false
 ) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -17,11 +18,15 @@ declare
   c public.classrooms;
   has_paper boolean;
   own_paper boolean;
+  current_attempt_id uuid;
+  released boolean;
   enabled boolean;
 begin
   if p_actor_id is null or p_test_id is null or
      p_actor_mode is null or p_actor_mode not in ('existing', 'shared') or
      p_audience is null or p_audience not in ('teacher', 'student') or
+     p_require_return is null or
+     (p_audience = 'teacher' and (p_expected_attempt_id is not null or p_require_return)) or
      (p_audience = 'student' and p_enabled is not null) then
     raise exception using errcode = 'PT400', message = 'Invalid paper review request';
   end if;
@@ -47,11 +52,29 @@ begin
   end if;
 
   if p_audience = 'student' then
-    select exists (select 1 from private.test_paper_submissions where test_id = t.id and student_id = p_actor_id)
-      into own_paper;
-    -- Legacy online routes keep their existing access rules. Paper attempts
-    -- and shared routes follow the full visibility and maintenance checks.
-    if p_actor_mode = 'existing' and not own_paper then
+    -- Resolve the current attempt, its receipt and its release in one snapshot.
+    -- A retired scan leaves the receipt, whereas deleting an attempt removes it.
+    select a.id, receipt.attempt_id is not null, setting.test_id is not null,
+      a.returned_at is not null and
+        (current_test.status = 'closed' or (current_test.status = 'active' and availability.state = 'closed'))
+      into current_attempt_id, own_paper, enabled, released
+      from public.tests current_test
+      left join public.test_attempts a on a.test_id = current_test.id and a.student_id = p_actor_id
+      left join public.test_student_availability availability on availability.test_id = current_test.id
+        and availability.student_id = p_actor_id
+      left join private.test_paper_submissions receipt on receipt.attempt_id = a.id
+        and receipt.test_id = current_test.id and receipt.student_id = p_actor_id
+      left join private.paper_test_review_settings setting on setting.test_id = current_test.id
+      where current_test.id = t.id and current_test.classroom_id = c.id;
+    if (p_expected_attempt_id is not null and current_attempt_id is distinct from p_expected_attempt_id)
+       or (p_require_return and (p_expected_attempt_id is null or released is distinct from true)) then
+      raise exception using errcode = 'PT409', message = 'Test attempt or release changed';
+    end if;
+    if not found then
+      raise exception using errcode = 'PT403', message = 'Paper review unavailable';
+    end if;
+    -- Online attempts retain the caller's existing Test authority and lifecycle.
+    if not own_paper then
       return jsonb_build_object('mode', 'online');
     end if;
   end if;
@@ -68,12 +91,7 @@ begin
   end if;
 
   if p_audience = 'student' then
-    -- This classifies the student's attempt for the Test surface. Result release
-    -- is still enforced by each route that delivers marks, feedback or scans.
-    return jsonb_build_object('mode', case
-      when not own_paper then 'online'
-      when exists (select 1 from private.paper_test_review_settings where test_id = t.id) then 'review'
-      else 'marks' end);
+    return jsonb_build_object('mode', case when enabled then 'review' else 'marks' end);
   end if;
 
   select exists (select 1 from private.paper_test_forms where test_id = t.id)
@@ -92,8 +110,8 @@ begin
   return jsonb_build_object('enabled', enabled, 'has_paper', has_paper);
 end;
 $$;
-revoke all on function public.paper_test_review_v1(uuid,uuid,text,text,boolean) from public, anon, authenticated;
-grant execute on function public.paper_test_review_v1(uuid,uuid,text,text,boolean) to service_role;
+revoke all on function public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean) from public, anon, authenticated;
+grant execute on function public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean) to service_role;
 
 create or replace function public.paper_test_submission_scan_v1(
   p_test_id uuid, p_student_id uuid, p_actor_id uuid, p_actor_mode text, p_audience text
@@ -147,6 +165,9 @@ begin
       and o.classroom_id=c.id and o.resource_type='paper_scan_test' and o.resource_id=t.id
       and o.storage_bucket='paper-test-scans' and o.content_sha256=b.sha256 and o.status='ready'
     where s.test_id=t.id and s.student_id=p_student_id and s.attempt_id=a.id;
+  if binding is not null and p_audience = 'student' then
+    return binding || jsonb_build_object('reviewEnabled', true);
+  end if;
   return binding;
 end;
 $$;

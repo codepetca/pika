@@ -152,7 +152,7 @@ export const GET = withErrorHandler('GetStudentTestHistory', async (request, con
       return NextResponse.json({ error: 'Test not found' }, { status: 404 })
     }
     if (attempt && await readStudentPaperTestReview({
-      supabase, actorId: user.id, testId, actorMode: 'existing', signal: request.signal,
+      supabase, actorId: user.id, testId, actorMode: 'existing', expectedAttemptId: attempt.id, signal: request.signal,
     }) !== 'online') {
       return NextResponse.json({ history: [], attemptId: null })
     }

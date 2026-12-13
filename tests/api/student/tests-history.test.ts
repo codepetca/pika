@@ -133,6 +133,10 @@ describe('GET /api/student/tests/[id]/history', () => {
     })
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ history: [], attemptId: null })
+    expect(rpc).toHaveBeenCalledWith('paper_test_review_v1', {
+      p_actor_id: 'student-1', p_test_id: 'test-1', p_actor_mode: 'existing', p_audience: 'student',
+      p_expected_attempt_id: 'attempt-1',
+    })
     expect(mockSupabaseClient.from).not.toHaveBeenCalledWith('test_attempt_history')
   })
 

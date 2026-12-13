@@ -72,7 +72,7 @@ Each student has one attempt for the Test. Paper import saves responses and grad
 
 ### Student review of a returned scan
 
-Use the Pattern Lab modal close example (`#modal-close`) and Test reference image (`#test-reference-image`). A single button opens the student's scan in returned Test results. The repeating mark on each page identifies the viewer. On phones and tablets, a short note replaces the scan control. Marks, responses and teacher feedback follow the existing Return rules on every device.
+Use the Pattern Lab modal close example (`#modal-close`) and Test reference image (`#test-reference-image`). A single button opens the student's scan in returned Test results. The repeating mark on each page identifies the viewer. On phones and tablets, the student sees marks and teacher feedback after Return. If review is open, a short note explains that scans are available on a computer.
 
 | Need | Existing candidate | Decision | Reason |
 |---|---|---|---|
@@ -99,8 +99,15 @@ In Tests grading, show **Allow detailed paper review** above the roster after an
 
 Check the teacher switch off, saving, on, failed and retry states, plus the student's marks-only, desktop review and closed review states. Use both themes at 1440 × 900 and 390 × 844. Check a wide touch tablet reporting Linux and a touch Chromebook. An eligible desktop opens the existing viewer. Marks-only results omit questions, answers, solutions and aggregates at the API. The existing switch and modal do not introduce a new composite widget. This change excludes online grading and publication controls.
 
-Hiding a detailed review or narrowing the window closes the viewer. Returning to an eligible desktop view requests fresh results. While a scan is available, a visible detailed review rechecks the original student's metadata every minute. A change prompts a fresh results request. Closing review blocks new requests immediately. Already displayed content and copies cannot be recalled.
+Hiding a detailed review or narrowing the window closes the viewer. Returning to an eligible desktop view requests fresh results. While a scan is available, a visible detailed review rechecks the original student's metadata every minute. A change prompts a fresh results request. If the original scan is unavailable, Pika rechecks detailed results every minute instead. A tab that already shows marks checks again when the student returns to it on a computer. Closing review blocks new requests immediately. Already displayed content and copies cannot be recalled.
 
 Desktop-mode Android tablets can identify as Linux computers. The client withholds the desktop request header on touch Linux and touch macOS profiles. A touchscreen Linux laptop may also get the restricted view. Touch Chromebooks and Windows laptops remain eligible. Treat this as a deterrent. The server always enforces the student's identity, submission, return status and the teacher's setting separately.
 
-Deploy the reviewed paper review migration before the corresponding application release. The new policy check fails closed if its database function is missing. The older application does not enforce marks-only result filtering, so complete both steps before relying on this setting. If the new application needs rollback, keep the new setting table and avoid returning paper exams until the protected application is restored.
+Student Test lists include reference materials only while the student can work on the test. After submission, the list cannot safely distinguish an online response from a paper receipt. Submitted online attempts keep their materials in the authorized test detail and file routes. This changes the list payload for submitted online attempts. The student workspace reads the materials from detail.
+
+### Rollout and recovery
+
+1. Apply the reviewed paper review migration first. Verify through PostgREST that the service role can call the review function with the expected attempt ID and that a changed attempt returns a conflict. A missing function also blocks online detail and results.
+2. Release the matching application and retire old workers before enabling review. On a synthetic already-returned exam, verify the default marks-only response, a denied direct page request, the teacher switch, a watermarked desktop page and an unchanged online result. Confirm access closes again after disabling review.
+3. The student scan binding requires an explicit review marker. Old workers reject the new binding and new workers reject the old one. Teacher bindings stay compatible. Older applications can still expose exam questions and answers for previously returned paper tests. Keeping new exams unreturned does not protect those records.
+4. Recover by rolling forward or using a verified build that enforces the same paper policy. Keep the policy table and RPC in place. Do not roll back to a build that exposes previously returned exam content.

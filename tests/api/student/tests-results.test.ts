@@ -254,11 +254,25 @@ describe('GET /api/student/tests/[id]/results', () => {
     { mode: 'review', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'iPad Macintosh' }, expected: 'desktop' },
     { mode: 'review', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'full' },
     { mode: 'review', latestMode: 'marks', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'marks' },
+    { mode: 'recalled', headers: {}, expected: 'conflict' },
+    { mode: 'replaced', headers: {}, expected: 'conflict' },
+    { mode: 'review', latestMode: 'recalled', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'conflict' },
     { mode: null, headers: {}, expected: 'unavailable' },
   ])('gates returned results by the attempt and request ($mode / $latestMode / $expected)', async ({ mode, latestMode, headers, expected }) => {
-    rpc.mockReturnValue({ abortSignal: async () => ({ data: { mode: latestMode ?? mode }, error: null }) })
-      .mockReturnValueOnce({ abortSignal: async () => mode
-      ? { data: { mode }, error: null } : { data: null, error: { code: 'PGRST202' } } })
+    const reviewReply = (args: { p_expected_attempt_id?: string; p_require_return?: boolean }, currentMode: string | null) => ({
+      abortSignal: async () => {
+        if (!currentMode) return { data: null, error: { code: 'PGRST202' } }
+        if (currentMode === 'replaced' || currentMode === 'recalled') {
+          if (args.p_expected_attempt_id === 'attempt-1' && (currentMode === 'replaced' || args.p_require_return)) {
+            return { data: null, error: { code: 'PT409' } }
+          }
+          return { data: { mode: 'online' }, error: null }
+        }
+        return { data: { mode: currentMode }, error: null }
+      },
+    })
+    rpc.mockImplementation((_name, args) => reviewReply(args, latestMode ?? mode))
+      .mockImplementationOnce((_name, args) => reviewReply(args, mode))
     ;(mockSupabaseClient.from as any) = vi.fn((table: string) => {
       if (table === 'test_attempts') {
         return {
@@ -280,6 +294,7 @@ describe('GET /api/student/tests/[id]/results', () => {
               eq: vi.fn().mockReturnThis(),
               maybeSingle: vi.fn().mockResolvedValue({
                 data: {
+                  id: 'attempt-1',
                   is_submitted: true,
                   returned_at: '2026-03-05T11:00:00.000Z',
                   closed_for_grading_at: null,
@@ -450,9 +465,17 @@ describe('GET /api/student/tests/[id]/results', () => {
       { params: Promise.resolve({ id: 'test-1' }) }
     )
     const data = await response.json()
-    expect(rpc).toHaveBeenCalledWith('paper_test_review_v1', {
+    const args = {
       p_actor_id: 'student-1', p_test_id: 'test-1', p_actor_mode: 'existing', p_audience: 'student',
-    })
+      p_expected_attempt_id: 'attempt-1', p_require_return: true,
+    }
+    expect(rpc).toHaveBeenCalledWith('paper_test_review_v1', args)
+    if (latestMode) expect(rpc).toHaveBeenNthCalledWith(2, 'paper_test_review_v1', args)
+    if (expected === 'conflict') {
+      expect(response.status).toBe(409)
+      expect(data).toEqual({ error: 'Test access changed; reload and retry' })
+      return
+    }
     if (expected === 'unavailable') {
       expect(response.status).toBe(503)
       expect(data).toEqual({ error: 'Unable to verify test review access' })
@@ -550,6 +573,7 @@ describe('GET /api/student/tests/[id]/results', () => {
                 eq: vi.fn().mockReturnThis(),
                 maybeSingle: vi.fn().mockResolvedValue({
                   data: {
+                    id: 'attempt-1',
                     is_submitted: true,
                     returned_at: '2026-03-05T11:00:00.000Z',
                     closed_for_grading_at: null,

@@ -74,7 +74,8 @@ export function StudentTestResults({
     const desktopBrowser = apiBasePath === '/api/student/tests' &&
       isDesktopScanBrowser(navigator.userAgent, navigator.maxTouchPoints)
     const eligible = () => desktopBrowser && !narrow.matches && !document.hidden
-    let hasReview = false
+    let paperResults = false
+    let suspended = false
 
     async function loadResults() {
       const requestDetails = eligible()
@@ -88,9 +89,12 @@ export function StudentTestResults({
           0,
         )
         if (requestIdRef.current !== requestId) return
-        hasReview = data.paper_review === 'full' || data.paper_review === 'desktop'
-        setDesktop(requestDetails && eligible())
-        if (hasReview && !requestDetails && eligible()) recheck()
+        paperResults = data.paper_review !== undefined
+        if (paperResults && (!requestDetails || suspended) && eligible()) {
+          recheck()
+          return
+        }
+        setDesktop(requestDetails && !suspended && eligible())
         setPayload(data)
       } catch (err: any) {
         if (requestIdRef.current === requestId) {
@@ -103,20 +107,27 @@ export function StudentTestResults({
       }
     }
     // Never restore a previously authorized paper page after a tab or account change.
-    const suspend = () => setDesktop(false)
-    const update = () => {
-      if (!hasReview || !desktopBrowser) return
-      if (eligible()) recheck()
-      else suspend()
+    const suspend = () => {
+      // This also invalidates a pending response whose source is still unknown.
+      suspended = true
+      setDesktop(false)
     }
+    const update = () => {
+      if (!desktopBrowser) return
+      if (!eligible()) suspend()
+      else if (paperResults) recheck()
+    }
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) update() }
     narrow.addEventListener('change', update)
     document.addEventListener('visibilitychange', update)
     window.addEventListener('pagehide', suspend)
+    window.addEventListener('pageshow', restore)
     void loadResults()
     return () => {
       narrow.removeEventListener('change', update)
       document.removeEventListener('visibilitychange', update)
       window.removeEventListener('pagehide', suspend)
+      window.removeEventListener('pageshow', restore)
       requestIdRef.current++
     }
   }, [apiBasePath, requestOwnerId, testId, refresh, recheck])

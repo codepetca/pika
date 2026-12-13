@@ -52,7 +52,7 @@ type Args = { p_operation: TestLearnerOperation; p_payload: Record<string, unkno
 let resultFor: (args: Args) => unknown
 let errorFor: (args: Args) => string | undefined
 let inlineHistoryFor: ((args: Args) => unknown) | undefined
-let reviewMode: 'online' | 'marks' | 'review' | null
+let reviewMode: 'online' | 'marks' | 'review' | 'replaced' | 'recalled' | null
 // Legacy flow assertions exclude the definitively missing 335 capability probe.
 const calls = () => rpc.mock.calls.filter(([name]) => name !== 'paper_test_review_v1'
   && (inlineHistoryFor || name !== 'test_learner_save_with_history_v1')).map(([,args]) => args.p_operation)
@@ -77,9 +77,16 @@ describe('contextual learner Test positive dispatcher and dependent boundaries',
       results: { state: { ...state, attempt: { ...state.attempt, returned_at: stamp, is_submitted: true }, access_state: 'closed', has_submitted: true },
         results: [], my_responses: {}, question_results: [], summary: { earned_points: 0, possible_points: 0, percent: 0 } },
     }[p_operation])
-    rpc.mockImplementation((_name, args: Args) => ({ abortSignal: async () => {
-      if (_name === 'paper_test_review_v1') return reviewMode
-        ? { data: { mode: reviewMode }, error: null } : { data: null, error: { code: 'PGRST202' } }
+    rpc.mockImplementation((_name, args: Args & { p_expected_attempt_id?: string; p_require_return?: boolean }) => ({ abortSignal: async () => {
+      if (_name === 'paper_test_review_v1') {
+        if (reviewMode === 'replaced' || reviewMode === 'recalled') {
+          if (args.p_expected_attempt_id === attemptId && (reviewMode === 'replaced' || args.p_require_return)) {
+            return { data: null, error: { code: 'PT409' } }
+          }
+          return { data: { mode: 'online' }, error: null }
+        }
+        return reviewMode ? { data: { mode: reviewMode }, error: null } : { data: null, error: { code: 'PGRST202' } }
+      }
       if (_name === 'read_test_session_for_member_v1') return { data: null, status: 404,
         error: { code: 'PGRST202', message: 'Could not find the function public.read_test_session_for_member_v1' } }
       const withHistory = _name === 'test_learner_save_with_history_v1'
@@ -129,6 +136,10 @@ describe('contextual learner Test positive dispatcher and dependent boundaries',
       test: { documents: [], student_status: 'responded' },
       questions: [], student_responses: {}, draft_revision: null,
     })
+    expect(rpc).toHaveBeenCalledWith('paper_test_review_v1', {
+      p_actor_id: actor, p_test_id: testId, p_actor_mode: 'shared', p_audience: 'student',
+      p_expected_attempt_id: attemptId,
+    })
     expect(resolveTestDocumentUploadContentTypes).not.toHaveBeenCalled()
     expect(await (await history(req(), ctx)).json()).toEqual({ history: [], attemptId: null })
     const recovery = await recover(req(), ctx)
@@ -144,6 +155,8 @@ describe('contextual learner Test positive dispatcher and dependent boundaries',
     { mode: 'marks', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'marks' },
     { mode: 'review', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Android' }, expected: 'desktop' },
     { mode: 'review', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'full' },
+    { mode: 'replaced', headers: {}, expected: 'conflict' },
+    { mode: 'recalled', headers: {}, expected: 'conflict' },
     { mode: null, headers: {}, expected: 'unavailable' },
   ] as const)('projects returned paper results for $mode / $expected', async ({ mode, headers, expected }) => {
     reviewMode = mode
@@ -159,7 +172,13 @@ describe('contextual learner Test positive dispatcher and dependent boundaries',
     const result = await response.json()
     expect(rpc).toHaveBeenCalledWith('paper_test_review_v1', {
       p_actor_id: actor, p_test_id: testId, p_actor_mode: 'shared', p_audience: 'student',
+      p_expected_attempt_id: attemptId, p_require_return: true,
     })
+    if (expected === 'conflict') {
+      expect(response.status).toBe(409)
+      expect(result).toEqual({ error: 'Test access changed; reload and retry' })
+      return
+    }
     if (expected === 'unavailable') {
       expect(response.status).toBe(503)
       expect(result).toEqual({ error: 'Unable to verify test review access' })

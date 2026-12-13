@@ -25,6 +25,7 @@ const testId = '33333333-3333-4333-8333-333333333333'
 const bytes = 'PDF test batch'
 const hash = createHash('sha256').update(bytes).digest('hex')
 const binding = {attemptId: self, sha256: hash, storagePath: `${testId}/${hash}/${self}.pdf`, pageOrdinals:[3,1]}
+const reviewedBinding = { ...binding, reviewEnabled: true }
 const path = `http://localhost/api/student/tests/${testId}/paper`
 const ctx = {params: Promise.resolve({id:testId})}
 const viewer = { 'user-agent': 'Mozilla/5.0 (X11; CrOS x86_64) Chrome/130.0', 'X-Pika-Scan-Viewer': '1' }
@@ -35,7 +36,9 @@ beforeEach(() => {
   eq.mockReturnValue({ maybeSingle: profile })
   profile.mockResolvedValue({ data: { first_name: 'Ava', last_name: 'Lee' } })
   renderImage.mockResolvedValue(Uint8Array.of(7))
-  rpc.mockResolvedValue({data: binding})
+  rpc.mockImplementation(async (_name, params) => ({
+    data: params.p_audience === 'student' ? reviewedBinding : binding,
+  }))
   selectPages.mockResolvedValue({ pages: [], readRange: vi.fn(), readVerifiedSource: readSource })
   render.mockResolvedValue(new Uint8Array([1,2]))
 })
@@ -48,6 +51,20 @@ describe('paper submission scan delivery', () => {
     }
     expect(rpc).not.toHaveBeenCalled()
     expect(selectPages).not.toHaveBeenCalled()
+  })
+  it('rejects pre-policy student bindings for both metadata and images before reading storage', async () => {
+    rpc.mockResolvedValue({ data: binding })
+    for (const suffix of ['?metadata=1', '?page=1']) {
+      const result = await view(suffix)
+      expect(result.status).toBe(503)
+      expect(result.headers.get('Content-Type')).toContain('application/json')
+    }
+    expect(selectPages).not.toHaveBeenCalled()
+  })
+  it('keeps reviewed student bindings incompatible with the original strict PDF contract', async () => {
+    const { paperSubmissionBindingSchema } = await import('@/lib/validations/paper-submission-scan')
+    expect(paperSubmissionBindingSchema.safeParse(reviewedBinding).success).toBe(false)
+    expect(paperSubmissionBindingSchema.safeParse(binding).success).toBe(true)
   })
   it('keeps teacher-only batch locators out of the metadata contract', async () => {
     const res = await student(new NextRequest(path + '?metadata=1'), ctx)
@@ -125,7 +142,7 @@ describe('paper submission scan delivery', () => {
   })
   it('rechecks release before sending pixels and verifies exact original scan bytes', async () => {
     selectPages.mockResolvedValue({ pages: [{}], readRange: vi.fn() })
-    rpc.mockResolvedValueOnce({ data: binding }).mockResolvedValueOnce({ error: { code: 'PT403' } })
+    rpc.mockResolvedValueOnce({ data: reviewedBinding }).mockResolvedValueOnce({ error: { code: 'PT403' } })
     const res = await view()
     expect(res.status).toBe(403)
     expect(res.headers.get('Content-Type')).toContain('application/json')

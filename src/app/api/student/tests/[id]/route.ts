@@ -35,6 +35,7 @@ export const GET = withErrorHandler('GetStudentTest', async (request, context) =
   const supabase = getServiceRoleClient()
 
   type AttemptRow = {
+    id: string
     draft_revision: number
     responses: unknown
     is_submitted: boolean
@@ -48,7 +49,7 @@ export const GET = withErrorHandler('GetStudentTest', async (request, context) =
   {
     const attemptWithReturnResult = await supabase
       .from('test_attempts')
-      .select('responses, is_submitted, returned_at, closed_for_grading_at, draft_revision')
+      .select('id, responses, is_submitted, returned_at, closed_for_grading_at, draft_revision')
       .eq('test_id', testId)
       .eq('student_id', user.id)
       .maybeSingle()
@@ -68,14 +69,14 @@ export const GET = withErrorHandler('GetStudentTest', async (request, context) =
   ) {
     const legacyAttemptResult = await supabase
       .from('test_attempts')
-      .select('responses, is_submitted, draft_revision')
+      .select('id, responses, is_submitted, draft_revision')
       .eq('test_id', testId)
       .eq('student_id', user.id)
       .maybeSingle()
 
     attempt = (legacyAttemptResult.data
       ? {
-          ...(legacyAttemptResult.data as { responses: unknown; is_submitted: boolean; draft_revision: number }),
+          ...legacyAttemptResult.data,
           returned_at: null,
           closed_for_grading_at: null,
         }
@@ -88,7 +89,7 @@ export const GET = withErrorHandler('GetStudentTest', async (request, context) =
     return NextResponse.json({ error: 'Failed to fetch test progress' }, { status: 500 })
   }
 
-  if (attempt && (!Number.isSafeInteger(attempt.draft_revision) || attempt.draft_revision < 1)) {
+  if (attempt && (!attempt.id || !Number.isSafeInteger(attempt.draft_revision) || attempt.draft_revision < 1)) {
     return NextResponse.json({ error: 'Unable to load the current Test revision' }, { status: 503 })
   }
 
@@ -204,7 +205,7 @@ export const GET = withErrorHandler('GetStudentTest', async (request, context) =
 
   // An import can complete between the legacy attempt and response reads.
   const paperReview = await readStudentPaperTestReview({
-    supabase, actorId: user.id, testId, actorMode: 'existing', signal: request.signal,
+    supabase, actorId: user.id, testId, actorMode: 'existing', expectedAttemptId: attempt?.id, signal: request.signal,
   })
   if (paperReview !== 'online') {
     return NextResponse.json({

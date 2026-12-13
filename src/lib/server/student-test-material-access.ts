@@ -28,6 +28,7 @@ export async function getStudentTestMaterialAccess(
 
   const supabase = getServiceRoleClient()
   type AttemptRow = {
+    id: string
     is_submitted: boolean
     returned_at: string | null
     closed_for_grading_at: string | null
@@ -37,7 +38,7 @@ export async function getStudentTestMaterialAccess(
 
   const attemptResult = await supabase
     .from('test_attempts')
-    .select('is_submitted, returned_at, closed_for_grading_at')
+    .select('id, is_submitted, returned_at, closed_for_grading_at')
     .eq('test_id', testId)
     .eq('student_id', studentId)
     .maybeSingle()
@@ -50,13 +51,13 @@ export async function getStudentTestMaterialAccess(
   )) {
     const legacyAttemptResult = await supabase
       .from('test_attempts')
-      .select('is_submitted')
+      .select('id, is_submitted')
       .eq('test_id', testId)
       .eq('student_id', studentId)
       .maybeSingle()
     attempt = legacyAttemptResult.data
       ? {
-          ...(legacyAttemptResult.data as { is_submitted: boolean }),
+          ...legacyAttemptResult.data,
           returned_at: null,
           closed_for_grading_at: null,
         }
@@ -98,7 +99,7 @@ export async function getStudentTestMaterialAccess(
     return { ok: false, status: 404, error: 'Document not found' }
   }
   if (await readStudentPaperTestReview({
-    supabase, actorId: studentId, testId, actorMode: 'existing', signal,
+    supabase, actorId: studentId, testId, actorMode: 'existing', expectedAttemptId: attempt?.id, signal,
   }) !== 'online') {
     return { ok: false, status: 404, error: 'Document not found' }
   }

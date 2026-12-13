@@ -50,16 +50,19 @@ describe('GET /api/student/tests/[id]', () => {
     rpc.mockReturnValue({ abortSignal: async () => ({ data: { mode: 'online' }, error: null }) })
   })
 
-  it.each(['marks', 'review'])('returns only Test status for a submitted paper attempt in %s mode', async mode => {
+  it.each(['marks', 'review', 'replaced'])('protects a loaded paper attempt when the review policy is %s', async mode => {
     let detailResponseRead = false
-    rpc.mockReturnValueOnce({ abortSignal: async () => ({
-      data: { mode: detailResponseRead ? mode : 'online' }, error: null,
-    }) })
+    rpc.mockImplementationOnce((_name, args) => ({ abortSignal: async () => {
+      if (mode === 'replaced' && detailResponseRead && args.p_expected_attempt_id === 'attempt-1') {
+        return { data: null, error: { code: 'PT409' } }
+      }
+      return { data: { mode: detailResponseRead && mode !== 'replaced' ? mode : 'online' }, error: null }
+    } }))
     mockSupabaseClient.from.mockImplementation((table: string) => {
       const query = { eq: vi.fn().mockReturnThis() }
       if (table === 'test_attempts') {
         return { select: () => ({ ...query, maybeSingle: async () => ({ data: {
-          responses: { q: { response_text: 'Paper transcription' } }, is_submitted: true,
+          id: 'attempt-1', responses: { q: { response_text: 'Paper transcription' } }, is_submitted: true,
           returned_at: null, closed_for_grading_at: null, draft_revision: 7,
         }, error: null }) }) }
       }
@@ -77,13 +80,22 @@ describe('GET /api/student/tests/[id]', () => {
     const response = await GET(new NextRequest('http://localhost/api/student/tests/test-1'), {
       params: Promise.resolve({ id: 'test-1' }),
     })
-    expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({
-      test: { documents: [], returned_at: null, student_status: 'responded' },
-      questions: [], student_responses: {}, draft_revision: null,
-    })
+    const result = await response.json()
+    if (mode === 'replaced') {
+      expect(response.status).toBe(409)
+      expect(result).toEqual({ error: 'Test access changed; reload and retry' })
+    } else {
+      expect(response.status).toBe(200)
+      expect(result).toMatchObject({
+        test: { documents: [], returned_at: null, student_status: 'responded' },
+        questions: [], student_responses: {}, draft_revision: null,
+      })
+    }
     expect(detailResponseRead).toBe(true)
-    expect(rpc).toHaveBeenCalledOnce()
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('paper_test_review_v1', {
+      p_actor_id: 'student-1', p_test_id: 'test-1', p_actor_mode: 'existing', p_audience: 'student',
+      p_expected_attempt_id: 'attempt-1',
+    })
   })
 
   it('returns 500 when checking submitted test responses fails', async () => {
@@ -132,7 +144,7 @@ describe('GET /api/student/tests/[id]', () => {
           select: vi.fn(() => ({
             eq: vi.fn().mockReturnThis(),
             maybeSingle: vi.fn().mockResolvedValue({
-              data: { responses: {}, is_submitted: true, draft_revision: 7 },
+              data: { id: 'attempt-1', responses: {}, is_submitted: true, draft_revision: 7 },
               error: null,
             }),
           })),
@@ -202,6 +214,7 @@ describe('GET /api/student/tests/[id]', () => {
                   }
                 : {
                     data: {
+                      id: 'attempt-1',
                       responses: {},
                       is_submitted: true,
       draft_revision: 7,
@@ -335,7 +348,7 @@ describe('GET /api/student/tests/[id]', () => {
           select: vi.fn(() => ({
             eq: vi.fn().mockReturnThis(),
             maybeSingle: vi.fn().mockResolvedValue({
-              data: { responses: {}, is_submitted: true,
+              data: { id: 'attempt-1', responses: {}, is_submitted: true,
       draft_revision: 7, returned_at: null },
               error: null,
             }),
@@ -405,6 +418,7 @@ describe('GET /api/student/tests/[id]', () => {
             eq: vi.fn().mockReturnThis(),
             maybeSingle: vi.fn().mockResolvedValue({
               data: {
+                id: 'attempt-1',
                 responses: {},
                 is_submitted: true,
       draft_revision: 7,

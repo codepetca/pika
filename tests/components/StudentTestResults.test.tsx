@@ -121,6 +121,41 @@ describe('StudentTestResults', () => {
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
   })
 
+  it('discards a delayed detailed response from before the tab was hidden', async () => {
+    const pending = createDeferred<Response>()
+    vi.mocked(loadPaperScanMetadata).mockClear()
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0)')
+    vi.mocked(fetch).mockReturnValueOnce(pending.promise).mockResolvedValueOnce(new Response(null, { status: 403 }))
+    render(<StudentTestResults testId="test-1" />, { wrapper: TooltipProvider })
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    hidden.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    await act(async () => pending.resolve(jsonResponse({ paper_review: 'full', question_results: [{
+      question_id: 'q1', question_type: 'open_response', question_text: 'Private question', options: [], points: 1,
+      response_text: 'Private answer', score: 1,
+    }] })))
+    expect(screen.queryByText('Private question')).toBeNull()
+    expect(screen.queryByText('Private answer')).toBeNull()
+    expect(await screen.findByText('Failed to load results')).toBeVisible()
+    expect(loadPaperScanMetadata).not.toHaveBeenCalled()
+  })
+
+  it('refreshes marks-only paper results on tab return after the teacher enables review', async () => {
+    returnedPaper(undefined, 'marks')
+    expect(await screen.findByText('Good detail.')).toBeVisible()
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ paper_review: 'full', question_results: [{
+      question_id: 'q1', question_type: 'open_response', question_text: 'Review enabled', options: [], points: 1,
+      response_text: 'Answer', score: 1,
+    }] }))
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    hidden.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(await screen.findByText('Review enabled')).toBeVisible()
+  })
+
   it('discards the scan when hidden and requires fresh authorization when reopened', async () => {
     returnedPaper()
     vi.mocked(fetch).mockResolvedValueOnce(pageResponse()).mockResolvedValueOnce(new Response(null, { status: 403 }))

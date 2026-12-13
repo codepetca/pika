@@ -10,7 +10,7 @@ import { paperScanPdfResponse } from '@/lib/server/paper-scan-response'
 import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
 import { buildIndexedPaperSubmissionPdf, buildPaperSubmissionPdf, buildStudentScanImage } from '@/lib/server/paper-submission-pdf'
 import { getServiceRoleClient } from '@/lib/supabase'
-import { paperSubmissionBindingSchema, paperSubmissionQuerySchema } from '@/lib/validations/paper-submission-scan'
+import { paperSubmissionBindingSchema, paperSubmissionQuerySchema, reviewedStudentScanBindingSchema } from '@/lib/validations/paper-submission-scan'
 
 type ScanAudience = 'student' | 'teacher'
 
@@ -44,7 +44,8 @@ export async function servePaperSubmissionScan(input: {
       if (error.code === 'PT409') throw new ApiError(409, 'Classroom maintenance in progress.')
       throw new ApiError(503, 'Unable to verify the scan right now.')
     }
-    const parsed = paperSubmissionBindingSchema.safeParse(data)
+    const schema = audience === 'student' ? reviewedStudentScanBindingSchema : paperSubmissionBindingSchema
+    const parsed = schema.safeParse(data)
     if (!parsed.success) throw new ApiError(503, 'Unable to verify the scan right now.')
     return parsed.data
   }

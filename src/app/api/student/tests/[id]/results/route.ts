@@ -185,6 +185,7 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
   const supabase = getServiceRoleClient()
 
   type AttemptRow = {
+    id: string
     is_submitted: boolean
     returned_at: string | null
     closed_for_grading_at: string | null
@@ -196,7 +197,7 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
   {
     const attemptWithReturnResult = await supabase
       .from('test_attempts')
-      .select('is_submitted, returned_at, closed_for_grading_at')
+      .select('id, is_submitted, returned_at, closed_for_grading_at')
       .eq('test_id', testId)
       .eq('student_id', user.id)
       .maybeSingle()
@@ -212,14 +213,14 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
   ) {
     const legacyAttemptResult = await supabase
       .from('test_attempts')
-      .select('is_submitted')
+      .select('id, is_submitted')
       .eq('test_id', testId)
       .eq('student_id', user.id)
       .maybeSingle()
 
     attempt = (legacyAttemptResult.data
       ? {
-          ...(legacyAttemptResult.data as { is_submitted: boolean }),
+          ...legacyAttemptResult.data,
           returned_at: null,
           closed_for_grading_at: null,
         }
@@ -338,6 +339,7 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
 
   const readReviewPresentation = async () => getStudentPaperReviewPresentation(await readStudentPaperTestReview({
     supabase, actorId: user.id, testId, actorMode: 'existing', signal: request.signal,
+    expectedAttemptId: attempt?.id, requireReturn: true,
   }), request.headers)
   const paperReview = await readReviewPresentation()
   const summary = publicTestResultSummary(questionResults)

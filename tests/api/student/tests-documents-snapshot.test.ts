@@ -128,11 +128,19 @@ describe('GET /api/student/tests/[id]/documents/[docId]/snapshot', () => {
   })
 
   it('does not open Storage for paper work even when detailed review is enabled', async () => {
+    mockFrom.mockImplementationOnce(() => ({ select: () => ({
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: async () => ({ data: { id: 'attempt-1', is_submitted: true, returned_at: null }, error: null }),
+    }) }))
     rpc.mockReturnValueOnce({ abortSignal: async () => ({ data: { mode: 'review' }, error: null }) })
     const response = await GET(new NextRequest('http://localhost/api/student/tests/test-1/documents/doc-1/snapshot'), {
       params: Promise.resolve({ id: 'test-1', docId: 'doc-1' }),
     })
     expect(response.status).toBe(404)
+    expect(rpc).toHaveBeenCalledWith('paper_test_review_v1', {
+      p_actor_id: 'student-1', p_test_id: 'test-1', p_actor_mode: 'existing', p_audience: 'student',
+      p_expected_attempt_id: 'attempt-1',
+    })
     expect(mockDownload).not.toHaveBeenCalled()
   })
 

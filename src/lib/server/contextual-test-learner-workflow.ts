@@ -293,8 +293,8 @@ export async function handleContextualTestLearnerRequest(operation: Exclude<Test
   const mutateSelf = <K extends SelfMutation>(op: K) => flow.mutateSelf(op, payload, selfMutationRpc)
   const inspection = operation === 'start' || operation === 'save' || operation === 'submit' || operation === 'focus'
     ? null : await flow.inspect()
-  const paperReviewMode = () => flow.within(() => readStudentPaperTestReview({
-    supabase: client, actorId: actor.id, testId: parsedParams.id, actorMode: 'shared', signal: request.signal,
+  const paperReviewMode = (expectedAttemptId?: string, requireReturn?: boolean) => flow.within(() => readStudentPaperTestReview({
+    supabase: client, actorId: actor.id, testId: parsedParams.id, actorMode: 'shared', expectedAttemptId, requireReturn, signal: request.signal,
   }))
   if (operation === 'document') {
     if (!parsedParams.docId || !source) throw new ApiError(400, 'Invalid document request')
@@ -330,14 +330,14 @@ export async function handleContextualTestLearnerRequest(operation: Exclude<Test
   if (operation === 'recover') {
     const recovery = await flow.run('recover')
     if (recovery.attempt?.is_submitted) {
-      if (await paperReviewMode() !== 'online') throw new ApiError(403, 'This paper test is available through returned results')
+      if (await paperReviewMode(recovery.attempt.id) !== 'online') throw new ApiError(403, 'This paper test is available through returned results')
       if (!isDeepStrictEqual(recovery, await flow.run('recover'))) throw new ApiError(409, 'Test access changed; reload and retry')
     }
     return NextResponse.json(recovery)
   }
   if (operation === 'history') {
     const result = await flow.run('history')
-    if (inspection?.access_mode === 'member' && result.attemptId && await paperReviewMode() !== 'online') {
+    if (inspection?.access_mode === 'member' && result.attemptId && await paperReviewMode(result.attemptId) !== 'online') {
       return NextResponse.json({ history: [], attemptId: null })
     }
     return NextResponse.json(result)
@@ -364,7 +364,7 @@ export async function handleContextualTestLearnerRequest(operation: Exclude<Test
   if (operation === 'detail') {
     for (let attempt = 0; attempt < DETAIL_ATTEMPTS; attempt++) {
       const result = await flow.run('detail'); const { access, status } = statePresentation(result.state)
-      const paper = await paperReviewMode() !== 'online'
+      const paper = await paperReviewMode(result.state.attempt?.id) !== 'online'
       const documents = paper ? [] : await flow.within(() => resolveTestDocumentUploadContentTypes(result.state.test.documents, result.state.test.classroom_id, client))
       // Each retry repeats enrichment and its authorized, complete source recheck.
       if (!isDeepStrictEqual(result, await flow.run('detail'))) continue
@@ -379,7 +379,7 @@ export async function handleContextualTestLearnerRequest(operation: Exclude<Test
   }
   if (operation === 'results') {
     const { state, ...result } = await flow.run('results'); const { access } = statePresentation(state)
-    const paperReview = getStudentPaperReviewPresentation(await paperReviewMode(), request.headers)
+    const paperReview = getStudentPaperReviewPresentation(await paperReviewMode(state.attempt?.id, true), request.headers)
     const test = { id: state.test.id, title: state.test.title, status: state.test.status, returned_at: state.attempt?.returned_at ?? null,
       access_state: access.access_state, effective_access: access.effective_access }
     const summary = publicTestResultSummary(result.question_results)

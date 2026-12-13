@@ -13456,6 +13456,8 @@ export type Database = {
           p_actor_mode: string
           p_audience: string
           p_enabled?: boolean
+          p_expected_attempt_id?: string
+          p_require_return?: boolean
           p_test_id: string
         }
         Returns: Json

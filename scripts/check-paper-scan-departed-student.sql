@@ -52,7 +52,7 @@ begin
     'answers',jsonb_build_array(jsonb_build_object('questionId',question,'selectedOption',1)));
   assert public.paper_test_booklet_import_v1(teacher,'existing',test,batch,form,1,'import',input)->>'studentId'=departed::text;
   assert public.return_test_attempts_checked_atomic(test,array[departed],teacher)->>'returned_count'='1';
-  if to_regprocedure('public.paper_test_review_v1(uuid,uuid,text,text,boolean)') is not null then
+  if to_regprocedure('public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)') is not null then
     assert public.paper_test_review_v1(teacher,test,'existing','teacher',true)='{"enabled":true,"has_paper":true}'::jsonb;
   end if;
   assert public.paper_test_submission_scan_v1(test,departed,departed,'existing','student')->'pageOrdinals'='[1]'::jsonb;
@@ -62,7 +62,7 @@ begin
     raise exception 'Departed student retained scan access';
   exception when sqlstate 'PT403' then assert sqlerrm='Scan unavailable'; end;
 
-  if to_regprocedure('public.paper_test_review_v1(uuid,uuid,text,text,boolean)') is not null then
+  if to_regprocedure('public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)') is not null then
     begin
       perform public.paper_test_review_v1(departed,test,'existing','student');
       raise exception 'Departed student retained paper review access';
