@@ -171,7 +171,9 @@ describe('paper scan pixel reader', () => {
     ])
   })
 
-  it('keeps compact QR identity without inferring names from ambiguous header evidence', { timeout: 10_000 }, async () => {
+  // A full-page QR decode runs on each raster. Keep independent negative
+  // fixtures separate so coverage instrumentation can't exhaust a shared timeout.
+  describe('ambiguous compact header evidence', () => {
     const qrs = [{ value: COMPACT_QR }]
     const labels = [{ text: 'First', x: 89, y: 741.5 }, { text: 'Last', x: 202, y: 741.5 }]
     const [first, last] = [{ text: 'Alex', x: 115, y: 742 }, { text: 'Page', x: 225, y: 742 }]
@@ -193,11 +195,13 @@ describe('paper scan pixel reader', () => {
       { header: good, content: 'q -612 0 0 -792 612 792 cm /Scan Do Q' },
       { header: good, content: 'q 612 0 0 780 0 6 cm /Scan Do Q' },
     ]
-    const results = await readPaperScan(await scanPdf(cases.map(entry => ({ qrs, ...entry }))))
-    expect(results).toEqual(cases.map((_, index) => ({ ordinal: index + 1, barcode: COMPACT_BARCODE, name: null })))
+    it.each(cases)('keeps QR identity without inferring a name (case %#)', { timeout: 10_000 }, async entry => {
+      const results = await readPaperScan(await scanPdf([{ qrs, ...entry }]))
+      expect(results).toEqual([{ ordinal: 1, barcode: COMPACT_BARCODE, name: null }])
+    })
   })
 
-  it('leaves invalid, misplaced, conflicting or unsupported compact QR evidence for review', { timeout: 10_000 }, async () => {
+  describe('invalid, misplaced, conflicting or unsupported compact QR evidence', () => {
     const valid = { value: COMPACT_QR }
     const conflicting = { value: COMPACT_QR.slice(0, 23) + '002001003', x: 300, y: 400 }
     const cases = [
@@ -212,10 +216,12 @@ describe('paper scan pixel reader', () => {
       { qrs: [valid], content: 'q -612 0 0 792 612 0 cm /Scan Do Q' },
       { qrs: [valid], content: 'q 612 0 0 792 0 0 cm /Scan Do Q 1 g 0 0 612 792 re f' },
     ]
-    const observed: number[] = []
-    const results = await readPaperScan(await scanPdf(cases), undefined, page => { observed.push(page.ordinal) })
-    expect(results).toEqual(cases.map((_, index) => ({ ordinal: index + 1, barcode: null, name: null })))
-    expect(observed).toEqual([])
+    it.each(cases)('leaves the page for review without pixel observations (case %#)', { timeout: 10_000 }, async entry => {
+      const observed: number[] = []
+      const results = await readPaperScan(await scanPdf([entry]), undefined, page => { observed.push(page.ordinal) })
+      expect(results).toEqual([{ ordinal: 1, barcode: null, name: null }])
+      expect(observed).toEqual([])
+    })
   })
 
   it('keeps a positioned legacy name when the barcode cannot be read', async () => {
