@@ -31,25 +31,25 @@ describe('repository summary availability', () => {
     }}
     let refreshed = false
     requests.read.mockImplementation(async (url:string) => {
-      if (url.endsWith('/report')) return pending
+      if (url.endsWith('/report?importReceipt=1')) return pending
       if (url.endsWith(`/${run.id}`)) return {run:stale}
       return {...context,run:refreshed ? newer : run}
     })
     const {result} = renderHook(() => useAssignmentRepoLight(args))
-    await waitFor(() => expect(result.current.canAddSummary).toBe(true))
-    act(() => result.current.addSavedSummary())
-    await waitFor(() => expect(requests.read.mock.calls.some(([url]) => url.endsWith(`/${run.id}/report`))).toBe(true))
+    await waitFor(() => expect(result.current.canAnalyze).toBe(true))
+    act(() => void result.current.analyze())
+    await waitFor(() => expect(requests.read.mock.calls.some(([url]) => url.endsWith(`/${run.id}/report?importReceipt=1`))).toBe(true))
     refreshed = true
     act(() => result.current.refreshStatus())
     await waitFor(() => expect(result.current.draftNotice).toBe('Summary could not be added to this comment draft.'))
     await act(async () => release({run,report}))
     await waitFor(() => expect(result.current.run?.id).toBe(newer.id))
-    expect(result.current.canAddSummary).toBe(true)
+    expect(result.current.canAnalyze).toBe(true)
     expect(args.beginImport).not.toHaveBeenCalled()
     expect(requests.read.mock.calls.some(([,init]) => init?.method === 'POST')).toBe(false)
   })
 
-  it.each(['no run','failed'] as const)('finishes a refresh with %s and clears saved-summary access', async outcome => {
+  it.each(['no run','failed'] as const)('finishes a refresh with %s without using the superseded saved summary', async outcome => {
     let finish!: (value:unknown) => void
     let fail!: (reason:Error) => void
     const pending = new Promise((resolve,reject) => { finish = resolve; fail = reject })
@@ -60,11 +60,10 @@ describe('repository summary availability', () => {
       return Promise.resolve({run,report:{reportDigest:'a'.repeat(64),bundle:fixture.bundle}})
     })
     const {result} = renderHook(() => useAssignmentRepoLight(args))
-    await waitFor(() => expect(result.current.canAddSummary).toBe(true))
+    await waitFor(() => expect(result.current.canAnalyze).toBe(true))
     act(() => result.current.refreshStatus())
     await waitFor(() => expect(result.current.checking).toBe(true))
     await act(async () => {
-      result.current.addSavedSummary()
       await result.current.analyze()
     })
     expect(contextReads).toBe(2)
@@ -73,9 +72,7 @@ describe('repository summary availability', () => {
     await act(async () => outcome === 'no run' ? finish({...context,run:null}) : fail(new Error('Refresh failed')))
     await waitFor(() => expect(result.current.checking).toBe(false))
     expect(result.current.run).toBeNull()
-    expect(result.current.canAddSummary).toBe(false)
     if (outcome === 'failed') expect(result.current.error).toBe('Refresh failed')
-    act(() => result.current.addSavedSummary())
     expect(args.beginImport).not.toHaveBeenCalled()
     expect(contextReads).toBe(2)
     expect(requests.read.mock.calls.some(([,init]) => init?.method === 'POST')).toBe(false)
