@@ -20,6 +20,7 @@ export async function verifyTestUnpublication(page: Page, info: TestInfo) {
   await page.route('**/api/teacher/tests**', async route => {
     const url = new URL(route.request().url())
     const json = (body: unknown, code = 200) => route.fulfill({ status: code, contentType: 'application/json', body: JSON.stringify(body) })
+    if (url.pathname === `/api/teacher/tests/${testId}/paper/review`) return json({ has_paper: false, enabled: false })
     if (url.pathname.endsWith('/unpublish')) {
       expect(route.request().method()).toBe('POST')
       expect(route.request().postDataJSON()).toEqual({})
