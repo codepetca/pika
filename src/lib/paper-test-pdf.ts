@@ -1,6 +1,8 @@
 import { PDFDocument, StandardFonts, Duplex, PrintScaling, rgb as pdfRgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { renderCode128 } from 'pdfnative'
 import { findNextInlineToken, parseLimitedMarkdownBlocks } from '@/lib/limited-markdown'
+import { layoutPaperBubblePages, paperChoiceLabels, PAPER_GRID_BUBBLE_RADIUS, type PaperBubblePage, type PaperGrid } from '@/lib/paper-grid'
+import { drawAdaptivePaperBubbles, drawAdaptivePaperSheetChrome, hasCompactPaperSheetIds } from '@/lib/paper-test-adaptive-sheet'
 import { isSafeLinkHref } from '@/lib/tiptap-content'
 
 /** Only student-visible content belongs in this contract. */
@@ -208,7 +210,7 @@ function contentLines(source: string, context: string): Line[] {
   }
 }
 
-function questionLines(question: PaperTestPrintInput['questions'][number], number: number, fonts: Fonts): Line[] {
+function questionLines(question: PaperTestPrintInput['questions'][number], number: number, fonts: Fonts, adaptive: boolean): Line[] {
   const context = `Question ${number}`
   const label = `${number}.`
   const gutter = fonts.bold.widthOfTextAtSize(label, 10) + 3
@@ -227,8 +229,9 @@ function questionLines(question: PaperTestPrintInput['questions'][number], numbe
     else last.spans = [...(last.spans ?? [{ text: last.text, font: last.font }]), { text: ` ${marks}`, font: 'bold' }]
   }
   if (question.questionType === 'multiple_choice') {
+    const labels = adaptive ? paperChoiceLabels(question.options) : 'ABCDEF'
     question.options.forEach((option, index) => {
-      const letter = String.fromCharCode(65 + index)
+      const letter = labels[index]
       const optionLines = contentLines(option, `${context}, option ${letter}`)
       for (const [i, line] of optionLines.entries()) {
         lines.push({ ...line, indent: line.indent + 26, optionLabel: i === 0 ? letter : undefined })
@@ -238,7 +241,7 @@ function questionLines(question: PaperTestPrintInput['questions'][number], numbe
   return lines
 }
 
-function bookletDirections(questions: PaperTestPrintInput['questions']): Line[] {
+function bookletDirections(questions: PaperTestPrintInput['questions'], adaptive: boolean): Line[] {
   const multipleChoice = questions.filter(q => q.questionType === 'multiple_choice')
   const written = questions.filter(q => q.questionType === 'open_response')
   // Stored point values have two decimal places. Sum in hundredths so the
@@ -251,7 +254,7 @@ function bookletDirections(questions: PaperTestPrintInput['questions']): Line[] 
   if (multipleChoice.length && written.length) {
     summary.push(`Multiple choice: ${marks(mcPoints)}`, `Written response: ${marks(writtenPoints)}`)
   }
-  const directions = ['Write your first and last name on every answer page.']
+  const directions = [adaptive ? 'Write your first and last name and student ID on every answer page.' : 'Write your first and last name on every answer page.']
   if (multipleChoice.length) directions.push('Fill one circle per multiple-choice question.')
   if (written.length) directions.push('Write each written response in its numbered space.')
   if (questions.some(q => q.points === 1)) directions.push('Questions are worth 1 mark unless another value is shown.')
@@ -293,7 +296,7 @@ function splitColumns(blocks: ColumnQuestion[], start: number, available: number
   return { middle, end, height: Math.max(leftHeight, rightHeight) }
 }
 
-async function renderQuestionBooklet(input: PaperTestPrintInput): Promise<PDFDocument> {
+async function renderQuestionBooklet(input: PaperTestPrintInput, adaptive: boolean): Promise<PDFDocument> {
   const pdf = await PDFDocument.create()
   const fonts = await fontsFor(pdf)
   let page = pdf.addPage([WIDTH, HEIGHT])
@@ -374,7 +377,7 @@ async function renderQuestionBooklet(input: PaperTestPrintInput): Promise<PDFDoc
     y -= QUESTION_GAP
   }
   writeFull(fit([{ text: input.title, font: 'bold', size: 16, indent: 0 },
-    ...bookletDirections(input.questions)], BODY_WIDTH, 'Test title'))
+    ...bookletDirections(input.questions, adaptive)], BODY_WIDTH, 'Test title'))
   const remainingReferences = []
   for (const reference of input.references ?? []) {
     if (isInstructionReference(reference.title)) writeReference(reference, true)
@@ -390,7 +393,7 @@ async function renderQuestionBooklet(input: PaperTestPrintInput): Promise<PDFDoc
       previousType = question.questionType
     }
     const context = `Question ${i + 1}`
-    const lines = questionLines(question, i + 1, fonts)
+    const lines = questionLines(question, i + 1, fonts, adaptive)
     if (question.questionType === 'multiple_choice') {
       // Wide source lines need the whole booklet width to preserve indentation.
       const needsFullWidth = lines.some(line => {
@@ -423,80 +426,136 @@ async function renderQuestionBooklet(input: PaperTestPrintInput): Promise<PDFDoc
 
 export interface PaperAnswerPageMap {
   page: number
+  grid?: PaperGrid
   regions: Array<{ questionId: string; kind: 'bubble' | 'written'; x: number; y: number; width: number; height: number; optionCount?: number; firstLine?: number; lineCount?: number }>
+}
+
+type LegacyBubble = { index: number; options: number }
+type WrittenSpace = { index: number; start: number; count: number; offset: number }
+type AnswerPage =
+  | { kind: 'adaptive'; layout: PaperBubblePage }
+  | { kind: 'legacy'; rows: LegacyBubble[] }
+  | { kind: 'written'; spaces: WrittenSpace[] }
+
+function legacyBubbleCenter(index: number) {
+  return { x: 75 + Math.floor(index / 15) * 170, y: 602 - (index % 15) * 32 }
+}
+
+function answerMap(input: PaperTestPrintInput, layout: AnswerPage, page: number): PaperAnswerPageMap {
+  // RPC regions use PDF points measured from the lower-left corner of a Letter page.
+  if (layout.kind === 'adaptive') {
+    const diameter = 2 * PAPER_GRID_BUBBLE_RADIUS
+    const grid = layout.layout.grid
+    return { page, grid, regions: grid.rows.map(row => ({
+      questionId: row.questionId,
+      kind: 'bubble',
+      x: row.x - PAPER_GRID_BUBBLE_RADIUS,
+      y: HEIGHT - row.y - PAPER_GRID_BUBBLE_RADIUS,
+      width: (row.labels.length - 1) * row.step + diameter,
+      height: diameter,
+      optionCount: row.labels.length,
+    })) }
+  }
+  if (layout.kind === 'legacy') {
+    return { page, regions: layout.rows.map((row, index) => {
+      const center = legacyBubbleCenter(index)
+      return { questionId: input.questions[row.index].id, kind: 'bubble', x: center.x - 6, y: center.y - 6, width: (row.options - 1) * 21 + BUBBLE_DIAMETER, height: BUBBLE_DIAMETER, optionCount: row.options }
+    }) }
+  }
+  return { page, regions: layout.spaces.map(open => ({
+    questionId: input.questions[open.index].id,
+    kind: 'written',
+    x: LEFT, y: 596 - (open.offset + open.count - 1) * 26,
+    width: BODY_WIDTH, height: open.count * 26,
+    firstLine: open.start + 1, lineCount: open.count,
+  })) }
+}
+
+function drawLegacyHeader(page: PDFPage, input: PaperTestPrintInput, fonts: Fonts, booklet: string, pageNumber: number, count: number) {
+  const code = `P1|${input.formId}|${booklet}|${pageNumber}|${count}`
+  let header = input.title
+  try { fonts.bold.encodeText(header) } catch { header = 'Test' }
+  while (header.length && fonts.bold.widthOfTextAtSize(header, 13) > BODY_WIDTH) header = header.slice(0, -1)
+  if (header !== input.title) header = `${header.slice(0, -3)}...`
+  text(page, header, LEFT, 753, fonts.bold, 13)
+  text(page, `Form ${input.formId}   Booklet ${booklet}   Page ${pageNumber} of ${count}`, LEFT, 735, fonts.regular, 10)
+  text(page, 'First name: __________________________   Last name: __________________________', LEFT, 714, fonts.regular, 10)
+  // pdfnative computes Code 128 checksums; draw its vector rectangles with pdf-lib.
+  const bars = renderCode128(code, 0, 0, 400, 28)
+  for (const match of bars.matchAll(/([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re f/g)) page.drawRectangle({ x: 106 + Number(match[1]), y: 664 + Number(match[2]), width: Number(match[3]), height: Number(match[4]), color: BLACK })
+  text(page, code, 106, 650, fonts.mono, 8)
+}
+
+function drawLegacyBubbles(page: PDFPage, rows: LegacyBubble[], fonts: Fonts) {
+  text(page, 'Fill one circle completely for each question.', LEFT, 628, fonts.bold, 10)
+  rows.forEach((row, rowIndex) => {
+    const center = legacyBubbleCenter(rowIndex)
+    text(page, `${row.index + 1}.`, center.x - 28, center.y - 3, fonts.bold, 9)
+    for (let option = 0; option < row.options; option++) {
+      const x = center.x + option * 21
+      page.drawCircle({ x, y: center.y, size: 6, borderColor: BLACK, borderWidth: 0.8 })
+      text(page, String.fromCharCode(65 + option), x - 3, center.y + 9, fonts.regular, 7)
+    }
+  })
+}
+
+function drawWrittenSpaces(page: PDFPage, spaces: WrittenSpace[], fonts: Fonts) {
+  for (const open of spaces) {
+    const top = 625 - open.offset * 26
+    text(page, `Question ${open.index + 1} - written answer${open.start ? ' (continued)' : ''}`, LEFT, top, fonts.bold, 11)
+    for (let line = 0; line < open.count; line++) {
+      const lineY = 596 - (open.offset + line) * 26
+      page.drawLine({ start: { x: LEFT, y: lineY }, end: { x: RIGHT, y: lineY }, thickness: 0.5, color: GREY })
+    }
+  }
 }
 
 export async function generatePaperTestPdfs(input: PaperTestPrintInput): Promise<{ questionsPdf: Uint8Array; answerBookletsPdf: Uint8Array; answerPageMap: PaperAnswerPageMap[] }> {
   validate(input)
-  type AnswerPage = { rows: Array<{ index: number; options: number }>; open: Array<{ index: number; start: number; count: number; offset: number }> }
-  const layouts: AnswerPage[] = []
+  const adaptive = hasCompactPaperSheetIds(input.formId, input.bookletIds)
   const mc = input.questions.flatMap((q, index) => q.questionType === 'multiple_choice' ? [{ index, options: q.options.length }] : [])
-  for (let i = 0; i < mc.length; i += 45) layouts.push({ rows: mc.slice(i, i + 45), open: [] })
+  const layouts: AnswerPage[] = adaptive
+    ? layoutPaperBubblePages(mc.map(row => {
+      const question = input.questions[row.index]
+      return { questionId: question.id, labels: paperChoiceLabels(question.options) }
+    })).map(layout => ({ kind: 'adaptive', layout }))
+    : []
+  if (!adaptive) {
+    for (let i = 0; i < mc.length; i += 45) layouts.push({ kind: 'legacy', rows: mc.slice(i, i + 45) })
+  }
   input.questions.forEach((q, index) => {
     if (q.questionType !== 'open_response') return
     const count = q.answerLines ?? (q.points <= 5 ? 9 : 20)
     for (let start = 0; start < count;) {
       let page = layouts[layouts.length - 1]
-      let used = page && !page.rows.length ? page.open.reduce((sum, item) => sum + item.count + 1, 0) : 21
-      if (used >= 20) { page = { rows: [], open: [] }; layouts.push(page); used = 0 }
+      let used = page?.kind === 'written' ? page.spaces.reduce((sum, item) => sum + item.count + 1, 0) : 20
+      if (page?.kind !== 'written' || used >= 20) {
+        page = { kind: 'written', spaces: [] }
+        layouts.push(page)
+        used = 0
+      }
       const available = 20 - used
       const part = Math.min(available, count - start)
-      page.open.push({ index, start, count: part, offset: used })
+      page.spaces.push({ index, start, count: part, offset: used })
       start += part
     }
   })
   if (layouts.length * input.bookletIds.length > 520) throw new PaperTestPrintError('This batch exceeds the answer-page print limit')
-  const questions = await renderQuestionBooklet(input)
+  const questions = await renderQuestionBooklet(input, adaptive)
   const answer = await PDFDocument.create()
   const prefs = answer.catalog.getOrCreateViewerPreferences()
   prefs.setDuplex(Duplex.Simplex)
   prefs.setPrintScaling(PrintScaling.None)
   const aFonts = await fontsFor(answer)
-  // Coordinates use PDF points measured from the lower-left corner of a Letter page.
-  const answerPageMap: PaperAnswerPageMap[] = layouts.map((layout, i) => ({
-    page: i + 1,
-    regions: layout.rows.length ? layout.rows.map((row, rowIndex) => {
-      const column = Math.floor(rowIndex / 15), rowY = 602 - (rowIndex % 15) * 32
-      return { questionId: input.questions[row.index].id, kind: 'bubble' as const, x: 69 + column * 170, y: rowY - 6, width: (row.options - 1) * 21 + 12, height: BUBBLE_DIAMETER, optionCount: row.options }
-    }) : layout.open.map(open => ({ questionId: input.questions[open.index].id, kind: 'written' as const, x: LEFT, y: 596 - (open.offset + open.count - 1) * 26, width: RIGHT - LEFT, height: open.count * 26, firstLine: open.start + 1, lineCount: open.count })),
-  }))
-  for (const booklet of input.bookletIds) for (let i = 0; i < layouts.length; i++) {
+  const questionNumbers = new Map(input.questions.map((question, index) => [question.id, index + 1]))
+  const answerPageMap = layouts.map((layout, i) => answerMap(input, layout, i + 1))
+  for (const booklet of input.bookletIds) for (const [i, layout] of layouts.entries()) {
     const page = answer.addPage([WIDTH, HEIGHT])
-    const code = `P1|${input.formId}|${booklet}|${i + 1}|${layouts.length}`
-    let header = input.title
-    try { aFonts.bold.encodeText(header) } catch { header = 'Test' }
-    while (header.length && aFonts.bold.widthOfTextAtSize(header, 13) > RIGHT - LEFT) header = header.slice(0, -1)
-    if (header !== input.title) header = `${header.slice(0, -3)}...`
-    text(page, header, LEFT, 753, aFonts.bold, 13)
-    text(page, `Form ${input.formId}   Booklet ${booklet}   Page ${i + 1} of ${layouts.length}`, LEFT, 735, aFonts.regular, 10)
-    text(page, 'First name: __________________________   Last name: __________________________', LEFT, 714, aFonts.regular, 10)
-    // pdfnative computes Code 128 checksums; draw its vector rectangles with pdf-lib.
-    const bars = renderCode128(code, 0, 0, 400, 28)
-    for (const match of bars.matchAll(/([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re f/g)) page.drawRectangle({ x: 106 + Number(match[1]), y: 664 + Number(match[2]), width: Number(match[3]), height: Number(match[4]), color: BLACK })
-    text(page, code, 106, 650, aFonts.mono, 8)
-    const layout = layouts[i]
-    if (layout.rows.length) {
-      text(page, 'Fill one circle completely for each question.', LEFT, 628, aFonts.bold, 10)
-      layout.rows.forEach((row, rowIndex) => {
-        const column = Math.floor(rowIndex / 15), rowY = 602 - (rowIndex % 15) * 32
-        const base = 75 + column * 170
-        text(page, `${row.index + 1}.`, base - 28, rowY - 3, aFonts.bold, 9)
-        for (let option = 0; option < row.options; option++) {
-          const x = base + option * 21
-          page.drawCircle({ x, y: rowY, size: 6, borderColor: BLACK, borderWidth: 0.8 })
-          text(page, String.fromCharCode(65 + option), x - 3, rowY + 9, aFonts.regular, 7)
-        }
-      })
-    } else {
-      for (const open of layout.open) {
-        const top = 625 - open.offset * 26
-        text(page, `Question ${open.index + 1} - written answer${open.start ? ' (continued)' : ''}`, LEFT, top, aFonts.bold, 11)
-        for (let line = 0; line < open.count; line++) {
-          const lineY = 596 - (open.offset + line) * 26
-          page.drawLine({ start: { x: LEFT, y: lineY }, end: { x: RIGHT, y: lineY }, thickness: 0.5, color: GREY })
-        }
-      }
-    }
+    if (adaptive) drawAdaptivePaperSheetChrome(page, aFonts, input.title, input.formId, booklet, i + 1, layouts.length)
+    else drawLegacyHeader(page, input, aFonts, booklet, i + 1, layouts.length)
+    if (layout.kind === 'adaptive') drawAdaptivePaperBubbles(page, aFonts, layout.layout, questionNumbers)
+    else if (layout.kind === 'legacy') drawLegacyBubbles(page, layout.rows, aFonts)
+    else drawWrittenSpaces(page, layout.spaces, aFonts)
   }
   return { questionsPdf: await questions.save(), answerBookletsPdf: await answer.save(), answerPageMap }
 }

@@ -54893,3 +54893,8 @@ Student Classwork consumes all actor-scoped documents in each assignment batch u
 ## 2026-11-28 — Session lookup resilience
 
 The session watcher can recover from a transient session lookup failure without redirecting a signed-in user. The session endpoint returns private, uncached 503 for lookup failures and 401 for invalid sessions. The 221-test auth regression run passed.
+
+<!-- pika-session-log-archive-batch:0db037a568edabc7317cabf7adacecd98f74b6f9098ee37f4d85e16771e82ac8 -->
+## 2026-11-28 Mobile attendance scanner pilot
+
+Added an allowlisted student Classrooms scanner using existing attendance status and canonical QR routes, with opt-in auto-open and camera cleanup. Five Playwright checks pass with synthetic media. Browser-native QR support targets Android Chrome pending explicit approval for a Safari decoder. Physical-device and student-cohort evidence are pending.

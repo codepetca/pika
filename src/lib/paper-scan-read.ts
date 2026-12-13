@@ -150,7 +150,11 @@ function pageXObjects(reader: PdfReader, page: PdfDict): PdfDict | null {
   const objects = resolve(reader, resources.get('XObject'))
   return objects && isDict(objects) ? objects : null
 }
-function scanImage(reader: PdfReader, page: PdfDict, placement?: { turns: number }): PdfStream | null {
+function uprightAxes([a, b, c, d]: readonly (number | string)[]): boolean {
+  return typeof a === 'number' && Number.isFinite(a) && a > 0 && b === 0 && c === 0
+    && typeof d === 'number' && Number.isFinite(d) && d > 0
+}
+function scanImage(reader: PdfReader, page: PdfDict, placement?: { turns: number; requireUprightText?: boolean }): PdfStream | null {
   const objects = pageXObjects(reader, page)
   if (!objects || objects.size !== 1) return null
   const [resource, value] = [...objects.entries()][0]
@@ -190,10 +194,14 @@ function scanImage(reader: PdfReader, page: PdfDict, placement?: { turns: number
       }
       else if (['Tj', 'TJ', "'", '"'].includes(String(operator))) {
         const invisible = textMode === 3 || (textMode === 0 && fillAlpha === 0) || (textMode === 1 && strokeAlpha === 0) || (textMode === 2 && fillAlpha === 0 && strokeAlpha === 0)
-        if (!inText || !invisible) return null
+        if (!inText || !invisible || (placement?.requireUprightText && !uprightAxes(matrix))) return null
       }
       else if (inText) {
         if (!['Tf', 'Td', 'TD', 'Tm', 'T*', 'Tc', 'Tw', 'Tz', 'TL', 'Ts', 'cs', 'CS', 'scn', 'SCN', 'sc', 'SC', 'g', 'G', 'rg', 'RG', 'k', 'K'].includes(String(operator))) return null
+        if (placement?.requireUprightText) {
+          if (operator === 'Tm' && !uprightAxes(operands)) return null
+          if ((operator === 'Tf' || operator === 'Tz') && !(Number(operands.at(-1)) > 0)) return null
+        }
       } else if (operator === 'q') { if (stack.length > 20) return null; stack.push({ matrix: [...matrix], fillAlpha, strokeAlpha, textMode }) }
       else if (operator === 'Q') { const previous = stack.pop(); if (!previous) return null; matrix = previous.matrix; fillAlpha = previous.fillAlpha; strokeAlpha = previous.strokeAlpha; textMode = previous.textMode }
       else if (operator === 'cm') {
@@ -361,15 +369,22 @@ export function getVisiblePaperImage(reader: PdfReader, ordinal: number) {
   return { image, turns: placement.turns }
 }
 
+/** A missing symbol permits manual location. Positive contrary evidence never does. */
+export class PaperCodeConflict extends Error {}
+
+export type PaperQrObservation = { barcode: string; corners: PaperScanQrCorners; pixels: PaperScanPixels }
+
 export async function readVisiblePaperPage(
   reader: PdfReader, ordinal: number, decodeJpeg: PaperScanJpegDecoder, orientByCode = false,
+  observeQr?: (page: PaperQrObservation) => void,
+  expectedCode?: string,
 ) {
   const source = getVisiblePaperImage(reader, ordinal)
   if (!source) return null
   const pixels = await imagePixels(reader, source.image, ordinal, decodeJpeg)
   if (!pixels) return null
   const visible = orientPaperScanPixels(pixels, source.turns)
-  if (!orientByCode) return visible
+  if (!orientByCode && !expectedCode) return visible
 
   // Some feeders bake the wrong orientation into an otherwise valid full-page image.
   // An unreadable/conflicting code keeps the angle the original PDF displays.
@@ -377,19 +392,50 @@ export async function readVisiblePaperPage(
   const linear = readCode128(visible)
   if (qr === 'unresolved' || linear === 'unresolved' ||
       (qr && linear && (qr.barcode !== linear.barcode || (linear.singleOrientation && qr.turns !== linear.turns)))) {
+    if (expectedCode) throw new PaperCodeConflict()
     return visible
   }
-  return orientPaperScanPixels(visible, qr?.turns ?? (linear?.singleOrientation ? linear.turns : 0))
+  const observedCode = qr?.barcode ?? linear?.barcode
+  if (expectedCode && observedCode && observedCode !== expectedCode) throw new PaperCodeConflict()
+  const oriented = orientPaperScanPixels(visible, qr?.turns ?? (linear?.singleOrientation ? linear.turns : 0))
+  if (qr) observeQr?.({ barcode: qr.barcode, corners: qr.corners, pixels: oriented })
+  return oriented
 }
 
 type NameRun = Pick<ExtractedTextRun, 'text' | 'x' | 'y' | 'fontSize'>
-type NameField = 'first' | 'last'
+const NAME_FIELD_ORDER = ['first', 'last'] as const
+type NameField = typeof NAME_FIELD_ORDER[number]
 interface HeaderNameRead { name: string | null; allowDeviceOCR: boolean }
 const NAME_FIELDS = { first: { labelMin: 35, labelMax: 80, inkMinX: 93, inkMaxX: 246 }, last: { labelMin: 235, labelMax: 275, inkMinX: 298, inkMaxX: 455 } }
+const COMPACT_NAME_FIELDS = {
+  first: { labelMin: 86, labelMax: 92, inkMinX: 113, inkMaxX: 193 },
+  last: { labelMin: 199, labelMax: 205, inkMinX: 225, inkMaxX: 311 },
+}
+
 function nameValue(text: string): string | null {
   const value = text.replace(/_/g, ' ').trim().replace(/\s+/g, ' ')
   return /^[\p{L}\p{M}][\p{L}\p{M}'’ .-]{0,70}$/u.test(value) ? value : null
 }
+
+function validNameRun(run: NameRun): boolean {
+  return Number.isFinite(run.fontSize) && run.fontSize >= 4 && run.fontSize <= 24 && !/[\r\n\x00-\x1f]/.test(run.text)
+}
+
+function combineNamePieces(pieces: NameRun[], labelY: number, inkMaxX: number, allowLegacyOverlap = false): string | null {
+  if (!pieces.length || Math.max(...pieces.map(run => run.y)) - Math.min(...pieces.map(run => run.y)) > 6) return null
+  const allowedOverlap = allowLegacyOverlap ? 2 : 0
+  let previousEnd = -Infinity
+  const words: string[] = []
+  for (const run of pieces.toSorted((a, b) => a.x - b.x)) {
+    const value = nameValue(run.text)
+    if (!value || Math.abs(run.y - labelY) > 9 || run.x < previousEnd - allowedOverlap) return null
+    previousEnd = run.x + helveticaWidth(allowLegacyOverlap ? value : run.text, run.fontSize)
+    if (previousEnd > inkMaxX) return null
+    words.push(value)
+  }
+  return nameValue(words.join(' '))
+}
+
 /** Use the printed fields rather than PDF content-stream order. OCR alternatives
  * that overlap, span several baselines or add unsupported header text need review. */
 function readHeaderName(allRuns: readonly NameRun[]): HeaderNameRead {
@@ -404,7 +450,7 @@ function readHeaderName(allRuns: readonly NameRun[]): HeaderNameRead {
     if (text.replace(/_/g, '').trim()) values[field].push({ ...run, x: NAME_FIELDS[field].inkMinX + 4, text })
   }
   for (const run of runs) {
-    if (!Number.isFinite(run.fontSize) || run.fontSize < 4 || run.fontSize > 24 || /[\r\n\x00-\x1f]/.test(run.text)) return failed
+    if (!validNameRun(run)) return failed
     const text = run.text.trim()
     const combined = /^First\s+name\s*:\s*(.*?)\s+Last\s+name\s*:\s*(.*?)$/iu.exec(text)
     if (combined) {
@@ -423,25 +469,14 @@ function readHeaderName(allRuns: readonly NameRun[]): HeaderNameRead {
   }
   if (labels.first.length !== 1 || labels.last.length !== 1) return failed
   for (const run of ink) {
-    const field = (Object.keys(NAME_FIELDS) as NameField[]).find(key => run.x >= NAME_FIELDS[key].inkMinX && run.x <= NAME_FIELDS[key].inkMaxX)
+    const field = NAME_FIELD_ORDER.find(key => run.x >= NAME_FIELDS[key].inkMinX && run.x <= NAME_FIELDS[key].inkMaxX)
     if (!field) return failed
     values[field].push(run)
   }
   const parts: string[] = []
-  for (const field of ['first', 'last'] as const) {
-    const pieces = values[field].toSorted((a, b) => a.x - b.x)
-    if (!pieces.length) continue
-    if (Math.max(...pieces.map(run => run.y)) - Math.min(...pieces.map(run => run.y)) > 6) return failed
-    let previousEnd = -Infinity
-    const words: string[] = []
-    for (const run of pieces) {
-      const value = nameValue(run.text)
-      if (!value || Math.abs(run.y - labels[field][0]) > 9 || run.x < previousEnd - 2) return failed
-      previousEnd = run.x + helveticaWidth(value, run.fontSize)
-      if (previousEnd > NAME_FIELDS[field].inkMaxX + 4) return failed
-      words.push(value)
-    }
-    const value = nameValue(words.join(' '))
+  for (const field of NAME_FIELD_ORDER) {
+    if (!values[field].length) continue
+    const value = combineNamePieces(values[field], labels[field][0], NAME_FIELDS[field].inkMaxX + 4, true)
     if (!value) return failed
     parts.push(value)
   }
@@ -449,6 +484,47 @@ function readHeaderName(allRuns: readonly NameRun[]): HeaderNameRead {
   // A genuinely blank printed field can use local device OCR, if available.
   return { name: null, allowDeviceOCR: true }
 }
+
+function readCompactHeaderName(allRuns: readonly NameRun[]): string | null {
+  const labels: Partial<Record<NameField, number>> = {}
+  const values: Record<NameField, NameRun[]> = { first: [], last: [] }
+  for (const run of allRuns) {
+    if (!Number.isFinite(run.x) || !Number.isFinite(run.y) || run.y < 731 || run.y > 754 || run.x >= 318 || !run.text.trim()) continue
+    const endX = run.x + helveticaWidth(run.text, run.fontSize)
+    if (endX <= 84) continue // The test title ends before the first label.
+    if (!validNameRun(run)) return null
+    const label = NAME_FIELD_ORDER.find(key => {
+      const field = COMPACT_NAME_FIELDS[key]
+      return run.text.trim().toLowerCase() === key && run.x >= field.labelMin && run.x <= field.labelMax
+        && Math.abs(run.y - 741.5) <= 4 && run.fontSize <= 12
+    })
+    if (label) {
+      if (labels[label] !== undefined) return null
+      labels[label] = run.y
+      continue
+    }
+    const field = NAME_FIELD_ORDER.find(key => run.x >= COMPACT_NAME_FIELDS[key].inkMinX && endX <= COMPACT_NAME_FIELDS[key].inkMaxX)
+    if (!field) return null
+    if (!run.text.replace(/_/g, '').trim()) continue
+    if (run.text.includes('_')) return null
+    values[field].push(run)
+  }
+  if (labels.first === undefined || labels.last === undefined) return null
+  const first = combineNamePieces(values.first, labels.first, COMPACT_NAME_FIELDS.first.inkMaxX)
+  const last = combineNamePieces(values.last, labels.last, COMPACT_NAME_FIELDS.last.inkMaxX)
+  return first && last ? `${first} ${last}` : null
+}
+
+function hasUprightCompactHeader(reader: PdfReader, page: PdfDict): boolean {
+  const format = [0, 0, 612, 792]
+  const bounds = inherited(reader, page, 'CropBox') ?? inherited(reader, page, 'MediaBox')
+  const rotation = inherited(reader, page, 'Rotate') ?? 0
+  if (!Array.isArray(bounds) || bounds.length !== 4 || bounds.some((value, index) => value !== format[index])
+    || typeof rotation !== 'number' || rotation % 360 !== 0) return false
+  const placement = { turns: 0, requireUprightText: true }
+  return scanImage(reader, page, placement) !== null && placement.turns === 0
+}
+
 async function localName(image: GrayPixels, turns: number): Promise<string | null> {
   const Detector = (globalThis as unknown as { TextDetector?: new () => { detect(source: HTMLCanvasElement): Promise<Array<{ rawValue: string; boundingBox?: { x: number; y: number; width: number; height: number } }>> } }).TextDetector
   if (!Detector || typeof document === 'undefined') return null
@@ -508,8 +584,7 @@ export async function readPaperScan(
           pages: [index], includeRuns: true, maxTextLength: 8000, onStreamError: 'throw',
         }))[0]
       } catch { /* A failed text layer does not invalidate a visible barcode. */ }
-      // OCR layers use PDF coordinates. Only inspect the actual Phase 1 header fields.
-      const header = readHeaderName(text?.runs ?? [])
+      const runs = text?.runs ?? []
       if (image) {
         const pixels = await imagePixels(reader, image, index + 1, decodeJpeg)
         if (pixels) {
@@ -517,13 +592,17 @@ export async function readPaperScan(
           if (linear !== 'unresolved' && qr !== 'unresolved' && (!linear || !qr || linear.barcode === qr.barcode)) {
             const code = qr ?? linear
             barcode = code?.barcode ?? null
-            // Preserve a validated legacy name when a teacher must locate an unreadable barcode.
-            if (!qr && (!linear || linear.singleOrientation)) {
+            if (qr && qr.turns === 0) {
+              // OCR uses the original page coordinates. The QR can identify a
+              // turned page, but it cannot establish the OCR layer's alignment.
+              const compactName = readCompactHeaderName(runs)
+              if (compactName && hasUprightCompactHeader(reader, page)) name = compactName
+            } else if (!qr && (!linear || linear.singleOrientation)) {
+              // Preserve a validated legacy name when a teacher must locate an unreadable barcode.
+              const header = readHeaderName(runs)
               name = header.name
               if (linear && !name && header.allowDeviceOCR) name = await localName(pixels, linear.turns)
             }
-            // The compact layout has different name fields. Keep teacher review
-            // until there is a reader that validates that layout.
             if (observeImage && code && (qr || linear?.singleOrientation)) {
               observation = {
                 ordinal: index + 1, barcode: code.barcode, format: qr ? 'compact-qr' : 'code128',
@@ -533,8 +612,8 @@ export async function readPaperScan(
           }
         }
       } else if (!pageXObjects(reader, page)?.size) {
-        name = header.name
-        const codes = new Set(text?.runs?.filter(run => run.x >= 100 && run.x <= 110 && run.y >= 648 && run.y <= 652).map(run => run.text.trim()).filter(isPhase1Code))
+        name = readHeaderName(runs).name
+        const codes = new Set(runs.filter(run => run.x >= 100 && run.x <= 110 && run.y >= 648 && run.y <= 652).map(run => run.text.trim()).filter(isPhase1Code))
         if (codes.size === 1) barcode = [...codes][0]
       }
     } catch { /* A failed/unsupported page is retained in the scan review queue. */ }

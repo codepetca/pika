@@ -46,7 +46,11 @@ describe('teacher paper Test issuance', () => {
     expect((await PDFDocument.load(files['answer-sheets.pdf'])).getPageCount()).toBe(4)
     expect(rpc).toHaveBeenCalledWith('issue_paper_test_form_v1', expect.objectContaining({
       p_actor_id: 'teacher', p_actor_mode: 'existing', p_test_id: testId, p_copies: 4, p_source: source,
-      p_answer_pages: [{ page: 1, regions: [expect.objectContaining({ questionId: 'question', optionCount: 2 })] }],
+      p_answer_pages: [{
+        page: 1,
+        regions: [expect.objectContaining({ questionId: 'question', optionCount: 2 })],
+        grid: { version: 2, rows: [{ questionId: 'question', x: 280.5, y: 122, step: 18, labels: 'AB' }] },
+      }],
     }))
     await generate({ copies: 4 })
     expect(rpc.mock.calls[0][1].p_form_code).not.toBe(rpc.mock.calls[1][1].p_form_code)

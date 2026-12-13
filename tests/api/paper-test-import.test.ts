@@ -5,6 +5,7 @@ import { authorizePaperTestActor } from '@/lib/server/paper-test-source'
 import { getPaperScanBatch, getPaperScanContext, PAPER_SCAN_BUCKET } from '@/lib/server/paper-scan-store'
 import { validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
 import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
+import { readBookletSuggestions } from '@/lib/server/paper-grid-read'
 import { ApiError } from '@/lib/api-error'
 
 const { rpc, download } = vi.hoisted(() => ({ rpc: vi.fn(), download: vi.fn() }))
@@ -14,6 +15,10 @@ vi.mock('@/lib/server/paper-scan-store', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/server/paper-scan-store')>(),
   getPaperScanBatch: vi.fn(),
   getPaperScanContext: vi.fn(),
+}))
+vi.mock('@/lib/server/paper-grid-read', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/server/paper-grid-read')>(),
+  readBookletSuggestions: vi.fn(),
 }))
 vi.mock('@/lib/server/paper-submission-pdf')
 vi.mock('@/lib/server/paper-scan-page-ranges')
@@ -45,6 +50,7 @@ const request = (body: unknown) => new NextRequest(url, { method: 'POST', body: 
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(readBookletSuggestions).mockResolvedValue(new Map())
   vi.mocked(authorizePaperTestActor).mockResolvedValue({ actorId, actorMode: 'existing' })
   vi.mocked(getPaperScanBatch).mockResolvedValue(batch)
   vi.mocked(getPaperScanContext).mockResolvedValue({ roster, forms: [{ code: form, copies: 2, pageCount: 2 }], batches: [] })
@@ -80,7 +86,9 @@ describe('paper booklet import API', () => {
     expect(await response.json()).toEqual(outcome)
     expect(loadPaperPageRanges).toHaveBeenCalledWith(expect.objectContaining({ storagePath, testId: id, sha256: batch.sha256 }), [3, 1])
     expect(PAPER_SCAN_BUCKET).toBe('paper-test-scans')
-    expect(validateIndexedPaperPages).toHaveBeenCalledWith([], expect.any(Function))
+    expect(validateIndexedPaperPages).toHaveBeenCalledWith([], expect.any(Function), [
+      `P1|${form}|001|1|2`, `P1|${form}|001|2|2`,
+    ])
     expect(rpc).toHaveBeenCalledWith('paper_test_booklet_import_v1', {
       p_actor_id: actorId, p_actor_mode: 'existing', p_test_id: id, p_batch_id: batchId, p_form_code: form,
       p_booklet: 1, p_operation: 'import',
@@ -138,6 +146,52 @@ describe('paper booklet import API', () => {
     const response = await POST(request({ version: 1, answers: [{ questionId }], studentId }), context)
     expect(response.status).toBe(400)
     expect(rpc.mock.calls[0][1].p_input.answers[0]).not.toHaveProperty('selectedOption')
+  })
+
+  it('verifies actual printed page numbers even when a missing page was accepted', async () => {
+    vi.mocked(getPaperScanBatch).mockResolvedValue({
+      ...batch, pages: batch.pages.slice(0, 2), resolutions: [{ kind: 'missing', form, booklet: 1, page: 1 }],
+    })
+    await POST(request({ version: 1, answers: [answer], studentId }), context)
+    expect(validateIndexedPaperPages).toHaveBeenCalledWith([], expect.any(Function), [`P1|${form}|001|2|2`])
+  })
+
+  it('blocks a contradictory code on direct import without calling the write RPC', async () => {
+    vi.mocked(validateIndexedPaperPages).mockRejectedValue(new ApiError(409, 'Code conflict'))
+    expect((await POST(request({ version: 1, answers: [answer], studentId }), context)).status).toBe(409)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  function review() {
+    rpc.mockResolvedValue({ error: null, data: { imported: false, questions: [
+      { id: questionId, question_text: 'Choose one', question_type: 'multiple_choice', points: 1, options: ['A', 'B'], pages: [1] },
+    ] } })
+    return GET(new NextRequest(url), context)
+  }
+
+  it('never converts a conflicting code into a manual suggestion fallback', async () => {
+    vi.mocked(readBookletSuggestions).mockRejectedValue(new ApiError(409, 'Code conflict'))
+    expect((await review()).status).toBe(409)
+  })
+
+  it.each(['access', 'version', 'roster'] as const)('withholds late readings after a change in %s', async change => {
+    let release!: () => void
+    const waiting = new Promise<void>(resolve => { release = resolve })
+    vi.mocked(readBookletSuggestions).mockImplementationOnce(async () => {
+      await waiting
+      return new Map([[questionId, { state: 'single', selectedOption: 1 }]])
+    })
+    const pending = review()
+    await vi.waitFor(() => expect(readBookletSuggestions).toHaveBeenCalledOnce())
+    if (change === 'access') vi.mocked(getPaperScanBatch).mockRejectedValue(new ApiError(403, 'Forbidden'))
+    if (change === 'version') vi.mocked(getPaperScanBatch).mockResolvedValue({ ...batch, version: 2 })
+    if (change === 'roster') vi.mocked(getPaperScanContext).mockResolvedValue({
+      roster: [{ id: otherStudentId, name: 'Synthetic Learner' }], forms: [{ code: form, copies: 2, pageCount: 2 }], batches: [],
+    })
+    release()
+    const response = await pending
+    expect(response.status).toBe(change === 'access' ? 403 : 409)
+    expect(await response.text()).not.toContain('selectedOption')
   })
 
   it('exposes only the printed question fields and matching scanned ordinals', async () => {

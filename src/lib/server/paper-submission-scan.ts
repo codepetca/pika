@@ -9,6 +9,8 @@ import { authorizeSharedTestDetailReadActor } from '@/lib/server/contextual-test
 import { paperScanPdfResponse } from '@/lib/server/paper-scan-response'
 import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
 import { buildIndexedPaperSubmissionPdf, buildPaperSubmissionPdf, buildStudentScanImage } from '@/lib/server/paper-submission-pdf'
+import { returnedGridHeader } from '@/lib/server/paper-grid-read'
+import type { PaperQrObservation } from '@/lib/paper-scan-read'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { paperSubmissionBindingSchema, paperSubmissionQuerySchema, reviewedStudentScanBindingSchema } from '@/lib/validations/paper-submission-scan'
 
@@ -22,6 +24,7 @@ export async function authorizePaperScanActor(audience: ScanAudience) {
 
 export async function servePaperSubmissionScan(input: {
   audience: ScanAudience
+  viewer?: boolean
   actorMode: 'shared' | 'existing'
   actorId: string
   testId: string
@@ -63,18 +66,24 @@ export async function servePaperSubmissionScan(input: {
   const ordinals = query.page ? [original.pageOrdinals[query.page - 1]] : original.pageOrdinals
   const { pages, readRange, readVerifiedSource } = await loadPaperPageRanges({ supabase: db, testId, storagePath: original.storagePath, sha256: original.sha256 }, ordinals)
   let response: NextResponse
-  if (audience === 'student') {
+  if (audience === 'student' || (input.viewer && query.page)) {
     const { data, error } = await db.from('student_profiles').select('first_name, last_name')
       .eq('user_id', studentId).maybeSingle()
     if (error) throw new ApiError(503, 'Unable to prepare the scan right now.')
     const name = [data?.first_name, data?.last_name].filter(Boolean).join(' ').trim() || 'Student'
     const reference = createHash('sha256').update(original.attemptId).digest('hex').slice(0, 8).toUpperCase()
+    let observation: PaperQrObservation | undefined
     const image = await buildStudentScanImage(
       pages[0] ? { page: pages[0], readRange } : { bytes: await readVerifiedSource(), ordinal: ordinals[0] },
       `${name} · ${getTodayInToronto()} · ${reference}`,
+      value => { observation = value },
     )
+    const grid = observation
+      ? await returnedGridHeader(db, testId, original.attemptId, observation).catch(() => null)
+      : null
     response = new NextResponse(Uint8Array.from(image), { headers: {
       'Content-Type': 'image/jpeg',
+      ...(grid ? { 'X-Pika-Grid': grid } : {}),
       'Cross-Origin-Resource-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff',
     } })

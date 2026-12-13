@@ -225,6 +225,20 @@ For visual review (spacing/aesthetics), we also support a **manual** Playwright 
 - Output (local): `artifacts/ui-snapshots/` (screenshots) and `playwright-report/` (HTML report)
 - Pattern Lab (web): `/pattern-lab` (non-production only; gated by `ENABLE_UI_GALLERY=true`)
 
+#### Paper Tests
+
+Run `e2e/paper-mark-return.spec.ts` on the isolated local lifecycle stack with Poppler.
+Use synthetic learners and render the issued answer sheets to shuffled scan pages.
+Verify that the published question IDs, bubble positions, roster selection, approved
+answers, Return and Gradebook stay aligned. Exercise replay, another student's
+access, teacher corrections, the marked and original views, and restricted review
+on mobile. Keep online lifecycle coverage alongside this scenario.
+
+Exercise compact QR and legacy forms, mixed choice counts, overflow pages and
+ambiguous marks in focused tests. Withhold suggestions for missing or conflicting
+evidence. Verify with physical printer and copier samples before relying on
+synthetic accuracy figures for classroom use.
+
 ### AI-Assisted UI Testing (Playwright CLI)
 
 For visual UI verification during development, AI agents use the Playwright CLI to take screenshots. Chrome plugin checks may supplement this for exploratory debugging or browser-profile-specific issues, but they do not replace Playwright screenshots, verification scripts, or E2E tests.
