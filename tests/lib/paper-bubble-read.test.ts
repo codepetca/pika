@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import { readPaperBubbles } from '@/lib/paper-bubble-read'
-import type { PaperGrid } from '@/lib/paper-grid'
+import { layoutPaperBubblePages, type PaperGrid } from '@/lib/paper-grid'
 
 type Ink = { row: number; option: number; gray: number; shape?: 'dot' | 'check' | 'slash'; offset?: number; radius?: number }
 
@@ -119,7 +119,26 @@ describe('readPaperBubbles', () => {
     ])
   })
 
-  it.each([60, 75, 86])('keeps thresholded scans re-encoded as quality %i JPEG in review', async (quality) => {
+  it.each([-0.013, 0, 0.013])('detects competing marks with registration noise at angle %f', angle => {
+    const grid = layoutPaperBubblePages(Array.from({ length: 45 }, (_, index) => ({
+      questionId: String(index), labels: 'ABCDE',
+    })))[0].grid
+    const marks: Ink[] = grid.rows.map((_, row) => ({ row, option: 0, gray: 25 }))
+    for (const offset of [-3, -2.8, 2.8, 3]) {
+      const shape = Math.abs(offset) === 3 ? 'slash' : 'dot'
+      const competing: Ink[] = grid.rows.map((_, row) => ({
+        row, option: 1, shape, offset, gray: shape === 'dot' ? 165 : 24,
+      }))
+      for (const qty of [1, competing.length]) {
+        const { image, corners } = scan(grid, [...marks, ...competing.slice(0, qty)], { angle, qrNoise: -0.5 })
+        const rows = readPaperBubbles(image, grid, corners)
+        expect(rows?.slice(0, qty).filter(read => read.selectedOption !== null), shape).toEqual([])
+        expect(rows?.slice(qty).filter(read => read.selectedOption === 0)).toHaveLength(45 - qty)
+      }
+    }
+  })
+
+  it.each([60, 75, 86, 95])('keeps thresholded scans re-encoded as quality %i JPEG in review', async (quality) => {
     const sharp = createRequire(require.resolve('next/package.json'))('sharp')
     const grid = form(Array.from({ length: 25 }, () => 'ABCDE'))
     const { image, corners } = scan(grid, [
@@ -135,11 +154,15 @@ describe('readPaperBubbles', () => {
       { state: 'uncertain', selectedOption: null },
       { state: 'single', selectedOption: 1 },
     ])
-    const thresholded = image.data.map(pixel => pixel < 160 ? 0 : 255)
-    const binary = await roundTrip(thresholded)
-    expect(readPaperBubbles({ ...image, data: binary }, grid, corners)?.map(row => [row.state, row.selectedOption])).toEqual(
-      Array.from({ length: 25 }, () => ['uncertain', null]),
-    )
+    const dense = scan(grid, grid.rows.map((_, row) => ({ row, option: 0, gray: 32 })))
+    for (const source of [image, dense.image]) {
+      for (const [ink, paper] of [[0, 255], [37, 237], [58, 222]]) {
+        const binary = await roundTrip(source.data.map(pixel => pixel < 160 ? ink : paper))
+        expect(readPaperBubbles({ ...source, data: binary }, grid, corners)?.map(row => [row.state, row.selectedOption])).toEqual(
+          Array.from({ length: 25 }, () => ['uncertain', null]),
+        )
+      }
+    }
   })
 
   it('supports one row and scales its search using page coordinates', () => {

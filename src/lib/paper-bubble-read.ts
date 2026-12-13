@@ -199,13 +199,30 @@ function readMark(image: PaperScanPixels, transform: Transform, center: Point, r
     if (outsideCore >= 0.40 * rays.length) return 'full'
   }
   if (mean >= 2.4 && trace >= 0.12 * INK_SAMPLES.length) return 'trace'
-  // A dot or short stroke may hug the inside of a bubble. Check adjacent
-  // angular samples at two depths, both clear of the printed outline.
+  // Find the printed ring again locally. A small registration error can
+  // push an off-centre pencil stroke out of the predicted inner disk.
+  let best = -Infinity
+  let cx = center.x, cy = center.y
+  const step = Math.hypot(transform.a, transform.b) * 0.25
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+    const x = center.x + i * step, y = center.y + j * step
+    let score = 0
+    for (const ray of rays) {
+      score += background - interpolated(image, x + ray.x * BUBBLE_RADIUS, y + ray.y * BUBBLE_RADIUS)
+    }
+    if (score > best) {
+      best = score
+      cx = x
+      cy = y
+    }
+  }
+  // Look for a contiguous patch at two depths. A printed outline on its
+  // own should not darken these samples, even if the outer edge is fuzzy.
   let previous = false
   for (let i = 0; i <= rays.length; i++) {
     const { x, y } = rays[i % rays.length]
-    const ink = background - interpolated(image, center.x + x * 2.6, center.y + y * 2.6) >= 55 &&
-      background - interpolated(image, center.x + x * 3, center.y + y * 3) >= 55
+    const ink = background - interpolated(image, cx + x * 2.8, cy + y * 2.8) >= 38 &&
+      background - interpolated(image, cx + x * 3, cy + y * 3) >= 38
     if (ink && previous) return 'trace'
     previous = ink
   }
@@ -222,9 +239,22 @@ function inkRange({ data }: PaperScanPixels) {
   const low = histogram.findIndex(count => count >= 4)
   const high = histogram.findLastIndex(count => count >= 4)
   if (low < 0 || high - low < 42) return null
-  let gray = 0
-  for (let tone = low + 12; tone <= high - 12; tone++) gray += histogram[tone]
-  return gray >= 8 ? { min: low + 17, max: high - 24 } : null
+  // JPEG ringing produces pixels above and below the two plateaus. Use
+  // robust ink/paper percentiles within each band, not their extremes.
+  const split = Math.floor(low + (high - low) * 0.4)
+  function percentile(start: number, end: number, fraction: number) {
+    let population = 0
+    for (let i = start; i <= end; i++) population += histogram[i]
+    let remaining = population * fraction
+    for (let i = start; i <= end; i++) {
+      remaining -= histogram[i]
+      if (remaining <= 0) return i
+    }
+    return end
+  }
+  const ink = percentile(low, split, 0.35)
+  const paper = percentile(split + 1, high, 0.5)
+  return { min: ink + 17, max: paper - 24 }
 }
 
 function hasGrayInk(image: PaperScanPixels, transform: Transform, point: Point, range: { min: number; max: number }) {
