@@ -1,3 +1,4 @@
+import { readBookletSuggestions } from '@/lib/server/paper-grid-read'
 import { ApiError } from '@/lib/api-error'
 import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
 import { buildPaperScanReview } from '@/lib/paper-scan'
@@ -54,15 +55,20 @@ async function loadBooklet(access: BookletAccess) {
 }
 
 export async function readPaperBookletQuestions(access: BookletAccess) {
-  const { booklet } = await loadBooklet(access)
+  const { booklet, batch } = await loadBooklet(access)
   if (!booklet) throw new ApiError(404, 'Booklet unavailable.')
   const result = paperBookletQuestionsSchema.safeParse(await command(access, 'review'))
   if (!result.success) throw new ApiError(503, 'The printed questions are unavailable. Please try again.')
+  // Recognition is advisory. Missing geometry or unreadable scans retain
+  // the existing manual review path. Import revalidates the batch version.
+  const readings = result.data.imported ? null
+    : await readBookletSuggestions(access, batch, booklet, result.data.questions).catch(() => null)
   const ordinals = new Map(booklet.pages.map(page => [page.page, page.selected]))
   return {
     imported: result.data.imported,
     questions: result.data.questions.map(({ pages, ...question }) => ({
       ...question,
+      ...(readings?.has(question.id) ? { reading: readings.get(question.id) } : {}),
       pageOrdinals: pages.flatMap(page => {
         const ordinal = ordinals.get(page)
         return ordinal ? [ordinal] : []

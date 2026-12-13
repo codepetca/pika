@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { PDFDocument, Duplex, PrintScaling, StandardFonts } from 'pdf-lib'
+import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream, Duplex, PrintScaling, StandardFonts } from 'pdf-lib'
 import { extractText } from 'pdfnative'
+import { readCompactPaperQr } from '@/lib/paper-scan-qr'
 import { generatePaperTestPdfs, PaperTestPrintError, type PaperTestPrintInput } from '@/lib/paper-test-pdf'
 
 const input: PaperTestPrintInput = {
@@ -9,6 +10,41 @@ const input: PaperTestPrintInput = {
     { id: 'mc', questionType: 'multiple_choice', text: 'What is `a*b*c`?', options: ['One', 'Two', 'Three'], points: 1 },
     { id: 'written', questionType: 'open_response', text: 'Write code.\n```python\nprint("hi")\n```', options: [], points: 4, answerLines: 21 },
   ],
+}
+
+const adaptiveInput = { ...input, formId: 'DEMO100FIVEA' }
+
+function choices(count: number, makeOptions: (index: number) => string[]) {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `choice-${i}`, questionType: 'multiple_choice' as const,
+    text: `Prompt ${i + 1}`, options: makeOptions(i), points: 1,
+  }))
+}
+
+function rasterQrRectangles(pdf: PDFDocument, pageIndex: number) {
+  const page = pdf.getPage(pageIndex)
+  const contents = page.node.Contents()
+  const streams = contents instanceof PDFArray ? contents.asArray().map(ref => pdf.context.lookup(ref)) : [contents]
+  const operators = streams.map(stream => {
+    if (!(stream instanceof PDFRawStream)) throw new Error('Expected a printed content stream')
+    return new TextDecoder().decode(decodePDFRawStream(stream).decode())
+  }).join('\n')
+  const scale = 2
+  const width = scale * page.getWidth(), height = scale * page.getHeight()
+  const data = new Uint8Array(width * height).fill(255)
+  const modules = [...operators.matchAll(/([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re\n/g)].map(match => match.slice(1).map(Number))
+  expect(modules.length).toBeGreaterThan(100)
+  expect(Math.min(...modules.map(([x]) => x))).toBeCloseTo(530.98)
+  expect(Math.min(...modules.map(([, y, , h]) => page.getHeight() - y - h))).toBeCloseTo(31.73)
+  expect(modules[0][2]).toBeCloseTo(30.33 / 21)
+  for (const [x, y, w, h] of modules) {
+    const top = Math.round((page.getHeight() - y - h) * scale)
+    const bottom = Math.round((page.getHeight() - y) * scale)
+    for (let row = top; row < bottom; row++) {
+      data.fill(0, row * width + Math.round(x * scale), row * width + Math.round((x + w) * scale))
+    }
+  }
+  return { width, height, data }
 }
 
 describe('paper test printing', () => {
@@ -37,6 +73,105 @@ describe('paper test printing', () => {
     expect((await PDFDocument.load(result.answerBookletsPdf)).getPageCount()).toBe(3)
     await expect(generatePaperTestPdfs({ ...many, bookletIds: Array.from({ length: 500 }, (_, i) => `${i}`) })).rejects.toBeInstanceOf(PaperTestPrintError)
   })
+
+  it.each([
+    { count: 10, columns: 1 }, { count: 20, columns: 2 }, { count: 45, columns: 3 },
+    { count: 75, columns: 3 }, { count: 100, columns: 4 },
+  ])('fits $count mixed choice questions in $columns columns on one Letter page', async ({ count, columns }) => {
+    const questions = choices(count, i => ['One', 'Two', 'Three', 'Four', 'Five'].slice(0, 2 + i % 4))
+    const result = await generatePaperTestPdfs({ ...adaptiveInput, questions })
+    expect(result.answerPageMap).toHaveLength(1)
+    const [sheet] = result.answerPageMap
+    expect(sheet.grid?.version).toBe(2)
+    const rows = sheet.grid!.rows
+    expect(new Set(rows.map(row => row.x)).size).toBe(columns)
+    expect(rows.map(row => row.questionId)).toEqual(questions.map(question => question.id))
+    expect(rows.map(row => row.labels.length)).toEqual(questions.map(question => question.options.length))
+    expect(rows[0].y).toBe(122)
+    for (const [i, row] of rows.entries()) {
+      expect(row.step).toBe(18)
+      expect(row.x).toBeGreaterThanOrEqual(34)
+      expect(row.x + row.step * (row.labels.length - 1)).toBeLessThanOrEqual(578)
+      expect(row.y).toBeLessThanOrEqual(736.4)
+      const region = sheet.regions[i]
+      expect(region).toMatchObject({ questionId: row.questionId, kind: 'bubble', optionCount: row.labels.length })
+      expect(region.x + region.height / 2).toBeCloseTo(row.x)
+      expect(792 - region.y - region.height / 2).toBeCloseTo(row.y)
+    }
+  })
+
+  it('matches the approved 100-question A–E bubble centers', async () => {
+    const result = await generatePaperTestPdfs({ ...adaptiveInput, questions: choices(100, () => ['A', 'B', 'C', 'D', 'E']) })
+    const rows = result.answerPageMap[0].grid!.rows
+    expect(rows[0]).toEqual({ questionId: 'choice-0', x: 76.5, y: 122, step: 18, labels: 'ABCDE' })
+    expect(rows[24].y).toBeCloseTo(736.4)
+    expect(rows[25]).toMatchObject({ x: 212.5, y: 122 })
+    expect(rows[99]).toMatchObject({ x: 484.5, labels: 'ABCDE' })
+  })
+
+  it('maps only exact true/false option pairs and preserves their option order in both booklets', async () => {
+    const questions = choices(4, i => [
+      ['True', 'False'], [' false ', 'TRUE'], ['Yes', 'No'], ['True', 'Other'],
+    ][i])
+    const result = await generatePaperTestPdfs({ ...adaptiveInput, questions })
+    expect(result.answerPageMap[0].grid?.rows.map(row => row.labels)).toEqual(['TF', 'FT', 'AB', 'AB'])
+    const runs = extractText(result.questionsPdf, { includeRuns: true }).flatMap(page => page.runs ?? [])
+    expect(runs.filter(run => /^[ABTF]\.$/.test(run.text)).map(run => run.text)).toEqual(['T.', 'F.', 'F.', 'T.', 'A.', 'B.', 'A.', 'B.'])
+  })
+
+  it('keeps authored question numbers when written responses fall between multiple-choice questions', async () => {
+    const [first, last] = choices(2, () => ['Alpha', 'Beta'])
+    const written = input.questions[1]
+    const result = await generatePaperTestPdfs({ ...adaptiveInput, questions: [first, written, last] })
+    expect(result.answerPageMap[0].grid?.rows.map(row => row.questionId)).toEqual([first.id, last.id])
+    const pages = extractText(result.answerBookletsPdf, { includeRuns: true })
+    expect(pages[0].runs?.filter(run => /^\d+\.$/.test(run.text)).map(run => run.text)).toEqual(['1.', '3.'])
+    expect(pages[1].text).toContain('Question 2 - written answer')
+    expect(result.answerPageMap[1].regions[0].questionId).toBe(written.id)
+  })
+
+  it('paginates ordered six-choice and larger five-choice sets and retains written line regions', async () => {
+    const written = input.questions[1]
+    const six = choices(76, () => ['A', 'B', 'C', 'D', 'E', 'F'])
+    const five = choices(101, () => ['A', 'B', 'C', 'D', 'E'])
+    for (const questions of [six, five]) {
+      const result = await generatePaperTestPdfs({ ...adaptiveInput, questions: [...questions, written] })
+      expect(result.answerPageMap.map(page => page.regions.length)).toEqual([questions.length - 1, 1, 1, 1])
+      const rows = result.answerPageMap.flatMap(page => page.grid?.rows ?? [])
+      expect(rows.map(row => row.questionId)).toEqual(questions.map(question => question.id))
+      expect(new Set(result.answerPageMap[0].grid?.rows.map(row => row.x)).size).toBe(questions === six ? 3 : 4)
+      expect(result.answerPageMap[2].grid).toBeUndefined()
+      expect(result.answerPageMap[2].regions[0]).toMatchObject({ questionId: 'written', firstLine: 1, lineCount: 20 })
+      expect(result.answerPageMap[3].regions[0]).toMatchObject({ questionId: 'written', firstLine: 21, lineCount: 1 })
+    }
+  }, 10000)
+
+  it('retains the Code 128 booklet and region geometry for non-encodable legacy IDs', async () => {
+    for (const legacy of [input, { ...adaptiveInput, bookletIds: ['legacy'] }]) {
+      const result = await generatePaperTestPdfs(legacy)
+      expect(result.answerPageMap[0].grid).toBeUndefined()
+      expect(result.answerPageMap[0].regions[0]).toMatchObject({ x: 69, y: 596, width: 54, height: 12, optionCount: 3 })
+      expect(extractText(result.answerBookletsPdf)[0].text).toContain(`P1|${legacy.formId}|${legacy.bookletIds[0]}|1|3`)
+    }
+  })
+
+  it('encodes the form, booklet and continuing page count in every compact QR, including written pages', async () => {
+    const result = await generatePaperTestPdfs({ ...adaptiveInput, formId: '_----------_' })
+    const pdf = await PDFDocument.load(result.answerBookletsPdf)
+    const pages = extractText(result.answerBookletsPdf)
+    expect(pdf.getPageCount()).toBe(6)
+    for (const [index, page] of pages.entries()) {
+      const booklet = index < 3 ? '001' : '002'
+      const pageNumber = index % 3 + 1
+      expect(page.text).toContain(`Booklet ${booklet}`)
+      expect(page.text).toContain(`${pageNumber} of 3`)
+      expect(page.text).toMatch(/First\s+Last\s+ID/)
+      expect(await readCompactPaperQr(rasterQrRectangles(pdf, index))).toMatchObject({
+        barcode: `P1|_----------_|${booklet}|${pageNumber}|3`,
+        turns: 0,
+      })
+    }
+  }, 10000)
 
   it('preserves code lines and online Markdown text and requests simplex printing', async () => {
     const example: PaperTestPrintInput = { ...input, questions: [{

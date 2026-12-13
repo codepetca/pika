@@ -177,6 +177,9 @@ importers:
       pdfnative:
         specifier: 1.9.0
         version: 1.9.0
+      qrcode-generator:
+        specifier: 2.0.4
+        version: 2.0.4
       react:
         specifier: ^18.3.1
         version: 18.3.1

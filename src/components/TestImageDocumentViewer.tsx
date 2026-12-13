@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ZoomIn, ZoomOut } from 'lucide-react'
 import { Button, IconButton, PageState } from '@/ui'
 
@@ -10,6 +10,8 @@ interface Props {
   active?: boolean
   onRetry?: () => void
   fitLabel?: string
+  toolbar?: ReactNode
+  overlay?: (width: number, height: number) => ReactNode
 }
 
 /** A new file starts with fresh load/zoom state without remounting the test form. */
@@ -17,7 +19,7 @@ export function TestImageDocumentViewer(props: Props) {
   return <ImageDocument key={props.url} {...props} />
 }
 
-function ImageDocument({ title, url, active = true, onRetry, fitLabel = 'Fit' }: Props) {
+function ImageDocument({ title, url, active = true, onRetry, fitLabel = 'Fit', toolbar, overlay }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const imageRef = useRef<HTMLImageElement>(null)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
@@ -83,13 +85,16 @@ function ImageDocument({ title, url, active = true, onRetry, fitLabel = 'Fit' }:
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
-      <div role="group" aria-label="Image controls" className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b border-border bg-surface-2 px-2">
-        <IconButton icon={ZoomOut} label="Zoom out" variant="ghost" disabled={!loaded || zoom <= 1} onClick={() => setZoom((value) => Math.max(1, value - 0.25))} />
-        <span aria-live="polite" className="min-w-12 text-center text-xs tabular-nums text-text-muted">
-          {zoom === 1 ? fitLabel : `${Math.round(zoom * 100)}%`}
-        </span>
-        <IconButton icon={ZoomIn} label="Zoom in" variant="ghost" disabled={!loaded || zoom >= 4} onClick={() => setZoom((value) => Math.min(4, value + 0.25))} />
-        <Button type="button" variant="ghost" size="sm" aria-label="Fit image" disabled={!loaded} onClick={fitImage}>Fit</Button>
+      <div className="flex shrink-0 flex-wrap items-center justify-around border-b border-border bg-surface-2">
+        {toolbar}
+        <div role="group" aria-label="Image controls" className="flex shrink-0 flex-wrap items-center justify-center gap-1 px-2">
+          <IconButton icon={ZoomOut} label="Zoom out" variant="ghost" disabled={!loaded || zoom <= 1} onClick={() => setZoom((value) => Math.max(1, value - 0.25))} />
+          <span aria-live="polite" className="min-w-12 text-center text-xs tabular-nums text-text-muted">
+            {zoom === 1 ? fitLabel : `${Math.round(zoom * 100)}%`}
+          </span>
+          <IconButton icon={ZoomIn} label="Zoom in" variant="ghost" disabled={!loaded || zoom >= 4} onClick={() => setZoom((value) => Math.min(4, value + 0.25))} />
+          <Button type="button" variant="ghost" size="sm" aria-label="Fit image" disabled={!loaded} onClick={fitImage}>Fit</Button>
+        </div>
       </div>
       <div
         ref={viewportRef}
@@ -111,22 +116,25 @@ function ImageDocument({ title, url, active = true, onRetry, fitLabel = 'Fit' }:
           className={loaded ? 'flex min-h-full min-w-full items-center justify-center' : 'hidden'}
           style={loaded ? { width, height } : undefined}
         >
-          {/* Keep private delivery on the authenticated file route; image optimization cannot forward its session. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            key={src}
-            ref={imageRef}
-            src={src}
-            alt={title}
-            draggable={false}
-            className="max-w-none shrink-0 bg-reference-image-canvas"
-            style={{ width: width || undefined, height: height || undefined }}
-            onLoad={(event) => {
-              setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
-              setStatus('loaded')
-            }}
-            onError={() => setStatus('error')}
-          />
+          <div className="relative shrink-0" style={{ width: width || undefined, height: height || undefined }}>
+            {/* Keep private delivery on the authenticated file route; image optimization cannot forward its session. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              key={src}
+              ref={imageRef}
+              src={src}
+              alt={title}
+              draggable={false}
+              className="max-w-none shrink-0 bg-reference-image-canvas"
+              style={{ width: width || undefined, height: height || undefined }}
+              onLoad={(event) => {
+                setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+                setStatus('loaded')
+              }}
+              onError={() => setStatus('error')}
+            />
+            {loaded && overlay?.(width, height)}
+          </div>
         </div>
       </div>
     </div>

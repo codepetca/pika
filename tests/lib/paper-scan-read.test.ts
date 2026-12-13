@@ -57,7 +57,7 @@ function grayProfile(valid: boolean) {
   return bytes
 }
 
-type HeaderRun = { text: string; x: number; y?: number }
+type HeaderRun = { text: string; x: number; y?: number; axes?: string }
 async function scanPdf(pages: Array<{ code?: string; qrs?: QrMark[]; icc?: 'gray' | 'invalid'; annotation?: boolean; optionalImage?: boolean; turns?: number; rotation?: number; content?: string; name?: string; opacity?: number; bits?: number; invert?: boolean; header?: HeaderRun[] }>) {
   const doc = await PDFDocument.create()
   for (const entry of pages) {
@@ -92,7 +92,7 @@ async function scanPdf(pages: Array<{ code?: string; qrs?: QrMark[]; icc?: 'gray
       const fonts = doc.context.obj({ F1: doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' })) })
       page.node.Resources()!.set(PDFName.of('Font'), fonts)
       if (entry.opacity !== undefined) page.node.Resources()!.set(PDFName.of('ExtGState'), doc.context.obj({ OCR: doc.context.register(doc.context.obj({ Type: 'ExtGState', ca: entry.opacity })) }))
-      if (entry.header) source += entry.header.map(run => ` BT /F1 10 Tf 3 Tr 1 0 0 1 ${run.x} ${run.y ?? 714} Tm (${run.text}) Tj ET`).join(' ')
+      if (entry.header) source += entry.header.map(run => ` BT /F1 10 Tf 3 Tr ${run.axes ?? '1 0 0 1'} ${run.x} ${run.y ?? 714} Tm (${run.text}) Tj ET`).join(' ')
       if (entry.name) source += entry.opacity === undefined ? ` BT /F1 10 Tf 3 Tr 1 0 0 1 45 714 Tm (${entry.name}) Tj ET` : ` q /OCR gs BT 0 0 0 rg /F1 10 Tf 1 0 0 1 45 714 Tm (${entry.name}) Tj ET Q`
     }
     page.node.set(PDFName.of('Contents'), doc.context.register(PDFRawStream.of(doc.context.obj({}), new TextEncoder().encode(source))))
@@ -147,6 +147,54 @@ describe('paper scan pixel reader', () => {
       expect(page.qrCorners!.topLeft.x).toBeCloseTo(1060, -1)
       expect(page.qrCorners!.topLeft.y).toBeCloseTo(64, -1)
     }
+  })
+
+  it('reads both positioned compact name fields on upright Letter scans in any OCR stream order', { timeout: 10_000 }, async () => {
+    const qrs = [{ value: COMPACT_QR }]
+    const header = [
+      { text: 'First', x: 89, y: 741.5 },
+      { text: 'Last', x: 202, y: 742 },
+      { text: 'Mary', x: 115, y: 742 },
+      { text: 'Jane', x: 144, y: 740 },
+      { text: 'de la Cruz', x: 229, y: 742 },
+      { text: 'ICS3C', x: 34, y: 741.5 },
+      { text: 'ID', x: 323, y: 741.5 },
+      { text: '012345678', x: 338, y: 742 },
+      { text: 'Booklet 001', x: 462, y: 749 },
+    ]
+    const pages = [header, header.toReversed()].map(runs => ({
+      qrs, header: runs, name: 'First name: Wrong Last name: Header',
+    }))
+    expect(await readPaperScan(await scanPdf(pages))).toEqual([
+      { ordinal: 1, barcode: COMPACT_BARCODE, name: 'Mary Jane de la Cruz' },
+      { ordinal: 2, barcode: COMPACT_BARCODE, name: 'Mary Jane de la Cruz' },
+    ])
+  })
+
+  it('keeps compact QR identity without inferring names from ambiguous header evidence', { timeout: 10_000 }, async () => {
+    const qrs = [{ value: COMPACT_QR }]
+    const labels = [{ text: 'First', x: 89, y: 741.5 }, { text: 'Last', x: 202, y: 741.5 }]
+    const [first, last] = [{ text: 'Alex', x: 115, y: 742 }, { text: 'Page', x: 225, y: 742 }]
+    const good = [...labels, first, last]
+    const cases = [
+      { header: labels },
+      { header: [...labels, first] },
+      { header: [first, last] },
+      { header: [...good, { text: 'First', x: 90, y: 741.5 }] },
+      { header: [...good, { ...first, text: 'Alec', x: 123 }] },
+      { header: [...good, { ...first, text: 'Alec', x: 150, y: 734 }] },
+      { header: [...labels, first, { ...last, x: 305 }] },
+      { header: [...labels, first, { ...last, x: 310.5 }] },
+      { header: [...labels, first, { ...last, x: 210 }] },
+      { header: [...labels, first, { ...last, axes: '0 1 -1 0' }] },
+      { header: [...good, { text: 'extra name', x: 87, y: 746 }] },
+      { header: good, turns: 2 },
+      { header: good, rotation: 180 },
+      { header: good, content: 'q -612 0 0 -792 612 792 cm /Scan Do Q' },
+      { header: good, content: 'q 612 0 0 780 0 6 cm /Scan Do Q' },
+    ]
+    const results = await readPaperScan(await scanPdf(cases.map(entry => ({ qrs, ...entry }))))
+    expect(results).toEqual(cases.map((_, index) => ({ ordinal: index + 1, barcode: COMPACT_BARCODE, name: null })))
   })
 
   it('leaves invalid, misplaced, conflicting or unsupported compact QR evidence for review', { timeout: 10_000 }, async () => {

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MarkedScanViewer } from '@/components/MarkedScanViewer'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/ui'
 import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
@@ -383,6 +384,22 @@ export function TestStudentGradingPanel({
       || loadingViewScopeRef.current !== viewScope) return null
     return results.students.find((student) => student.student_id === selectedStudentId) || null
   }, [loading, results, scope, selectedStudentId, viewScope])
+
+  const scanResults = useMemo(() => {
+    if (!paperScan || !selectedStudent || !results) return []
+    return results.questions.map(question => {
+      const saved = selectedStudent.answers[question.id]
+      return {
+        ...question,
+        question_id: question.id,
+        selected_option: saved?.selected_option ?? null,
+        feedback: saved?.feedback ?? null,
+        score: saved?.score ?? null,
+        is_correct: question.question_type === 'multiple_choice' && question.correct_option !== null
+          ? saved?.selected_option === question.correct_option : null,
+      }
+    })
+  }, [paperScan, results, selectedStudent])
 
   const selectedGradableResponses = useMemo(() => {
     if (!selectedStudent || !results) return [] as Array<{
@@ -845,7 +862,12 @@ export function TestStudentGradingPanel({
         <p className="text-sm text-text-muted">Select a student from the grading table to review responses.</p>
       ) : (
         <div className="space-y-4">
-          {paperScan && <Button variant="secondary" aria-expanded={showPaper} aria-controls="paper-scan-preview" onClick={() => setShowPaper(open => !open)}>{showPaper ? 'Hide scanned answer sheets' : 'View scanned answer sheets'}</Button>}
+          {paperScan && <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" aria-expanded={showPaper} aria-controls="paper-scan-preview" onClick={() => setShowPaper(open => !open)}>{showPaper ? 'Hide scanned answer sheets' : 'View scanned answer sheets'}</Button>
+            <div className="hidden lg:block">
+              <MarkedScanViewer key={paperScan.url} scan={paperScan} results={scanResults} teacher />
+            </div>
+          </div>}
           <div className="flex flex-wrap items-start gap-4">
           {paperScan && showPaper && <section id="paper-scan-preview" aria-label="Scanned answer sheets" className="min-w-0 flex-[1_1_270px] space-y-2 rounded-control border border-border p-3">
             <div className="flex flex-wrap items-center gap-2">

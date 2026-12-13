@@ -81,6 +81,18 @@ describe('paper submission scan delivery', () => {
       p_actor_id:owner, p_test_id:testId, p_student_id:self, p_audience:'teacher',
     }))
   })
+  it('renders only the requested teacher image and rechecks the binding before delivery', async () => {
+    const fetchMarked = () => teacher(new NextRequest(path + '?page=2', { headers: viewer }), {
+      params: Promise.resolve({id:testId, studentId:self}),
+    })
+    const result = await fetchMarked()
+    expect(result.headers.get('Content-Type')).toBe('image/jpeg')
+    expect(result.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(selectPages).toHaveBeenCalledWith(expect.objectContaining({ testId }), [1])
+    expect(render).not.toHaveBeenCalled()
+    rpc.mockResolvedValueOnce({ data: binding }).mockResolvedValueOnce({ data: null })
+    expect((await fetchMarked()).status).toBe(409)
+  })
   it('denies old student PDFs, direct navigation, and mobile image requests before reading storage', async () => {
     expect((await view('')).status).toBe(403)
     for (const headers of [
@@ -107,7 +119,7 @@ describe('paper submission scan delivery', () => {
     expect(selectPages).toHaveBeenCalledWith(expect.objectContaining({ testId }), [1])
     expect(eq).toHaveBeenCalledWith('user_id', self)
     expect(renderImage).toHaveBeenCalledWith({ page: { offset: 34 }, readRange: expect.any(Function) },
-      expect.stringMatching(/^Ava Lee · \d{4}-\d{2}-\d{2} · [A-F0-9]{8}$/))
+      expect.stringMatching(/^Ava Lee · \d{4}-\d{2}-\d{2} · [A-F0-9]{8}$/), expect.any(Function))
     expect(render).not.toHaveBeenCalled()
     expect(renderLegacy).not.toHaveBeenCalled()
   })
@@ -118,7 +130,7 @@ describe('paper submission scan delivery', () => {
     readSource.mockResolvedValue(verified)
     const res = await view()
     expect(res.status).toBe(200)
-    expect(renderImage).toHaveBeenCalledWith({ bytes: verified, ordinal: 3 }, expect.stringMatching(/^Student · .+ · [A-F0-9]{8}$/))
+    expect(renderImage).toHaveBeenCalledWith({ bytes: verified, ordinal: 3 }, expect.stringMatching(/^Student · .+ · [A-F0-9]{8}$/), expect.any(Function))
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(Uint8Array.of(7))
     expect(renderLegacy).not.toHaveBeenCalled()
     expect(rpc).toHaveBeenCalledTimes(2)
