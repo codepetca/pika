@@ -155,14 +155,27 @@ describe('GET /api/teacher/assignments', () => {
   })
 
   it('returns an owner summary without loading roster or statistics', async () => {
-    const chain: any = { select: () => chain, eq: () => chain, order: () => chain,
+    const chain: any = { select: vi.fn(() => chain), eq: () => chain, order: () => chain,
       then: (resolve: (value: unknown) => void) => resolve({ data: [{ id: 'item-1', title: 'Early item' }], error: null }) }
     mockSupabaseClient.from = vi.fn(() => chain)
     const response = await GET(new NextRequest('http://localhost:3000/api/teacher/assignments?classroom_id=c1&summary=1'))
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ assignments: [{ id: 'item-1', title: 'Early item' }], summary_only: true })
+    expect(chain.select).toHaveBeenCalledWith('id,classroom_id,title,due_at,position,created_at,updated_at,is_draft,released_at')
     expect(mockGetClassroomStudentIds).not.toHaveBeenCalled()
     expect(mockSupabaseClient.from.mock.calls.map(([table]) => table)).toEqual(['assignments'])
+  })
+
+  it('keeps saved position order when an older schema lacks a preview column', async () => {
+    const rows = [{ id: 'second', position: 0 }, { id: 'first', position: 1 }]
+    const results = [{ error: { code: '42703' }, data: null }, { error: null, data: rows }]
+    const chain: any = { select: vi.fn(() => chain), eq: () => chain, order: vi.fn(() => chain),
+      then: (resolve: (value: unknown) => void) => resolve(results.shift()) }
+    mockSupabaseClient.from = vi.fn(() => chain)
+    const response = await GET(new NextRequest('http://localhost:3000/api/teacher/assignments?classroom_id=c1&summary=1'))
+    expect(await response.json()).toEqual({ assignments: rows, summary_only: true })
+    expect(chain.select).toHaveBeenLastCalledWith('*')
+    expect(chain.order.mock.calls.map(([column]: [string]) => column)).toEqual(['position', 'due_at', 'position', 'due_at'])
   })
 
   it('should return 400 when classroom_id is missing', async () => {

@@ -239,6 +239,11 @@ export interface Assignment {
   submission_requirements?: AssignmentSubmissionRequirement[]
 }
 
+export type TeacherAssignmentCard = Pick<Assignment,
+  'id' | 'classroom_id' | 'title' | 'due_at' | 'position' | 'created_at' | 'updated_at'
+  | 'is_draft' | 'released_at' | 'release_schedule'
+> & { stats?: AssignmentStats }
+
 export type AssignmentSubmissionRequirementType = 'repo_link' | 'link' | 'image'
 
 export type AssignmentArtifactValidationStatus =

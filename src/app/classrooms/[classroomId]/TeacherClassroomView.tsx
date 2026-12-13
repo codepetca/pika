@@ -104,6 +104,7 @@ import { invalidateClassworkLists, saveCreatedClassworkPlacement } from '@/lib/c
 import type {
   Classroom,
   Assignment,
+  TeacherAssignmentCard,
   AssignmentAiGradingRunSummary,
   AssignmentStats,
   AssignmentStatus,
@@ -201,7 +202,7 @@ interface Props {
   updateSearchParams?: UpdateSearchParamsFn
 }
 
-function isScheduledAssignment(assignment: Assignment): boolean {
+function isScheduledAssignment(assignment: Pick<Assignment, 'is_draft' | 'released_at'>): boolean {
   return isAssignmentScheduledForFuture(assignment)
 }
 
@@ -643,7 +644,7 @@ export function TeacherClassroomView({
     selectedAssignmentIdProp !== undefined || selectedSurveyIdProp !== undefined
 
   const [assignments, setAssignments] = useState<AssignmentWithStats[]>([])
-  const [previewAssignments, setPreviewAssignments] = useState<Assignment[]>([])
+  const [previewAssignments, setPreviewAssignments] = useState<TeacherAssignmentCard[]>([])
   const [previewSurveys, setPreviewSurveys] = useState<Survey[]>([])
   const [materials, setMaterials] = useState<ClassworkMaterial[]>([])
   const [surveys, setSurveys] = useState<SurveyWithStats[]>([])
@@ -858,7 +859,7 @@ export function TeacherClassroomView({
 
     try {
       const [assignmentList, materialsData, surveyList] = await Promise.all([
-        observe(readList<{ assignments?: Assignment[] }, TeacherAssignmentsResponse>(
+        observe(readList<{ assignments?: TeacherAssignmentCard[] }, TeacherAssignmentsResponse>(
           assignmentVersion, `/api/teacher/assignments?classroom_id=${classroom.id}`, 'Failed to load assignments',
         )),
         observe(fetchCachedJSON<TeacherMaterialsResponse>(
@@ -3117,6 +3118,10 @@ export function TeacherClassroomView({
             }
 
             const assignment = item.assignment
+            const editAssignment = () => {
+              const full = currentAssignments.find(row => row.id === assignment.id)
+              if (completeClasswork && full) setEditAssignment(full)
+            }
             return (
               <SortableAssignmentCard
                 key={assignment.id}
@@ -3129,12 +3134,12 @@ export function TeacherClassroomView({
                 onOpen={() => {
                   if (!completeClasswork) return
                   if (assignment.is_draft || isScheduledAssignment(assignment)) {
-                    setEditAssignment(assignment)
+                    editAssignment()
                   } else {
                     setSelectionAndPersist({ mode: 'assignment', assignmentId: assignment.id })
                   }
                 }}
-                onEdit={() => { if (completeClasswork) setEditAssignment(assignment) }}
+                onEdit={editAssignment}
                 onDelete={() => setPendingDelete({ id: assignment.id, title: assignment.title })}
               />
             )

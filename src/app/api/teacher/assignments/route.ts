@@ -30,7 +30,7 @@ import { createAssignmentForOwner } from '@/lib/server/contextual-assignment-cre
 import { teacherAssignmentCreateSchema } from '@/lib/validations/assignment-authoring'
 import type { Json } from '@/types/database.generated'
 import { authorizeSharedAssignmentListReadActor, readContextualAssignmentList } from '@/lib/server/contextual-assignment-list-read'
-import { contextualAssignmentListQuerySchema } from '@/lib/validations/contextual-assignment-list-read'
+import { assignmentCardFields, contextualAssignmentListQuerySchema } from '@/lib/validations/contextual-assignment-list-read'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -163,12 +163,19 @@ export const GET = withErrorHandler('GetTeacherAssignments', async (request, con
   const supabase = getServiceRoleClient()
 
   let assignments: any[] | null = null
-  const withPosition = await supabase
+  const orderedAssignments = (fields: string) => supabase
     .from('assignments')
-    .select('*')
+    .select(fields)
     .eq('classroom_id', classroomId)
     .order('position', { ascending: true })
     .order('due_at', { ascending: true })
+
+  const summaryOnly = summary.length === 1
+  let withPosition = await orderedAssignments(summaryOnly ? assignmentCardFields : '*')
+  if (summaryOnly && (withPosition.error?.code === '42703' || withPosition.error?.code === 'PGRST204')) {
+    // Older schemas can support position but lack a newer card field.
+    withPosition = await orderedAssignments('*')
+  }
 
   if (withPosition.error) {
     const fallback = await supabase
@@ -190,7 +197,7 @@ export const GET = withErrorHandler('GetTeacherAssignments', async (request, con
   assignments = await projectAssignmentReleaseStates(supabase, assignmentAccess.user.id, classroomId, assignments || [])
 
   // Summary reads are owner-authorized above and intentionally omit roster and statistics.
-  if (summary.length === 1) {
+  if (summaryOnly) {
     return NextResponse.json({ assignments: assignments || [], summary_only: true })
   }
 
