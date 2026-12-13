@@ -1,0 +1,110 @@
+-- One read-only snapshot per owner batch. Never return roster or document rows.
+begin;
+
+create function public.get_assignment_list_summary_for_owner_v1(
+  p_actor_id uuid, p_classroom_id uuid, p_assignment_ids uuid[]
+) returns jsonb
+language plpgsql stable security invoker
+set search_path = ''
+set lock_timeout = '1s'
+set statement_timeout = '8s'
+as $function$
+declare
+  v_students integer;
+  v_parent record;
+  v_requirement jsonb;
+  v_requirements jsonb[];
+  -- jsonb::text adds up to two separator spaces per JSON node. Allow
+  -- 1 MiB for the app's 500,000-node budget while the reader continues to
+  -- enforce the 8 MiB compact envelope and final response limits.
+  v_sql_byte_limit constant integer := 8388608 + 1048576;
+  v_bytes bigint := 0;
+  v_rows jsonb[] := array[]::jsonb[];
+  v_result jsonb;
+begin
+  -- STABLE keeps this authorization and every dependent read on the calling
+  -- statement's snapshot. Archived classrooms remain readable by their owner.
+  if not exists (select 1 from public.classrooms where id = p_classroom_id and teacher_id = p_actor_id) then
+    return null;
+  end if;
+  if p_assignment_ids is null or cardinality(p_assignment_ids) not between 1 and 50
+    or array_ndims(p_assignment_ids) <> 1
+    or (select count(distinct id) from unnest(p_assignment_ids) as requested(id)) <> cardinality(p_assignment_ids)
+    or (select count(*) from public.assignments where classroom_id = p_classroom_id and id = any(p_assignment_ids)) <> cardinality(p_assignment_ids)
+  then
+    raise exception using errcode = 'PT503', message = 'assignment_list_batch_invalid';
+  end if;
+
+  select count(*) into v_students from (
+    select 1 from public.classroom_enrollments
+    where classroom_id = p_classroom_id and student_id <> p_actor_id
+    limit 10001
+  ) roster;
+  if v_students > 10000 then
+    raise exception using errcode = 'PT503', message = 'assignment_list_roster_limit';
+  end if;
+
+  -- Match calculateAssignmentStats and isAssignmentAwaitingReturn, including
+  -- JS Date precision. Late work counts even after a return or an unsubmission.
+  -- Unique enrollment and document keys bound the join to one row per student.
+  for v_parent in
+    select a.id, a.updated_at, a.due_at,
+      count(*) filter (where d.is_submitted and (
+        d.submitted_at is null or (d.returned_at is null and d.teacher_cleared_at is null)
+        or date_trunc('milliseconds', d.submitted_at) >
+           date_trunc('milliseconds', greatest(d.returned_at, d.teacher_cleared_at))
+      )) as submitted,
+      count(*) filter (where date_trunc('milliseconds', d.submitted_at) > date_trunc('milliseconds', a.due_at)) as late,
+      bool_or(not isfinite(d.submitted_at) or not isfinite(d.returned_at) or not isfinite(d.teacher_cleared_at)) as invalid_time
+    from public.assignments a
+    left join (
+      select docs.assignment_id, docs.is_submitted, docs.submitted_at, docs.returned_at, docs.teacher_cleared_at
+      from public.assignment_docs docs
+      join public.classroom_enrollments e on e.student_id = docs.student_id
+      where e.classroom_id = p_classroom_id and e.student_id <> p_actor_id
+        and docs.assignment_id = any(p_assignment_ids)
+    ) d on d.assignment_id = a.id
+    where a.classroom_id = p_classroom_id and a.id = any(p_assignment_ids)
+    group by a.id order by a.id
+  loop
+    if v_parent.invalid_time then
+      raise exception using errcode = 'PT503', message = 'assignment_list_invalid_time';
+    end if;
+    -- Bound bytes before building a potentially oversized aggregate. Select
+    -- only the public requirement fields, independent of future table changes.
+    v_requirements := array[]::jsonb[];
+    for v_requirement in
+      select to_jsonb(r) from (
+        select id, assignment_id, artifact_id, type, label, instructions, required, position,
+          created_at, updated_at, source_artifact_id, source_blueprint_version_id, validation_policy_json
+        from public.assignment_submission_requirements
+        where assignment_id = v_parent.id
+        limit 10001
+      ) r
+    loop
+      v_bytes := v_bytes + octet_length(v_requirement::text);
+      if v_bytes > v_sql_byte_limit or cardinality(v_requirements) >= 10000 then
+        raise exception using errcode = 'PT503', message = 'assignment_list_requirement_limit';
+      end if;
+      v_requirements := array_append(v_requirements, v_requirement);
+    end loop;
+    v_rows := array_append(v_rows, jsonb_build_object(
+      'id', v_parent.id, 'updated_at', v_parent.updated_at, 'due_at', v_parent.due_at,
+      'submitted', v_parent.submitted, 'late', v_parent.late,
+      'requirement_count', cardinality(v_requirements), 'requirements', v_requirements
+    ));
+  end loop;
+
+  v_result := jsonb_build_object('classroom_id', p_classroom_id, 'teacher_id', p_actor_id,
+    'total_students', v_students, 'assignments', v_rows);
+  if octet_length(v_result::text) > v_sql_byte_limit then
+    raise exception using errcode = 'PT503', message = 'assignment_list_payload_limit';
+  end if;
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.get_assignment_list_summary_for_owner_v1(uuid, uuid, uuid[]) from public, anon, authenticated, service_role;
+grant execute on function public.get_assignment_list_summary_for_owner_v1(uuid, uuid, uuid[]) to service_role;
+
+commit;

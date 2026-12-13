@@ -11,7 +11,7 @@ import { createServer } from 'node:net'
 import { createClient } from '@supabase/supabase-js'
 import { ApiError } from '../src/lib/api-error'
 import { readContextualAssignmentList } from '../src/lib/server/contextual-assignment-list-read'
-import { containedAssignmentListProofFetch } from './check-contextual-assignment-list-reads'
+import { assignmentListProofRequests, containedAssignmentListProofFetch } from './check-contextual-assignment-list-reads'
 import { observeAssignmentListRevocation, assignmentListRevocationPlans } from './contextual-assignment-list-proof-revocations'
 import { validateAssignmentListEphemeralIdentity, validateAssignmentListMigrationChain } from './contextual-assignment-list-proof-lifecycle'
 import { assignmentListProofWorkdir } from './contextual-assignment-list-proof-path'
@@ -311,15 +311,10 @@ export function createAssignmentListNativeAdapters(fixture: AssignmentListProofF
     },
     async runCase({ proofCase, target }) {
       assert(proofCase.expectedStatus === '200' || proofCase.expectedStatus === '403')
-      const urls: URL[] = []
-      const safeFetch = containedAssignmentListProofFetch(fetch, projectId)
-      const client = createClient<Database>(target.API_URL, target.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (request, init) => {
-        const url = new URL(request instanceof Request ? request.url : String(request)); urls.push(url)
-        assert.equal(url.pathname, '/rest/v1/classrooms'); assert.equal(url.searchParams.get('id'), `eq.${proofCase.classroomId}`); assert(!url.searchParams.get('select')?.includes('*'))
-        if (urls.length > 1) { assert.equal(url.searchParams.get('teacher_id'), `${proofCase.permission === 'owner' ? 'eq' : 'neq'}.${proofCase.actorId}`)
-          if (proofCase.permission === 'member') { assert.equal(url.searchParams.get('archived_at'), 'is.null'); assert.equal(url.searchParams.get('membership.student_id'), `eq.${proofCase.actorId}`) } }
-        return safeFetch(request, init)
-      } } })
+      const requests = assignmentListProofRequests(proofCase, containedAssignmentListProofFetch(fetch, projectId))
+      const client = createClient<Database>(target.API_URL, target.SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: requests.send },
+      })
       const read = () => readContextualAssignmentList({ supabase: client, actorId: proofCase.actorId, classroomId: proofCase.classroomId, permission: proofCase.permission, now: new Date(fixture.manifest.now) })
       if (proofCase.expectedStatus !== '200') await assert.rejects(read, error => error instanceof ApiError && error.statusCode === Number(proofCase.expectedStatus))
       else {
@@ -333,7 +328,7 @@ export function createAssignmentListNativeAdapters(fixture: AssignmentListProofF
           assert(!('ai_grading_provenance' in doc) && !('ai_grading_review' in doc))
           if (!doc.returned_at) for (const key of ['score_completion', 'score_thinking', 'score_workflow', 'graded_at', 'graded_by']) assert.equal(doc[key], null)
         }
-        assert(!urls.at(-1)?.searchParams.get('select')?.includes('assignments:'))
+        requests.verifyComplete()
       }
       return { actorId: proofCase.actorId, classroomId: proofCase.classroomId, status: proofCase.expectedStatus }
     },
