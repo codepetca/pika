@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-28 Mobile attendance scanner pilot
-
-Added an allowlisted student Classrooms scanner using existing attendance status and canonical QR routes, with opt-in auto-open and camera cleanup. Five Playwright checks pass with synthetic media. Browser-native QR support targets Android Chrome pending explicit approval for a Safari decoder. Physical-device and student-cohort evidence are pending.
-
 ## 2026-11-28 — Live Test stability
 
 Risk: exam-mode, workspace-state, runtime-platform. Intent: continuous Student Test edits attempt a save within 20 seconds when no save is in flight. Keep the latest pending answers, verify lost receipts against the server revision, and skip a redundant final PATCH when the exact draft is confirmed. Contextual status reads use one service-only read snapshot when migration 333 is present. Missing RPC selects the previous contextual path. Pika UI reference is Pattern Lab Student Test Attempt; reuse SaveStatus, submit dialog and recovery controls. Student desktop/mobile and light/dark Playwright fixture check exercised edit, busy, saved and confirmed submit. Teacher visual changes are a separate slice.
@@ -189,3 +185,9 @@ Both coverage attempts on promotion #1914 exceeded five seconds for three scan c
 ## 2026-12-13 — Teacher assignment statistics and requirements
 
 PR #1913 batches statistics and submission requirements for up to 50 assignments per owner read. The existing release projection, final ownership check and debugging logs remain in place. Rebased onto d62bc6a6c and preserved the applied paper Test review migration 346. The unchanged summary function is now migration 347. Only the first batch can fall back to the previous reader when PostgREST reports that the function is missing. Local replay and PR checks cover both migration boundaries. No production changes.
+
+## 2026-12-13 — Adaptive paper Tests and marked review
+
+- New forms use compact QR codes, positioned name fields and versioned MC grids. Existing forms keep manual review. Only confident marks prefill the teacher’s review and import still requires approval.
+- Migration 348 provides a service-only lookup of issued geometry. Teacher and authorized returned student viewers use saved answers and per-page geometry, keeping original evidence unchanged.
+- Local synthetic shuffled 45-MC plus written Test and three online lifecycle scenarios passed. Exercise grayscale copier output before relying on synthetic recognition rates. Image-only names need teacher selection.

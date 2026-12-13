@@ -13458,6 +13458,15 @@ export type Database = {
         }
         Returns: Json
       }
+      paper_test_grid_v1: {
+        Args: {
+          p_attempt_id?: string
+          p_booklet: number
+          p_form_code: string
+          p_test_id: string
+        }
+        Returns: Json
+      }
       paper_test_review_v1: {
         Args: {
           p_actor_id: string

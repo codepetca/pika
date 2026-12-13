@@ -11,6 +11,10 @@ import { createIsolatedLifecycleFixture } from './helpers/isolated-test-lifecycl
 // PIKA_E2E_LIFECYCLE_FIXTURES=true pnpm exec playwright test e2e/paper-mark-return.spec.ts --project=chromium-desktop --no-deps
 test.skip(process.env.PIKA_E2E_LIFECYCLE_FIXTURES !== 'true', 'Requires disposable local lifecycle fixtures')
 const writerAnswer = '3 * 2'
+// 45 MC rows in three columns. Q1 is corrected by the teacher. Q2 and six
+// questions across the three columns should remain in the mistakes list.
+const misses = [4, 11, 17, 23, 36, 43]
+const selections = Array.from({ length: 45 }, (_, i) => i < 2 ? 0 : (i + 1 + Number(misses.includes(i + 1))) % 4)
 const requestTimeout = 45_000
 
 async function login(page: Page, email: string, password: string) {
@@ -35,11 +39,16 @@ async function makeScan(answerSheets: string, rasterInput: string, rasterPrefix:
     const writer = index < 2
     page.drawText(writer ? 'Writer sample' : 'Classmate sample', { x: 48, y: 50, size: 12, font })
     if (writer) {
-      page.drawText('Fixture', { x: 98, y: 714, size: 10, font })
-      page.drawText('Writer', { x: 300, y: 714, size: 10, font })
+      page.drawText('Fixture', { x: 115, y: 742, size: 10, font })
+      page.drawText('Writer', { x: 229, y: 742, size: 10, font })
     }
-    if (index % 2 === 0) page.drawCircle({ x: writer ? 96 : 75, y: 602, size: 5.5, color: rgb(0.08, 0.08, 0.08) })
-    else page.drawText(writer ? writerAnswer : '5 + 1', { x: 52, y: 600, size: 13, font })
+    if (index % 2 === 0) {
+      // Compact QR answer grid coordinates are measured from the top-left of Letter paper.
+      selections.forEach((choice, row) => {
+        const x = 34 + (544 / 3 - 136) / 2 + 42.5 + Math.floor(row / 15) * (544 / 3) + choice * 18
+        page.drawCircle({ x, y: 792 - 122 - row % 15 * 34, size: 4.375, color: rgb(0.08, 0.08, 0.08) })
+      })
+    } else page.drawText(writer ? writerAnswer : '5 + 1', { x: 52, y: 600, size: 13, font })
   }
   await writeFile(rasterInput, await sheets.save())
   execFileSync('pdftoppm', ['-r', '144', '-jpeg', '-jpegopt', 'quality=95', rasterInput, rasterPrefix])
@@ -50,10 +59,13 @@ async function makeScan(answerSheets: string, rasterInput: string, rasterPrefix:
     const page = scan.addPage([612, 792])
     page.drawImage(image, { x: 0, y: 0, width: 612, height: 792 })
     if (index <= 2) {
-      // The searchable layer misreads the visible writer as another enrolled learner.
+      // A misread OCR surname suggests the wrong classmate. The teacher must be
+      // able to correct that match before approval locks the receipt.
       const fontKey = page.node.newFontDictionary(ocrFont.name, ocrFont.ref)
-      page.pushOperators(beginText(), setTextRenderingMode(TextRenderingMode.Invisible), setFontAndSize(fontKey, 10),
-        setTextMatrix(1, 0, 0, 1, 45, 714), showText(ocrFont.encodeText('First name: Fixture Last name: Classmate')), endText())
+      for (const [x, text] of [[89, 'First'], [115, 'Fixture'], [202, 'Last'], [229, 'Classmate']] as const) {
+        page.pushOperators(beginText(), setTextRenderingMode(TextRenderingMode.Invisible), setFontAndSize(fontKey, 10),
+          setTextMatrix(1, 0, 0, 1, x, 742), showText(ocrFont.encodeText(text)), endText())
+      }
     }
   }
   return Buffer.from(await scan.save())
@@ -125,11 +137,19 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       const { draft } = await json<{ draft: { version: number; content: Record<string, unknown> } }>(api, 'GET', `${path}/draft`)
       const questions = [
         { id: randomUUID(), question_type: 'multiple_choice', question_text: 'Choose the correct value.', options: ['Alpha', 'Beta'], correct_option: 1, points: 5 },
+        { id: randomUUID(), question_type: 'multiple_choice', question_text: 'Is this statement true?', options: ['True', 'False'], correct_option: 1, points: 1 },
+        ...selections.slice(2).map((_, i) => ({
+          id: randomUUID(), question_type: 'multiple_choice', question_text: `What is the value of ${i + 3} % 4?`,
+          options: ['0', '1', '2', '3'], correct_option: (i + 3) % 4, points: 1,
+        })),
         { id: randomUUID(), question_type: 'open_response', question_text: 'Write a Python expression that returns six.', options: [], answer_key: 'Any expression equivalent to six.', points: 5, response_monospace: true },
       ].map(question => ({ correct_option: null, answer_key: null, sample_solution: null, response_max_chars: 2_000, response_monospace: false, ...question }))
       const saved = await json<{ draft: { version: number } }>(api, 'PATCH', `${path}/draft`, { version: draft.version, content: { ...draft.content, title, show_results: false, questions } })
       await json(api, 'PATCH', path, { status: 'closed', draft_version: saved.draft.version })
 
+      // Published question row ids differ from draft artifact ids.
+      const { questions: published } = await json<{ questions: { id: string; question_text: string }[] }>(api, 'GET', `${path}/results`)
+      expect(published.map(q => q.question_text)).toEqual(questions.map(q => q.question_text))
       const classroom = `/classrooms/${classroomId}?tab=tests`
       const grading = `${classroom}&testId=${created.id}&testMode=grading`
       const moreActions = teacher.getByRole('button', { name: 'More actions', exact: true })
@@ -215,9 +235,34 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       expect(denied.headers()['content-type']).toContain('application/json')
       await expectUnrelatedTeacherCannotPreview(browser, new URL(teacher.url()).origin, firstPagePreview)
 
+      const readingResponse = teacher.waitForResponse(response => response.url().includes('/booklets/') && response.url().endsWith('/import') && response.request().method() === 'GET')
       await booklet.getByRole('button', { name: 'Review answers' }).click()
+      const reading = await readingResponse
+      expect(reading.ok()).toBe(true)
+      const inspected = (await reading.json()).questions
+      expect(inspected.slice(0, 45)).toEqual(selections.map((selectedOption, index) =>
+        expect.objectContaining({ id: published[index].id, reading: { state: 'single', selectedOption } })))
+      await expect(booklet.getByLabel('Answer for question 1', { exact: true })).toHaveCount(0)
+      await expect(booklet.getByLabel('Answer for question 46', { exact: true })).toBeVisible()
+      await booklet.getByRole('button', { name: 'Show all answers' }).click()
+      await expect(booklet.getByLabel('Answer for question 1', { exact: true })).toHaveValue('0')
+      await expect(booklet.getByLabel('Answer for question 2', { exact: true })).toHaveValue('0')
+      if (capture) {
+        for (const colorScheme of ['light', 'dark'] as const) {
+          await teacher.emulateMedia({ colorScheme })
+          await teacher.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), colorScheme)
+          for (const [device, size] of [['desktop', viewport], ['mobile', { width: 390, height: 844 }]] as const) {
+            await teacher.setViewportSize(size)
+            await booklet.getByLabel('Answer for question 1', { exact: true }).scrollIntoViewIfNeeded()
+            await snapshot(`answer-review-${device}-${colorScheme}`)
+          }
+        }
+        await teacher.emulateMedia({ colorScheme: 'light' })
+        await teacher.evaluate(() => document.documentElement.classList.remove('dark'))
+        await teacher.setViewportSize(viewport)
+      }
       await booklet.getByLabel('Answer for question 1', { exact: true }).selectOption({ label: 'Beta' })
-      await booklet.getByLabel('Answer for question 2', { exact: true }).fill(writerAnswer)
+      await booklet.getByLabel('Answer for question 46', { exact: true }).fill(writerAnswer)
       const importing = teacher.waitForResponse(response => response.url().endsWith('/import') && response.request().method() === 'POST')
       await booklet.getByRole('button', { name: 'Approve and import answers' }).click()
       const imported = await importing
@@ -262,7 +307,7 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
 
       await teacher.goto(`${grading}&testStudentId=${studentId}`)
       await expect(teacher.getByLabel('Q1 score', { exact: true })).toHaveValue('5')
-      const score = teacher.getByLabel('Q2 score', { exact: true })
+      const score = teacher.getByLabel('Q46 score', { exact: true })
       const savedGrade = () => teacher.waitForResponse(response => response.url().endsWith('/grades') && response.request().method() === 'PATCH')
       const scoring = savedGrade()
       await score.fill('4')
@@ -278,6 +323,12 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       const teacherBooklet = await api.get(`${path}/students/${studentId}/paper`, { timeout: requestTimeout })
       expect(teacherBooklet.status()).toBe(200)
       expect(await sheetCodes(await teacherBooklet.body())).toEqual([`P1|${form}|001|1|2`, `P1|${form}|001|2|2`])
+      await teacher.getByRole('button', { name: 'Review marked scan', exact: true }).click()
+      const teacherViewer = teacher.getByRole('dialog', { name: 'Scanned answer sheets' })
+      await expect(teacherViewer.getByRole('complementary')).toContainText('T · True')
+      await expect(teacherViewer.getByAltText('Scanned answer sheet 1')).toBeVisible()
+      if (capture) await snapshot('teacher-marked')
+      await teacherViewer.getByRole('button', { name: /close/i }).click()
       await teacher.getByRole('button', { name: 'View scanned answer sheets', exact: true }).click()
       await expect(teacher.getByTitle('Scanned answer sheet, page 1')).toBeVisible()
       if (capture) {
@@ -295,7 +346,7 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       await teacher.getByRole('button', { name: /^Next(?: page)?$/i }).click()
       await expect(teacher.getByTitle('Scanned answer sheet, page 2')).toBeVisible()
       const gradebook = await json<{ students: Array<{ student_id: string; assessment_scores: Array<{ assessment_id: string; earned: number; possible: number }> }> }>(api, 'GET', `/api/teacher/gradebook?classroom_id=${classroomId}`)
-      expect(gradebook.students.find(row => row.student_id === studentId)?.assessment_scores).toContainEqual(expect.objectContaining({ assessment_id: created.id, earned: 9, possible: 10 }))
+      expect(gradebook.students.find(row => row.student_id === studentId)?.assessment_scores).toContainEqual(expect.objectContaining({ assessment_id: created.id, earned: 46, possible: 54 }))
 
       await teacher.goto(grading)
       await teacher.getByLabel(`Select ${studentName}`, { exact: true }).click()
@@ -307,7 +358,7 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
 
       await writer.goto(classroom)
       await writer.getByRole('button', { name: new RegExp(title) }).first().click()
-      await expect(writer.getByText('9 / 10', { exact: true })).toBeVisible()
+      await expect(writer.getByText('46 / 54', { exact: true })).toBeVisible()
       await expect(writer.getByText('Score: 5 / 5', { exact: true })).toBeVisible()
       await expect(writer.getByText('Score: 4 / 5', { exact: true })).toBeVisible()
       await expect(writer.getByText(feedback, { exact: true })).toBeVisible()
@@ -364,9 +415,12 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       expect(image.status()).toBe(200)
       expect(image.headers()['content-type']).toContain('image/jpeg')
       expect(image.headers()['cache-control']).toContain('no-store')
+      const grid = JSON.parse(image.headers()['x-pika-grid']) as Array<[string, ...number[]]>
+      expect(grid.map(row => row[0])).toEqual(published.slice(0, 45).map(q => q.id))
       expect(await imageCode(await image.body())).toBe(`P1|${form}|001|1|2`)
       const image2 = await writerContext.request.get(`${scanUrl}&page=2`, { headers: viewerHeaders, timeout: requestTimeout })
       expect(image2.status()).toBe(200)
+      expect(image2.headers()['x-pika-grid']).toBeUndefined()
       expect(await imageCode(await image2.body())).toBe(`P1|${form}|001|2|2`)
       expect((await otherContext.request.get(pageUrl, { headers: viewerHeaders, timeout: requestTimeout })).status()).toBe(403)
       expect((await otherContext.request.get(`${studentPath}/paper`, { timeout: requestTimeout })).status()).toBe(403)
@@ -377,6 +431,22 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       const viewer = writer.getByRole('dialog', { name: 'Scanned answer sheets' })
       await expect(viewer).toBeVisible()
       await expect(viewer.getByRole('button', { name: 'Zoom in', exact: true })).toBeEnabled()
+      const marked = viewer.getByRole('button', { name: 'Marked', exact: true })
+      const original = viewer.getByRole('button', { name: 'Original', exact: true })
+      await expect(marked).toHaveAttribute('aria-pressed', 'true')
+      const mistakes = viewer.getByRole('complementary', { name: 'Review mistakes' })
+      await expect(mistakes.getByRole('button')).toHaveCount(7)
+      await mistakes.getByRole('button', { name: /^Question 43:/ }).click()
+      await expect(mistakes.getByText('D · 3')).toBeVisible()
+      await mistakes.getByRole('button', { name: /^Question 2:/ }).click()
+      await expect(mistakes.getByText('T · True', { exact: false })).toBeVisible()
+      await expect(mistakes.getByText('F · False', { exact: false })).toBeVisible()
+      await expect(mistakes.getByRole('button', { name: /^Question 2:/ })).toHaveAttribute('aria-pressed', 'true')
+      await expect(viewer.getByRole('list', { name: 'Scan markings' })).toContainText('Question 2: Incorrect')
+      await original.click()
+      await expect(original).toHaveAttribute('aria-pressed', 'true')
+      await expect(viewer.getByRole('list', { name: 'Scan markings' })).toHaveCount(0)
+      await marked.click()
       if (capture) {
         for (const colorScheme of ['light', 'dark'] as const) {
           await writer.emulateMedia({ colorScheme })
@@ -390,6 +460,7 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       const nextImage = writer.waitForResponse(response => response.url().endsWith(`${scanUrl}&page=2`) && response.request().headers()['x-pika-scan-viewer'] === '1')
       await viewer.getByRole('button', { name: 'Next page', exact: true }).click()
       expect((await nextImage).status()).toBe(200)
+      await expect(viewer.getByRole('group', { name: 'Scan display' })).toHaveCount(0)
       await viewer.getByRole('button', { name: 'Previous page', exact: true }).click()
       await writer.keyboard.press('Escape')
       await expect(viewer).toBeHidden()
@@ -416,7 +487,7 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
         await mobile.goto(classroom)
         await mobile.getByRole('button', { name: new RegExp(title) }).first().click()
         await expect(mobile.getByText('View scanned answer sheets on a computer.', { exact: true })).toBeVisible()
-        await expect(mobile.getByText('9 / 10', { exact: true })).toBeVisible()
+        await expect(mobile.getByText('46 / 54', { exact: true })).toBeVisible()
         await expect(mobile.getByText('Score: 4 / 5', { exact: true })).toBeVisible()
         await expect(mobile.getByText(feedback, { exact: true })).toBeVisible()
         await expect(mobile.getByText(writerAnswer, { exact: true })).toHaveCount(0)

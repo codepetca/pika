@@ -4,9 +4,10 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Button, FormField, Input, Select } from '@/ui'
 import { QuestionMarkdown } from '@/components/QuestionMarkdown'
 import type { ScanBooklet } from '@/lib/paper-scan'
+import { suggestedChoice, paperReadingLabel, type BubbleSuggestion } from '@/lib/paper-bubble-review'
 import { parsePaperReviewDraft } from '@/lib/paper-review-draft'
 
-type Question = { id: string; question_text: string; question_type: 'multiple_choice' | 'open_response'; options: string[]; points: number; pageOrdinals?: number[] }
+type Question = { id: string; question_text: string; question_type: 'multiple_choice' | 'open_response'; options: string[]; points: number; pageOrdinals?: number[]; reading?: BubbleSuggestion }
 type Draft = { selectedOption: string; responseText: string; score: string; feedback: string }
 type Props = {
   base: string
@@ -24,6 +25,7 @@ export function PaperBookletReview({ base, batchId, version, booklet, studentNam
   const url = `${base}/${encodeURIComponent(batchId)}/booklets/${encodeURIComponent(`${booklet.form}.${booklet.booklet}`)}/import`
   const [questions, setQuestions] = useState<Question[] | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const [showAll, setShowAll] = useState(false)
   const [justImported, setImported] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -34,6 +36,9 @@ export function PaperBookletReview({ base, batchId, version, booklet, studentNam
   const studentEditorId = useId()
   const imported = booklet.imported || justImported
   const controlsDisabled = busy || resolving
+  const choices = questions?.filter(q => q.question_type === 'multiple_choice') ?? []
+  const suggested = choices.filter(q => suggestedChoice(q) !== '').length
+  const pending = choices.filter(q => !drafts[q.id]?.selectedOption).length
 
   useEffect(() => {
     if (changingStudent) studentPicker.current?.focus()
@@ -60,8 +65,9 @@ export function PaperBookletReview({ base, batchId, version, booklet, studentNam
       if (!response.ok) throw new Error(body.error || 'Could not load this booklet.')
       setImported(Boolean(body.imported))
       setQuestions(body.questions)
+      setShowAll(false)
       setDrafts(Object.fromEntries((body.questions as Question[]).map(question => [question.id, {
-        selectedOption: '', responseText: '', score: '', feedback: '',
+        selectedOption: suggestedChoice(question), responseText: '', score: '', feedback: '',
       }])))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load this booklet.') }
     finally { setBusy(false) }
@@ -111,6 +117,7 @@ export function PaperBookletReview({ base, batchId, version, booklet, studentNam
         form: booklet.form, booklet: booklet.booklet, studentId: booklet.studentId,
         questionIds: questions.map(question => question.id),
       })
+      setShowAll(true)
       setDrafts(Object.fromEntries(answers.map(answer => [answer.questionId, {
         selectedOption: answer.selectedOption === null ? 'blank' : String(answer.selectedOption ?? ''),
         responseText: answer.responseText ?? '', score: answer.score == null ? '' : String(answer.score),
@@ -125,7 +132,7 @@ export function PaperBookletReview({ base, batchId, version, booklet, studentNam
       {booklet.pages.filter(page => page.selected !== null).map(page => <a key={page.page} className="inline-flex min-h-11 items-center text-sm text-primary underline" href={`${base}/${encodeURIComponent(batchId)}/file?page=${page.selected}`} target="_blank" rel="noreferrer">View page {page.page}</a>)}
     </div>
     {!imported && <div className="flex flex-wrap gap-2">
-      {!questions && !changingStudent && <Button variant="secondary" disabled={controlsDisabled} onClick={() => void open()}>Review answers</Button>}
+      {!questions && !changingStudent && <Button variant="secondary" disabled={controlsDisabled} onClick={() => void open()}>{busy ? 'Reading answers…' : 'Review answers'}</Button>}
       <Button ref={changeButton} variant="secondary" disabled={controlsDisabled} aria-expanded={changingStudent}
         aria-controls={changingStudent ? studentEditorId : undefined} onClick={toggleChangingStudent}>Change student</Button>
     </div>}
@@ -145,7 +152,14 @@ export function PaperBookletReview({ base, batchId, version, booklet, studentNam
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     {imported && <p role="status" className="text-sm">Imported. Continue grading in Tests.</p>}
     {questions && !imported && !changingStudent && <div className="space-y-4">
-      <p className="text-sm text-text-muted">Check the scan and enter the student’s answers. Multiple choice is scored from the answer key. Scores and comments for open answers are optional.</p>
+      {choices.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="status" className="text-sm font-medium">
+          {suggested} of {choices.length} read from the scan · {pending} to review
+        </p>
+        {suggested > 0 && <Button variant="secondary" disabled={controlsDisabled}
+          onClick={() => setShowAll(value => !value)}>{showAll ? 'Hide prefilled answers' : 'Show all answers'}</Button>}
+      </div>}
+      <p className="text-sm text-text-muted">Multiple choice is scored from the answer key when you approve. Scores and comments for written answers are optional.</p>
       <a className="inline-flex min-h-11 items-center text-sm text-primary underline" download={`paper-review-${booklet.form}-${booklet.booklet}.json`} href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({
         format: 'pika-paper-review-v1', form: booklet.form, booklet: booklet.booklet, studentId: booklet.studentId,
         answers: questions.map(question => question.question_type === 'multiple_choice'
@@ -153,9 +167,10 @@ export function PaperBookletReview({ base, batchId, version, booklet, studentNam
           : { questionId: question.id, responseText: '', score: null, feedback: null }),
       }, null, 2))}`}>Download review template</a>
       <FormField label="Load reviewed answers (optional)"><Input type="file" accept="application/json,.json" disabled={controlsDisabled} onChange={event => { void loadDraft(event.target.files?.[0]); event.target.value = '' }} /></FormField>
-      {questions.map((question, index) => <div key={question.id} className="space-y-2 rounded-control bg-surface p-3">
-        <p className="text-sm font-semibold">Q{index + 1} · {question.points} points</p>
+      {questions.map((question, index) => !showAll && suggestedChoice(question) ? null : <div key={question.id} className="space-y-2 rounded-control bg-surface p-3">
+        <p className="text-sm font-semibold">Q{index + 1} · {question.points} {question.points === 1 ? 'point' : 'points'}</p>
         <QuestionMarkdown content={question.question_text} />
+        {question.question_type === 'multiple_choice' && <p className="text-sm text-text-muted">{paperReadingLabel(question)}</p>}
         {question.pageOrdinals?.map(ordinal => <a key={ordinal} className="mr-3 inline-flex min-h-11 items-center text-sm text-primary underline" href={`${base}/${encodeURIComponent(batchId)}/file?page=${ordinal}`} target="_blank" rel="noreferrer">View scanned page {ordinal}</a>)}
         {question.question_type === 'multiple_choice' ? <FormField label={`Answer for question ${index + 1}`}>
           <Select value={drafts[question.id]?.selectedOption || ''} placeholder="Select an answer" options={[...question.options.map((option, i) => ({ value: String(i), label: option })), { value: 'blank', label: 'Confirmed blank' }]} disabled={controlsDisabled} onChange={event => update(question.id, { selectedOption: event.target.value })} />

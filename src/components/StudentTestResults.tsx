@@ -12,7 +12,7 @@ import {
   normalizeMultipleChoiceOptionIndex,
 } from '@/components/MultipleChoiceOptionReview'
 
-interface TestQuestionResult {
+export interface TestQuestionResult {
   question_id: string
   question_type: 'multiple_choice' | 'open_response'
   question_text: string
@@ -190,7 +190,7 @@ export function StudentTestResults({
         </div>
       )}
 
-      {detailedPaper && <StudentScanViewer key={testId} testId={testId} onAccessChange={recheck} />}
+      {detailedPaper && <StudentScanViewer key={testId} testId={testId} onAccessChange={recheck} results={questionResults.filter((result): result is TestQuestionResult => 'question_type' in result)} />}
       {marksOnly && paper !== 'marks' && (
         <p className="text-sm text-text-muted">View scanned answer sheets on a computer.</p>
       )}
