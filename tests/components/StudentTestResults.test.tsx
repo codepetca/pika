@@ -120,6 +120,24 @@ describe('StudentTestResults', () => {
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
   })
 
+  it('discards the scan when hidden and requires fresh authorization when reopened', async () => {
+    returnedPaper()
+    vi.mocked(fetch).mockResolvedValueOnce(pageResponse()).mockResolvedValueOnce(new Response(null, { status: 403 }))
+    await openScan()
+    const image = await screen.findByAltText('Scanned answer sheet 1')
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    hidden.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(image).not.toBeInTheDocument()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:protected-page')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await openScan()
+    expect(await screen.findByText('Unable to load this page')).toBeInTheDocument()
+    expect(screen.queryByAltText('Scanned answer sheet 1')).toBeNull()
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+  })
+
   it('refuses a PDF response and retries with a fresh page request', async () => {
     returnedPaper()
     vi.mocked(fetch).mockResolvedValueOnce(new Response('pdf', { headers: { 'Content-Type': 'application/pdf' } }))

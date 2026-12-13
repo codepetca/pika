@@ -81,7 +81,7 @@ Use the Pattern Lab modal close example (`#modal-close`) and Test reference imag
 | Page controls | IconButton and Button | reuse | Native actions provide labelled, keyboard-accessible controls. |
 | Student access | StudentTestResults | extend | Only returned paper attempts have a scan. |
 
-The student route accepts page requests from the same-origin viewer. It checks the current returned attempt before and after rendering. Each response is a single private, uncached JPEG. Pika renders the student's profile name, Toronto date and a short reference derived from the attempt into the pixels. If the name is missing or unsupported by the bundled font, the reference and date remain with the label “Student”. No new files are stored. The viewer releases the browser image on dismissal or page change.
+The student route accepts page requests from the same-origin viewer. It checks the current returned attempt before and after rendering. Each response is a single private, uncached JPEG. Pika renders the student's profile name, Toronto date and a short reference derived from the attempt into the pixels. If the name is missing or unsupported by the bundled font, the reference and date remain with the label “Student”. No new files are stored. The viewer releases the browser image on dismissal or page change. Hiding the tab also closes the dialog, so reopening it requires a fresh access check.
 
 The viewer requires a desktop browser and at least 768 CSS pixels of width. The server rejects recognized mobile and unknown browser identities for image requests. Browser hints and hiding the viewer from print discourage sharing. They cannot prevent screenshots, photography, or device impersonation.
 

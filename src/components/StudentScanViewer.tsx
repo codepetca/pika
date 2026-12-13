@@ -27,9 +27,18 @@ export function StudentScanViewer({ testId }: { testId: string }) {
       setDesktop(allowed)
       if (!allowed) setPage(null)
     }
+    // Another tab may change the signed-in account while this one is hidden.
+    const close = () => setPage(null)
+    const onVisibilityChange = () => { if (document.hidden) close() }
     update()
     narrow.addEventListener('change', update)
-    return () => narrow.removeEventListener('change', update)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('pagehide', close)
+    return () => {
+      narrow.removeEventListener('change', update)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('pagehide', close)
+    }
   }, [scan])
 
   if (!scan) return null
@@ -69,13 +78,6 @@ function ScanPage({ url, number }: { url: string; number: number }) {
   const [image, setImage] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [hidden, setHidden] = useState(() => document.hidden)
-
-  useEffect(() => {
-    const update = () => setHidden(document.hidden)
-    document.addEventListener('visibilitychange', update)
-    return () => document.removeEventListener('visibilitychange', update)
-  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -112,7 +114,7 @@ function ScanPage({ url, number }: { url: string; number: number }) {
 
   return (
     <div
-      className={`min-h-0 flex-1 select-none print:hidden ${hidden ? 'invisible' : ''}`}
+      className="min-h-0 flex-1 select-none print:hidden"
       onContextMenu={event => event.preventDefault()}
       onDragStart={event => event.preventDefault()}
     >
