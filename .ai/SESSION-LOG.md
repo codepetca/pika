@@ -11,28 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-25 — Student Classwork and Tests posting order
-
-Student Classwork lists assignments, materials and surveys by newest posting or opening time. Student Tests follow newest publication day across statuses. Older undated records use creation dates, and ties keep their prior order. The student list tests cover mixed Classwork and Tests statuses. Teacher ordering, calendar placement and availability keep their existing contracts.
-
-## 2026-11-25 — Started Test title corrections and editor dismissal
-
-Restore atomic title editing after Start with migration 332. Preserve the existing question, grading, reference and results restrictions. The split teacher editor places feedback beside the affected controls. Close discards rejected input and keeps acknowledged saves. Playwright verified rename, invalid Markdown, close and reopen on desktop/mobile in light/dark. Rebased over the student notification counts migration 331 with identical title-fix SQL.
-
-## 2026-11-26 — Rebase the reviewed Pika audit fixes
-
-Rebased PR #1833 onto main b1ac2ed34. Preserved current main's continuity records and restored the November audit entries. The cumulative audit patch retains the shipped newest-first Student Classwork behavior alongside its reduced-motion changes. Risk profiles: async-grading and workspace-state. Rebased validation, independent review and PR Gate are tracked on #1833.
-
-Independent review found a competing first-save overwrite in legacy Pal writes. Legacy Pal POST and first-save PATCH now use the existing guarded member transaction. With Pal disabled, a competing first-save PATCH now returns the caller’s current entry with 409. All 107 affected API tests passed. The local database fixture confirmed one create succeeds and the competing create returns 409 with the winning entry intact. Teacher and student Classwork captures passed desktop and mobile in both themes.
-
-## 2026-11-28 Disposable local migration authority
-
-Recorded standing authority for verified, owned disposable local migration replays, with target, inventory, dry-run and post-apply checks. Shared and hosted targets retain explicit approval requirements. No database operations were performed.
-
-## 2026-11-28 — Student Classwork document reads
-
-Student Classwork consumes all actor-scoped documents in each assignment batch using the one-document-per-student constraint. A fixture with 50 returned assignments uses three queries for document details, grades, and feedback. Teacher pagination and the final authorization check remain in place.
-
 ## 2026-11-28 — Session lookup resilience
 
 The session watcher can recover from a transient session lookup failure without redirecting a signed-in user. The session endpoint returns private, uncached 503 for lookup failures and 401 for invalid sessions. The 221-test auth regression run passed.
@@ -189,3 +167,25 @@ Added a teacher-confirmed import that binds each booklet to its student and issu
 ## 2026-12-12 — Paper Test roster corrections, Unsubmit and scan transfer
 
 Extended the teacher’s scan review so an unimported booklet can be reassigned even after an exact roster match. Imported paper attempts retain marks and feedback during single and mixed Unsubmit requests. Migrations 343 and 344 protect that transition and store a compact page index on each private scan batch. Import and authorized scan delivery read the selected image ranges from the original PDF, with a lazy index for earlier batches. Teacher review links can read a single page. Migration 345 preserves immutable decisions for previously imported students who leave the roster so other booklets can still be resolved. Previously confirmed scans that require the historical pixel renderer retain that delivery path. The changes are verified on the disposable paper stack and collected in PR 1906 for main.
+
+## 2026-12-12 — One action for repository analysis and Comments
+
+Analyze repository starts analysis, resumes an eligible saved report, or retries a failed comment draft save. The Repository section keeps the repository URL and displays the result of the single action. A saved import receipt and the existing draft check protect previous feedback. Playwright exercised the teacher action, keyboard retry, private draft, and student sent comment on desktop and mobile in both themes using synthetic fixtures.
+
+## 2026-12-13 — Student review of returned paper Tests
+
+Replaced student PDF links with a desktop dialog that fetches one watermarked page at a time. The server rechecks the returned attempt before sending the JPEG. Phones and tablets keep scores, answers and feedback. Teacher PDFs, grading, storage and Return are unchanged. API and component tests cover direct requests, identity, release changes, navigation, retries and mobile results. Device hints and watermarks discourage casual sharing but cannot prevent screenshots.
+
+## 2026-12-13 — Control review of returned paper exams
+
+Teachers can enable detailed paper review in Tests grading. Default returned paper results contain marks and feedback only. Eligible computers can fetch questions, responses and individually watermarked pages after opt-in. Mixed online attempts keep their results. Apply the paper review migration before releasing the application. Verified on an isolated local stack with synthetic accounts, replayed import, checked Gradebook, blocked cross-student access, tested desktop-mode tablets and closed review again. No production rollout.
+
+## 2026-12-13 — Production paper review policy and completed report recovery
+
+Production migration 346 from 79d96b25f is applied and verified ([preview](https://github.com/codepetca/pika/actions/runs/49121634841), [apply](https://github.com/codepetca/pika/actions/runs/49121845720)). History is complete through 346. Both installed function bodies match source. The settings table is private with RLS, the RPC grants are restricted, and PostgREST recognizes the review RPC and denies anonymous access. No tests were opted in. Promotion PR #1914 remains separate.
+
+Release review found that plan expiry hid saved RepoLight summaries. The assignment inspector now offers Add saved summary for an eligible existing report after access ends. It uses the private comment draft and cannot start new analysis. Regression coverage includes a preserved draft, a single import and an already imported summary.
+
+## 2026-12-13 — Paper and PDF test coverage timing
+
+Both coverage attempts on promotion #1914 exceeded five seconds for three scan cases. Four more scan or PDF cases reached 4.5–4.9 seconds. Allow ten seconds for these seven cases, matching the existing full-page scan test. Fixtures, assertions, application code and the suite default stay unchanged.

@@ -238,7 +238,7 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
     return {
       ...test,
       assessment_type: 'test' as const,
-      documents: access.can_start_or_continue || access.can_view_submitted
+      documents: access.can_start_or_continue
         ? normalizeTestDocuments((test as { documents?: unknown }).documents)
         : [],
       student_status: studentStatus,

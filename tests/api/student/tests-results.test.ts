@@ -43,7 +43,8 @@ vi.mock('@/lib/server/tests', async () => {
   }
 })
 
-const mockSupabaseClient = { from: vi.fn() }
+const rpc = vi.fn()
+const mockSupabaseClient = { from: vi.fn(), rpc }
 
 type QueryLog = {
   inCalls: Array<{ table: string; column: string; values: string[] }>
@@ -102,6 +103,7 @@ function mockPagedTable(
 describe('GET /api/student/tests/[id]/results', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    rpc.mockReturnValue({ abortSignal: async () => ({ data: { mode: 'online' }, error: null }) })
   })
 
   it('blocks results when return columns are missing (cannot verify returned state)', async () => {
@@ -197,6 +199,7 @@ describe('GET /api/student/tests/[id]/results', () => {
 
     expect(response.status).toBe(403)
     expect(data.error).toBe('Results are available after your teacher returns this test')
+    expect(rpc).not.toHaveBeenCalled()
   })
 
   it('returns 500 when student response summary loading fails', async () => {
@@ -244,7 +247,32 @@ describe('GET /api/student/tests/[id]/results', () => {
     log.mockRestore()
   })
 
-  it('returns results when test work has been returned', async () => {
+  it.each([
+    { mode: 'online', headers: {}, expected: undefined },
+    { mode: 'marks', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'marks' },
+    { mode: 'review', headers: {}, expected: 'desktop' },
+    { mode: 'review', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'iPad Macintosh' }, expected: 'desktop' },
+    { mode: 'review', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'full' },
+    { mode: 'review', latestMode: 'marks', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'marks' },
+    { mode: 'recalled', headers: {}, expected: 'conflict' },
+    { mode: 'replaced', headers: {}, expected: 'conflict' },
+    { mode: 'review', latestMode: 'recalled', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'conflict' },
+    { mode: null, headers: {}, expected: 'unavailable' },
+  ])('gates returned results by the attempt and request ($mode / $latestMode / $expected)', async ({ mode, latestMode, headers, expected }) => {
+    const reviewReply = (args: { p_expected_attempt_id?: string; p_require_return?: boolean }, currentMode: string | null) => ({
+      abortSignal: async () => {
+        if (!currentMode) return { data: null, error: { code: 'PGRST202' } }
+        if (currentMode === 'replaced' || currentMode === 'recalled') {
+          if (args.p_expected_attempt_id === 'attempt-1' && (currentMode === 'replaced' || args.p_require_return)) {
+            return { data: null, error: { code: 'PT409' } }
+          }
+          return { data: { mode: 'online' }, error: null }
+        }
+        return { data: { mode: currentMode }, error: null }
+      },
+    })
+    rpc.mockImplementation((_name, args) => reviewReply(args, latestMode ?? mode))
+      .mockImplementationOnce((_name, args) => reviewReply(args, mode))
     ;(mockSupabaseClient.from as any) = vi.fn((table: string) => {
       if (table === 'test_attempts') {
         return {
@@ -266,6 +294,7 @@ describe('GET /api/student/tests/[id]/results', () => {
               eq: vi.fn().mockReturnThis(),
               maybeSingle: vi.fn().mockResolvedValue({
                 data: {
+                  id: 'attempt-1',
                   is_submitted: true,
                   returned_at: '2026-03-05T11:00:00.000Z',
                   closed_for_grading_at: null,
@@ -432,10 +461,26 @@ describe('GET /api/student/tests/[id]/results', () => {
     })
 
     const response = await GET(
-      new NextRequest('http://localhost:3000/api/student/tests/test-1/results'),
+      new NextRequest('http://localhost:3000/api/student/tests/test-1/results', { headers: new Headers(headers as Record<string, string>) }),
       { params: Promise.resolve({ id: 'test-1' }) }
     )
     const data = await response.json()
+    const args = {
+      p_actor_id: 'student-1', p_test_id: 'test-1', p_actor_mode: 'existing', p_audience: 'student',
+      p_expected_attempt_id: 'attempt-1', p_require_return: true,
+    }
+    expect(rpc).toHaveBeenCalledWith('paper_test_review_v1', args)
+    if (latestMode) expect(rpc).toHaveBeenNthCalledWith(2, 'paper_test_review_v1', args)
+    if (expected === 'conflict') {
+      expect(response.status).toBe(409)
+      expect(data).toEqual({ error: 'Test access changed; reload and retry' })
+      return
+    }
+    if (expected === 'unavailable') {
+      expect(response.status).toBe(503)
+      expect(data).toEqual({ error: 'Unable to verify test review access' })
+      return
+    }
 
     expect(response.status).toBe(200)
     expect(data).not.toHaveProperty('quiz')
@@ -444,6 +489,23 @@ describe('GET /api/student/tests/[id]/results', () => {
     expect(data.summary).toBeNull()
     // The previous client guards a whole null summary before calling toFixed.
     expect(() => { if (data.summary) data.summary.earned_points.toFixed(2) }).not.toThrow()
+    expect(data.paper_review).toBe(expected)
+    if (expected) expect(response.headers.get('cache-control')).toBe('private, no-store')
+    if (expected === 'marks' || expected === 'desktop') {
+      expect(data.results).toEqual([])
+      expect(data.my_responses).toEqual({})
+      expect(data.question_results).toEqual([
+        { question_id: 'question-1', points: 5, score: 4, feedback: 'Good start' },
+        { question_id: 'question-2', points: 1, score: null, feedback: null },
+      ])
+      if (latestMode) {
+        expect(mockSupabaseClient.from).toHaveBeenCalledWith('classroom_enrollments')
+        expect(rpc).toHaveBeenCalledTimes(2)
+      } else {
+        expect(mockSupabaseClient.from).not.toHaveBeenCalledWith('classroom_enrollments')
+      }
+      return
+    }
     expect(data.question_results[0].sample_solution).toContain('println')
     expect(data.results[0]).toEqual(
       expect.objectContaining({
@@ -511,6 +573,7 @@ describe('GET /api/student/tests/[id]/results', () => {
                 eq: vi.fn().mockReturnThis(),
                 maybeSingle: vi.fn().mockResolvedValue({
                   data: {
+                    id: 'attempt-1',
                     is_submitted: true,
                     returned_at: '2026-03-05T11:00:00.000Z',
                     closed_for_grading_at: null,

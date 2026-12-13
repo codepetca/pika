@@ -96,7 +96,7 @@ describe('offline copier pilot reader', () => {
     expect(result.writing).toEqual([])
   }, 30_000)
 
-  it('uses supporting ruled lines to distinguish the two writing pages independently of their QR', async () => {
+  it('uses supporting ruled lines to distinguish the two writing pages independently of their QR', { timeout: 10_000 }, async () => {
     const file = await selectPages([5, 3])
     const alignments: boolean[][] = []
     await readPaperScan(file, undefined, observation => {

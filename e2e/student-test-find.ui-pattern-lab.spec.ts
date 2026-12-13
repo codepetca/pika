@@ -162,6 +162,7 @@ test('shows popup focus loss as ordinary teacher exit evidence', async ({ page }
   await mockTableShellReads(page, 'teacher')
   await page.route('**/api/teacher/tests**', async route => {
     const path = new URL(route.request().url()).pathname
+    if (path === `/api/teacher/tests/${testId}/paper/review`) return route.fulfill({ json: { has_paper: false, enabled: false } })
     if (path.endsWith('/results')) return route.fulfill({ json: {
       test: assessment, questions: [], active_ai_grading_run: null, students: [{
         student_id: '40000000-0000-4000-8000-000000000001', name: 'Student Alpha',

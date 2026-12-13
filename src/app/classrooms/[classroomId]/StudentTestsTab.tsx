@@ -1506,7 +1506,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
     const selectedTestPanelTitle = isViewingResults
       ? `${selectedTestTitle} Results`
       : selectedTestTitle
-    const selectedTestOverviewLabel = hasSelectedTest
+    const selectedTestOverviewLabel = hasSelectedTest && selectedTest.questions.length > 0
       ? formatTestOverviewLabel(selectedTest.questions)
       : null
     const showSplitExamShell =

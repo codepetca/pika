@@ -626,7 +626,7 @@ describe('GET /api/student/tests', () => {
     ])
   })
 
-  it('keeps unavailable Test metadata visible without exposing documents or storage identifiers', async () => {
+  it.each([false, true])('serves Test metadata without reference documents when the test is closed or submitted (%s)', async submitted => {
     const testSelects: string[] = []
     ;(mockSupabaseClient.from as any) = vi.fn((table: string) => {
       if (table === 'tests') {
@@ -675,7 +675,9 @@ describe('GET /api/student/tests', () => {
         return {
           select: vi.fn(() => ({
             eq: vi.fn().mockReturnThis(),
-            in: vi.fn().mockResolvedValue({ data: [], error: null }),
+            in: vi.fn().mockResolvedValue({ data: submitted
+              ? [{ test_id: 'test-active-unavailable', is_submitted: true, returned_at: null, closed_for_grading_at: null }]
+              : [], error: null }),
           })),
         }
       }
@@ -694,7 +696,7 @@ describe('GET /api/student/tests', () => {
           select: vi.fn(() => ({
             eq: vi.fn().mockReturnThis(),
             in: vi.fn().mockResolvedValue({
-              data: [{ test_id: 'test-active-unavailable', state: 'closed' }],
+              data: [{ test_id: 'test-active-unavailable', state: submitted ? 'open' : 'closed' }],
               error: null,
             }),
           })),
@@ -716,8 +718,8 @@ describe('GET /api/student/tests', () => {
       expect.objectContaining({
         id: 'test-active-unavailable',
         title: 'Visible but closed',
-        student_status: 'not_started',
-        effective_access: 'closed',
+        student_status: submitted ? 'responded' : 'not_started',
+        effective_access: submitted ? 'open' : 'closed',
         documents: [],
       }),
     ])

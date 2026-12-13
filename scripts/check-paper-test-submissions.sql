@@ -1,4 +1,4 @@
--- Rollback-only contract for an owned disposable local replay through 342.
+-- Rollback-only contract for an owned disposable local replay through 342 or later.
 \set ON_ERROR_STOP on
 begin;
 insert into public.users(id,email,role) values
@@ -27,6 +27,7 @@ declare
  peer_id constant uuid:='ab341000-0000-4000-8000-000000000002';
  learner constant uuid:='ab341000-0000-4000-8000-000000000003';
  other_learner constant uuid:='ab341000-0000-4000-8000-000000000004';
+ classroom constant uuid:='ab341000-0000-4000-8000-000000000010';
  tid constant uuid:='ab341000-0000-4000-8000-000000000020';
  form constant text:='PAPERFORM341';
  h constant text:=repeat('9',64);
@@ -34,6 +35,9 @@ declare
  batch uuid;
  other_batch uuid;
  attempt uuid;
+ online_attempt uuid;
+ replacement_attempt uuid;
+ purge_operation uuid;
  source jsonb;
  layout jsonb;
  sheet_pages jsonb;
@@ -41,12 +45,53 @@ declare
  decisions jsonb;
  input jsonb;
  result jsonb;
+ review_policy constant boolean:=to_regprocedure('public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)') is not null;
 begin
  assert not has_table_privilege('service_role','private.test_paper_submissions','select');
  assert not has_function_privilege('service_role','private.paper_scan_intake_before_retirement_341(uuid,text,uuid,text,jsonb)','execute');
  assert not has_function_privilege('anon','public.paper_scan_intake_v1(uuid,text,uuid,text,jsonb)','execute');
  assert not has_function_privilege('anon','public.paper_test_booklet_import_v1(uuid,text,uuid,uuid,text,integer,text,jsonb)','execute');
  assert not has_function_privilege('authenticated','public.paper_test_submission_scan_v1(uuid,uuid,uuid,text,text)','execute');
+
+ if review_policy then
+   assert has_function_privilege('service_role','public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)','execute');
+   assert not has_function_privilege('anon','public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)','execute');
+   assert not has_function_privilege('authenticated','public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)','execute');
+   assert not has_table_privilege('service_role','private.paper_test_review_settings','select');
+   assert not has_table_privilege('service_role','private.paper_test_review_settings','insert');
+   assert public.paper_test_review_v1(owner_id,tid,'existing','teacher')='{"enabled":false,"has_paper":false}'::jsonb;
+   assert public.paper_test_review_v1(owner_id,tid,'existing','teacher',false)='{"enabled":false,"has_paper":false}'::jsonb;
+   assert public.paper_test_review_v1(learner,tid,'existing','student')='{"mode":"online"}'::jsonb;
+   begin
+     insert into public.student_purge_operations (id,teacher_id,classroom_id,student_id,student_binding_sha256,request_sha256,source_revision)
+       values (gen_random_uuid(),owner_id,classroom,learner,h,h,1) returning id into purge_operation;
+     insert into public.student_purge_fences (classroom_id,student_id,operation_id,teacher_id)
+       values (classroom,learner,purge_operation,owner_id);
+     assert public.paper_test_review_v1(other_learner,tid,'shared','student')='{"mode":"online"}'::jsonb;
+     assert public.paper_test_review_v1(other_learner,tid,'existing','student')='{"mode":"online"}'::jsonb;
+     begin
+       perform public.paper_test_review_v1(owner_id,tid,'shared','teacher');
+       raise exception 'Pending student purge failed to fence teacher paper review';
+     exception when sqlstate 'PT409' then assert sqlerrm='Classroom maintenance in progress'; end;
+     raise sqlstate 'PT001';
+   exception when sqlstate 'PT001' then null; end;
+   begin
+     perform public.paper_test_review_v1(owner_id,tid,'existing','teacher',true);
+     raise exception 'Paper review enabled without any paper material';
+   exception when sqlstate 'PT409' then null; end;
+   begin
+     perform public.paper_test_review_v1(peer_id,tid,'shared','teacher',true);
+     raise exception 'Cross-owner paper review write succeeded';
+   exception when sqlstate 'PT403' then null; end;
+   begin
+     perform public.paper_test_review_v1(peer_id,tid,'shared','student');
+     raise exception 'Unenrolled account could read student paper review mode';
+   exception when sqlstate 'PT403' then null; end;
+   begin
+     perform public.paper_test_review_v1(learner,tid,'existing','student',true);
+     raise exception 'Student paper review write succeeded';
+   exception when sqlstate 'PT400' then null; end;
+ end if;
 
  select jsonb_build_object('testId',t.id,'classroomId',t.classroom_id,'title',t.title,'sourceUpdatedAt',t.updated_at,
    'questions',(select jsonb_agg(jsonb_build_object('id',coalesce(q.source_artifact_id,q.artifact_id,q.id),
@@ -60,6 +105,10 @@ begin
    jsonb_build_object('page',2,'regions',jsonb_agg(jsonb_build_object('questionId',value->>'id')) filter(where position in (3,4))))
  into layout from jsonb_array_elements(source->'questions') with ordinality rows(value,position);
  assert public.issue_paper_test_form_v1(owner_id,tid,form,3,source,layout,'existing')=form;
+ if review_policy then
+   assert public.paper_test_review_v1(owner_id,tid,'shared','teacher')='{"enabled":false,"has_paper":true}'::jsonb;
+   assert public.paper_test_review_v1(learner,tid,'shared','student')='{"mode":"online"}'::jsonb;
+ end if;
 
  sheet_pages:=jsonb_build_array(
    jsonb_build_object('ordinal',1,'barcode','P1|'||form||'|001|2|2','name',null),
@@ -180,7 +229,31 @@ begin
    raise exception 'Duplicate printed booklet was accepted';
  exception when sqlstate 'PT409' then assert sqlerrm='paper_booklet_already_imported'; end;
 
- insert into public.test_attempts(test_id,student_id) values(tid,other_learner);
+ insert into public.test_attempts(test_id,student_id) values(tid,other_learner) returning id into online_attempt;
+ if review_policy then
+   assert public.paper_test_review_v1(other_learner,tid,'shared','student',p_expected_attempt_id=>online_attempt)
+     ='{"mode":"online"}'::jsonb;
+   begin
+     perform public.paper_test_review_v1(other_learner,tid,'existing','student',p_expected_attempt_id=>attempt);
+     raise exception 'Another learner attempt satisfied the expected ID';
+   exception when sqlstate 'PT409' then assert sqlerrm='Test attempt or release changed'; end;
+   begin
+     delete from public.test_attempts where id=online_attempt;
+     begin
+       perform public.paper_test_review_v1(other_learner,tid,'shared','student',p_expected_attempt_id=>online_attempt);
+       raise exception 'Deleted attempt passed an expected ID check';
+     exception when sqlstate 'PT409' then assert sqlerrm='Test attempt or release changed'; end;
+     insert into public.test_attempts (test_id,student_id) values (tid,other_learner) returning id into replacement_attempt;
+     assert replacement_attempt<>online_attempt;
+     assert public.paper_test_review_v1(other_learner,tid,'existing','student',p_expected_attempt_id=>replacement_attempt)
+       ='{"mode":"online"}'::jsonb;
+     begin
+       perform public.paper_test_review_v1(other_learner,tid,'existing','student',p_expected_attempt_id=>online_attempt);
+       raise exception 'Replaced attempt passed an expected ID check';
+     exception when sqlstate 'PT409' then assert sqlerrm='Test attempt or release changed'; end;
+     raise sqlstate 'PT001';
+   exception when sqlstate 'PT001' then null; end;
+ end if;
  input:=jsonb_set(jsonb_set(jsonb_set(jsonb_set(input,'{version}','3'),'{witness,studentId}',to_jsonb(other_learner)),
    '{witness,pageOrdinals}','[2,4]'),'{studentId}',to_jsonb(other_learner));
  begin
@@ -190,11 +263,58 @@ begin
  assert (select not is_submitted and responses='{}'::jsonb from public.test_attempts where test_id=tid and student_id=other_learner);
 
  assert public.paper_test_submission_scan_v1(tid,learner,owner_id,'existing','teacher')->'pageOrdinals'='[3,1]'::jsonb;
+ if review_policy then
+   assert public.paper_test_review_v1(learner,tid,'existing','student')='{"mode":"marks"}'::jsonb;
+   assert public.paper_test_review_v1(owner_id,tid,'existing','teacher',true)='{"enabled":true,"has_paper":true}'::jsonb;
+   assert public.paper_test_review_v1(owner_id,tid,'shared','teacher',true)='{"enabled":true,"has_paper":true}'::jsonb;
+   assert public.paper_test_review_v1(learner,tid,'shared','student',p_expected_attempt_id=>attempt)='{"mode":"review"}'::jsonb;
+   assert public.paper_test_review_v1(other_learner,tid,'existing','student')='{"mode":"online"}'::jsonb;
+   begin
+     perform public.paper_test_review_v1(learner,tid,'shared','student',p_expected_attempt_id=>attempt,p_require_return=>true);
+     raise exception 'Unreturned attempt satisfied the release check';
+   exception when sqlstate 'PT409' then assert sqlerrm='Test attempt or release changed'; end;
+   begin
+     update public.classrooms set feature_visibility=jsonb_set(feature_visibility,'{tests}','false') where id=classroom;
+     assert public.paper_test_review_v1(other_learner,tid,'existing','student')='{"mode":"online"}'::jsonb;
+     perform public.paper_test_review_v1(learner,tid,'existing','student');
+     raise exception 'Paper review was available with Tests hidden';
+   exception when sqlstate 'PT403' then null; end;
+ end if;
  begin
    perform public.paper_test_submission_scan_v1(tid,learner,learner,'existing','student');
    raise exception 'Unreturned scan was disclosed';
  exception when sqlstate 'PT403' then null; end;
  assert public.return_test_attempts_checked_atomic(tid,array[learner],owner_id)->>'returned_count'='1';
+ if review_policy then
+   assert public.paper_test_review_v1(learner,tid,'existing','student',p_expected_attempt_id=>attempt,p_require_return=>true)
+     ='{"mode":"review"}'::jsonb;
+   begin
+     perform public.paper_test_review_v1(learner,tid,'existing','student',p_require_return=>true);
+     raise exception 'Release check without an expected attempt was accepted';
+   exception when sqlstate 'PT409' then assert sqlerrm='Test attempt or release changed'; end;
+   begin
+     update public.test_attempts set returned_at=null where id=attempt;
+     perform public.paper_test_review_v1(learner,tid,'shared','student',p_expected_attempt_id=>attempt,p_require_return=>true);
+     raise exception 'Rescinded Return satisfied the release check';
+   exception when sqlstate 'PT409' then assert sqlerrm='Test attempt or release changed'; end;
+   begin
+     update public.tests set status='active' where id=tid;
+     insert into public.test_student_availability (test_id,student_id,state) values (tid,learner,'closed');
+     assert public.paper_test_review_v1(learner,tid,'shared','student',p_expected_attempt_id=>attempt,p_require_return=>true)
+       ='{"mode":"review"}'::jsonb;
+     update public.test_student_availability set state='open' where test_id=tid and student_id=learner;
+     perform public.paper_test_review_v1(learner,tid,'shared','student',p_expected_attempt_id=>attempt,p_require_return=>true);
+     raise exception 'Reopened attempt satisfied the release check';
+   exception when sqlstate 'PT409' then assert sqlerrm='Test attempt or release changed'; end;
+   assert public.paper_test_submission_scan_v1(tid,learner,learner,'existing','student')->'reviewEnabled'='true'::jsonb;
+   assert not (public.paper_test_submission_scan_v1(tid,learner,owner_id,'existing','teacher') ? 'reviewEnabled');
+   assert public.paper_test_review_v1(owner_id,tid,'existing','teacher',false)='{"enabled":false,"has_paper":true}'::jsonb;
+   assert public.paper_test_review_v1(owner_id,tid,'existing','teacher',false)='{"enabled":false,"has_paper":true}'::jsonb;
+   assert public.paper_test_review_v1(learner,tid,'existing','student')='{"mode":"marks"}'::jsonb;
+   assert public.paper_test_submission_scan_v1(tid,learner,learner,'existing','student') is null;
+   assert public.paper_test_submission_scan_v1(tid,learner,owner_id,'existing','teacher')->'pageOrdinals'='[3,1]'::jsonb;
+   assert public.paper_test_review_v1(owner_id,tid,'existing','teacher',true)='{"enabled":true,"has_paper":true}'::jsonb;
+ end if;
  assert public.paper_test_submission_scan_v1(tid,learner,learner,'existing','student')->'pageOrdinals'='[3,1]'::jsonb;
  begin
    perform public.paper_test_submission_scan_v1(tid,learner,other_learner,'existing','student');
@@ -215,6 +335,12 @@ begin
  result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'delete',jsonb_build_object('batchId',batch,'retireImported',true));
  assert result->>'deleted'='true' and not exists(select 1 from private.paper_scan_batches where id=batch);
  assert (select count(*) from private.test_paper_submissions where test_id=tid and batch_id is null and page_ordinals is null)=2;
+ if review_policy then
+   assert public.paper_test_review_v1(learner,tid,'existing','student')='{"mode":"review"}'::jsonb;
+   assert public.paper_test_review_v1(owner_id,tid,'existing','teacher',false)='{"enabled":false,"has_paper":true}'::jsonb;
+   assert public.paper_test_review_v1(learner,tid,'existing','student')='{"mode":"marks"}'::jsonb;
+   assert public.paper_test_review_v1(owner_id,tid,'existing','teacher',true)='{"enabled":true,"has_paper":true}'::jsonb;
+ end if;
  assert (select count(*) from public.test_attempts where test_id=tid and returned_at is not null and is_submitted)=2;
  assert (select count(*) from public.test_responses where test_id=tid)=8;
  assert (select sum(score) from public.test_responses where test_id=tid and student_id=other_learner)=5.5;
@@ -234,6 +360,9 @@ begin
  delete from public.tests where id=tid;
  assert not exists(select 1 from private.test_paper_submissions where test_id=tid);
  assert not exists(select 1 from private.paper_scan_batches where test_id=tid);
+ if review_policy then
+   assert not exists(select 1 from private.paper_test_review_settings where test_id=tid);
+ end if;
 end $$;
 set constraints all immediate;
 do $$ begin

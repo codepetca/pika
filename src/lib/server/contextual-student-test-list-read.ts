@@ -186,7 +186,7 @@ export async function readContextualStudentTestList(input: { supabase: Client; a
         const studentStatus = (responded || locked) && returned && access.effective_access === 'closed' ? 'can_view_results'
           : locked ? 'responded' : getStudentTestStatus(test, responded, returned)
         result.push({ ...test, assessment_type: 'test' as const,
-          documents: access.can_start_or_continue || access.can_view_submitted ? normalizeTestDocuments(test.documents) : [],
+          documents: access.can_start_or_continue ? normalizeTestDocuments(test.documents) : [],
           student_status: studentStatus, access_state: access.access_state, effective_access: access.effective_access })
       }
     }

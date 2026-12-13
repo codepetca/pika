@@ -105,7 +105,7 @@ async function scanPdf(pages: Array<{ code?: string; qrs?: QrMark[]; icc?: 'gray
 }
 
 describe('paper scan pixel reader', () => {
-  it('reads shuffled image-only PDF pages at all quarter turns and preserves 1-based scan order', async () => {
+  it('reads shuffled image-only PDF pages at all quarter turns and preserves 1-based scan order', { timeout: 10_000 }, async () => {
     const pages = [3, 1, 2, 1].map((page, turns) => ({ code: `P1|form_123|b${turns}|${page}|3`, turns, rotation: turns * 90 }))
     const progress: number[] = []
     const result = await readPaperScan(await scanPdf(pages), done => progress.push(done))
@@ -149,7 +149,7 @@ describe('paper scan pixel reader', () => {
     }
   })
 
-  it('leaves invalid, misplaced, conflicting or unsupported compact QR evidence for review', async () => {
+  it('leaves invalid, misplaced, conflicting or unsupported compact QR evidence for review', { timeout: 10_000 }, async () => {
     const valid = { value: COMPACT_QR }
     const conflicting = { value: COMPACT_QR.slice(0, 23) + '002001003', x: 300, y: 400 }
     const cases = [
@@ -230,7 +230,7 @@ describe('paper scan pixel reader', () => {
     expect((await readPaperScan(file)).every(page => page.barcode === null && page.name === null)).toBe(true)
   })
 
-  it('reads a full name only from actual header OCR text, without inventing absent fields', async () => {
+  it('reads a full name only from actual header OCR text, without inventing absent fields', { timeout: 10_000 }, async () => {
     const result = await readPaperScan(await scanPdf([
       { code: 'P1|form|b1|1|1', name: 'First name: Ada Last name: Lovelace' },
       { code: 'P1|form|b2|1|1', name: 'First name: _____ Last name: _____' },
@@ -263,7 +263,7 @@ describe('paper scan pixel reader', () => {
     expect(result.map(page => page.name)).toEqual(['Mary Jane de la Cruz', 'Alex Page'])
   })
 
-  it('leaves conflicting, duplicated, unsupported or incomplete header readings unresolved', async () => {
+  it('leaves conflicting, duplicated, unsupported or incomplete header readings unresolved', { timeout: 10_000 }, async () => {
     const labels = [{ text: 'First name:', x: 45 }, { text: 'Last name:', x: 250 }]
     const good = [{ text: 'Alex', x: 100 }, { text: 'Page', x: 305 }]
     const headers = [

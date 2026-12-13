@@ -154,9 +154,9 @@ use. Old reports and requests remain readable.
 
 The teacher inspector is
 `src/components/assignment-workspace/TeacherWorkInspector.tsx`. Its Repository
-section shows status, can copy the generated comment, and can add an eligible
-saved summary after an interruption. The teacher's Analyze request opens or
-appends to a private draft even if they previously returned the work or comments.
+section shows status and the repository URL. Analyze repository also resumes an
+eligible saved analysis when its summary has yet to be added. Analyze opens or
+appends to a private draft, including after the teacher returns work or comments.
 Batch analysis checks that the captured draft revision is current and skips text
 that is already in the draft or would replace unsaved grading feedback. Teachers review,
 edit, and send the text through the regular Comments panel. The UI decisions are in

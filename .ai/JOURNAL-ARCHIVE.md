@@ -55686,3 +55686,30 @@ Merged main into the notification query branch, shared the RPC deadline with its
 ## 2026-11-25 — Roll out parallel light browser checks
 
 The ordinary hosted UI path can require both light-mode shards under the same Browser Experience Matrix job and PR Gate. Each required job contributes a completion receipt tied to the tested merge, run, and mode. The rollout switch starts off, can select a single reviewed head for shadow or required checks, and supports rollback to serial. Local CI retains serial coverage. The rollout PR records the hosted comparison and failure controls.
+
+<!-- pika-session-log-archive-batch:010434505df01557549fa8505de4c9ff5a2efaf1e9fb2f19141897fe2d3a6904 -->
+## 2026-11-25 — Student Classwork and Tests posting order
+
+Student Classwork lists assignments, materials and surveys by newest posting or opening time. Student Tests follow newest publication day across statuses. Older undated records use creation dates, and ties keep their prior order. The student list tests cover mixed Classwork and Tests statuses. Teacher ordering, calendar placement and availability keep their existing contracts.
+
+<!-- pika-session-log-archive-batch:bb08ef841f593a270113a2e7283062195799970663c1c89e5269370a20dc3686 -->
+## 2026-11-25 — Started Test title corrections and editor dismissal
+
+Restore atomic title editing after Start with migration 332. Preserve the existing question, grading, reference and results restrictions. The split teacher editor places feedback beside the affected controls. Close discards rejected input and keeps acknowledged saves. Playwright verified rename, invalid Markdown, close and reopen on desktop/mobile in light/dark. Rebased over the student notification counts migration 331 with identical title-fix SQL.
+
+<!-- pika-session-log-archive-batch:083389c35a409b035ba474e8152aa902cbfc6c0c121b7a56a3f6f91e33375c8d -->
+## 2026-11-26 — Rebase the reviewed Pika audit fixes
+
+Rebased PR #1833 onto main b1ac2ed34. Preserved current main's continuity records and restored the November audit entries. The cumulative audit patch retains the shipped newest-first Student Classwork behavior alongside its reduced-motion changes. Risk profiles: async-grading and workspace-state. Rebased validation, independent review and PR Gate are tracked on #1833.
+
+Independent review found a competing first-save overwrite in legacy Pal writes. Legacy Pal POST and first-save PATCH now use the existing guarded member transaction. With Pal disabled, a competing first-save PATCH now returns the caller’s current entry with 409. All 107 affected API tests passed. The local database fixture confirmed one create succeeds and the competing create returns 409 with the winning entry intact. Teacher and student Classwork captures passed desktop and mobile in both themes.
+
+<!-- pika-session-log-archive-batch:b8d757245b3b823fc13baba34177005e3edf7b97f36bf046bb39863107f16c19 -->
+## 2026-11-28 Disposable local migration authority
+
+Recorded standing authority for verified, owned disposable local migration replays, with target, inventory, dry-run and post-apply checks. Shared and hosted targets retain explicit approval requirements. No database operations were performed.
+
+<!-- pika-session-log-archive-batch:79577519b6be1ff4f6fe4d3672fa13ce32a4ae2a90aeb0fa4be2262e70f38ef2 -->
+## 2026-11-28 — Student Classwork document reads
+
+Student Classwork consumes all actor-scoped documents in each assignment batch using the one-document-per-student constraint. A fixture with 50 returned assignments uses three queries for document details, grades, and feedback. Teacher pagination and the final authorization check remain in place.

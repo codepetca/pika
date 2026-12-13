@@ -15,3 +15,9 @@ export const paperSubmissionBindingSchema = z.object({
   storagePath: z.string().regex(/^[a-f0-9-]{36}\/[a-f0-9]{64}\/[a-f0-9-]{36}\.pdf$/),
   pageOrdinals: z.array(z.number().int().min(1).max(PAPER_SCAN_MAX_PAGES)).min(1).max(PAPER_SCAN_MAX_PAGES),
 }).strict().nullable()
+
+// Require affirmative evidence of the teacher setting. An older database
+// can return the original PDF binding without checking the release policy.
+export const reviewedStudentScanBindingSchema = paperSubmissionBindingSchema.unwrap().extend({
+  reviewEnabled: z.literal(true),
+}).nullable()

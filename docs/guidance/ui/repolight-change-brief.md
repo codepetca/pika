@@ -1,5 +1,40 @@
 # RepoLight assignment review — UI change brief
 
+## Recover a completed summary after plan access ends
+
+Use the selected teacher assignment inspector and Pattern Lab's teacher workspace
+and continuous inspector examples. A completed current report can still supply
+feedback after access to new analyses ends. The only action in that state is
+**Add saved summary**. New analyses, billing, student visibility and Send stay unchanged.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Recover a saved report | Repository action and shared Button | reuse | One action names the available operation. |
+| Preserve the teacher's text | Revision-checked Comments draft import | reuse | The saved report stays private and duplicate imports are checked. |
+
+Verify the teacher's eligible, unavailable and already imported states, keyboard
+activation, and draft confirmation at desktop and mobile widths in light and
+dark themes. This uses a native button and introduces no composite widget.
+
+## 2026-12-12 single Analyze action
+
+The selected assignment inspector remains the approved surface, with the
+teacher workspace and continuous inspector examples in Pattern Lab as
+references. Analyze repository starts analysis or resumes an eligible saved
+analysis whose summary still needs to be added. Retry uses the same action. The
+repository URL identifies the submission in Repository.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Start or retry analysis and save | Repository Analyze button and status region | extend | One action covers the full workflow and the status identifies the step that needs attention. |
+| Review, edit, or copy feedback | Inspector Comments draft | reuse | Teachers work with the generated text where it is saved. |
+| Read feedback after sending | Student Comments view | reuse | The normal send action controls visibility. |
+
+Verify the teacher inspector at rest, after a failed save, and after retry.
+Check the student sent comment, desktop and mobile, in light and dark. The
+existing Analyze button is the primary action. This follows stable guidance
+with no experimental pattern, extra buttons, or composite change.
+
 ## 2026-12-10 late commits and copyable private drafts
 
 The approved reference is the selected teacher assignment inspector, supported by

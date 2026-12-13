@@ -357,22 +357,16 @@ export function TeacherStudentWorkPanel({
       {repository.context.source.repositoryUrl && <p className="break-all text-xs text-text-muted">{repository.context.source.repositoryUrl}</p>}
       {repository.context.source.notice && <p className="text-xs text-text-muted">{repositoryNotice(repository.context.source.notice)}</p>}
       {repository.context.source.periodDefaulted && <p className="text-xs text-text-muted">The analysis period defaults to the last 60 local dates.</p>}
-      <p className="text-xs text-text-muted">{repository.context.source.githubUsername ? `GitHub username: ${repository.context.source.githubUsername}` : 'A matching GitHub account is needed for a student summary.'}</p>
-      <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={repository.busy || repository.drafting || repository.checking || mutationsDisabled || writesPaused || !(repository.context.source.available || (repository.context.source.notice === 'repolight_requirement_required' && repository.context.source.repositoryChoices.some(choice => choice.requirementId === selectedRequirementId)))} onClick={() => {void repository.analyze()}}>Analyze repository</Button>
+      <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={!repository.canAnalyze} onClick={() => {void repository.analyze()}}>Analyze repository</Button>
         <span className="self-center text-xs text-text-muted">Adds a matching summary to the private comment draft.</span>
       </div>
     </>}
-    {repository.run && <p role="status" className="text-xs text-text-muted">Analysis {repository.run.status}{repository.run.errorCode ? ` · ${repository.run.errorCode.replaceAll('_',' ')}` : ''}{repository.run.nextRetryAt ? ` · retry after ${repository.run.nextRetryAt}` : ''}</p>}
+    {repository.canRecoverSummary && <Button size="sm" variant="secondary" onClick={repository.recoverSummary}>Add saved summary</Button>}
+    {repository.run && (repository.run.status !== 'completed' || !repository.draftNotice) && <p role="status" className="text-xs text-text-muted">Analysis {repository.run.status}{repository.run.errorCode ? ` · ${repository.run.errorCode.replaceAll('_',' ')}` : ''}{repository.run.nextRetryAt ? ` · retry after ${repository.run.nextRetryAt}` : ''}</p>}
     {repository.draftNotice && <p role="status" className="text-xs text-text-muted">{repository.draftNotice}</p>}
     {repository.drafting && repository.run?.status === 'completed' && <p role="status" className="text-xs text-text-muted">Adding summary when the comment draft is ready…</p>}
-    {(repository.canAddSummary || repository.canCopySummary) && <div className="flex flex-wrap gap-2">
-      {repository.canAddSummary && <Button size="sm" variant="secondary" disabled={repository.busy || repository.checking || Boolean(repository.error) || !canImportRepositoryFeedback} onClick={repository.addSavedSummary}>{repository.shouldRetrySummary ? 'Retry adding summary' : 'Add saved summary to Comments'}</Button>}
-      {repository.canCopySummary && <Button size="sm" variant="secondary" onClick={() => {void repository.copySummary()}}>Copy comment</Button>}
-    </div>}
-    {repository.copyNotice && <p role="status" className="text-xs text-text-muted">{repository.copyNotice}</p>}
-    {repository.summaryReadError && !repository.draftNotice && <p role="alert" className="text-xs text-danger">{repository.summaryReadError}</p>}
     {repository.error && <p role="alert" className="text-xs text-danger">{repository.error}</p>}
-    {(repository.error || repository.summaryReadError && !repository.draftNotice) && <Button size="sm" variant="ghost" disabled={repository.busy || !hasMatchingOwner} onClick={repository.refreshStatus}>Refresh repository status</Button>}
+    {repository.error && repository.context?.state !== 'ready' && <Button size="sm" variant="ghost" disabled={repository.checking || !hasMatchingOwner} onClick={repository.refreshStatus}>Refresh repository status</Button>}
   </div> : undefined
   const workRegionRef = useRef<HTMLDivElement>(null)
   const previousInspectorEditModeRef = useRef(inspectorEditMode)

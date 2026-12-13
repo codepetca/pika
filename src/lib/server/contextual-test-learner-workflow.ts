@@ -12,6 +12,12 @@ import { boundedAssignmentListJson } from '@/lib/validations/contextual-assignme
 import { getEffectiveStudentTestAccess } from '@/lib/server/tests'
 import { getStudentTestStatus, summarizeTestFocusEvents } from '@/lib/tests'
 import { publicTestResultSummary } from '@/lib/test-result-summary'
+import {
+  getStudentPaperReviewPresentation,
+  projectPaperQuestionMarks,
+  readStudentPaperTestReview,
+  studentPaperReviewHeaders,
+} from '@/lib/server/student-paper-test-review'
 import { normalizeTestResponses, buildTestAttemptHistoryMetrics } from '@/lib/test-attempts'
 import { createJsonPatch, shouldStoreSnapshot } from '@/lib/json-patch'
 import { normalizeTestDocuments, getTestDocumentStoragePath, isAllowedTestDocumentType, isSupportedLinkSnapshotContentType, normalizeSnapshotContentType } from '@/lib/test-documents'
@@ -285,11 +291,16 @@ export async function handleContextualTestLearnerRequest(operation: Exclude<Test
     ? z.json().parse(parseTestLearnerPayload(operation, await readTestLearnerBody(request, deadline))) : {}
   const selfMutationRpc: SelfMutationRpc = args => client.rpc('test_learner_self_mutation_v1', args)
   const mutateSelf = <K extends SelfMutation>(op: K) => flow.mutateSelf(op, payload, selfMutationRpc)
-  if (operation !== 'start' && operation !== 'save' && operation !== 'submit' && operation !== 'focus') await flow.inspect()
+  const inspection = operation === 'start' || operation === 'save' || operation === 'submit' || operation === 'focus'
+    ? null : await flow.inspect()
+  const paperReviewMode = (expectedAttemptId?: string, requireReturn?: boolean) => flow.within(() => readStudentPaperTestReview({
+    supabase: client, actorId: actor.id, testId: parsedParams.id, actorMode: 'shared', expectedAttemptId, requireReturn, signal: request.signal,
+  }))
   if (operation === 'document') {
     if (!parsedParams.docId || !source) throw new ApiError(400, 'Invalid document request')
     const documentPayload = { document_id: parsedParams.docId, source }
     const before = await flow.run('document', documentPayload)
+    if (await paperReviewMode() !== 'online') throw new ApiError(404, 'Document not found')
     const docs = normalizeTestDocuments([before.document]); const doc = docs[0]
     if (docs.length !== 1 || doc.id !== parsedParams.docId || doc.source !== source) throw unavailable()
     const path = source === 'upload' ? getTestDocumentStoragePath(doc) : doc.snapshot_path
@@ -316,8 +327,21 @@ export async function handleContextualTestLearnerRequest(operation: Exclude<Test
     return response
   }
   if (operation === 'start') return NextResponse.json({ started: true, ...await mutateSelf('start') })
-  if (operation === 'recover') return NextResponse.json(await flow.run('recover'))
-  if (operation === 'history') return NextResponse.json(await flow.run('history'))
+  if (operation === 'recover') {
+    const recovery = await flow.run('recover')
+    if (recovery.attempt?.is_submitted) {
+      if (await paperReviewMode(recovery.attempt.id) !== 'online') throw new ApiError(403, 'This paper test is available through returned results')
+      if (!isDeepStrictEqual(recovery, await flow.run('recover'))) throw new ApiError(409, 'Test access changed; reload and retry')
+    }
+    return NextResponse.json(recovery)
+  }
+  if (operation === 'history') {
+    const result = await flow.run('history')
+    if (inspection?.access_mode === 'member' && result.attemptId && await paperReviewMode(result.attemptId) !== 'online') {
+      return NextResponse.json({ history: [], attemptId: null })
+    }
+    return NextResponse.json(result)
+  }
   if (operation === 'save' || operation === 'submit') {
     const { result, history } = await flow.mutateWithHistory(operation, payload,
       args => client.rpc('test_learner_save_with_history_v1', args), selfMutationRpc)
@@ -340,22 +364,31 @@ export async function handleContextualTestLearnerRequest(operation: Exclude<Test
   if (operation === 'detail') {
     for (let attempt = 0; attempt < DETAIL_ATTEMPTS; attempt++) {
       const result = await flow.run('detail'); const { access, status } = statePresentation(result.state)
-      const documents = await flow.within(() => resolveTestDocumentUploadContentTypes(result.state.test.documents, result.state.test.classroom_id, client))
+      const paper = await paperReviewMode(result.state.attempt?.id) !== 'online'
+      const documents = paper ? [] : await flow.within(() => resolveTestDocumentUploadContentTypes(result.state.test.documents, result.state.test.classroom_id, client))
       // Each retry repeats enrichment and its authorized, complete source recheck.
       if (!isDeepStrictEqual(result, await flow.run('detail'))) continue
       return NextResponse.json({ test: { ...result.state.test, documents, assessment_type: 'test',
         student_status: status, returned_at: result.state.attempt?.returned_at ?? null, access_state: access.access_state, effective_access: access.effective_access },
-      questions: result.questions, student_status: status, student_responses: (result.state.has_submitted || result.state.attempt?.closed_for_grading_at)
+      questions: paper ? [] : result.questions, student_status: status, student_responses: paper ? {} : (result.state.has_submitted || result.state.attempt?.closed_for_grading_at)
         && Object.keys(result.submitted_responses).length ? result.submitted_responses : normalizeTestResponses(result.attempt?.responses),
-      draft_revision: result.attempt?.draft_revision ?? null, focus_summary: summarizeTestFocusEvents(result.focus_events) })
+      draft_revision: paper ? null : result.attempt?.draft_revision ?? null, focus_summary: summarizeTestFocusEvents(paper ? [] : result.focus_events) },
+      paper ? { headers: studentPaperReviewHeaders } : undefined)
     }
     throw new ApiError(409, 'Test changed; reload and retry')
   }
   if (operation === 'results') {
     const { state, ...result } = await flow.run('results'); const { access } = statePresentation(state)
-    return NextResponse.json({ test: { id: state.test.id, title: state.test.title, status: state.test.status, returned_at: state.attempt?.returned_at ?? null,
-      access_state: access.access_state, effective_access: access.effective_access }, ...result,
-      summary: publicTestResultSummary(result.question_results) })
+    const paperReview = getStudentPaperReviewPresentation(await paperReviewMode(state.attempt?.id, true), request.headers)
+    const test = { id: state.test.id, title: state.test.title, status: state.test.status, returned_at: state.attempt?.returned_at ?? null,
+      access_state: access.access_state, effective_access: access.effective_access }
+    const summary = publicTestResultSummary(result.question_results)
+    if (paperReview === 'marks' || paperReview === 'desktop') {
+      return NextResponse.json({ test, paper_review: paperReview, summary, results: [], my_responses: {},
+        question_results: result.question_results.map(projectPaperQuestionMarks) }, { headers: studentPaperReviewHeaders })
+    }
+    return NextResponse.json({ test, ...result, summary, ...(paperReview === 'full' ? { paper_review: paperReview } : {}) },
+      paperReview === 'full' ? { headers: studentPaperReviewHeaders } : undefined)
   }
   const { state } = await flow.run('session'); const { access, status } = statePresentation(state)
   const returned = state.attempt?.returned_at ?? null
