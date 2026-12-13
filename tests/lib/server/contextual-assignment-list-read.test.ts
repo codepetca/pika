@@ -74,14 +74,22 @@ describe('current assignment list statements using the installed SDK offline', (
     await expect(fixture({ intercept: (row, _url, n) => n === index ? null : row }).read()).rejects.toMatchObject({ statusCode: 403 })
   })
   it('returns saved owner order without reading enrollments, documents, or requirements for a summary', async () => {
-    const f = fixture({ assignments: [{ ...assignment(1), position: 5 }, { ...assignment(2), position: 1 }] })
+    const card = (n: number, position: number) => ({
+      id: id(n), classroom_id: classroomId, title: 'Essay', due_at: stamp, created_at: stamp,
+      updated_at: stamp, is_draft: false, released_at: null, position,
+    })
+    const f = fixture({ assignments: [card(1, 5), card(2, 1)] })
     const read = () => readContextualAssignmentList({ supabase: f.supabase, actorId, classroomId, permission: 'owner', ownerSummary: true, now })
     const result = await read()
-    expect(result.assignments.map((row) => row.id)).toEqual([id(2), id(1)])
+    expect(result.assignments).toEqual([card(2, 1), card(1, 5)])
+    expect(f.urls[2].searchParams.get('select')).toContain(
+      'assignments:assignments!assignments_classroom_id_fkey(id,classroom_id,title,due_at,position,created_at,updated_at,is_draft,released_at)',
+    )
     expect(result.assignments[0]).not.toHaveProperty('stats')
     expect(result.assignments[0]).not.toHaveProperty('submission_requirements')
     expect(f.urls.some((url) => /enrollments:|docs:|requirements:/.test(url.searchParams.get('select') ?? ''))).toBe(false)
     expect(f.urls.at(-1)?.searchParams.get('teacher_id')).toBe(`eq.${actorId}`)
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
   })
 
   it('fully paginates >1000 assignments, enrollments, docs and requirements', async () => {

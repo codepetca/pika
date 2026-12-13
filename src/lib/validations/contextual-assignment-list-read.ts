@@ -40,6 +40,11 @@ export const contextualAssignmentListAssignmentSchema = z.object({
   points_possible: z.number().finite(), gradebook_category_id: uuid.nullable(), gradebook_maximum_override: z.number().finite().nullable(),
   gradebook_score_scale: z.number().finite(), gradebook_weight: z.number().finite(), include_in_final: z.boolean(), track_authenticity: z.boolean(),
 }).strict()
+export const contextualAssignmentListCardSchema = contextualAssignmentListAssignmentSchema.pick({
+  id: true, classroom_id: true, title: true, due_at: true, position: true,
+  created_at: true, updated_at: true, is_draft: true, released_at: true,
+})
+export const assignmentCardFields = contextualAssignmentListCardSchema.keyof().options.join(',')
 export const contextualAssignmentListRequirementSchema = z.object({
   id: uuid, assignment_id: uuid, artifact_id: uuid, type: z.enum(['repo_link', 'link', 'image']), label: z.string(), instructions: z.string(),
   required: z.boolean(), position: z.number().int(), created_at: timestamp, updated_at: timestamp,
@@ -86,3 +91,6 @@ function envelope<T extends z.ZodType>(data: T) {
 }
 export const contextualAssignmentListClassroomEnvelopeSchema = envelope(contextualAssignmentListClassroomSchema)
 export const contextualAssignmentListPayloadEnvelopeSchema = envelope(contextualAssignmentListPayloadSchema)
+export const contextualAssignmentListCardEnvelopeSchema = envelope(contextualAssignmentListPayloadSchema.extend({
+  assignments: z.array(contextualAssignmentListCardSchema).max(ASSIGNMENT_LIST_PAGE_SIZE),
+}))

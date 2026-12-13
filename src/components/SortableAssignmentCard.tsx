@@ -8,14 +8,10 @@ import { GripVertical, Trash2 } from 'lucide-react'
 import { TeacherWorkItemCardFrame } from '@/components/teacher-work-surface/TeacherWorkItemCardFrame'
 import { formatDueDate, getAssignmentOwnerScheduleLabel, getAssignmentScheduledReleaseAt } from '@/lib/assignments'
 import { Button, Tooltip } from '@/ui'
-import type { Assignment, AssignmentStats } from '@/types'
-
-interface AssignmentWithStats extends Assignment {
-  stats?: AssignmentStats
-}
+import type { TeacherAssignmentCard } from '@/types'
 
 interface SortableAssignmentCardProps {
-  assignment: AssignmentWithStats
+  assignment: TeacherAssignmentCard
   isReadOnly: boolean
   isDragDisabled?: boolean
   countsUnavailable?: boolean
