@@ -10,6 +10,7 @@ const cleanupObjectSchema = z.object({
     'test-documents',
     'classroom-archives',
     'gradex-analytics-extracts',
+    'paper-test-scans',
   ]),
   storage_path: z.string().min(1),
   lease_token: z.string().uuid(),

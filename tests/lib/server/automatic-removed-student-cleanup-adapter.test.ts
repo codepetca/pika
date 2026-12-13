@@ -28,6 +28,22 @@ const binding = {
 afterEach(() => vi.unstubAllEnvs())
 
 describe('automatic cleanup database error classification', () => {
+  it('defers a concurrent paper-scan reserve hold without touching either provider', async () => {
+    vi.stubEnv('STUDENT_PROVIDER_CLEANUP_ENABLED','true')
+    const providerRpc=vi.fn().mockResolvedValue({data:null,error:{code:'55000',message:'paper_scan_packets_require_removal_before_student_purge'}})
+    const providers=createStudentProviderCleanupDatabaseCoordinator({rpc:providerRpc} as never,{live:true,automatic:true})
+    const cleanup=createLiveStudentCleanup({providers,academic:{inventory:vi.fn(),advance:vi.fn()} as never})
+    const claims:unknown[]=[job,null]
+    const queueRpc=vi.fn(async(name:string)=>name==='claim_removed_student_cleanup_job'?{data:claims.shift(),error:null}
+      :name==='read_repolight_cleanup_subjects_v1'?{data:[],error:null}:{data:true,error:null})
+    await expect(runAutomaticRemovedStudentCleanup({client:{rpc:queueRpc} as never,cleanup,leaseTokenFactory:()=>ids[6]}))
+      .resolves.toMatchObject({ok:true,pending:1,failed:0,quarantined:0})
+    expect(providerRpc).toHaveBeenCalledTimes(1)
+    expect(providerRpc).toHaveBeenCalledWith('reserve_automatic_live_student_cleanup_v1',expect.objectContaining({p_operation_id:job.operation_id}))
+    expect(queueRpc).toHaveBeenCalledWith('release_removed_student_cleanup_job',expect.objectContaining({p_error_code:'paper_scan_cleanup_pending'}))
+    expect(pal).not.toHaveBeenCalled()
+    expect(bara).not.toHaveBeenCalled()
+  })
   it('retries a live operation conflict without provider transport or quarantine', async () => {
     vi.stubEnv('STUDENT_PROVIDER_CLEANUP_ENABLED', 'true')
     const providerRpc = vi.fn(async (name: string) => {

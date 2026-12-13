@@ -2,6 +2,7 @@ const MANAGED_STORAGE_BUCKETS = new Set([
   'assignment-artifacts',
   'submission-images',
   'test-documents',
+  'paper-test-scans',
 ])
 const STORAGE_ACCESS_MODES = new Set(['public', 'sign', 'authenticated'])
 const MAX_PATH_DECODE_ROUNDS = 3

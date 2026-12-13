@@ -75,6 +75,17 @@ describe('contextual owner Test workflow transaction boundary', () => {
     await expect(workflow().inspect()).rejects.toMatchObject({ statusCode: status })
     await expect(workflow().inspect()).rejects.not.toThrow('private diagnostic')
   })
+  it('reports an atomic paper Unsubmit conflict without retrying', async () => {
+    const flow = workflow()
+    await flow.inspect()
+    network.mockResolvedValueOnce(new Response(JSON.stringify({ code: 'PT409', message: 'paper_test_unsubmit_forbidden' }), {
+      status: 409, headers: { 'Content-Type': 'application/json' },
+    }))
+    await expect(flow.run('unsubmit', {})).rejects.toMatchObject({
+      statusCode: 409, message: expect.stringContaining('All attempts kept their submitted status and grades.'),
+    })
+    expect(network).toHaveBeenCalledTimes(2)
+  })
   it('does not retry an ambiguous or failed acknowledgement', async () => {
     reply = null; await expect(workflow().inspect()).rejects.toMatchObject({ statusCode: 503 }); expect(network).toHaveBeenCalledTimes(1)
   })

@@ -14,6 +14,8 @@ async function result(request: PromiseLike<{
 }>) {
   const response = await request
   if (response.error) {
+    if (response.error.code === '55000' && response.error.message === 'paper_scan_packets_require_removal_before_student_purge')
+      throw new StudentProviderCleanupError('paper_scan_wait', true)
     if (response.error.code === '55000' && response.error.message === 'repolight_manual_cleanup_required') throw new StudentProviderCleanupError('manual_confirmation_required', true)
     if (response.error.code === '55000' && [
       'student_provider_cleanup_disabled', 'student_live_cleanup_disabled',

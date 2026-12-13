@@ -152,10 +152,11 @@ describe('TeacherSurveyWorkspace', () => {
     }
     render(<Shell />)
     const title = await screen.findByLabelText('Survey title')
+    await waitFor(() => expect(title).toHaveValue('Game Jam Links'))
     fireEvent.change(title, { target: { value: 'Changed survey' } })
     fireEvent.keyDown(title, { key: 'Escape' })
-    expect(screen.getByRole('dialog', { name: 'Close survey editor?' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    const confirmation = await screen.findByRole('dialog', { name: 'Close survey editor?' })
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Keep editing' }))
     expect(title).toHaveValue('Changed survey')
     expect(onBack).not.toHaveBeenCalled()
   })

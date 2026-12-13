@@ -1,3 +1,4 @@
+import { getPaperUnsubmitConflict } from '@/lib/server/test-unsubmit'
 import { NextResponse } from 'next/server'
 import { requireRole } from '@/lib/auth'
 import { withErrorHandler } from '@/lib/api-handler'
@@ -105,6 +106,8 @@ export const POST = withErrorHandler('UnsubmitTeacherTestAttempts', async (reque
   )
 
   if (unsubmitError) {
+    const conflict = getPaperUnsubmitConflict(unsubmitError)
+    if (conflict) return NextResponse.json({ error: conflict }, { status: 409 })
     if (isMissingUnsubmitRpcError(unsubmitError)) {
       return NextResponse.json(
         { error: 'Unsubmitting test attempts requires migrations 061-063 to be applied' },

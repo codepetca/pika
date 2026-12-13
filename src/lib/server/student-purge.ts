@@ -115,6 +115,14 @@ function db(): UntypedClient {
 async function rpc(name: string, args: Record<string, unknown>): Promise<unknown> {
   const { data, error } = await db().rpc(name, args)
   if (error) {
+    if (error.code === '55000' && error.message === 'paper_scan_packets_require_removal_before_student_purge') {
+      throw new StudentPurgeError(
+        'paper_scan_packets_require_removal_before_student_purge',
+        'Remove paper scan batches and let unfinished uploads expire and file cleanup finish before permanently deleting a student.',
+        409,
+        false,
+      )
+    }
     throw new StudentPurgeError(
       error.code || 'student_purge_rpc_failed',
       error.message || 'Student data deletion failed',

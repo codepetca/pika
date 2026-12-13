@@ -44,7 +44,7 @@ describe('additive291 source and exact catalog admission', () => {
     expect(rows).toContain("'tests'::text,'tests_authoring_image_references'::text,'public'::text,'sync_teacher_authoring_image_references'::text,29")
     expect(rows).toContain("'assessment_drafts'::text,'assessment_drafts_authoring_image_references'::text")
     expect(rows.match(/where pg_catalog.to_regclass\('public.teacher_authoring_image_references'\) is not null/g)).toHaveLength(2)
-    const guards = teacherAuthoringImagesCatalogSql()
+    const guards = teacherAuthoringImagesCatalogSql(process.cwd())
     for (const token of ['Partial authoring291 catalog differs', 'Authoring291 reference ledger capability differs',
       'Authoring291 trigger routine capability differs', 'Authoring291 liveness routine differs',
       "t.tgtype<>29", "t.tgattr::text<>''", 't.tgqual is not null', 't.tgnargs<>0',
@@ -52,9 +52,25 @@ describe('additive291 source and exact catalog admission', () => {
       "array['search_path=\"\"']::text[]", "'removed_teacher_authoring_image_cleanup'"]) expect(guards).toContain(token)
   })
 
+  it('pins scan-aware storage liveness and its service-only execution to the reviewed schema', () => {
+    const scanSql = readFileSync('supabase/migrations/340_paper_scan_intake.sql', 'utf8')
+    const body = scanSql.match(/create or replace function public\.managed_storage_object_is_referenced\([\s\S]*?as \$\$([\s\S]*?)\$\$;/)?.[1]
+    expect(body).toBeDefined()
+    const digest = createHash('md5').update(body!).digest('hex')
+    const current = teacherAuthoringImagesCatalogSql(process.cwd())
+    expect(current).toContain(digest)
+    expect(current).toContain('prosecdef is distinct from true')
+    expect(current).toContain("has_function_privilege('service_role',authoring_proc.oid,'EXECUTE')")
+    expect(current).toContain("acl.grantee<>'service_role'::regrole or acl.is_grantable")
+    const historical = teacherAuthoringImagesCatalogSql('tests/fixtures')
+    expect(historical).toContain(TEACHER_AUTHORING_IMAGE_ROUTINE_MD5.managed_storage_object_is_referenced)
+    expect(historical).toContain('prosecdef is distinct from false')
+    expect(historical).not.toContain(digest)
+  })
+
   it.each(['owner-create', 'publication', 'pristine-discard', 'reorder'])('extends %s without filtering historical trigger closures', (owner) => {
     const source = readFileSync(`scripts/contextual-test-${owner}-db-contracts.ts`, 'utf8')
-    expect(source).toContain('teacherAuthoringImagesCatalogSql()')
+    expect(source).toContain('teacherAuthoringImagesCatalogSql(repository)')
     expect(source).toContain('teacherAuthoringImageTriggerRowsSql(')
     expect(source).toContain('except (')
     expect(source).toContain('not t.tgisinternal')

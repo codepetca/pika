@@ -137,6 +137,23 @@ The resource inventory currently contains 40 tables. `CLASSROOM_RELATIONAL_RESOU
 selection path, all restore dependencies, privacy classes, and Gradex disposition for each table.
 Rows export and restore parent-first; destructive cleanup runs in exact reverse order.
 
+Issued paper Test forms contain the teacher key, the printed question order and the page
+coordinates for each booklet. Migration 339 keeps these records private. A classroom with
+issued forms can be archived in place and reopened. Cold compaction returns a conflict for
+that classroom because version 2 archive bundles omit the paper records.
+
+A paper scan batch can contain several students in one PDF. Migration 340 stores the file in
+a private managed bucket and its page assignments in teacher-only staging. Before an
+individual student purge, the teacher removes the classroom's scan batches from Tests and
+managed storage cleanup must finish. This also covers uploaded files awaiting finalization.
+Batch removal revokes teacher access through Tests and queues the complete PDF for deletion.
+Before a classroom pilot, verify managed storage enforcement and the approved cleanup worker
+in the target environment. The student purge impact screen reports pending scan removal.
+Automatic removed-student cleanup leaves affected jobs pending and preserves their retry
+budget while a mixed packet remains. Whole-classroom purge includes the scan files in
+its existing fenced storage deletion.
+See [managed storage operations](managed-storage-rollout.md).
+
 Shared account tables are not classroom-owned and must not be restored from an archive. Actor
 snapshots may contain the user id, role, email, and student profile identity fields needed for
 reconciliation. They must never contain password hashes, sessions, verification codes, WorkOS ids,

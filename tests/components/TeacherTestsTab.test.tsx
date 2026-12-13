@@ -1422,6 +1422,19 @@ describe('TeacherTestsTab', () => {
     expect(screen.queryByText('Delete test?')).not.toBeInTheDocument()
   })
 
+  it('opens scan management from the normal draft Test while keeping print disabled', async () => {
+    mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test', status: 'draft' })])
+    fetchMock.mockResolvedValueOnce(makeResultsResponse({ testStatus: 'draft' }))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ forms: [], roster: [], batches: [] }) })
+    renderTab()
+    fireEvent.click(await screen.findByText('Unit Test'))
+    expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Print test' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Scan answer sheets' }))
+    expect(await screen.findByRole('dialog', { name: 'Scan answer sheets' })).toBeInTheDocument()
+  })
+
   it('keeps access disabled before publication and disables publishing while markdown edits are pending', async () => {
     mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test', status: 'draft' })])
     fetchMock.mockResolvedValueOnce(makeResultsResponse({ testStatus: 'draft' }))
@@ -3904,7 +3917,7 @@ describe('TeacherTestsTab', () => {
     expect(screen.getByRole('menuitem', { name: 'Delete Work' })).toBeEnabled()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unsubmit' }))
     expect(await screen.findByText('Mark 1 selected attempt unsubmitted?')).toBeInTheDocument()
-    expect(await screen.findByText(/Access is unchanged/)).toBeInTheDocument()
+    expect(await screen.findByText(/Students keep their current access/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Mark Unsubmitted' }))
 
     await waitFor(() => {
@@ -3960,7 +3973,7 @@ describe('TeacherTestsTab', () => {
     expect(screen.getByRole('menuitem', { name: 'Unsubmit' })).toBeDisabled()
   })
 
-  it('marks one submitted student unsubmitted from the row submitted icon with confirmation', async () => {
+  it.each(['online', 'paper'])('handles %s work from the row Unsubmit confirmation', async (delivery) => {
     fetchMock
       .mockResolvedValueOnce({
         ok: true,
@@ -3991,8 +4004,10 @@ describe('TeacherTestsTab', () => {
         ],
       }))
       .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ unsubmitted_count: 1, skipped_count: 0 }),
+        ok: delivery === 'online',
+        json: async () => delivery === 'paper'
+          ? { error: 'This selection includes imported paper work.' }
+          : { unsubmitted_count: 1, skipped_count: 0 },
       })
       .mockResolvedValueOnce(makeResultsResponse({
         testStatus: 'closed',
@@ -4026,7 +4041,13 @@ describe('TeacherTestsTab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Mark Alice Zephyr unsubmitted/ }))
     expect(await screen.findByText('Mark Alice Zephyr unsubmitted?')).toBeInTheDocument()
+    expect(screen.getByText(/Unsubmit applies to online attempts only/)).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Mark Unsubmitted' }))
+    if (delivery === 'paper') {
+      const dialog = screen.getByRole('dialog')
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('This selection includes imported paper work.')
+      expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    }
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(

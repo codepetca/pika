@@ -7,6 +7,13 @@ import { createStudentProviderCleanupDatabaseCoordinator } from '@/lib/server/st
 import { createRemovedStudentAcademicCleanupDatabaseCoordinator } from '@/lib/server/removed-student-academic-cleanup-database'
 import { StudentProviderCleanupError, type StudentProviderScope } from '@/lib/server/student-provider-cleanup'
 
+export class PaperScanCleanupPendingError extends ApiError {
+  constructor() {
+    super(409, 'Paper scan files must finish cleanup before this student cleanup can continue.')
+    this.name = 'PaperScanCleanupPendingError'
+  }
+}
+
 export function requireLiveStudentCleanupEnabled() {
   if (!isLiveStudentCleanupEnabled()) throw new ApiError(404, 'Live classroom cleanup is not enabled')
 }
@@ -79,6 +86,7 @@ export function liveStudentCleanup(options: { automatic?: boolean } = {}) {
 async function publicLiveCleanupResult<T>(work: () => Promise<T>): Promise<T> {
   try { return await work() } catch (error) {
     if (error instanceof StudentProviderCleanupError) {
+      if (error.code === 'paper_scan_wait') throw new PaperScanCleanupPendingError()
       if (error.code === 'manual_confirmation_required') throw new RepoLightManualCleanupRequiredError()
       if (error.code === 'binding_invalid') throw new ApiError(409,
         'This operation does not match the live membership policy. It cannot be continued here.')

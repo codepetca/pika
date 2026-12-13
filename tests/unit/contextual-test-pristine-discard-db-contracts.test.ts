@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { newAssignmentListProofFixture } from '../../scripts/contextual-assignment-list-proof-fixture'
 import { newTestOwnerPristineDiscardFixture } from '../../scripts/contextual-test-pristine-discard-proof-fixture'
@@ -33,7 +36,17 @@ describe('contextual pristine Test discard rollback database contracts', () => {
     expect(TEST_OWNER_PRISTINE_DISCARD_DB_CHECK_LABELS).toHaveLength(Object.keys(TEST_OWNER_PRISTINE_DISCARD_FAILURE_LABELS).length - 2)
   })
 
-  it('attests exact service-only RPCs,18 triggers,nine CASCADE Test FKs and the partial managed-resource index', () => {
+  it('includes the paper form FK only in profiles that replay migration 339', () => {
+    const legacyProfile = mkdtempSync(join(tmpdir(), 'pika-discard-profile-'))
+    try {
+      expect(sql).toContain('paper_test_forms_test_id_fkey')
+      expect(testOwnerPristineDiscardDbContractsSql(f, project, legacyProfile)).not.toContain('paper_test_forms_test_id_fkey')
+    } finally {
+      rmSync(legacyProfile, { recursive: true, force: true })
+    }
+  })
+
+  it('attests exact service-only RPCs, triggers, CASCADE Test FKs and the partial managed-resource index', () => {
     for (const token of ['discard_pristine_test_draft_for_owner_v1(uuid,uuid,integer,timestamp with time zone,timestamp with time zone)',
       'discard_pristine_test_draft_atomic(uuid,uuid,integer,timestamp with time zone)', 'prosecdef', 'search_path=""', 'lock_timeout=1s',
       "has_function_privilege('service_role'", "has_function_privilege('anon'", "has_function_privilege('authenticated'",
