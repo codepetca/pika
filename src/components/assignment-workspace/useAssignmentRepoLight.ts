@@ -44,19 +44,22 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
   const [refresh,setRefresh] = useState(0)
   const [reportRetry,setReportRetry] = useState(0)
   const [reportRead,setReportRead] = useState<ReportRead | null>(null)
-  const [copyStatus,setCopyStatus] = useState<{key: string; message: string} | null>(null)
   const [record,setRecord] = useState<RecordState>({owner,targetOwner,context:null,busy:false,checking:false,error:''})
   const current = record.owner === owner ? record : record.targetOwner === targetOwner ? {...record,owner,context:record.context ? {...record.context,run:null} : null,busy:false,checking:false,error:'',draftNotice:undefined,draftOutcome:undefined} : {owner,targetOwner,context:null,busy:false,checking:false,error:''}
   const run = current.context?.run ?? null
   const outcome = current.draftOutcome?.runId === run?.id ? current.draftOutcome : undefined
   const selectionRequired = current.context?.source.notice === 'repolight_requirement_required' && !selectedRequirementId
-  const canAddSummary = Boolean(run?.status === 'completed' && run.reportAvailable && run.sourceCurrent && run.canImport &&
-    draftAvailable && !selectionRequired && !pendingDraft && (!outcome || outcome.retry))
   const reportRunId = !selectionRequired && run?.status === 'completed' && run.sourceCurrent && run.reportAvailable ? run.id : null
   const reportKey = reportRunId ? JSON.stringify([owner,reportRunId,refresh,reportRetry]) : null
   const savedReport = reportRead?.key === reportKey ? reportRead : null
   const report = savedReport?.reply?.report
   const generated = useMemo(() => report ? repoLightCommentSummary(report, assignmentTitle) : null, [report,assignmentTitle])
+  const chosen = current.context?.source.repositoryChoices.some(choice => choice.requirementId === selectedRequirementId)
+  const resolved = current.context?.source.available || (current.context?.source.notice === 'repolight_requirement_required' && chosen)
+  const canResumeSummary = Boolean(run?.canImport && reportRunId && draftAvailable && (!outcome || outcome.retry))
+  const checkingSavedSummary = canResumeSummary && !savedReport && !pendingDraft && !current.error && !admission.current
+  const canAnalyze = Boolean(active && !paused && !current.busy && !current.checking && current.context?.state === 'ready' &&
+    resolved && !checkingSavedSummary && (!pendingDraft || current.error))
   const base = `/api/teacher/assignments/${assignmentId}/students/${studentId}/repolight/runs`
   const update = useCallback((value: Partial<RecordState>) => {
     setRecord(previous => ({...(previous.owner === owner ? previous : {owner,targetOwner,context:null,busy:false,checking:false,error:''}),...value,owner,targetOwner}))
@@ -119,10 +122,20 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
   },[active,discover,paused,owner,targetOwner,base,refresh,selectedRequirementId,pendingDraft])
 
   async function analyze() {
-    const chosen = current.context?.source.repositoryChoices.some(choice => choice.requirementId === selectedRequirementId)
-    const resolved = current.context?.source.available || (current.context?.source.notice === 'repolight_requirement_required' && chosen)
-    if (ownerRef.current !== owner || !access.current.active || access.current.paused || pendingDraft || admission.current?.submitting || current.busy || current.checking || current.context?.state !== 'ready' || !resolved) return
-    const sourceKey = JSON.stringify(current.context.source)
+    if (ownerRef.current !== owner || !access.current.active || access.current.paused || !canAnalyze || admission.current?.submitting || !current.context) return
+    if (pendingDraft) {
+      setRefresh(value => value + 1)
+      return
+    }
+    if (!admission.current && !current.error && run && canResumeSummary && !report?.alreadyImported &&
+        (savedReport?.error || generated?.summary)) {
+      if (savedReport?.error) setReportRetry(value => value + 1)
+      update({draftNotice:undefined,draftOutcome:undefined})
+      setDraftRequest({owner,runId:run.id})
+      return
+    }
+    const context = current.context
+    const sourceKey = JSON.stringify(context.source)
     if (admission.current?.owner !== owner || admission.current.sourceKey !== sourceKey) {
       admission.current = {owner,sourceKey,requestId:crypto.randomUUID(),submitting:false}
     }
@@ -132,14 +145,14 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     generation.current += 1
     update({busy:true,error:'',draftNotice:undefined,draftOutcome:undefined})
     try {
-      const requirementId = chosen ? selectedRequirementId : current.context.source.requirementId
+      const requirementId = chosen ? selectedRequirementId : context.source.requirementId
       const payload = {requestId:request.requestId,...(requirementId ? {requirementId} : {})}
       const run = repoLightRunReplySchema.parse(await fetchJSON(base,{init:post(payload),errorMessage:'Could not start repository analysis. Try Analyze again to resume this request.'})).run
       if (!valid()) return
       admission.current = null
       boundSelection.current = {owner,runId:run.id}
       setDraftRequest({owner,runId:run.id})
-      update({context:{...current.context,run},busy:false})
+      update({context:{...context,run},busy:false})
       setRefresh(value => value + 1)
     } catch (caught) {
       if (valid()) update({busy:false,error:message(caught)})
@@ -156,7 +169,7 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     const key = reportKey
     async function loadSummary() {
       try {
-        const reply = repoLightReportReplySchema.parse(await fetchJSON(`${base}/${reportRunId}/report`, {
+        const reply = repoLightReportReplySchema.parse(await fetchJSON(`${base}/${reportRunId}/report?importReceipt=1`, {
           init: {signal:controller.signal,cache:'no-store',headers:{[repoLightCommentFormat.header]:repoLightCommentFormat.inline}},
           errorMessage: 'Could not load the repository summary.',
         }))
@@ -174,26 +187,6 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     void loadSummary()
     return () => controller.abort()
   },[active,paused,pendingDraft,reportRunId,reportKey,current.busy,current.checking,current.error,reportRead?.key,base,owner])
-
-  async function copySummary() {
-    const text = generated?.summary?.text
-    if (!text || !reportKey || ownerRef.current !== owner || current.busy || current.checking || current.error) return
-    let message = 'Repository comment copied.'
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch {
-      message = 'Could not copy the repository comment. Try again.'
-    }
-    if (alive.current && ownerRef.current === owner) setCopyStatus({key:reportKey,message})
-  }
-
-  function addSavedSummary() {
-    if (ownerRef.current !== owner || !run || !canAddSummary || !access.current.active ||
-        access.current.paused || pendingDraft || current.busy || current.checking || current.error || !canDraft) return
-    update({draftNotice:undefined,draftOutcome:undefined})
-    if (savedReport?.error) setReportRetry(value => value + 1)
-    setDraftRequest({owner,runId:run.id})
-  }
 
   const saveFeedback = useCallback(async (run: RepoLightRunView, report: RepoLightReportReply['report'], summary: NonNullable<ReturnType<typeof repoLightCommentSummary>['summary']>) => {
     const session = beginImportRef.current()
@@ -227,12 +220,16 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     }
     if (current.checking || current.error || !savedReport) return
     if (savedReport.error) {
-      settle('Could not confirm the comment draft update. Check Comments and retry.', true)
+      settle('Analysis complete. Could not load the summary. Select Analyze repository to retry.', true)
       return
     }
     const reply = savedReport.reply
     if (!reply?.run.canImport) {
       settle('Summary could not be added to this comment draft.')
+      return
+    }
+    if (reply.report.alreadyImported) {
+      settle('Summary already added to Comments.')
       return
     }
     if (!generated?.summary) {
@@ -244,18 +241,14 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     appending.current = pendingDraft
     void saveFeedback(reply.run,reply.report,generated.summary).then(outcome => {
       if (appending.current !== pendingDraft) return
-      if (outcome === 'draft-not-saved') settle('Save the current comment text before adding the repository summary.', true)
+      if (outcome === 'draft-not-saved') settle('Save the current comment text, then select Analyze repository again.', true)
       else settle(outcome === 'present' ? 'Summary already in the private comment draft.' : 'Summary added to the private comment draft.')
     }).catch(() => {
-      if (appending.current === pendingDraft) settle('Could not confirm the comment draft update. Check Comments and retry.', true)
+      if (appending.current === pendingDraft) settle('Analysis complete. Could not confirm the summary was saved. Select Analyze repository to retry.', true)
     }).finally(() => {
       if (appending.current === pendingDraft) appending.current = null
     })
   },[pendingDraft,run,owner,paused,canDraft,draftAvailable,current.checking,current.error,savedReport,generated,saveFeedback,update])
 
-  return {...current,run,drafting:Boolean(pendingDraft),canAddSummary,shouldRetrySummary:outcome?.retry === true,
-    canCopySummary:Boolean(generated?.summary && !current.busy && !current.checking && !current.error),
-    copyNotice:copyStatus?.key === reportKey ? copyStatus.message : undefined,
-    summaryReadError:savedReport?.error,
-    analyze,addSavedSummary,copySummary,refreshStatus:() => setRefresh(value => value + 1)}
+  return {...current,run,drafting:Boolean(pendingDraft),canAnalyze,analyze,refreshStatus:() => setRefresh(value => value + 1)}
 }

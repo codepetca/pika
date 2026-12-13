@@ -120,6 +120,14 @@ describe('teacher report-only route boundaries', () => {
     expect((await readReport(req(), runContext())).status).toBe(200)
     expect(mocks.advance).not.toHaveBeenCalled(); expect(mocks.begin).not.toHaveBeenCalled()
   })
+  it.each(['batch','importReceipt'])('includes the existing import receipt for %s reads', async query => {
+    const request = new NextRequest(`${req().url}/${uuid(20)}/report?${query}=1`)
+    expect((await readReport(request, runContext())).status).toBe(200)
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(
+      uuid(1), { assignmentId: uuid(2), studentId: uuid(5) }, uuid(20), undefined, { includeImportReceipt: true },
+    )
+    expect(mocks.importFeedback).not.toHaveBeenCalled()
+  })
   it('keeps the original comment text and response shape for open tabs using the previous client', async () => {
     const summary = {scopeKey:'contributor:sample',text:'Oct 5  █  1  . Start  . Due',legacyText:'Oct 5 · release\nOct 5  █  1\nOct 5 · due',rulesVersion:'1.1.0'}
     mocks.report.mockResolvedValue({run:{id:uuid(20)},report:{bundle:{},assignmentSummary:summary}})
