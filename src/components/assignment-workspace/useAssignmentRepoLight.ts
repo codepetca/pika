@@ -57,6 +57,11 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
   const chosen = current.context?.source.repositoryChoices.some(choice => choice.requirementId === selectedRequirementId)
   const resolved = current.context?.source.available || (current.context?.source.notice === 'repolight_requirement_required' && chosen)
   const canResumeSummary = Boolean(run?.canImport && reportRunId && draftAvailable && (!outcome || outcome.retry))
+  const recoveryOnly = current.context?.state === 'access_required'
+  const retryAction = recoveryOnly ? 'Add saved summary' : 'Analyze repository'
+  const canRecoverSummary = Boolean(recoveryOnly && active && !paused && canDraft && !current.busy &&
+    !current.checking && !current.error && !pendingDraft && canResumeSummary && !report?.alreadyImported &&
+    (savedReport?.error || (savedReport?.reply?.run.canImport && generated?.summary)))
   const checkingSavedSummary = canResumeSummary && !savedReport && !pendingDraft && !current.error && !admission.current
   const canAnalyze = Boolean(active && !paused && !current.busy && !current.checking && current.context?.state === 'ready' &&
     resolved && !checkingSavedSummary && (!pendingDraft || current.error))
@@ -121,6 +126,18 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     return () => {live = false;generation.current += 1;controller.abort();if (timer) clearTimeout(timer)}
   },[active,discover,paused,owner,targetOwner,base,refresh,selectedRequirementId,pendingDraft])
 
+  // Recovery has no path to admission, even when the saved report needs a retry.
+  function requestSummary(runId: string) {
+    if (savedReport?.error) setReportRetry(value => value + 1)
+    update({draftNotice:undefined,draftOutcome:undefined})
+    setDraftRequest({owner,runId})
+  }
+
+  function recoverSummary() {
+    if (ownerRef.current !== owner || !access.current.active || access.current.paused || !canRecoverSummary || !run) return
+    requestSummary(run.id)
+  }
+
   async function analyze() {
     if (ownerRef.current !== owner || !access.current.active || access.current.paused || !canAnalyze || admission.current?.submitting || !current.context) return
     if (pendingDraft) {
@@ -129,9 +146,7 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     }
     if (!admission.current && !current.error && run && canResumeSummary && !report?.alreadyImported &&
         (savedReport?.error || generated?.summary)) {
-      if (savedReport?.error) setReportRetry(value => value + 1)
-      update({draftNotice:undefined,draftOutcome:undefined})
-      setDraftRequest({owner,runId:run.id})
+      requestSummary(run.id)
       return
     }
     const context = current.context
@@ -220,7 +235,7 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     }
     if (current.checking || current.error || !savedReport) return
     if (savedReport.error) {
-      settle('Analysis complete. Could not load the summary. Select Analyze repository to retry.', true)
+      settle(`Analysis complete. Could not load the summary. Select ${retryAction} to retry.`, true)
       return
     }
     const reply = savedReport.reply
@@ -241,14 +256,14 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
     appending.current = pendingDraft
     void saveFeedback(reply.run,reply.report,generated.summary).then(outcome => {
       if (appending.current !== pendingDraft) return
-      if (outcome === 'draft-not-saved') settle('Save the current comment text, then select Analyze repository again.', true)
+      if (outcome === 'draft-not-saved') settle(`Save the current comment text, then select ${retryAction} again.`, true)
       else settle(outcome === 'present' ? 'Summary already in the private comment draft.' : 'Summary added to the private comment draft.')
     }).catch(() => {
-      if (appending.current === pendingDraft) settle('Analysis complete. Could not confirm the summary was saved. Select Analyze repository to retry.', true)
+      if (appending.current === pendingDraft) settle(`Analysis complete. Could not confirm the summary was saved. Select ${retryAction} to retry.`, true)
     }).finally(() => {
       if (appending.current === pendingDraft) appending.current = null
     })
-  },[pendingDraft,run,owner,paused,canDraft,draftAvailable,current.checking,current.error,savedReport,generated,saveFeedback,update])
+  },[pendingDraft,run,owner,paused,canDraft,draftAvailable,current.checking,current.error,savedReport,generated,saveFeedback,update,retryAction])
 
-  return {...current,run,drafting:Boolean(pendingDraft),canAnalyze,analyze,refreshStatus:() => setRefresh(value => value + 1)}
+  return {...current,run,drafting:Boolean(pendingDraft),canAnalyze,analyze,canRecoverSummary,recoverSummary,refreshStatus:() => setRefresh(value => value + 1)}
 }

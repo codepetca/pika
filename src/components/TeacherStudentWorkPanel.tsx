@@ -361,6 +361,7 @@ export function TeacherStudentWorkPanel({
         <span className="self-center text-xs text-text-muted">Adds a matching summary to the private comment draft.</span>
       </div>
     </>}
+    {repository.canRecoverSummary && <Button size="sm" variant="secondary" onClick={repository.recoverSummary}>Add saved summary</Button>}
     {repository.run && (repository.run.status !== 'completed' || !repository.draftNotice) && <p role="status" className="text-xs text-text-muted">Analysis {repository.run.status}{repository.run.errorCode ? ` · ${repository.run.errorCode.replaceAll('_',' ')}` : ''}{repository.run.nextRetryAt ? ` · retry after ${repository.run.nextRetryAt}` : ''}</p>}
     {repository.draftNotice && <p role="status" className="text-xs text-text-muted">{repository.draftNotice}</p>}
     {repository.drafting && repository.run?.status === 'completed' && <p role="status" className="text-xs text-text-muted">Adding summary when the comment draft is ready…</p>}

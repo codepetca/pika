@@ -1,5 +1,21 @@
 # RepoLight assignment review — UI change brief
 
+## Recover a completed summary after plan access ends
+
+Use the selected teacher assignment inspector and Pattern Lab's teacher workspace
+and continuous inspector examples. A completed current report can still supply
+feedback after access to new analyses ends. The only action in that state is
+**Add saved summary**. New analyses, billing, student visibility and Send stay unchanged.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Recover a saved report | Repository action and shared Button | reuse | One action names the available operation. |
+| Preserve the teacher's text | Revision-checked Comments draft import | reuse | The saved report stays private and duplicate imports are checked. |
+
+Verify the teacher's eligible, unavailable and already imported states, keyboard
+activation, and draft confirmation at desktop and mobile widths in light and
+dark themes. This uses a native button and introduces no composite widget.
+
 ## 2026-12-12 single Analyze action
 
 The selected assignment inspector remains the approved surface, with the
