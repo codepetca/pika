@@ -414,8 +414,12 @@ describe('TeacherTestsTab', () => {
     invalidateCachedJSON('teacher-test-detail:test-1')
     fetchMock = vi.fn()
     summaryFetchMock = vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) })
-    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input).includes('/tests/summary?')
-      ? summaryFetchMock(input, init) : fetchMock(input, init)))
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/paper/review') && !init?.method) {
+        return Promise.resolve(Response.json({ enabled: false, has_paper: false }))
+      }
+      return String(input).includes('/tests/summary?') ? summaryFetchMock(input, init) : fetchMock(input, init)
+    }))
     setOpenMock.mockReset()
     mockInvalidateGradebookForClassroom.mockClear()
     gradingSaveCallbacks.clear()

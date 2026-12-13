@@ -41,11 +41,91 @@ vi.mock('@/lib/server/tests', async () => {
   }
 })
 
-const mockSupabaseClient = { from: vi.fn() }
+const rpc = vi.fn()
+const mockSupabaseClient = { from: vi.fn(), rpc }
 
 describe('GET /api/student/tests/[id]', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    rpc.mockReturnValue({ abortSignal: async () => ({ data: { mode: 'online' }, error: null }) })
+  })
+
+  it.each(['marks', 'review', 'replaced'])('protects a loaded paper attempt when the review policy is %s', async mode => {
+    let detailResponseRead = false
+    rpc.mockImplementationOnce((_name, args) => ({ abortSignal: async () => {
+      if (mode === 'replaced' && detailResponseRead && args.p_expected_attempt_id === 'attempt-1') {
+        return { data: null, error: { code: 'PT409' } }
+      }
+      return { data: { mode: detailResponseRead && mode !== 'replaced' ? mode : 'online' }, error: null }
+    } }))
+    mockSupabaseClient.from.mockImplementation((table: string) => {
+      const query = { eq: vi.fn().mockReturnThis() }
+      if (table === 'test_attempts') {
+        return { select: () => ({ ...query, maybeSingle: async () => ({ data: {
+          id: 'attempt-1', responses: { q: { response_text: 'Paper transcription' } }, is_submitted: true,
+          returned_at: null, closed_for_grading_at: null, draft_revision: 7,
+        }, error: null }) }) }
+      }
+      if (table === 'test_responses') {
+        return { select: (columns: string) => ({ ...query, then: (resolve: (value: unknown) => void) => {
+          detailResponseRead ||= columns.includes('question_id')
+          resolve({ data: [{ question_id: 'question-1', response_text: 'Paper transcription' }], error: null })
+        } }) }
+      }
+      if (table === 'test_questions' || table === 'test_focus_events') {
+        return { select: () => ({ ...query, order: async () => ({ data: [], error: null }) }) }
+      }
+      throw new Error(`Unexpected table: ${table}`)
+    })
+    const response = await GET(new NextRequest('http://localhost/api/student/tests/test-1'), {
+      params: Promise.resolve({ id: 'test-1' }),
+    })
+    const result = await response.json()
+    if (mode === 'replaced') {
+      expect(response.status).toBe(409)
+      expect(result).toEqual({ error: 'Test access changed; reload and retry' })
+    } else {
+      expect(response.status).toBe(200)
+      expect(result).toMatchObject({
+        test: { documents: [], returned_at: null, student_status: 'responded' },
+        questions: [], student_responses: {}, draft_revision: null,
+      })
+    }
+    expect(detailResponseRead).toBe(true)
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('paper_test_review_v1', {
+      p_actor_id: 'student-1', p_test_id: 'test-1', p_actor_mode: 'existing', p_audience: 'student',
+      p_expected_attempt_id: 'attempt-1',
+    })
+  })
+
+  it.each(['retained', 'deleted', 'replaced'])('checks the response identity when no attempt was loaded and work was %s', async change => {
+    let checked = false
+    rpc.mockImplementationOnce(() => ({ abortSignal: async () => {
+      checked = true
+      return { data: { mode: 'online' }, error: null }
+    } }))
+    mockSupabaseClient.from.mockImplementation((table: string) => {
+      const query = { eq: vi.fn().mockReturnThis() }
+      if (table === 'test_attempts') return { select: () => ({ ...query, maybeSingle: async () => ({ data: null, error: null }) }) }
+      if (table === 'test_responses') {
+        return { select: () => ({ ...query, then: (resolve: (value: unknown) => void) => {
+          const id = checked && change === 'replaced' ? 'new' : 'original'
+          const data = checked && change === 'deleted' ? [] : [{ id, question_id: 'q', response_text: 'Private answer' }]
+          resolve({ data, error: null })
+        } }) }
+      }
+      if (table === 'test_questions' || table === 'test_focus_events') {
+        return { select: () => ({ ...query, order: async () => ({ data: [], error: null }) }) }
+      }
+      throw new Error(`Unexpected table: ${table}`)
+    })
+    const response = await GET(new NextRequest('http://localhost/api/student/tests/test-1'), {
+      params: Promise.resolve({ id: 'test-1' }),
+    })
+    expect(checked).toBe(true)
+    expect(response.status).toBe(change === 'retained' ? 200 : 409)
+    if (change === 'retained') expect(await response.json()).toMatchObject({ student_responses: { q: { response_text: 'Private answer' } } })
+    else expect(await response.json()).toEqual({ error: 'Test access changed; reload and retry' })
   })
 
   it('returns 500 when checking submitted test responses fails', async () => {
@@ -94,7 +174,7 @@ describe('GET /api/student/tests/[id]', () => {
           select: vi.fn(() => ({
             eq: vi.fn().mockReturnThis(),
             maybeSingle: vi.fn().mockResolvedValue({
-              data: { responses: {}, is_submitted: true, draft_revision: 7 },
+              data: { id: 'attempt-1', responses: {}, is_submitted: true, draft_revision: 7 },
               error: null,
             }),
           })),
@@ -164,6 +244,7 @@ describe('GET /api/student/tests/[id]', () => {
                   }
                 : {
                     data: {
+                      id: 'attempt-1',
                       responses: {},
                       is_submitted: true,
       draft_revision: 7,
@@ -297,7 +378,7 @@ describe('GET /api/student/tests/[id]', () => {
           select: vi.fn(() => ({
             eq: vi.fn().mockReturnThis(),
             maybeSingle: vi.fn().mockResolvedValue({
-              data: { responses: {}, is_submitted: true,
+              data: { id: 'attempt-1', responses: {}, is_submitted: true,
       draft_revision: 7, returned_at: null },
               error: null,
             }),
@@ -367,6 +448,7 @@ describe('GET /api/student/tests/[id]', () => {
             eq: vi.fn().mockReturnThis(),
             maybeSingle: vi.fn().mockResolvedValue({
               data: {
+                id: 'attempt-1',
                 responses: {},
                 is_submitted: true,
       draft_revision: 7,

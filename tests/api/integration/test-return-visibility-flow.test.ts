@@ -54,6 +54,7 @@ const state = {
   ],
   testAttempts: [
     {
+      id: 'attempt-1',
       test_id: 'test-1',
       student_id: '10000000-0000-4000-8000-000000000002',
       responses: {
@@ -138,7 +139,12 @@ vi.mock('@/lib/server/tests', async () => {
 })
 
 function setupSupabaseMock() {
-  mockSupabaseClient.rpc = vi.fn(async (fnName: string, params?: Record<string, any>) => {
+  mockSupabaseClient.rpc = vi.fn((fnName: string, params?: Record<string, any>) => {
+    if (fnName === 'paper_test_review_v1') {
+      expect(params).toMatchObject({ p_actor_id: currentUser.id, p_audience: 'student', p_expected_attempt_id: state.testAttempts[0].id })
+      if (params?.p_require_return) expect(state.testAttempts[0].returned_at).not.toBeNull()
+      return { abortSignal: async () => ({ data: { mode: 'online' }, error: null }) }
+    }
     if (fnName === 'finalize_test_attempts_for_grading_atomic') {
       return {
         data: { finalized_attempts: 0, inserted_responses: 0 },

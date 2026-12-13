@@ -850,7 +850,7 @@ export function TestStudentGradingPanel({
           {paperScan && showPaper && <section id="paper-scan-preview" aria-label="Scanned answer sheets" className="min-w-0 flex-[1_1_270px] space-y-2 rounded-control border border-border p-3">
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" disabled={paperPage <= 1} onClick={() => setPaperPage(page => page - 1)}>Previous page</Button>
-              <span className="text-sm" role="status">Page {paperPage} of {paperScan.page_count}</span>
+              <span className="text-sm text-text-default" role="status">Page {paperPage} of {paperScan.page_count}</span>
               <Button variant="secondary" disabled={paperPage >= paperScan.page_count} onClick={() => setPaperPage(page => page + 1)}>Next page</Button>
             </div>
             <div className="flex flex-wrap gap-1">{Array.from({ length: paperScan.page_count }, (_, index) => <Button key={index} variant={paperPage === index + 1 ? 'primary' : 'ghost'} aria-pressed={paperPage === index + 1} onClick={() => setPaperPage(index + 1)}>Page {index + 1}</Button>)}</div>

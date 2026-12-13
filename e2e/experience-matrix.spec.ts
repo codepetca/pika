@@ -2484,6 +2484,9 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
 
   await page.route('**/api/teacher/tests**', async (route) => {
     const url = new URL(route.request().url())
+    if (url.pathname === `/api/teacher/tests/${TEST_GRADING_FIXTURE_TEST_ID}/paper/review`) {
+      return route.fulfill({ json: { has_paper: false, enabled: false } })
+    }
     if (url.pathname === `/api/teacher/tests/${TEST_GRADING_FIXTURE_TEST_ID}/results`) {
       await route.fulfill({
         status: 200,
@@ -2544,7 +2547,12 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
     })
   })
 
+  const paperSetting = page.waitForResponse(response =>
+    new URL(response.url()).pathname === `/api/teacher/tests/${TEST_GRADING_FIXTURE_TEST_ID}/paper/review`)
   await page.goto('/e2e-fixtures/teacher-test-grading', { waitUntil: 'domcontentloaded' })
+  expect((await paperSetting).status()).toBe(200)
+  await expect(page.getByRole('switch', { name: 'Allow detailed paper review' })).toHaveCount(0)
+  await expect(page.getByText('Couldn’t confirm paper review access.')).toHaveCount(0)
 
   const contextBar = page.getByTestId('test-grading-context-bar')
   const primaryControl = page.getByTestId('test-workspace-actionbar-center')
@@ -2860,6 +2868,9 @@ test('shows publication language only at the publish transition', async ({ page 
   await page.route('**/api/teacher/tests**', async (route) => {
     const url = new URL(route.request().url())
 
+    if (url.pathname === `/api/teacher/tests/${TEST_GRADING_FIXTURE_TEST_ID}/paper/review`) {
+      return route.fulfill({ json: { has_paper: false, enabled: false } })
+    }
     if (url.pathname === `/api/teacher/tests/${TEST_GRADING_FIXTURE_TEST_ID}/results`) {
       await route.fulfill({
         status: 200,

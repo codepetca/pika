@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.mock('@/lib/paper-scan-metadata', () => ({ loadPaperScanMetadata: vi.fn().mockResolvedValue(null) }))
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { TooltipProvider } from '@/ui'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StudentTestResults } from '@/components/StudentTestResults'
 import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
 
@@ -10,6 +11,8 @@ describe('StudentTestResults', () => {
   })
 
   afterEach(() => {
+    Reflect.deleteProperty(navigator, 'maxTouchPoints')
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -74,16 +77,183 @@ describe('StudentTestResults', () => {
     expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument()
   })
 
-  it('links to the student’s isolated returned scan when available', async () => {
-    vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce({ url: '/api/student/tests/test-1/paper?studentId=student-1', page_count: 2 })
-    vi.mocked(global.fetch).mockResolvedValueOnce(jsonResponse({ question_results: [{
+  function returnedPaper(userAgent = 'Mozilla/5.0 (X11; Linux x86_64)', mode = 'full') {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:protected-page')
+      static revokeObjectURL = vi.fn()
+    })
+    vi.mocked(loadPaperScanMetadata).mockReset().mockResolvedValue({ url: '/api/student/tests/test-1/paper?studentId=student-1', page_count: 2 })
+    vi.mocked(global.fetch).mockResolvedValueOnce(jsonResponse({ paper_review: mode, question_results: [{
       question_id: 'q1', question_type: 'open_response', question_text: 'Explain.', options: [], points: 1,
       response_max_chars: 100, correct_option: null, selected_option: null, response_text: 'Answer', score: 1,
-      feedback: null, graded_at: null, is_correct: null,
+      feedback: 'Good detail.', graded_at: null, is_correct: null,
     }] }))
-    render(<StudentTestResults testId="test-1" />)
-    expect(await screen.findByRole('link', { name: 'View your scanned answer sheets' })).toHaveAttribute('href', '/api/student/tests/test-1/paper?studentId=student-1')
+    return render(<StudentTestResults testId="test-1" />, { wrapper: TooltipProvider })
+  }
+
+  const openScan = async () => fireEvent.click(await screen.findByRole('button', { name: 'View your scanned answer sheets' }))
+  const pageResponse = () => new Response('image', { headers: { 'Content-Type': 'image/jpeg' } })
+
+  it('only requests a single scan page when opened and discards it on navigation', async () => {
+    returnedPaper()
+    const pending = createDeferred<Response>()
+    vi.mocked(fetch).mockResolvedValueOnce(pageResponse()).mockReturnValueOnce(pending.promise)
+    expect(await screen.findByText('Good detail.')).toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('link')).toBeNull()
+    await openScan()
+    const image = await screen.findByAltText('Scanned answer sheet 1')
+    expect(image).toHaveAttribute('src', 'blob:protected-page')
+    expect(fireEvent.contextMenu(image)).toBe(false)
+    expect(fetch).toHaveBeenLastCalledWith('/api/student/tests/test-1/paper?studentId=student-1&page=1',
+      expect.objectContaining({ cache: 'no-store', headers: { 'X-Pika-Scan-Viewer': '1' } }))
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:protected-page')
+    expect(image).not.toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(vi.mocked(fetch).mock.calls[2][1]?.signal?.aborted).toBe(true)
+    await act(async () => { pending.resolve(pageResponse()); await pending.promise })
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
   })
+
+  it('discards a delayed detailed response from before the tab was hidden', async () => {
+    const pending = createDeferred<Response>()
+    vi.mocked(loadPaperScanMetadata).mockClear()
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0)')
+    vi.mocked(fetch).mockReturnValueOnce(pending.promise).mockResolvedValueOnce(new Response(null, { status: 403 }))
+    render(<StudentTestResults testId="test-1" />, { wrapper: TooltipProvider })
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    hidden.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    await act(async () => pending.resolve(jsonResponse({ paper_review: 'full', question_results: [{
+      question_id: 'q1', question_type: 'open_response', question_text: 'Private question', options: [], points: 1,
+      response_text: 'Private answer', score: 1,
+    }] })))
+    expect(screen.queryByText('Private question')).toBeNull()
+    expect(screen.queryByText('Private answer')).toBeNull()
+    expect(await screen.findByText('Failed to load results')).toBeVisible()
+    expect(loadPaperScanMetadata).not.toHaveBeenCalled()
+  })
+
+  it('refreshes marks-only paper results on tab return after the teacher enables review', async () => {
+    returnedPaper(undefined, 'marks')
+    expect(await screen.findByText('Good detail.')).toBeVisible()
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ paper_review: 'full', question_results: [{
+      question_id: 'q1', question_type: 'open_response', question_text: 'Review enabled', options: [], points: 1,
+      response_text: 'Answer', score: 1,
+    }] }))
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    hidden.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(await screen.findByText('Review enabled')).toBeVisible()
+  })
+
+  it('discards the scan when hidden and requires fresh authorization when reopened', async () => {
+    returnedPaper()
+    vi.mocked(fetch).mockResolvedValueOnce(pageResponse()).mockResolvedValueOnce(new Response(null, { status: 403 }))
+    await openScan()
+    const image = await screen.findByAltText('Scanned answer sheet 1')
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    hidden.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(image).not.toBeInTheDocument()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:protected-page')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByText('Failed to load results')).toBeInTheDocument()
+    expect(screen.queryByText('Answer')).toBeNull()
+    expect(screen.queryByRole('button', { name: /scanned answer sheets/i })).toBeNull()
+    expect(screen.queryByAltText('Scanned answer sheet 1')).toBeNull()
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes an open page when the teacher withdraws access, without fetching another image', async () => {
+    const timer = vi.spyOn(window, 'setInterval')
+    returnedPaper()
+    vi.mocked(fetch).mockResolvedValueOnce(pageResponse())
+    await openScan()
+    const image = await screen.findByAltText('Scanned answer sheet 1')
+    vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce(null)
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ paper_review: 'marks', question_results: [
+      { question_id: 'q1', points: 1, score: 1, feedback: 'Good detail.' },
+    ] }))
+    const tick = timer.mock.calls.find(([, ms]) => ms === 60_000)?.[0]
+    expect(tick).toBeTypeOf('function')
+    await act(async () => { if (typeof tick === 'function') await tick() })
+    expect(image).not.toBeInTheDocument()
+    expect(await screen.findByText('Good detail.')).toBeVisible()
+    expect(screen.queryByText('Answer')).toBeNull()
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+  })
+
+  it('rechecks detailed questions even when the scan is unavailable on first load', async () => {
+    const timer = vi.spyOn(window, 'setInterval')
+    returnedPaper()
+    vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce(null)
+    expect(await screen.findByText('Answer')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /scanned answer sheets/i })).toBeNull()
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ paper_review: 'marks', question_results: [
+      { question_id: 'q1', points: 1, score: 1, feedback: 'Good detail.' },
+    ] }))
+    const tick = timer.mock.calls.find(([, ms]) => ms === 60_000)?.[0]
+    expect(tick).toBeTypeOf('function')
+    await act(async () => { if (typeof tick === 'function') await tick() })
+    expect(await screen.findByText('Good detail.')).toBeVisible()
+    expect(screen.queryByText('Answer')).toBeNull()
+  })
+
+  it('refuses a PDF response and retries with a fresh page request', async () => {
+    returnedPaper()
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('pdf', { headers: { 'Content-Type': 'application/pdf' } }))
+      .mockResolvedValueOnce(pageResponse())
+    await openScan()
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+    fireEvent.click(retry)
+    expect(await screen.findByAltText('Scanned answer sheet 1')).toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+
+  it('shows just marks and feedback for a closed paper review even on a computer', async () => {
+    returnedPaper(undefined, 'marks')
+    expect(await screen.findByText('Good detail.')).toBeInTheDocument()
+    expect(screen.getByText('Score: 1 / 1')).toBeInTheDocument()
+    expect(screen.queryByText('Explain.')).toBeNull()
+    expect(screen.queryByText('Answer')).toBeNull()
+    expect(screen.queryByText(/on a computer/)).toBeNull()
+    expect(loadPaperScanMetadata).not.toHaveBeenCalled()
+  })
+
+  it('keeps detailed paper content off a desktop-mode Android tablet', async () => {
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 })
+    returnedPaper('Mozilla/5.0 (X11; Linux x86_64) Chrome/119.0.0.0')
+    expect(await screen.findByText('Good detail.')).toBeInTheDocument()
+    expect(screen.queryByText('Answer')).toBeNull()
+    expect(loadPaperScanMetadata).not.toHaveBeenCalled()
+    expect(vi.mocked(fetch).mock.calls[0][1]?.headers).toBeUndefined()
+    Reflect.deleteProperty(navigator, 'maxTouchPoints')
+  })
+
+  it.each(['iPhone Mobile', 'Linux; Android 13', 'Macintosh; Intel Mac OS X', 'unknown'])(
+    'keeps feedback and marks without scan access on %s', async userAgent => {
+      Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 })
+      returnedPaper(userAgent, 'desktop')
+      expect(await screen.findByText('View scanned answer sheets on a computer.')).toBeInTheDocument()
+      expect(screen.getByText('Good detail.')).toBeInTheDocument()
+      expect(screen.getByText('100.0%')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /scanned answer sheets/i })).toBeNull()
+      expect(screen.queryByRole('link')).toBeNull()
+      expect(fetch).toHaveBeenCalledTimes(1)
+      Reflect.deleteProperty(navigator, 'maxTouchPoints')
+    })
 
   it('shows loading spinner initially', () => {
     const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>

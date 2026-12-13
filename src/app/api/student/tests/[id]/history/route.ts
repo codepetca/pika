@@ -13,6 +13,7 @@ import {
 import { getServiceRoleClient } from '@/lib/supabase'
 import { withErrorHandler } from '@/lib/api-handler'
 import { hasAnyMeaningfulTestResponse } from '@/lib/test-responses'
+import { readStudentPaperTestReview } from '@/lib/server/student-paper-test-review'
 import type { TestAssessmentStatus } from '@/types'
 
 export const dynamic = 'force-dynamic'
@@ -149,6 +150,11 @@ export const GET = withErrorHandler('GetStudentTestHistory', async (request, con
     })
     if (!accessState.can_start_or_continue && !accessState.can_view_submitted) {
       return NextResponse.json({ error: 'Test not found' }, { status: 404 })
+    }
+    if (attempt && await readStudentPaperTestReview({
+      supabase, actorId: user.id, testId, actorMode: 'existing', expectedAttemptId: attempt.id, signal: request.signal,
+    }) !== 'online') {
+      return NextResponse.json({ history: [], attemptId: null })
     }
   }
 

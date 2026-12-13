@@ -16,7 +16,7 @@ export const GET = withErrorHandler('GetStudentUploadedTestDocument', async (_re
   if (contextual) return contextual
   const user = await requireRole('student')
   const { id: testId, docId } = await context.params
-  const access = await getStudentTestMaterialAccess(user.id, testId)
+  const access = await getStudentTestMaterialAccess(user.id, testId, _request.signal)
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status })
   }

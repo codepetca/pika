@@ -60,7 +60,7 @@ Start Pika and a migrated disposable Supabase instance on loopback. Point `E2E_B
 PIKA_E2E_LIFECYCLE_FIXTURES=true pnpm exec playwright test e2e/paper-mark-return.spec.ts --project=chromium-desktop --no-deps
 ```
 
-The test prints two booklets, rasterizes and shuffles four pages, corrects an erroneous OCR match, imports answers twice, saves a mark and comment, and returns the result. It checks that the imported match is locked and that selecting paper work in bulk Unsubmit shows the conflict inline. It decodes the returned PDF to verify page ownership and order. It also checks that the originally matched classmate cannot open the booklet and that students cannot open the original batch. The replay uses synthetic responses and creates and removes its own classroom and accounts. Physical scans and handwriting recognition are evaluated separately. Set `PIKA_E2E_PAPER_CAPTURES=true` to save the interaction screenshots with the Playwright results.
+The test prints two booklets, rasterizes and shuffles four pages, corrects an erroneous OCR match, imports answers twice, saves a mark and comment, and returns the result. It checks that the imported match is locked and that selecting paper work in bulk Unsubmit shows the conflict inline. It decodes the teacher PDF to verify page ownership and order. It opens the student's watermarked pages on desktop and checks that mobile results retain the marks and feedback. It also checks that the originally matched classmate cannot open the booklet and that students cannot open the original batch. The replay uses synthetic responses and creates and removes its own classroom and accounts. Physical scans and handwriting recognition are evaluated separately. Set `PIKA_E2E_PAPER_CAPTURES=true` to save the interaction screenshots with the Playwright results.
 
 ### Storage and page delivery
 
@@ -69,3 +69,45 @@ The private batch PDF remains the single stored scan. At intake, Pika verifies i
 For a batch where each image occurs once, importing every booklet and opening every returned booklet once uses roughly three batch sizes of Storage downloads including the intake verification. Extra views add the bytes of the images viewed. These estimates exclude HTTP overhead, metadata reads and transfer from Pika to the browser.
 
 Each student has one attempt for the Test. Paper import saves responses and grades through the existing Tests records and records a receipt linking the attempt to its print form, booklet, and selected scan pages. It refuses to replace existing online work. Subsequent teacher edits use the same records that Return and Gradebook read. The receipt identifies the submission method. It is not a revision history of each mark.
+
+### Student review of a returned scan
+
+Use the Pattern Lab modal close example (`#modal-close`) and Test reference image (`#test-reference-image`). A single button opens the student's scan in returned Test results. The repeating mark on each page identifies the viewer. On phones and tablets, the student sees marks and teacher feedback after Return. If review is open, a short note explains that scans are available on a computer.
+
+| Need | Existing candidate | Decision | Reason |
+|---|---|---|---|
+| Dialog shell and dismissal | ContentDialog | reuse | Keep Escape, focus management and the standard close button. |
+| Read a page | TestImageDocumentViewer | extend | Fit, zoom and scrolling already work for Test documents. A protected image needs a fresh authorized request on retry. |
+| Page controls | IconButton and Button | reuse | Native actions provide labelled, keyboard-accessible controls. |
+| Student access | StudentTestResults | extend | Only returned paper attempts have a scan. |
+
+The student route accepts page requests from the same-origin viewer. It checks the current returned attempt before and after rendering. Each response is a single private, uncached JPEG. Pika renders the student's profile name, Toronto date and a short reference derived from the attempt into the pixels. If the name is missing or unsupported by the bundled font, the reference and date remain with the label “Student”. No new files are stored. The viewer releases the browser image on dismissal or page change. Hiding the tab also closes the dialog, so reopening it requires a fresh access check.
+
+The viewer requires a desktop browser and at least 768 CSS pixels of width. The server rejects recognized mobile and unknown browser identities for image requests. Browser hints and hiding the viewer from print discourage sharing. They cannot prevent screenshots, photography, or device impersonation.
+
+Verify student and teacher desktop (1440 × 900) and mobile (390 × 844) in light and dark themes. Check focus return, zoom, page bounds, pending and failed reads, hiding, dismissal, resizing and cross-student denial. Keep download, print and sharing controls out of the student viewer. The teacher keeps PDF access. Reuse the default text color on both page counters for dark theme contrast. The existing dialog and native buttons cover keyboard behavior without a new composite widget.
+
+### Teacher control for returned paper work
+
+In Tests grading, show **Allow detailed paper review** above the roster after answer sheets have been issued. It starts off. A teacher can open or close review for all returned paper attempts in that Test. Return remains independent. Students with online attempts see their usual results, even when classmates used paper. A paper receipt continues to identify a paper attempt after scan deletion.
+
+| Need | Existing candidate | Decision | Reason |
+|---|---|---|---|
+| Teacher preference | Pattern Lab settings-switch-motion, SettingsSwitchRow | reuse | Native keyboard activation and visible server-confirmed state |
+| Results | StudentTestResults | extend | Show question numbers, marks and feedback independently of answer content |
+| Scan viewer | StudentScanViewer | extend | Use the same desktop decision for detailed results and page requests |
+
+Check the teacher switch off, saving, on, failed and retry states, plus the student's marks-only, desktop review and closed review states. Use both themes at 1440 × 900 and 390 × 844. Check a wide touch tablet reporting Linux and a touch Chromebook. An eligible desktop opens the existing viewer. Marks-only results omit questions, answers, solutions and aggregates at the API. The existing switch and modal do not introduce a new composite widget. This change excludes online grading and publication controls.
+
+Hiding a detailed review or narrowing the window closes the viewer. Returning to an eligible desktop view requests fresh results. While a scan is available, a visible detailed review rechecks the original student's metadata every minute. A change prompts a fresh results request. If the original scan is unavailable, Pika rechecks detailed results every minute instead. A tab that already shows marks checks again when the student returns to it on a computer. Closing review blocks new requests immediately. Already displayed content and copies cannot be recalled.
+
+Desktop-mode Android tablets can identify as Linux computers. The client withholds the desktop request header on touch Linux and touch macOS profiles. A touchscreen Linux laptop may also get the restricted view. Touch Chromebooks and Windows laptops remain eligible. Treat this as a deterrent. The server always enforces the student's identity, submission, return status and the teacher's setting separately.
+
+Student Test lists include reference materials only while the student can work on the test. After submission, the list cannot safely distinguish an online response from a paper receipt. Submitted online attempts keep their materials in the authorized test detail and file routes. This changes the list payload for submitted online attempts. The student workspace reads the materials from detail.
+
+### Rollout and recovery
+
+1. Apply the reviewed paper review migration first. Verify through PostgREST that the service role can call the review function with the expected attempt ID and that a changed attempt returns a conflict. A missing function also blocks online detail and results.
+2. Release the matching application and retire old workers before enabling review. On a synthetic already-returned exam, verify the default marks-only response, a denied direct page request, the teacher switch, a watermarked desktop page and an unchanged online result. Confirm access closes again after disabling review.
+3. The student scan binding requires an explicit review marker. Old workers reject the new binding and new workers reject the old one. Teacher bindings stay compatible. Older applications can still expose exam questions and answers for previously returned paper tests. Keeping new exams unreturned does not protect those records.
+4. Recover by rolling forward or using a verified build that enforces the same paper policy. Keep the policy table and RPC in place. Do not roll back to a build that exposes previously returned exam content.

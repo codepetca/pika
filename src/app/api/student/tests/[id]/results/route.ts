@@ -14,8 +14,14 @@ import {
 import { getClassroomStudentIds } from '@/lib/server/classrooms'
 import { hasAnyMeaningfulTestResponse } from '@/lib/test-responses'
 import { chunkValues, loadPagedRows } from '@/lib/server/query-chunks'
-import { withErrorHandler } from '@/lib/api-handler'
+import { ApiError, withErrorHandler } from '@/lib/api-handler'
 import { publicTestResultSummary } from '@/lib/test-result-summary'
+import {
+  getStudentPaperReviewPresentation,
+  projectPaperQuestionMarks,
+  readStudentPaperTestReview,
+  studentPaperReviewHeaders,
+} from '@/lib/server/student-paper-test-review'
 import type { TestAssessmentQuestion, TestAssessmentResponse } from '@/types'
 
 export const dynamic = 'force-dynamic'
@@ -179,6 +185,7 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
   const supabase = getServiceRoleClient()
 
   type AttemptRow = {
+    id: string
     is_submitted: boolean
     returned_at: string | null
     closed_for_grading_at: string | null
@@ -190,7 +197,7 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
   {
     const attemptWithReturnResult = await supabase
       .from('test_attempts')
-      .select('is_submitted, returned_at, closed_for_grading_at')
+      .select('id, is_submitted, returned_at, closed_for_grading_at')
       .eq('test_id', testId)
       .eq('student_id', user.id)
       .maybeSingle()
@@ -206,14 +213,14 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
   ) {
     const legacyAttemptResult = await supabase
       .from('test_attempts')
-      .select('is_submitted')
+      .select('id, is_submitted')
       .eq('test_id', testId)
       .eq('student_id', user.id)
       .maybeSingle()
 
     attempt = (legacyAttemptResult.data
       ? {
-          ...(legacyAttemptResult.data as { is_submitted: boolean }),
+          ...legacyAttemptResult.data,
           returned_at: null,
           closed_for_grading_at: null,
         }
@@ -266,6 +273,85 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
     logServerError('test.student_results_questions', questionsError)
     return NextResponse.json({ error: 'Failed to fetch questions' }, { status: 500 })
   }
+
+  const myResponses: Record<string, number> = {}
+  const { rows: myResponsesData, error: myResponsesError } = await loadStudentTestResponseDetails(
+    supabase,
+    testId,
+    user.id
+  )
+
+  if (myResponsesError) {
+    logServerError('test.student_results_my_responses', myResponsesError)
+    return NextResponse.json({ error: 'Failed to fetch responses' }, { status: 500 })
+  }
+
+  const responseByQuestion = new Map(
+    (myResponsesData || []).map((response) => [response.question_id, response])
+  )
+  for (const response of myResponsesData || []) {
+    if (typeof response.selected_option === 'number') {
+      myResponses[response.question_id] = response.selected_option
+    }
+  }
+
+  const questionResults = (questions || []).map((question) => {
+    const response = responseByQuestion.get(question.id)
+    const score = typeof response?.score === 'number' ? response.score : null
+    return {
+      question_id: question.id,
+      question_type: question.question_type === 'open_response' ? 'open_response' : 'multiple_choice',
+      question_text: question.question_text,
+      options: question.options,
+      points: Number(question.points ?? 0),
+      response_max_chars: Number(question.response_max_chars ?? 5000),
+      response_monospace: question.response_monospace === true,
+      sample_solution:
+        question.question_type === 'open_response' &&
+        question.response_monospace === true &&
+        typeof question.sample_solution === 'string' &&
+        question.sample_solution.trim().length > 0
+          ? question.sample_solution.trim()
+          : null,
+      correct_option: question.correct_option,
+      selected_option: response?.selected_option ?? null,
+      response_text: response?.response_text ?? null,
+      score,
+      feedback: response?.feedback ?? null,
+      graded_at: response?.graded_at ?? null,
+      is_correct:
+        question.question_type === 'open_response'
+          ? null
+          : typeof response?.selected_option === 'number' &&
+            typeof question.correct_option === 'number' &&
+            response.selected_option === question.correct_option,
+    }
+  })
+
+  const responseTest = {
+    id: test.id,
+    title: test.title,
+    status: test.status,
+    returned_at: attempt?.returned_at || null,
+    access_state: accessState.access_state,
+    effective_access: accessState.effective_access,
+  }
+
+  const readReviewPresentation = async () => getStudentPaperReviewPresentation(await readStudentPaperTestReview({
+    supabase, actorId: user.id, testId, actorMode: 'existing', signal: request.signal,
+    expectedAttemptId: attempt?.id, requireReturn: true,
+  }), request.headers)
+  const paperReview = await readReviewPresentation()
+  const summary = publicTestResultSummary(questionResults)
+  const marksOnlyResponse = (review: 'marks' | 'desktop') => NextResponse.json({
+    test: responseTest,
+    paper_review: review,
+    results: [],
+    my_responses: {},
+    question_results: questionResults.map(projectPaperQuestionMarks),
+    summary,
+  }, { headers: studentPaperReviewHeaders })
+  if (paperReview === 'marks' || paperReview === 'desktop') return marksOnlyResponse(paperReview)
 
   const classroomStudentsResult = await getClassroomStudentIds(supabase, test.classroom_id)
   if (classroomStudentsResult.error) {
@@ -338,67 +424,10 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
     multipleChoiceResponses
   )
 
-  const myResponses: Record<string, number> = {}
-  const { rows: myResponsesData, error: myResponsesError } = await loadStudentTestResponseDetails(
-    supabase,
-    testId,
-    user.id
-  )
-
-  if (myResponsesError) {
-    logServerError('test.student_results_my_responses', myResponsesError)
-    return NextResponse.json({ error: 'Failed to fetch responses' }, { status: 500 })
-  }
-
-  const responseByQuestion = new Map(
-    (myResponsesData || []).map((response) => [response.question_id, response])
-  )
-  for (const response of myResponsesData || []) {
-    if (typeof response.selected_option === 'number') {
-      myResponses[response.question_id] = response.selected_option
-    }
-  }
-
-  const questionResults = (questions || []).map((question) => {
-    const response = responseByQuestion.get(question.id)
-    const score = typeof response?.score === 'number' ? response.score : null
-    return {
-      question_id: question.id,
-      question_type: question.question_type === 'open_response' ? 'open_response' : 'multiple_choice',
-      question_text: question.question_text,
-      options: question.options,
-      points: Number(question.points ?? 0),
-      response_max_chars: Number(question.response_max_chars ?? 5000),
-      response_monospace: question.response_monospace === true,
-      sample_solution:
-        question.question_type === 'open_response' &&
-        question.response_monospace === true &&
-        typeof question.sample_solution === 'string' &&
-        question.sample_solution.trim().length > 0
-          ? question.sample_solution.trim()
-          : null,
-      correct_option: question.correct_option,
-      selected_option: response?.selected_option ?? null,
-      response_text: response?.response_text ?? null,
-      score,
-      feedback: response?.feedback ?? null,
-      graded_at: response?.graded_at ?? null,
-      is_correct:
-        question.question_type === 'open_response'
-          ? null
-          : typeof response?.selected_option === 'number' &&
-            typeof question.correct_option === 'number' &&
-            response.selected_option === question.correct_option,
-    }
-  })
-
-  const responseTest = {
-    id: test.id,
-    title: test.title,
-    status: test.status,
-    returned_at: attempt?.returned_at || null,
-    access_state: accessState.access_state,
-    effective_access: accessState.effective_access,
+  if (paperReview === 'full') {
+    const currentReview = await readReviewPresentation()
+    if (currentReview === 'marks' || currentReview === 'desktop') return marksOnlyResponse(currentReview)
+    if (currentReview !== 'full') throw new ApiError(409, 'Test access changed; reload and retry')
   }
 
   return NextResponse.json({
@@ -406,6 +435,7 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
     results: aggregated,
     my_responses: myResponses,
     question_results: questionResults,
-    summary: publicTestResultSummary(questionResults),
-  })
+    summary,
+    ...(paperReview === 'full' ? { paper_review: paperReview } : {}),
+  }, paperReview === 'full' ? { headers: studentPaperReviewHeaders } : undefined)
 })

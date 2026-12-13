@@ -130,11 +130,11 @@ describe('bounded contextual member Test list', () => {
     await expect(fixture({ attempts: [attempt(40), attempt(41)] }).read()).rejects.toMatchObject({ statusCode: 503 })
     await expect(fixture({ availability: [availability(60), availability(61)] }).read()).rejects.toMatchObject({ statusCode: 503 })
   })
-  it('normalizes accessible documents and removes documents from closed unstarted Tests', async () => {
+  it('normalizes exam documents only for Tests the student can start or continue', async () => {
     const documents = [{ id: ' d ', title: ' PDF ', source: 'upload', storage_path: 'class/test.pdf', upload_content_type: 'APPLICATION/PDF' }]
     expect((await fixture({ tests: [{ ...test(), documents }] }).read()).tests[0].documents).toEqual([{ id: 'd', title: 'PDF', source: 'upload', storage_bucket: 'test-documents', storage_path: 'class/test.pdf', upload_content_type: 'application/pdf' }])
     expect((await fixture({ tests: [{ ...test(), status: 'closed', documents }] }).read()).tests[0].documents).toEqual([])
-    expect((await fixture({ tests: [{ ...test(), status: 'closed', documents }], attempts: [{ ...attempt(), is_submitted: true }] }).read()).tests[0].documents).toHaveLength(1)
+    expect((await fixture({ tests: [{ ...test(), status: 'closed', documents }], attempts: [{ ...attempt(), is_submitted: true }] }).read()).tests[0].documents).toEqual([])
   })
   it('collects uneven short pages and terminal empties without skipping sibling responses', async () => {
     const f = fixture({ tests: [test(10), test(11)], cap: 2, responses: [response(30), response(31), { ...response(32), selected_option: 0 }, { ...response(50, 11), response_text: 'meaningful' }] })

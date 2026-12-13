@@ -54866,3 +54866,15 @@ The ordinary hosted UI path can require both light-mode shards under the same Br
 ## 2026-11-25 — Student Classwork and Tests posting order
 
 Student Classwork lists assignments, materials and surveys by newest posting or opening time. Student Tests follow newest publication day across statuses. Older undated records use creation dates, and ties keep their prior order. The student list tests cover mixed Classwork and Tests statuses. Teacher ordering, calendar placement and availability keep their existing contracts.
+
+<!-- pika-session-log-archive-batch:bb08ef841f593a270113a2e7283062195799970663c1c89e5269370a20dc3686 -->
+## 2026-11-25 — Started Test title corrections and editor dismissal
+
+Restore atomic title editing after Start with migration 332. Preserve the existing question, grading, reference and results restrictions. The split teacher editor places feedback beside the affected controls. Close discards rejected input and keeps acknowledged saves. Playwright verified rename, invalid Markdown, close and reopen on desktop/mobile in light/dark. Rebased over the student notification counts migration 331 with identical title-fix SQL.
+
+<!-- pika-session-log-archive-batch:083389c35a409b035ba474e8152aa902cbfc6c0c121b7a56a3f6f91e33375c8d -->
+## 2026-11-26 — Rebase the reviewed Pika audit fixes
+
+Rebased PR #1833 onto main b1ac2ed34. Preserved current main's continuity records and restored the November audit entries. The cumulative audit patch retains the shipped newest-first Student Classwork behavior alongside its reduced-motion changes. Risk profiles: async-grading and workspace-state. Rebased validation, independent review and PR Gate are tracked on #1833.
+
+Independent review found a competing first-save overwrite in legacy Pal writes. Legacy Pal POST and first-save PATCH now use the existing guarded member transaction. With Pal disabled, a competing first-save PATCH now returns the caller’s current entry with 409. All 107 affected API tests passed. The local database fixture confirmed one create succeeds and the competing create returns 409 with the winning entry intact. Teacher and student Classwork captures passed desktop and mobile in both themes.

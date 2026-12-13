@@ -8,6 +8,8 @@ interface Props {
   title: string
   url: string
   active?: boolean
+  onRetry?: () => void
+  fitLabel?: string
 }
 
 /** A new file starts with fresh load/zoom state without remounting the test form. */
@@ -15,7 +17,7 @@ export function TestImageDocumentViewer(props: Props) {
   return <ImageDocument key={props.url} {...props} />
 }
 
-function ImageDocument({ title, url, active = true }: Props) {
+function ImageDocument({ title, url, active = true, onRetry, fitLabel = 'Fit' }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const imageRef = useRef<HTMLImageElement>(null)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
@@ -67,6 +69,13 @@ function ImageDocument({ title, url, active = true }: Props) {
   const height = dimensions.height * fitScale * zoom
   const loaded = status === 'loaded'
 
+  function retryImage() {
+    setStatus('loading')
+    setDimensions({ width: 0, height: 0 })
+    fitImage()
+    setAttempt(value => value + 1)
+  }
+
   function fitImage() {
     setZoom(1)
     viewportRef.current?.scrollTo?.({ left: 0, top: 0 })
@@ -77,7 +86,7 @@ function ImageDocument({ title, url, active = true }: Props) {
       <div role="group" aria-label="Image controls" className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b border-border bg-surface-2 px-2">
         <IconButton icon={ZoomOut} label="Zoom out" variant="ghost" disabled={!loaded || zoom <= 1} onClick={() => setZoom((value) => Math.max(1, value - 0.25))} />
         <span aria-live="polite" className="min-w-12 text-center text-xs tabular-nums text-text-muted">
-          {zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`}
+          {zoom === 1 ? fitLabel : `${Math.round(zoom * 100)}%`}
         </span>
         <IconButton icon={ZoomIn} label="Zoom in" variant="ghost" disabled={!loaded || zoom >= 4} onClick={() => setZoom((value) => Math.min(4, value + 0.25))} />
         <Button type="button" variant="ghost" size="sm" aria-label="Fit image" disabled={!loaded} onClick={fitImage}>Fit</Button>
@@ -95,7 +104,7 @@ function ImageDocument({ title, url, active = true }: Props) {
             kind="error"
             title="Image unavailable"
             compact
-            action={<Button type="button" variant="secondary" onClick={() => { setStatus('loading'); setDimensions({ width: 0, height: 0 }); fitImage(); setAttempt((value) => value + 1) }}>Try again</Button>}
+            action={<Button type="button" variant="secondary" onClick={onRetry ?? retryImage}>Try again</Button>}
           />
         ) : null}
         <div
