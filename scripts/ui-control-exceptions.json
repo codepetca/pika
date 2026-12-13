@@ -620,6 +620,17 @@
       ]
     },
     {
+      "file": "src/components/test-workspace/PaperBookletReview.tsx",
+      "reviewBy": "phase-3-tests",
+      "controls": [
+        {
+          "kind": "textarea",
+          "count": 2,
+          "reason": "native-textarea"
+        }
+      ]
+    },
+    {
       "file": "src/components/TestDocumentsEditor.tsx",
       "reviewBy": "phase-3-tests",
       "controls": [

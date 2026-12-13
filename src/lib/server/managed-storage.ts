@@ -6,6 +6,7 @@ export const managedStorageBucketSchema = z.enum([
   'test-documents',
   'classroom-archives',
   'gradex-analytics-extracts',
+  'paper-test-scans',
 ])
 
 export const managedStoragePurposeSchema = z.enum([

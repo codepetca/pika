@@ -27,7 +27,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import { ArrowDownUp, ChevronDown, ClockAlert, Code, EllipsisVertical, Lock, LogOut, Pencil, Reply, RotateCcw, Sparkles, Trash2, Unlock, X } from 'lucide-react'
+import { ArrowDownUp, ChevronDown, ClockAlert, Code, EllipsisVertical, Lock, LogOut, Pencil, Printer, Reply, ScanLine, RotateCcw, Sparkles, Trash2, Unlock, X } from 'lucide-react'
 import { Spinner } from '@/components/Spinner'
 import { TeacherTestCard } from '@/components/TeacherTestCard'
 import { ClassroomBlueprintDraftDialog } from '@/components/ClassroomBlueprintDraftDialog'
@@ -38,6 +38,8 @@ import {
 import { AssessmentStatusIcon, type AssessmentStatusIconState } from '@/components/AssessmentStatusIcon'
 import { TestStudentGradingPanel } from '@/components/TestStudentGradingPanel'
 import { TeacherTestAuthoringDialog } from '@/components/test-workspace/TeacherTestAuthoringDialog'
+import { PrintTestDialog } from '@/components/test-workspace/PrintTestDialog'
+import { PaperScanDialog } from '@/components/test-workspace/PaperScanDialog'
 import {
   TeacherWorkSurfaceActionCluster,
   TeacherWorkSurfaceIconButton,
@@ -594,6 +596,7 @@ export function TeacherTestsTab({
   const [isBatchUnsubmitting, setIsBatchUnsubmitting] = useState(false)
   const [isBatchUpdatingAccess, setIsBatchUpdatingAccess] = useState(false)
   const [showReturnConfirm, setShowReturnConfirm] = useState(false)
+  const [unsubmitError, setUnsubmitError] = useState('')
   const [showUnsubmitConfirm, setShowUnsubmitConfirm] = useState(false)
   const [pendingUnsubmitStudent, setPendingUnsubmitStudent] = useState<TestGradingStudentRow | null>(null)
   const [showCloseAccessConfirm, setShowCloseAccessConfirm] = useState(false)
@@ -603,6 +606,9 @@ export function TeacherTestsTab({
   const [pendingDeleteStudentAttemptIds, setPendingDeleteStudentAttemptIds] = useState<string[] | null>(null)
   const [isDeletingStudentAttempt, setIsDeletingStudentAttempt] = useState(false)
 
+  const [printTest, setPrintTest] = useState<{ id: string; title: string } | null>(null)
+  const [scanTest, setScanTest] = useState<{ id: string; title: string } | null>(null)
+  useEffect(() => { setPrintTest(null); setScanTest(null) }, [classroom.id, selectedTestId])
   const [statusActionError, setStatusActionError] = useState('')
 
   useEffect(() => {
@@ -1890,6 +1896,7 @@ export function TeacherTestsTab({
     if (!selectedTestId || targetStudentIds.length === 0) return
 
     setIsBatchUnsubmitting(true)
+    setUnsubmitError('')
     setGradingError('')
     setGradingInfo('')
     try {
@@ -1918,7 +1925,7 @@ export function TeacherTestsTab({
       invalidateGradebookForClassroom(classroom.id)
       onTestGradingDataRefresh?.()
     } catch (error: any) {
-      setGradingError(error.message || 'Unsubmit failed')
+      setUnsubmitError(error.message || 'Unsubmit failed')
     } finally {
       setIsBatchUnsubmitting(false)
     }
@@ -2681,7 +2688,7 @@ export function TeacherTestsTab({
                     </DataTableCell>
                     <DataTableCell className={cn('px-2 py-2 sm:px-3', gradingTableStyles.secondaryColumn)}>
                       {student.status === 'submitted' ? (
-                        <Tooltip content={canUnsubmitStudent ? `${statusMeta.label}. Click to mark ${studentLabel} unsubmitted.` : statusMeta.label}>
+                        <Tooltip content={canUnsubmitStudent ? `${statusMeta.label}. Click to unsubmit online work for ${studentLabel}.` : statusMeta.label}>
                           <button
                             type="button"
                             className="inline-flex min-w-5 cursor-pointer items-center justify-center rounded-control p-0.5 hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60"
@@ -2689,6 +2696,7 @@ export function TeacherTestsTab({
                             disabled={!canUnsubmitStudent}
                             onClick={(event) => {
                               event.stopPropagation()
+                              setUnsubmitError('')
                               setPendingUnsubmitStudent(student)
                               setShowUnsubmitConfirm(true)
                             }}
@@ -2758,6 +2766,20 @@ export function TeacherTestsTab({
       onSelect: () => openSelectedTestEditor('markdown'),
       disabled: isReadOnly,
     },
+    {
+      id: 'print-test',
+      label: 'Print test',
+      icon: <Printer className="h-4 w-4" aria-hidden="true" />,
+      onSelect: () => setPrintTest({ id: selectedTestWorkspace.id, title: selectedTestWorkspace.title }),
+      disabled: isReadOnly || isDraftSelectedTest,
+    },
+    {
+      id: 'scan-test',
+      label: 'Scan answer sheets',
+      icon: <ScanLine className="h-4 w-4" aria-hidden="true" />,
+      onSelect: () => setScanTest({ id: selectedTestWorkspace.id, title: selectedTestWorkspace.title }),
+      disabled: isReadOnly,
+    },
     deleteTestAction,
   ] : []
 
@@ -2798,6 +2820,7 @@ export function TeacherTestsTab({
       icon: <RotateCcw className="h-4 w-4" aria-hidden="true" />,
       disabled: batchSelectedSubmittedCount === 0 || areStudentActionsUnavailable,
       onSelect: () => {
+        setUnsubmitError('')
         setPendingUnsubmitStudent(null)
         setShowUnsubmitConfirm(true)
       },
@@ -3346,6 +3369,23 @@ export function TeacherTestsTab({
         </div>
       </DialogPanel>
 
+      {printTest && selectedTestId === printTest.id && !isReadOnly && !isDraftSelectedTest && (
+        <PrintTestDialog key={`${classroom.id}:${printTest.id}`} testId={printTest.id} title={printTest.title} initialCopies={Math.max(1, Math.min(100, selectedTestWorkspace?.stats.total_students || 1))} onClose={() => setPrintTest(null)} />
+      )}
+
+      {scanTest && selectedTestId === scanTest.id && !isReadOnly && (
+        <PaperScanDialog key={`${classroom.id}:${scanTest.id}`} testId={scanTest.id} title={scanTest.title} onClose={() => setScanTest(null)}
+          onImported={(studentId) => {
+            resultsReader.invalidate(`${apiBasePath}/${scanTest.id}/results`)
+            setTestGradingPanelRefreshToken(previous => previous + 1)
+            invalidateGradebookForClassroom(classroom.id)
+            onTestGradingDataRefresh?.()
+            setScanTest(null)
+            navigateTestWorkspace({ testId: scanTest.id, mode: 'grading', studentId })
+            if (selectedWorkspaceTab === 'grading') void loadGradingRows({ fresh: true, preserveRows: true })
+          }} />
+      )}
+
       <TeacherTestAuthoringDialog
         classroomName={classroom.title}
         isOpen={isTestEditorOpen}
@@ -3473,7 +3513,8 @@ export function TeacherTestsTab({
       <ConfirmDialog
         isOpen={showUnsubmitConfirm}
         title={unsubmitConfirmTitle}
-        description="Keeps draft answers. Clears submitted/returned state and finalized grades. Access is unchanged."
+        description="Unsubmit applies to online attempts only. It keeps draft answers and clears submitted status, return status, and finalized grades. Students keep their current access."
+        errorMessage={unsubmitError}
         confirmLabel={isBatchUnsubmitting ? 'Unsubmitting...' : 'Mark Unsubmitted'}
         cancelLabel="Cancel"
         isConfirmDisabled={isBatchUnsubmitting}

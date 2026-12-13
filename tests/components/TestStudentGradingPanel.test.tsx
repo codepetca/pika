@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+vi.mock('@/lib/paper-scan-metadata', () => ({ loadPaperScanMetadata: vi.fn().mockResolvedValue(null) }))
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TestStudentGradingPanel } from '@/components/TestStudentGradingPanel'
+import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
 import { TEACHER_TEST_GRADING_ROW_UPDATED_EVENT } from '@/lib/events'
 import { StrictMode } from 'react'
 import { createTestResultsReader } from '@/lib/test-results-reader'
@@ -155,6 +157,23 @@ describe('TestStudentGradingPanel save-all grading', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it('switches the inline scan page while keeping grading available', async () => {
+    vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce({ url: '/private-scan', page_count: 3 })
+    vi.mocked(global.fetch).mockResolvedValueOnce({ ok: true, json: async () => makeResultsPayload(3, null) } as Response)
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'View scanned answer sheets' }))
+    expect(screen.getByTitle('Scanned answer sheet, page 1')).toHaveAttribute('src', '/private-scan?page=1#toolbar=0&navpanes=0&view=FitH')
+    expect(screen.getByRole('spinbutton')).toHaveValue(3)
+    fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
+    expect(screen.getByTitle('Scanned answer sheet, page 2')).toHaveAttribute('src', '/private-scan?page=2#toolbar=0&navpanes=0&view=FitH')
+    expect(screen.getByRole('link', { name: 'Open page 2 in a new tab' })).toHaveAttribute('href', '/private-scan?page=2')
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByTitle('Scanned answer sheet, page 3')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }))
+    expect(screen.getByTitle('Scanned answer sheet, page 2')).toBeInTheDocument()
   })
 
   it('shares a pending roster read through StrictMode replay without cancelling it', async () => {

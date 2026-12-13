@@ -1,0 +1,244 @@
+-- Rollback-only contract for an owned disposable local replay through 342.
+\set ON_ERROR_STOP on
+begin;
+insert into public.users(id,email,role) values
+ ('ab341000-0000-4000-8000-000000000001','paper-mark-owner@example.invalid','teacher'),
+ ('ab341000-0000-4000-8000-000000000002','paper-mark-peer@example.invalid','teacher'),
+ ('ab341000-0000-4000-8000-000000000003','paper-mark-learner@example.invalid','student'),
+ ('ab341000-0000-4000-8000-000000000004','paper-mark-learner2@example.invalid','student');
+insert into public.student_profiles(user_id,first_name,last_name) values
+ ('ab341000-0000-4000-8000-000000000003','First','Learner'),
+ ('ab341000-0000-4000-8000-000000000004','Second','Learner');
+insert into public.classrooms(id,teacher_id,title,class_code) values
+ ('ab341000-0000-4000-8000-000000000010','ab341000-0000-4000-8000-000000000001','Paper import contract','MARK341');
+insert into public.classroom_enrollments(classroom_id,student_id) values
+ ('ab341000-0000-4000-8000-000000000010','ab341000-0000-4000-8000-000000000003'),
+ ('ab341000-0000-4000-8000-000000000010','ab341000-0000-4000-8000-000000000004');
+insert into public.tests(id,classroom_id,title,created_by,status,documents) values
+ ('ab341000-0000-4000-8000-000000000020','ab341000-0000-4000-8000-000000000010','Paper import contract','ab341000-0000-4000-8000-000000000001','closed','[]');
+insert into public.test_questions(id,test_id,position,question_text,question_type,options,correct_option,points) values
+ ('ab341000-0000-4000-8000-000000000031','ab341000-0000-4000-8000-000000000020',0,'Choose an answer','multiple_choice','["A","B"]',1,2),
+ ('ab341000-0000-4000-8000-000000000032','ab341000-0000-4000-8000-000000000020',1,'Choose again','multiple_choice','["A","B"]',0,1),
+ ('ab341000-0000-4000-8000-000000000033','ab341000-0000-4000-8000-000000000020',2,'Write an answer','open_response','[]',null,4),
+ ('ab341000-0000-4000-8000-000000000034','ab341000-0000-4000-8000-000000000020',3,'Write another answer','open_response','[]',null,3);
+do $$
+declare
+ owner_id constant uuid:='ab341000-0000-4000-8000-000000000001';
+ peer_id constant uuid:='ab341000-0000-4000-8000-000000000002';
+ learner constant uuid:='ab341000-0000-4000-8000-000000000003';
+ other_learner constant uuid:='ab341000-0000-4000-8000-000000000004';
+ tid constant uuid:='ab341000-0000-4000-8000-000000000020';
+ form constant text:='PAPERFORM341';
+ h constant text:=repeat('9',64);
+ path text;
+ batch uuid;
+ other_batch uuid;
+ attempt uuid;
+ source jsonb;
+ layout jsonb;
+ sheet_pages jsonb;
+ exact_students jsonb;
+ decisions jsonb;
+ input jsonb;
+ result jsonb;
+begin
+ assert not has_table_privilege('service_role','private.test_paper_submissions','select');
+ assert not has_function_privilege('service_role','private.paper_scan_intake_before_retirement_341(uuid,text,uuid,text,jsonb)','execute');
+ assert not has_function_privilege('anon','public.paper_scan_intake_v1(uuid,text,uuid,text,jsonb)','execute');
+ assert not has_function_privilege('anon','public.paper_test_booklet_import_v1(uuid,text,uuid,uuid,text,integer,text,jsonb)','execute');
+ assert not has_function_privilege('authenticated','public.paper_test_submission_scan_v1(uuid,uuid,uuid,text,text)','execute');
+
+ select jsonb_build_object('testId',t.id,'classroomId',t.classroom_id,'title',t.title,'sourceUpdatedAt',t.updated_at,
+   'questions',(select jsonb_agg(jsonb_build_object('id',coalesce(q.source_artifact_id,q.artifact_id,q.id),
+     'questionType',q.question_type,'text',q.question_text,'options',q.options,'points',q.points,
+     'correctOption',q.correct_option,'answerKey',q.answer_key,'sampleSolution',q.sample_solution,
+     'responseMaxChars',q.response_max_chars,'responseMonospace',q.response_monospace) order by q.position)
+     from public.test_questions q where q.test_id=t.id))
+ into source from public.tests t where t.id=tid;
+ select jsonb_build_array(
+   jsonb_build_object('page',1,'regions',jsonb_agg(jsonb_build_object('questionId',value->>'id')) filter(where position in (1,2))),
+   jsonb_build_object('page',2,'regions',jsonb_agg(jsonb_build_object('questionId',value->>'id')) filter(where position in (3,4))))
+ into layout from jsonb_array_elements(source->'questions') with ordinality rows(value,position);
+ assert public.issue_paper_test_form_v1(owner_id,tid,form,3,source,layout,'existing')=form;
+
+ sheet_pages:=jsonb_build_array(
+   jsonb_build_object('ordinal',1,'barcode','P1|'||form||'|001|2|2','name',null),
+   jsonb_build_object('ordinal',2,'barcode','P1|'||form||'|002|1|2','name',null),
+   jsonb_build_object('ordinal',3,'barcode','P1|'||form||'|001|1|2','name',null),
+   jsonb_build_object('ordinal',4,'barcode','P1|'||form||'|002|2|2','name',null));
+ result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'prepare',jsonb_build_object('sha256',h,'byteSize',100));
+ path:=result->>'path';
+ insert into storage.objects(bucket_id,name,metadata) values('paper-test-scans',path,'{"mimetype":"application/pdf","size":100}');
+ result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'save',jsonb_build_object('sha256',h,'storagePath',path,'pages',sheet_pages));
+ batch:=(result->>'id')::uuid;
+ exact_students:=jsonb_build_array(jsonb_build_object('id',learner,'name','First Learner'),jsonb_build_object('id',other_learner,'name','Second Learner'));
+ decisions:=jsonb_build_array(jsonb_build_object('kind','student','form',form,'booklet',1,'studentId',learner));
+ result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'update',
+   jsonb_build_object('batchId',batch,'expectedVersion',1,'resolutions',decisions));
+ assert result->>'version'='2';
+ input:=jsonb_build_object('studentId',learner,'version',2,'witness',jsonb_build_object('studentId',learner,'pageOrdinals',array[3,1],'roster',exact_students),
+   'answers','[
+     {"questionId":"ab341000-0000-4000-8000-000000000031","selectedOption":1,"score":1},
+     {"questionId":"ab341000-0000-4000-8000-000000000032","selectedOption":null},
+     {"questionId":"ab341000-0000-4000-8000-000000000033","responseText":"  return n + 1","score":3.5,"feedback":"Correct approach"},
+     {"questionId":"ab341000-0000-4000-8000-000000000034","responseText":"Needs teacher review"}
+   ]'::jsonb);
+
+ begin
+   perform public.paper_test_booklet_import_v1(peer_id,'existing',tid,batch,form,1,'review');
+   raise exception 'Cross-owner read succeeded';
+ exception when sqlstate 'PT403' then null; end;
+ begin
+   update public.tests set blueprint_archived_at=clock_timestamp() where id=tid;
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'review');
+   raise exception 'Blueprint-archived Test allowed print review';
+ exception when sqlstate 'PT403' then assert sqlerrm='paper_test_unavailable'; end;
+ begin
+   update public.tests set blueprint_archived_at=clock_timestamp() where id=tid;
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+   raise exception 'Blueprint-archived Test accepted import';
+ exception when sqlstate 'PT403' then assert sqlerrm='paper_test_unavailable'; end;
+ result:=public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'review');
+ assert jsonb_array_length(result->'questions')=4 and result::text not like '%correctOption%';
+ assert result->'questions'->0->'pages'='[1]'::jsonb and result->'questions'->3->'pages'='[2]'::jsonb;
+ update public.test_questions set question_text='Changed' where test_id=tid and position=0;
+ begin
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+   raise exception 'Stale form was used';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_form_stale'; end;
+ update public.test_questions set question_text='Choose an answer' where test_id=tid and position=0;
+ begin
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',jsonb_set(input,'{version}','1'));
+   raise exception 'Stale review was used';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_review_stale'; end;
+ begin
+   update public.student_profiles set first_name=case when user_id=learner then 'Second' else 'First' end
+     where user_id in (learner,other_learner);
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+   raise exception 'Name remap with unchanged scan version was used';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_review_stale'; end;
+ begin
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',
+     jsonb_set(input,'{witness,studentId}',to_jsonb(other_learner)));
+   raise exception 'Resolved identity different from reviewed student was used';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_student_match_changed'; end;
+ begin
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input #- '{answers,1,selectedOption}');
+   raise exception 'Unreviewed bubble was treated as an explicit blank';
+ exception when sqlstate 'PT400' then assert sqlerrm='paper_invalid_answers'; end;
+ begin
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',jsonb_set(input,'{answers,2,score}','10'));
+   raise exception 'Mark outside question points was accepted';
+ exception when sqlstate 'PT400' then assert sqlerrm='paper_invalid_answers'; end;
+ assert not exists(select 1 from public.test_attempts where test_id=tid);
+ assert not exists(select 1 from public.test_responses where test_id=tid);
+
+ result:=public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+ attempt:=(result->>'attemptId')::uuid;
+ assert result->>'studentId'=learner::text and result->>'alreadyImported'='false',result::text;
+ assert (select is_submitted and submitted_at is not null and returned_at is null from public.test_attempts where id=attempt);
+ assert (select questions_locked_at is not null from public.tests where id=tid);
+ assert not exists(select 1 from public.test_attempt_history where test_attempt_id=attempt);
+ assert not exists(select 1 from public.test_focus_events where test_id=tid and student_id=learner);
+ assert (select array_agg(r.score order by q.position) from public.test_responses r join public.test_questions q on q.id=r.question_id
+   where r.test_id=tid and r.student_id=learner)=array[2,0,3.5,null]::numeric[];
+ assert (select feedback='Correct approach' and response_text='  return n + 1' and graded_by=owner_id
+   from public.test_responses where test_id=tid and student_id=learner and score=3.5);
+ result:=public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+ assert result->>'attemptId'=attempt::text and result->>'alreadyImported'='true';
+ begin
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',
+     jsonb_set(input,'{studentId}',to_jsonb(other_learner)));
+   raise exception 'Changed reviewed student was accepted as an identical retry';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_student_match_changed'; end;
+ begin
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',jsonb_set(input,'{answers,2,score}','2'));
+   raise exception 'Changed retry overwrote a mark';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_booklet_already_imported'; end;
+ begin
+   perform public.paper_scan_intake_v1(owner_id,'existing',tid,'update',
+     jsonb_build_object('batchId',batch,'expectedVersion',2,'resolutions','[]'::jsonb));
+   raise exception 'Imported identity was removed';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_booklet_already_imported'; end;
+ result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'update',jsonb_build_object('batchId',batch,'expectedVersion',2,
+   'resolutions',decisions||jsonb_build_array(jsonb_build_object('kind','student','form',form,'booklet',2,'studentId',other_learner))));
+ assert result->>'version'='3' and result->'importedBooklets'->0->>'studentId'=learner::text;
+ assert (public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input)->>'alreadyImported')='true';
+ begin
+   perform public.paper_scan_intake_v1(owner_id,'existing',tid,'delete',jsonb_build_object('batchId',batch));
+   raise exception 'Imported batch was deleted';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_batch_has_submissions'; end;
+
+ -- A second upload containing the same issued booklet must not clone it.
+ result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'prepare',jsonb_build_object('sha256',repeat('8',64),'byteSize',100));
+ path:=result->>'path';
+ insert into storage.objects(bucket_id,name,metadata) values('paper-test-scans',path,'{"mimetype":"application/pdf","size":100}');
+ result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'save',jsonb_build_object('sha256',repeat('8',64),'storagePath',path,'pages',sheet_pages));
+ other_batch:=(result->>'id')::uuid;
+ begin
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,other_batch,form,1,'import',input);
+   raise exception 'Duplicate printed booklet was accepted';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_booklet_already_imported'; end;
+
+ insert into public.test_attempts(test_id,student_id) values(tid,other_learner);
+ input:=jsonb_set(jsonb_set(jsonb_set(jsonb_set(input,'{version}','3'),'{witness,studentId}',to_jsonb(other_learner)),
+   '{witness,pageOrdinals}','[2,4]'),'{studentId}',to_jsonb(other_learner));
+ begin
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,2,'import',input);
+   raise exception 'Existing online work was overwritten';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_student_has_work'; end;
+ assert (select not is_submitted and responses='{}'::jsonb from public.test_attempts where test_id=tid and student_id=other_learner);
+
+ assert public.paper_test_submission_scan_v1(tid,learner,owner_id,'existing','teacher')->'pageOrdinals'='[3,1]'::jsonb;
+ begin
+   perform public.paper_test_submission_scan_v1(tid,learner,learner,'existing','student');
+   raise exception 'Unreturned scan was disclosed';
+ exception when sqlstate 'PT403' then null; end;
+ assert public.return_test_attempts_checked_atomic(tid,array[learner],owner_id)->>'returned_count'='1';
+ assert public.paper_test_submission_scan_v1(tid,learner,learner,'existing','student')->'pageOrdinals'='[3,1]'::jsonb;
+ begin
+   perform public.paper_test_submission_scan_v1(tid,learner,other_learner,'existing','student');
+   raise exception 'Scan was disclosed to another learner';
+ exception when sqlstate 'PT403' then null; end;
+
+ -- An authorized removal retires the scans while preserving both learners' grades and returns.
+ delete from public.test_attempts where test_id=tid and student_id=other_learner;
+ result:=public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,2,'import',input);
+ assert result->>'studentId'=other_learner::text;
+ assert public.return_test_attempts_checked_atomic(tid,array[other_learner],owner_id)->>'returned_count'='1';
+ begin
+   perform public.paper_scan_intake_v1(peer_id,'existing',tid,'delete',
+     jsonb_build_object('batchId',batch,'retireImported',true));
+   raise exception 'Cross-owner scan retirement succeeded';
+ exception when sqlstate 'PT403' then null; end;
+ assert public.paper_test_submission_scan_v1(tid,other_learner,other_learner,'existing','student')->'pageOrdinals'='[2,4]'::jsonb;
+ result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'delete',jsonb_build_object('batchId',batch,'retireImported',true));
+ assert result->>'deleted'='true' and not exists(select 1 from private.paper_scan_batches where id=batch);
+ assert (select count(*) from private.test_paper_submissions where test_id=tid and batch_id is null and page_ordinals is null)=2;
+ assert (select count(*) from public.test_attempts where test_id=tid and returned_at is not null and is_submitted)=2;
+ assert (select count(*) from public.test_responses where test_id=tid)=8;
+ assert (select sum(score) from public.test_responses where test_id=tid and student_id=other_learner)=5.5;
+ assert (select feedback='Correct approach' from public.test_responses where test_id=tid and student_id=other_learner and score=3.5);
+ assert public.paper_test_submission_scan_v1(tid,learner,learner,'existing','student') is null;
+ assert public.paper_test_submission_scan_v1(tid,other_learner,other_learner,'existing','student') is null;
+ begin
+   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,other_batch,form,2,'import',input);
+   raise exception 'A retired printed booklet was accepted for reimport';
+ exception when sqlstate 'PT409' then assert sqlerrm='paper_booklet_already_imported'; end;
+ delete from public.test_responses where test_id=tid;
+ delete from public.test_attempts where test_id=tid;
+ begin
+   update public.test_questions set points=points+1 where test_id=tid;
+   raise exception 'Deleting paper work unlocked question structure';
+ exception when sqlstate '55000' then assert sqlerrm like 'test_questions_locked:%'; end;
+ delete from public.tests where id=tid;
+ assert not exists(select 1 from private.test_paper_submissions where test_id=tid);
+ assert not exists(select 1 from private.paper_scan_batches where test_id=tid);
+end $$;
+set constraints all immediate;
+do $$ begin
+  assert exists(select 1 from public.managed_storage_objects where storage_bucket='paper-test-scans'
+    and resource_id='ab341000-0000-4000-8000-000000000020' and content_sha256=repeat('9',64)
+    and status='cleanup_pending');
+end $$;
+rollback;

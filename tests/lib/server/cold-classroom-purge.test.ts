@@ -158,13 +158,13 @@ describe('cold classroom purge worker', () => {
     )).resolves.toEqual(impact)
   })
 
-  it('claims and deletes one exact managed object before recording its lease completion', async () => {
+  it.each(['classroom-archives','paper-test-scans'] as const)('claims and deletes one exact %s object before recording its lease completion', async (bucket) => {
     serviceClient.rpc
       .mockResolvedValueOnce({
         data: [{
           id: OBJECT_ID,
           operation_id: OPERATION_ID,
-          storage_bucket: 'classroom-archives',
+          storage_bucket: bucket,
           storage_path: 'teacher/classroom/archive.tar.gz',
           lease_token: LEASE_TOKEN,
         }],
@@ -189,7 +189,7 @@ describe('cold classroom purge worker', () => {
     )
     expect(shared.deleteObject).toHaveBeenCalledWith(
       serviceClient.storage,
-      'classroom-archives',
+      bucket,
       'teacher/classroom/archive.tar.gz',
     )
     expect(serviceClient.rpc).toHaveBeenNthCalledWith(

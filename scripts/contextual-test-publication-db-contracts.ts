@@ -148,7 +148,7 @@ function catalogSql(repository: string) {
  or not pg_catalog.has_function_privilege('service_role',p.oid,'EXECUTE')
  or exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,'service_role'::regrole)) then raise exception 'Publication function catalog differs';end if;${note('catalog-function')}
  ${columns('tests',TEST_OWNER_PUBLICATION_TEST_COLUMNS,'Exact21 Test columns differ')}${columns('assessment_drafts',TEST_OWNER_PUBLICATION_DRAFT_COLUMNS,'Exact10 Draft columns differ')}${columns('test_questions',TEST_OWNER_PUBLICATION_QUESTION_COLUMNS,'Exact21 question columns differ')}${note('catalog-columns')}
- ${teacherAuthoringImagesCatalogSql()}${billingCatalog.checkSql}
+ ${teacherAuthoringImagesCatalogSql(repository)}${billingCatalog.checkSql}
  ${exactTriggers('tests',testTriggers,'Exact Test trigger closure differs',billingCatalog)}${quota253CatalogSql()}${note('catalog-test-triggers')}
  ${exactTriggers('assessment_drafts',draftTriggers,'Exact Draft trigger closure differs',billingCatalog)}${note('catalog-draft-triggers')}
  ${exactTriggers('test_questions',questionTriggers,'Exact question trigger closure differs',billingCatalog)}${note('catalog-question-triggers')}

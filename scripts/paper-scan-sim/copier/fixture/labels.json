@@ -1,0 +1,498 @@
+{
+  "writing": [
+    {
+      "booklet": 1,
+      "question": 46,
+      "language": "java",
+      "text": "int total = 0;\nfor (int i = 1; i <= 5; i++) {\n    total += i;\n}\nSystem.out.println(total);",
+      "note": "Inclusive Java loop; proposed target is the sum 1 through 5."
+    },
+    {
+      "booklet": 1,
+      "question": 47,
+      "language": "python",
+      "text": "def is_odd(n):\n    return n % 2 == 1",
+      "note": "Python indentation and equality operator matter."
+    },
+    {
+      "booklet": 1,
+      "question": 48,
+      "language": "python",
+      "text": "total = 0\nfor n in range(1, 11):\n    if n % 2 == 1:\n        total += n\nprint(total)",
+      "note": "Correct odd-sum program; expected output 25."
+    },
+    {
+      "booklet": 2,
+      "question": 46,
+      "language": "java",
+      "text": "int total = 0;\nfor (int i = 1; i < 5; i++) {\n    total += i;\n}\nSystem.out.println(total);",
+      "note": "Genuine mistake: exclusive upper bound omits 5."
+    },
+    {
+      "booklet": 2,
+      "question": 47,
+      "language": "python",
+      "text": "def is_odd(n):\n    return n % 2 == 0",
+      "note": "Genuine mistake: this tests evenness."
+    },
+    {
+      "booklet": 2,
+      "question": 48,
+      "language": "java",
+      "text": "int total = 0;\nfor (int n = 1; n <= 10; n++) {\n    if (n % 2 == 1) {\n        total += n;\n    }\n}\nSystem.out.println(total);",
+      "note": "Correct odd-sum program; expected output 25."
+    }
+  ],
+  "bubbles": [
+    {
+      "booklet": 1,
+      "question": 1,
+      "mark": "B"
+    },
+    {
+      "booklet": 1,
+      "question": 2,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 3,
+      "mark": "D"
+    },
+    {
+      "booklet": 1,
+      "question": 4,
+      "mark": "A"
+    },
+    {
+      "booklet": 1,
+      "question": 5,
+      "mark": "B"
+    },
+    {
+      "booklet": 1,
+      "question": 6,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 7,
+      "mark": "D"
+    },
+    {
+      "booklet": 1,
+      "question": 8,
+      "mark": "double"
+    },
+    {
+      "booklet": 1,
+      "question": 9,
+      "mark": "B"
+    },
+    {
+      "booklet": 1,
+      "question": 10,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 11,
+      "mark": "D"
+    },
+    {
+      "booklet": 1,
+      "question": 12,
+      "mark": "A"
+    },
+    {
+      "booklet": 1,
+      "question": 13,
+      "mark": "B"
+    },
+    {
+      "booklet": 1,
+      "question": 14,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 15,
+      "mark": "D"
+    },
+    {
+      "booklet": 1,
+      "question": 16,
+      "mark": "A"
+    },
+    {
+      "booklet": 1,
+      "question": 17,
+      "mark": "blank"
+    },
+    {
+      "booklet": 1,
+      "question": 18,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 19,
+      "mark": "D"
+    },
+    {
+      "booklet": 1,
+      "question": 20,
+      "mark": "A"
+    },
+    {
+      "booklet": 1,
+      "question": 21,
+      "mark": "B"
+    },
+    {
+      "booklet": 1,
+      "question": 22,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 23,
+      "mark": "erasure"
+    },
+    {
+      "booklet": 1,
+      "question": 24,
+      "mark": "A"
+    },
+    {
+      "booklet": 1,
+      "question": 25,
+      "mark": "B"
+    },
+    {
+      "booklet": 1,
+      "question": 26,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 27,
+      "mark": "D"
+    },
+    {
+      "booklet": 1,
+      "question": 28,
+      "mark": "A"
+    },
+    {
+      "booklet": 1,
+      "question": 29,
+      "mark": "B"
+    },
+    {
+      "booklet": 1,
+      "question": 30,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 31,
+      "mark": "D"
+    },
+    {
+      "booklet": 1,
+      "question": 32,
+      "mark": "A"
+    },
+    {
+      "booklet": 1,
+      "question": 33,
+      "mark": "B"
+    },
+    {
+      "booklet": 1,
+      "question": 34,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 35,
+      "mark": "D"
+    },
+    {
+      "booklet": 1,
+      "question": 36,
+      "mark": "A"
+    },
+    {
+      "booklet": 1,
+      "question": 37,
+      "mark": "B"
+    },
+    {
+      "booklet": 1,
+      "question": 38,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 39,
+      "mark": "D"
+    },
+    {
+      "booklet": 1,
+      "question": 40,
+      "mark": "A"
+    },
+    {
+      "booklet": 1,
+      "question": 41,
+      "mark": "B"
+    },
+    {
+      "booklet": 1,
+      "question": 42,
+      "mark": "C"
+    },
+    {
+      "booklet": 1,
+      "question": 43,
+      "mark": "D"
+    },
+    {
+      "booklet": 1,
+      "question": 44,
+      "mark": "A"
+    },
+    {
+      "booklet": 1,
+      "question": 45,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 1,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 2,
+      "mark": "C"
+    },
+    {
+      "booklet": 2,
+      "question": 3,
+      "mark": "D"
+    },
+    {
+      "booklet": 2,
+      "question": 4,
+      "mark": "A"
+    },
+    {
+      "booklet": 2,
+      "question": 5,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 6,
+      "mark": "A"
+    },
+    {
+      "booklet": 2,
+      "question": 7,
+      "mark": "D"
+    },
+    {
+      "booklet": 2,
+      "question": 8,
+      "mark": "A"
+    },
+    {
+      "booklet": 2,
+      "question": 9,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 10,
+      "mark": "C"
+    },
+    {
+      "booklet": 2,
+      "question": 11,
+      "mark": "D"
+    },
+    {
+      "booklet": 2,
+      "question": 12,
+      "mark": "double"
+    },
+    {
+      "booklet": 2,
+      "question": 13,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 14,
+      "mark": "C"
+    },
+    {
+      "booklet": 2,
+      "question": 15,
+      "mark": "D"
+    },
+    {
+      "booklet": 2,
+      "question": 16,
+      "mark": "A"
+    },
+    {
+      "booklet": 2,
+      "question": 17,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 18,
+      "mark": "C"
+    },
+    {
+      "booklet": 2,
+      "question": 19,
+      "mark": "D"
+    },
+    {
+      "booklet": 2,
+      "question": 20,
+      "mark": "A"
+    },
+    {
+      "booklet": 2,
+      "question": 21,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 22,
+      "mark": "C"
+    },
+    {
+      "booklet": 2,
+      "question": 23,
+      "mark": "D"
+    },
+    {
+      "booklet": 2,
+      "question": 24,
+      "mark": "A"
+    },
+    {
+      "booklet": 2,
+      "question": 25,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 26,
+      "mark": "C"
+    },
+    {
+      "booklet": 2,
+      "question": 27,
+      "mark": "D"
+    },
+    {
+      "booklet": 2,
+      "question": 28,
+      "mark": "blank"
+    },
+    {
+      "booklet": 2,
+      "question": 29,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 30,
+      "mark": "C"
+    },
+    {
+      "booklet": 2,
+      "question": 31,
+      "mark": "D"
+    },
+    {
+      "booklet": 2,
+      "question": 32,
+      "mark": "A"
+    },
+    {
+      "booklet": 2,
+      "question": 33,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 34,
+      "mark": "C"
+    },
+    {
+      "booklet": 2,
+      "question": 35,
+      "mark": "erasure"
+    },
+    {
+      "booklet": 2,
+      "question": 36,
+      "mark": "A"
+    },
+    {
+      "booklet": 2,
+      "question": 37,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 38,
+      "mark": "C"
+    },
+    {
+      "booklet": 2,
+      "question": 39,
+      "mark": "D"
+    },
+    {
+      "booklet": 2,
+      "question": 40,
+      "mark": "A"
+    },
+    {
+      "booklet": 2,
+      "question": 41,
+      "mark": "B"
+    },
+    {
+      "booklet": 2,
+      "question": 42,
+      "mark": "C"
+    },
+    {
+      "booklet": 2,
+      "question": 43,
+      "mark": "D"
+    },
+    {
+      "booklet": 2,
+      "question": 44,
+      "mark": "A"
+    },
+    {
+      "booklet": 2,
+      "question": 45,
+      "mark": "B"
+    }
+  ]
+}

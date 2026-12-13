@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 /** Inert, additive291 catalog SQL. Historical catalogs remain exact when291 is
  * absent; an installed extension must match every fixed capability below.
  * This prepares source checks and grants no native execution authority. */
@@ -27,9 +30,18 @@ export function teacherAuthoringImageTriggerRowsSql(tables: readonly string[], i
 }
 
 /** Nested PL/pgSQL block usable inside the existing exact catalog probes. */
-export function teacherAuthoringImagesCatalogSql() {
+export function teacherAuthoringImagesCatalogSql(repository: string) {
+  const paperScans = existsSync(resolve(repository, 'supabase/migrations/340_paper_scan_intake.sql'))
+  const livenessDigest = paperScans ? '032bcd880cd968aa512f633c7d90ff79' : TEACHER_AUTHORING_IMAGE_ROUTINE_MD5.managed_storage_object_is_referenced
+  const scanPrivileges = paperScans ? `
+   or not pg_catalog.has_function_privilege('service_role',authoring_proc.oid,'EXECUTE')
+   or exists(select 1 from pg_catalog.aclexplode(coalesce(authoring_proc.proacl,pg_catalog.acldefault('f',authoring_proc.proowner))) acl
+     where acl.privilege_type='EXECUTE' and acl.grantee<>authoring_proc.proowner
+       and (acl.grantee<>'service_role'::regrole or acl.is_grantable))` : ''
   const pairs = TEACHER_AUTHORING_IMAGE_TRIGGER_PAIRS.map(([table, trigger]) => `(${q(table)},${q(trigger)})`).join(',')
   return `declare authoring_proc pg_catalog.pg_proc;authoring_table pg_catalog.pg_class;begin
+ if (pg_catalog.to_regclass('private.paper_scan_batches') is not null) is distinct from ${paperScans}
+   or (${paperScans} and ${ledger} is null) then raise exception 'Scan liveness migration profile differs';end if;
  if ${ledger} is null then
    if pg_catalog.to_regprocedure('public.sync_teacher_authoring_image_references()') is not null
      or pg_catalog.to_regprocedure('public.queue_removed_teacher_authoring_image()') is not null
@@ -77,11 +89,11 @@ export function teacherAuthoringImagesCatalogSql() {
    or exists(select 1 from pg_catalog.aclexplode(coalesce(authoring_proc.proacl,pg_catalog.acldefault('f',authoring_proc.proowner))) a where a.grantee<>authoring_proc.proowner)
  then raise exception 'Authoring291 trigger routine capability differs';end if;`).join('')}
  select authoring_catalog_proc.* into strict authoring_proc from pg_catalog.pg_proc authoring_catalog_proc where authoring_catalog_proc.oid='public.managed_storage_object_is_referenced(uuid)'::regprocedure;
- if authoring_proc.pronargs<>1 or authoring_proc.prorettype<>'boolean'::regtype or authoring_proc.prosecdef
+ if authoring_proc.pronargs<>1 or authoring_proc.prorettype<>'boolean'::regtype or authoring_proc.prosecdef is distinct from ${paperScans}
    or authoring_proc.provolatile<>'s' or authoring_proc.prolang<>(select oid from pg_catalog.pg_language where lanname='sql')
    or pg_catalog.pg_get_userbyid(authoring_proc.proowner)<>'postgres'
    or authoring_proc.proconfig is distinct from array['search_path=""']::text[]
-   or pg_catalog.md5(authoring_proc.prosrc)<>${q(TEACHER_AUTHORING_IMAGE_ROUTINE_MD5.managed_storage_object_is_referenced)}
+   or pg_catalog.md5(authoring_proc.prosrc)<>${q(livenessDigest)}${scanPrivileges}
  then raise exception 'Authoring291 liveness routine differs';end if;
  if exists(select 1 from (values ${pairs}) e(table_name,trigger_name)
    left join pg_catalog.pg_class c on c.relname=e.table_name and c.relnamespace='public'::regnamespace
