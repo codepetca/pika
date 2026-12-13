@@ -54861,3 +54861,8 @@ Merged main into the notification query branch, shared the RPC deadline with its
 ## 2026-11-25 — Roll out parallel light browser checks
 
 The ordinary hosted UI path can require both light-mode shards under the same Browser Experience Matrix job and PR Gate. Each required job contributes a completion receipt tied to the tested merge, run, and mode. The rollout switch starts off, can select a single reviewed head for shadow or required checks, and supports rollback to serial. Local CI retains serial coverage. The rollout PR records the hosted comparison and failure controls.
+
+<!-- pika-session-log-archive-batch:8b7d7c8dca7a178d805a3ad20ee49ded320f33174a86629fc00b53bc442d6827 -->
+## 2026-11-25 — Student Classwork and Tests posting order
+
+Student Classwork lists assignments, materials and surveys by newest posting or opening time. Student Tests follow newest publication day across statuses. Older undated records use creation dates, and ties keep their prior order. The student list tests cover mixed Classwork and Tests statuses. Teacher ordering, calendar placement and availability keep their existing contracts.

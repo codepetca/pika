@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-25 — Student Classwork and Tests posting order
-
-Student Classwork lists assignments, materials and surveys by newest posting or opening time. Student Tests follow newest publication day across statuses. Older undated records use creation dates, and ties keep their prior order. The student list tests cover mixed Classwork and Tests statuses. Teacher ordering, calendar placement and availability keep their existing contracts.
-
 ## 2026-11-25 — Started Test title corrections and editor dismissal
 
 Restore atomic title editing after Start with migration 332. Preserve the existing question, grading, reference and results restrictions. The split teacher editor places feedback beside the affected controls. Close discards rejected input and keeps acknowledged saves. Playwright verified rename, invalid Markdown, close and reopen on desktop/mobile in light/dark. Rebased over the student notification counts migration 331 with identical title-fix SQL.
@@ -186,3 +182,7 @@ Added a teacher-confirmed import that binds each booklet to its student and issu
 ## 2026-12-12 — Paper Test roster corrections, Unsubmit and scan transfer
 
 Extended the teacher’s scan review so an unimported booklet can be reassigned even after an exact roster match. Imported paper attempts retain marks and feedback during single and mixed Unsubmit requests. Migrations 343 and 344 protect that transition and store a compact page index on each private scan batch. Import and authorized scan delivery read the selected image ranges from the original PDF, with a lazy index for earlier batches. Teacher review links can read a single page. Migration 345 preserves immutable decisions for previously imported students who leave the roster so other booklets can still be resolved. Previously confirmed scans that require the historical pixel renderer retain that delivery path. The changes are verified on the disposable paper stack and collected in PR 1906 for main.
+
+## 2026-12-12 — Paper Tests production release
+
+[Promotion #1908](https://github.com/codepetca/pika/pull/1908) deployed Paper Tests at production commit `cace0aa84233bc1891351f7339d19714e201ee2d`. The [database rollout](https://github.com/codepetca/pika/actions/runs/49048572709) applied and verified migrations 339–345. Read-only checks confirmed the private PDF bucket, three protected tables, five service-only RPCs, the page index, the paper Unsubmit guard and the receipt-backed roster guard. [Release CI](https://github.com/codepetca/pika/actions/runs/49047795729) passed on the second attempt. The production domain served the expected Vercel deployment, exposed the print POST endpoint and returned private, uncached 401 responses for signed-out access to scan intake and individual teacher and student scans. Print-to-Return with synthetic students was verified locally. Physical copier validation remains pending.
