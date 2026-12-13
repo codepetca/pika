@@ -131,7 +131,7 @@ describe('useAssignmentRepoLight',()=>{
     original.unmount()
     reopened = true
     render(<Harness savedDraft={draft} />)
-    await screen.findByText('ready')
+    await waitFor(()=>expect(screen.getByText('Analyze')).toBeEnabled())
     fireEvent.click(screen.getByText('Analyze'))
     await screen.findByText('Summary already in the private comment draft.')
     expect(draft).toBe(`Teacher note.\n\n${summary.text}`)
@@ -180,7 +180,7 @@ describe('useAssignmentRepoLight',()=>{
     vi.stubGlobal('fetch',request)
     const accept = vi.fn()
     render(<Harness savedDraft="Teacher note." accept={accept} />)
-    await screen.findByText('completed')
+    await waitFor(()=>expect(screen.getByText('Analyze')).toBeEnabled())
     expect(request.mock.calls.every(([url,options])=>
       (url.endsWith('/runs') || url.endsWith(reportPath)) && options?.method !== 'POST')).toBe(true)
     fireEvent.click(screen.getByText('Analyze'))
@@ -253,13 +253,15 @@ describe('useAssignmentRepoLight',()=>{
 
   it('drops a summary response from the formerly selected repository',async()=>{
     let release: ((value:unknown)=>void) | undefined
+    let started = false
     const fetchMock = vi.fn(async(url:string,options?:RequestInit)=>{
       if (url.endsWith(reportPath)) return new Promise(resolve=>{release = resolve})
-      return reply(url.endsWith('/runs') && options?.method !== 'POST' ? {state:'ready',source,run} : {run})
+      if (options?.method === 'POST') {started = true; return reply({run})}
+      return reply({state:'ready',source,run:started ? run : null})
     })
     vi.stubGlobal('fetch',fetchMock)
     const {rerender} = render(<Harness />)
-    await screen.findByText('completed')
+    await waitFor(()=>expect(screen.getByText('Analyze')).toBeEnabled())
     fireEvent.click(screen.getByText('Analyze'))
     await waitFor(()=>expect(release).toBeTypeOf('function'))
     rerender(<Harness selectedRequirementId="55555555-5555-4555-8555-555555555555" />)
@@ -270,16 +272,22 @@ describe('useAssignmentRepoLight',()=>{
 
   it('starts a new analysis when a saved report was already imported and the draft was edited', async()=>{
     const replacement = {...run,id:'11111111-1111-4111-8111-111111111112',status:'failed',reportAvailable:false,canImport:false}
+    let release!: (value:ReturnType<typeof reply>) => void
+    const pendingReport = new Promise<ReturnType<typeof reply>>(resolve => { release = resolve })
     const request = vi.fn(async(url:string,options?:RequestInit) => {
-      if (url.endsWith(reportPath)) return summaryReport(true)
+      if (url.endsWith(reportPath)) return pendingReport
       return options?.method === 'POST' ? reply({run:replacement}) : reply({state:'ready',source,run})
     })
     vi.stubGlobal('fetch',request)
     render(<Harness savedDraft="Teacher edited the summary." />)
     await screen.findByText('completed')
-    await waitFor(()=>expect(request.mock.calls.some(([url])=>url.endsWith(reportPath))).toBe(true))
-    await act(async()=>{})
-    fireEvent.click(screen.getByText('Analyze'))
+    const analyze = screen.getByText('Analyze')
+    expect(analyze).toBeDisabled()
+    fireEvent.click(analyze)
+    expect(request.mock.calls.some(([,options])=>options?.method === 'POST')).toBe(false)
+    await act(async()=>release(summaryReport(true)))
+    expect(analyze).toBeEnabled()
+    fireEvent.click(analyze)
     await screen.findByText('failed')
     expect(request.mock.calls.filter(([,options])=>options?.method === 'POST').map(([url])=>url.split('/').at(-1))).toEqual(['runs'])
   })

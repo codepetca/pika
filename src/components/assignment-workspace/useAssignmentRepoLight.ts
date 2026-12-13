@@ -56,8 +56,10 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
   const generated = useMemo(() => report ? repoLightCommentSummary(report, assignmentTitle) : null, [report,assignmentTitle])
   const chosen = current.context?.source.repositoryChoices.some(choice => choice.requirementId === selectedRequirementId)
   const resolved = current.context?.source.available || (current.context?.source.notice === 'repolight_requirement_required' && chosen)
+  const canResumeSummary = Boolean(run?.canImport && reportRunId && draftAvailable && (!outcome || outcome.retry))
+  const checkingSavedSummary = canResumeSummary && !savedReport && !pendingDraft && !current.error && !admission.current
   const canAnalyze = Boolean(active && !paused && !current.busy && !current.checking && current.context?.state === 'ready' &&
-    resolved && (!pendingDraft || current.error))
+    resolved && !checkingSavedSummary && (!pendingDraft || current.error))
   const base = `/api/teacher/assignments/${assignmentId}/students/${studentId}/repolight/runs`
   const update = useCallback((value: Partial<RecordState>) => {
     setRecord(previous => ({...(previous.owner === owner ? previous : {owner,targetOwner,context:null,busy:false,checking:false,error:''}),...value,owner,targetOwner}))
@@ -125,8 +127,8 @@ export function useAssignmentRepoLight({classroomId,assignmentId,assignmentTitle
       setRefresh(value => value + 1)
       return
     }
-    if (!admission.current && !current.error && run && reportRunId && run.canImport && draftAvailable &&
-        (!outcome || outcome.retry) && !report?.alreadyImported && (!report || generated?.summary)) {
+    if (!admission.current && !current.error && run && canResumeSummary && !report?.alreadyImported &&
+        (savedReport?.error || generated?.summary)) {
       if (savedReport?.error) setReportRetry(value => value + 1)
       update({draftNotice:undefined,draftOutcome:undefined})
       setDraftRequest({owner,runId:run.id})
