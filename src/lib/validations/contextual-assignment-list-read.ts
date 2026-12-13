@@ -86,3 +86,25 @@ function envelope<T extends z.ZodType>(data: T) {
 }
 export const contextualAssignmentListClassroomEnvelopeSchema = envelope(contextualAssignmentListClassroomSchema)
 export const contextualAssignmentListPayloadEnvelopeSchema = envelope(contextualAssignmentListPayloadSchema)
+
+const assignmentListCount = z.number().int().min(0).max(ASSIGNMENT_LIST_COLLECTION_LIMIT)
+export const assignmentListOwnerSummaryEnvelopeSchema = envelope(z.object({
+  classroom_id: uuid,
+  teacher_id: uuid,
+  total_students: assignmentListCount,
+  assignments: z.array(z.object({
+    id: uuid, updated_at: timestamp, due_at: timestamp,
+    submitted: assignmentListCount, late: assignmentListCount,
+    requirement_count: assignmentListCount,
+    requirements: z.array(contextualAssignmentListRequirementSchema).max(ASSIGNMENT_LIST_COLLECTION_LIMIT),
+  }).strict()).min(1).max(ASSIGNMENT_LIST_BATCH_SIZE),
+}).strict())
+
+export const missingAssignmentListOwnerSummarySchema = z.object({
+  status: z.literal(404),
+  data: z.null(),
+  error: z.object({
+    code: z.literal('PGRST202'),
+    message: z.string().regex(/\bpublic\.get_assignment_list_summary_for_owner_v1\s*\(/),
+  }),
+})

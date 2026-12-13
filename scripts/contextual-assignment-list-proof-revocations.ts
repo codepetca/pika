@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createClient } from '@supabase/supabase-js'
 import { readContextualAssignmentList } from '../src/lib/server/contextual-assignment-list-read'
 import { ApiError } from '../src/lib/api-error'
-import { containedAssignmentListProofFetch, validateAssignmentListProofTarget } from './check-contextual-assignment-list-reads'
+import { isAssignmentListProofSummary, containedAssignmentListProofFetch, validateAssignmentListProofTarget } from './check-contextual-assignment-list-reads'
 import type { AssignmentListProofFixture } from './contextual-assignment-list-proof-fixture'
 import type { Database } from '../src/types/database'
 
@@ -106,6 +106,7 @@ export async function observeAssignmentListRevocation(input: {
     fetch: async (request, init) => {
       readSignal = init?.signal ?? (request instanceof Request ? request.signal : undefined)
       const url = new URL(request instanceof Request ? request.url : String(request)); const select = url.searchParams.get('select') ?? ''
+      if (isAssignmentListProofSummary(url, init, { ...plan, assignmentIds: all })) return safeFetch(request, init)
       assert.equal(url.pathname, '/rest/v1/classrooms'); assert.equal(url.searchParams.get('id'), `eq.${plan.classroomId}`)
       const list = select.includes('assignments:') && select.includes('instructions_markdown')
       const cursor = url.searchParams.getAll('assignments.id').find(v => v.startsWith('gt.'))?.slice(3)

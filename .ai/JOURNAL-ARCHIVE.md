@@ -54888,3 +54888,8 @@ Recorded standing authority for verified, owned disposable local migration repla
 ## 2026-11-28 — Student Classwork document reads
 
 Student Classwork consumes all actor-scoped documents in each assignment batch using the one-document-per-student constraint. A fixture with 50 returned assignments uses three queries for document details, grades, and feedback. Teacher pagination and the final authorization check remain in place.
+
+<!-- pika-session-log-archive-batch:5ea350d35a8dc2874ba5a8b973395e3cfae5f8a73b233b788dd3995e68f9c258 -->
+## 2026-11-28 — Session lookup resilience
+
+The session watcher can recover from a transient session lookup failure without redirecting a signed-in user. The session endpoint returns private, uncached 503 for lookup failures and 401 for invalid sessions. The 221-test auth regression run passed.
