@@ -14,9 +14,9 @@ import {
   boundedAssignmentListJson, contextualAssignmentListIdentitySchema, contextualAssignmentListClassroomEnvelopeSchema,
   contextualAssignmentListPayloadEnvelopeSchema, contextualAssignmentListAssignmentSchema, contextualAssignmentListRequirementSchema,
   contextualAssignmentListStatsDocSchema, contextualAssignmentListMemberDocSchema, contextualAssignmentListReturnedGradeSchema,
-  contextualAssignmentListReleasedFeedbackSchema,
+  contextualAssignmentListReleasedFeedbackSchema, assignmentListOwnerSummaryEnvelopeSchema, missingAssignmentListOwnerSummarySchema,
 } from '@/lib/validations/contextual-assignment-list-read'
-import type { Assignment, AssignmentDoc, AuthenticatedUser } from '@/types'
+import type { Assignment, AssignmentDoc, AssignmentStats, AuthenticatedUser } from '@/types'
 
 type Client = ReturnType<typeof getServiceRoleClient>
 type Payload = NonNullable<z.infer<typeof contextualAssignmentListPayloadEnvelopeSchema>['data']>
@@ -119,6 +119,8 @@ export async function readContextualAssignmentList(input: {
       }
     }
     async function finish(rows: Array<Record<string, unknown>>) {
+      rows.sort((a, b) => member ? Date.parse(String(a.due_at)) - Date.parse(String(b.due_at)) || String(a.id).localeCompare(String(b.id))
+        : Number(a.position) - Number(b.position) || Date.parse(String(a.due_at)) - Date.parse(String(b.due_at)) || String(a.id).localeCompare(String(b.id)))
       const projected = !member && input.includeReleaseSchedule
         ? await projectAssignmentReleaseStates(input.supabase, actorId, classroomId, rows, { signal: controller.signal, execute })
         : rows
@@ -127,10 +129,50 @@ export async function readContextualAssignmentList(input: {
       checkDeadline()
       return { assignments: projected }
     }
-    if (!member && input.ownerSummary) {
-      assignments.sort((a, b) => a.position - b.position || Date.parse(a.due_at) - Date.parse(b.due_at) || a.id.localeCompare(b.id))
-      return await finish(assignments)
+    if (!member && input.ownerSummary) return await finish(assignments)
+    const batches = Array.from({ length: Math.ceil(assignments.length / ASSIGNMENT_LIST_BATCH_SIZE) }, (_, n) => assignments.slice(n * ASSIGNMENT_LIST_BATCH_SIZE, (n + 1) * ASSIGNMENT_LIST_BATCH_SIZE))
+    const result: Array<Record<string, unknown>> = []
+    function appendOwnerRow(assignment: ListAssignment, requirements: z.infer<typeof contextualAssignmentListRequirementSchema>[], stats: AssignmentStats) {
+      result.push({
+        ...assignment, instructions_markdown: getAssignmentInstructionsMarkdown(assignment).markdown,
+        submission_requirements: requirements.sort((x, y) => x.position - y.position || Date.parse(x.created_at) - Date.parse(y.created_at) || x.id.localeCompare(y.id)),
+        stats,
+      })
     }
+    // A missing function on the first request is the only pre-347 compatibility
+    // window. Never mix projections or replay a denied, failed or partial read.
+    async function readOwnerBatches() {
+      const requirementIds = new Set<string>()
+      let rosterSize: number | undefined
+      for (const batch of batches) {
+        const response = await execute(() => input.supabase.rpc('get_assignment_list_summary_for_owner_v1', {
+          p_actor_id: actorId, p_classroom_id: classroomId, p_assignment_ids: batch.map(a => a.id),
+        }).abortSignal(controller.signal))
+        if (rosterSize === undefined && missingAssignmentListOwnerSummarySchema.safeParse(response).success) return false
+        const parsed = assignmentListOwnerSummaryEnvelopeSchema.safeParse(response)
+        if (!parsed.success) throw unavailable()
+        const row = parsed.data.data
+        if (row === null) throw new ApiError(403, 'Forbidden')
+        if (row.classroom_id !== classroomId || row.teacher_id !== actorId || row.assignments.length !== batch.length
+          || (rosterSize !== undefined && rosterSize !== row.total_students)) throw unavailable()
+        rosterSize = row.total_students
+        // Both statements order by UUID and serialize timestamps through the
+        // same PostgREST connection settings. Preserve sub-millisecond changes.
+        for (const [index, summary] of row.assignments.entries()) {
+          const assignment = batch[index]
+          if (summary.id !== assignment.id || summary.updated_at !== assignment.updated_at || summary.due_at !== assignment.due_at
+            || summary.submitted > rosterSize || summary.late > rosterSize || summary.requirement_count !== summary.requirements.length) throw unavailable()
+          for (const requirement of summary.requirements) {
+            if (requirement.assignment_id !== assignment.id || requirementIds.has(requirement.id)) throw unavailable()
+            requirementIds.add(requirement.id)
+          }
+          appendOwnerRow(assignment, summary.requirements, { total_students: rosterSize, submitted: summary.submitted, late: summary.late })
+        }
+      }
+      return true
+    }
+    if (!member && await readOwnerBatches()) return await finish(result)
+
     let totalStudents = 0
     if (!member) {
       const seen = new Set<string>(); let cursor: string | undefined
@@ -147,7 +189,6 @@ export async function readContextualAssignmentList(input: {
         }
       }
     }
-    const batches = Array.from({ length: Math.ceil(assignments.length / ASSIGNMENT_LIST_BATCH_SIZE) }, (_, n) => assignments.slice(n * ASSIGNMENT_LIST_BATCH_SIZE, (n + 1) * ASSIGNMENT_LIST_BATCH_SIZE))
     async function collection<T extends z.ZodType<{ id: string; assignment_id: string }>>(
       batch: ListAssignment[], kind: 'docs' | 'requirements', fields: string, schema: T, projection: 'stats' | 'member' | 'grades' | 'feedback' | 'requirements',
     ): Promise<Map<string, z.infer<T>[]>> {
@@ -217,14 +258,11 @@ export async function readContextualAssignmentList(input: {
         cursor = next
       }
     }
-    const result: Array<Record<string, unknown>> = []
     for (const batch of batches) {
       if (!member) {
         const stats = await collection(batch, 'docs', statsFields, contextualAssignmentListStatsDocSchema, 'stats')
         const requirements = await collection(batch, 'requirements', requirementFields, contextualAssignmentListRequirementSchema, 'requirements')
-        for (const a of batch) result.push({ ...a, instructions_markdown: getAssignmentInstructionsMarkdown(a).markdown,
-          submission_requirements: requirements.get(a.id)!.sort((x, y) => x.position - y.position || Date.parse(x.created_at) - Date.parse(y.created_at) || x.id.localeCompare(y.id)),
-          stats: calculateAssignmentStats(a.due_at, stats.get(a.id)!, totalStudents) })
+        for (const a of batch) appendOwnerRow(a, requirements.get(a.id)!, calculateAssignmentStats(a.due_at, stats.get(a.id)!, totalStudents))
       } else {
         const docs = await collection(batch, 'docs', memberFields, contextualAssignmentListMemberDocSchema, 'member')
         const returned = batch.filter(a => docs.get(a.id)!.some(d => d.returned_at !== null))
@@ -249,8 +287,6 @@ export async function readContextualAssignmentList(input: {
         }
       }
     }
-    result.sort((a, b) => member ? Date.parse(String(a.due_at)) - Date.parse(String(b.due_at)) || String(a.id).localeCompare(String(b.id))
-      : Number(a.position) - Number(b.position) || Date.parse(String(a.due_at)) - Date.parse(String(b.due_at)) || String(a.id).localeCompare(String(b.id)))
     return await finish(result)
   } catch (error) { if (error instanceof ApiError) throw error; throw unavailable() }
   finally { clearTimeout(timer) }

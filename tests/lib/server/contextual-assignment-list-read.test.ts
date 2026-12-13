@@ -21,18 +21,28 @@ const doc = (n: number, member = false) => ({ id: id(n + 40000), assignment_id: 
     feedback_returned_at: null, github_username: null, repo_url: null, save_sequence: null, save_session_id: null } :
     { participant: { id: id(n + 50000), enrollment: [{ classroom_id: classroomId, student_id: id(n + 50000) }] } }) })
 
-function fixture(options: { member?: boolean; archived?: string | null; feature?: unknown; assignments?: unknown[]; requirements?: unknown[]; docs?: unknown[]; grades?: unknown[]; feedback?: unknown[];
+const summaryPath = '/rest/v1/rpc/get_assignment_list_summary_for_owner_v1'
+const missingFunction = { code: 'PGRST202', message: 'Could not find the function public.get_assignment_list_summary_for_owner_v1(p_actor_id, p_assignment_ids, p_classroom_id) in the schema cache' }
+const summaryRow = (assignmentId: string) => ({ id: assignmentId, updated_at: stamp, due_at: stamp, submitted: 0, late: 0, requirements: [], requirement_count: 0 })
+const summary = (ids: string[]) => ({ classroom_id: classroomId, teacher_id: actorId, total_students: 1, assignments: ids.map(summaryRow) })
+
+function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[]) => Response; member?: boolean; archived?: string | null; feature?: unknown; assignments?: unknown[]; requirements?: unknown[]; docs?: unknown[]; grades?: unknown[]; feedback?: unknown[];
   intercept?: (row: unknown, url: URL, index: number) => unknown } = {}) {
   const urls: URL[] = []
   const root = { id: classroomId, teacher_id: options.member ? otherId : actorId, archived_at: options.archived ?? null }
   const membership = [{ classroom_id: classroomId, student_id: actorId }]
   const assignments = options.assignments ?? [assignment(1)]
-  const fetcher = vi.fn(async (request: RequestInfo | URL) => {
+  const fetcher = vi.fn(async (request: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(request)); urls.push(url)
     const select = url.searchParams.get('select') ?? ''
     const after = (key: string) => url.searchParams.getAll(key).find(value => value.startsWith('gt.'))?.slice(3) ?? ''
     let row: unknown
-    if (select === 'id,teacher_id,archived_at') row = root
+    if (url.pathname === summaryPath) {
+      const ids = JSON.parse(String(init?.body)).p_assignment_ids as string[]
+      if (options.oldSchema) return Response.json(missingFunction, { status: 404 })
+      if (options.summaryResponse) return options.summaryResponse(ids)
+      row = summary(ids)
+    } else if (select === 'id,teacher_id,archived_at') row = root
     else {
       const base = { ...root, feature_visibility: options.feature ?? {}, ...(options.member ? { membership } : {}) }
       if (!select.includes('assignments:')) {
@@ -58,6 +68,10 @@ describe('current assignment list statements using the installed SDK offline', (
     const result = await f.read()
     expect(result.assignments).toHaveLength(1)
     for (const url of f.urls.slice(1)) {
+      if (url.pathname === summaryPath) {
+        expect(member).toBe(false)
+        continue
+      }
       expect(url.searchParams.get('teacher_id')).toBe(`${member ? 'neq' : 'eq'}.${actorId}`)
       expect(url.searchParams.get('id')).toBe(`eq.${classroomId}`)
       expect(url.searchParams.get('select')).not.toContain('*')
@@ -80,13 +94,83 @@ describe('current assignment list statements using the installed SDK offline', (
     expect(result.assignments.map((row) => row.id)).toEqual([id(2), id(1)])
     expect(result.assignments[0]).not.toHaveProperty('stats')
     expect(result.assignments[0]).not.toHaveProperty('submission_requirements')
+    expect(f.urls.some(url => url.pathname === summaryPath)).toBe(false)
     expect(f.urls.some((url) => /enrollments:|docs:|requirements:/.test(url.searchParams.get('select') ?? ''))).toBe(false)
     expect(f.urls.at(-1)?.searchParams.get('teacher_id')).toBe(`eq.${actorId}`)
   })
 
-  it('fully paginates >1000 assignments, enrollments, docs and requirements', async () => {
-    const f = fixture({ assignments: Array.from({ length: 1001 }, (_, n) => assignment(n + 1)), docs: Array.from({ length: 1001 }, (_, n) => doc(n + 1)), requirements: Array.from({ length: 1001 }, (_, n) => requirement(n + 1)) })
+  it('uses one scoped request per 50 parents and matches the old public result including ordered requirements', async () => {
+    const assignments = Array.from({ length: 51 }, (_, i) => assignment(i + 1))
+    const requirements = [requirement(1), requirement(2)]
+    const original = fixture({ oldSchema: true, assignments, requirements, docs: [doc(1)] })
+    const f = fixture({ assignments, summaryResponse: ids => Response.json({
+      ...summary(ids), assignments: ids.map(key => key === id(1)
+        ? { ...summaryRow(key), submitted: 1, requirements: [...requirements].reverse(), requirement_count: 2 }
+        : summaryRow(key)),
+    }) })
+    expect(await f.read()).toStrictEqual(await original.read())
+    const calls = f.fetcher.mock.calls.filter(([request]) => new URL(String(request)).pathname === summaryPath)
+    expect(calls).toHaveLength(2)
+    for (const [index, [, init]] of calls.entries()) {
+      expect(init?.method).toBe('POST')
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      expect(JSON.parse(String(init?.body))).toEqual({
+        p_actor_id: actorId, p_classroom_id: classroomId, p_assignment_ids: assignments.slice(index * 50, index * 50 + 50).map(a => a.id),
+      })
+    }
+    expect(f.urls.some(url => /enrollments:|docs:|requirements:/.test(url.searchParams.get('select') ?? ''))).toBe(false)
+    expect(f.urls.at(-1)?.searchParams.get('teacher_id')).toBe(`eq.${actorId}`)
+  })
+  it('returns an empty list with a final owner check and no child reads', async () => {
+    const f = fixture({ assignments: [] })
+    expect(await f.read()).toEqual({ assignments: [] })
+    expect(f.urls).toHaveLength(4)
+    expect(f.urls.at(-1)?.searchParams.get('teacher_id')).toBe(`eq.${actorId}`)
+  })
+  it.each([
+    { teacher_id: otherId }, { classroom_id: otherId }, { total_students: -1 }, { total_students: 10001 },
+    { assignments: [] }, { assignments: [summaryRow(otherId)] }, { assignments: [summaryRow(id(1)), summaryRow(id(1))] },
+    { docs: [] },
+  ])('fails closed for wrong owner, classroom, batch or roster %#', async patch => {
+    const f = fixture({ summaryResponse: ids => Response.json({ ...summary(ids), ...patch }) })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+    expect(f.urls.at(-1)?.pathname).toBe(summaryPath)
+  })
+  it.each([
+    { updated_at: '2026-10-01T12:00:00.000001Z' }, { due_at: '2026-10-02T12:00:00Z' },
+    { submitted: 2 }, { late: 2 }, { submitted: 0.1 }, { late: -1 }, { student_id: otherId },
+    { requirement_count: 1 }, { requirements: null },
+    { requirement_count: 1, requirements: [{ ...requirement(1), assignment_id: otherId }] },
+    { requirement_count: 2, requirements: [requirement(1), requirement(1)] },
+    { requirement_count: 1, requirements: [{ ...requirement(1), content: 'private' }] },
+  ])('rejects changed parent, impossible counts or incomplete or widened requirements %#', async patch => {
+    const f = fixture({ summaryResponse: ids => Response.json({ ...summary(ids), assignments: [{ ...summaryRow(id(1)), ...patch }] }) })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+    expect(f.urls.at(-1)?.pathname).toBe(summaryPath)
+  })
+  it.each(['missing', 'roster change'])('discards earlier batches on a later %s', async failure => {
+    const assignments = Array.from({ length: 51 }, (_, i) => assignment(i + 1))
+    const f = fixture({ assignments, summaryResponse: ids => {
+      if (ids.length === 50) return Response.json(summary(ids))
+      return failure === 'missing' ? Response.json(missingFunction, { status: 404 }) : Response.json({ ...summary(ids), total_students: 2 })
+    } })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+    expect(f.urls.at(-1)?.pathname).toBe(summaryPath)
+  })
+  it.each([
+    { code: '42501', message: 'denied' }, { code: '57014', message: 'timeout' },
+    { code: 'PGRST202', message: 'Missing public.another_function()' },
+    { code: '42883', message: missingFunction.message },
+  ])('does not fall back on ambiguous, unrelated or denied errors %#', async error => {
+    const f = fixture({ summaryResponse: () => Response.json(error, { status: 404 }) })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+    expect(f.urls.at(-1)?.pathname).toBe(summaryPath)
+  })
+
+  it('on an old schema fully paginates >1000 assignments, enrollments, docs and requirements', async () => {
+    const f = fixture({ oldSchema: true, assignments: Array.from({ length: 1001 }, (_, n) => assignment(n + 1)), docs: Array.from({ length: 1001 }, (_, n) => doc(n + 1)), requirements: Array.from({ length: 1001 }, (_, n) => requirement(n + 1)) })
     const result = await f.read()
+    expect(f.urls.filter(url => url.pathname === summaryPath)).toHaveLength(1)
     expect(result.assignments).toHaveLength(1001)
     expect(result.assignments[0]).toMatchObject({ stats: { total_students: 1001, submitted: 1001 }, submission_requirements: expect.any(Array) })
     expect((result.assignments[0] as any).submission_requirements).toHaveLength(1001)
@@ -130,7 +214,7 @@ describe('current assignment list statements using the installed SDK offline', (
     await expect(fixture({ member: true, assignments: [{ ...assignment(1), ...patch }] }).read()).rejects.toMatchObject({ statusCode: 503 })
   })
   it('rejects noncurrent student stats before using the payload', async () => {
-    await expect(fixture({ docs: [{ ...doc(1), participant: { id: id(50001), enrollment: [{ classroom_id: otherId, student_id: id(50001) }] } }] }).read()).rejects.toMatchObject({ statusCode: 503 })
+    await expect(fixture({ oldSchema: true, docs: [{ ...doc(1), participant: { id: id(50001), enrollment: [{ classroom_id: otherId, student_id: id(50001) }] } }] }).read()).rejects.toMatchObject({ statusCode: 503 })
   })
   it('never invokes schedule projection for a member even if opted in', async () => {
     const f = fixture({ member: true })
@@ -150,14 +234,15 @@ describe('current assignment list statements using the installed SDK offline', (
         reached(); await releaseRpc
         return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
       }
-      return baseFetch(request)
+      return baseFetch(request, init)
     })
     const pending = readContextualAssignmentList({ supabase: f.supabase, actorId, classroomId, permission: 'owner', includeReleaseSchedule: true })
     await rpcReached
     transferred = true; resume()
     await expect(pending).rejects.toMatchObject({ statusCode: 403 })
   })
-  it.each(['stalled', 'oversized'])('bounds an owner schedule lookup after the base list: %s', async mode => {
+  it.each([summaryPath, '/rest/v1/rpc/get_assignment_release_states_for_owner_v1'].flatMap(path =>
+    ['stalled', 'oversized'].map(mode => ({ path, mode }))))('bounds $mode owner requests to $path', async ({ path, mode }) => {
     vi.useFakeTimers()
     try {
       const f = fixture({ assignments: [{ ...assignment(1), is_draft: true }] })
@@ -166,12 +251,12 @@ describe('current assignment list statements using the installed SDK offline', (
       const rpcReached = new Promise<void>(resolve => { reached = resolve })
       let signal: AbortSignal | undefined
       f.fetcher.mockImplementation(async (request: RequestInfo | URL, init?: RequestInit) => {
-        if (String(request).includes('/rpc/get_assignment_release_states_for_owner_v1')) {
+        if (new URL(String(request)).pathname === path) {
           signal = init?.signal ?? undefined; reached()
           if (mode === 'stalled') return new Promise<Response>(() => {})
           return new Response(JSON.stringify([{ junk: 'x'.repeat(9 * 1024 * 1024) }]), { status: 200 })
         }
-        return baseFetch(request)
+        return baseFetch(request, init)
       })
       const pending = readContextualAssignmentList({ supabase: f.supabase, actorId, classroomId, permission: 'owner', includeReleaseSchedule: true })
       const rejected = expect(pending).rejects.toMatchObject({ statusCode: 503 })
@@ -249,15 +334,15 @@ describe('current assignment list statements using the installed SDK offline', (
     await expect(fixture({ member: true, intercept: (row, _url, n) => n === 2 ? { ...Object(row), ...patch } : row }).read()).rejects.toMatchObject({ statusCode: 503 })
   })
   it.each([null, undefined, {}, { feedback: 'private' }])('rejects absent or malformed child collection %#', async docs => {
-    await expect(fixture({ intercept: (row, url) => url.searchParams.get('select')?.includes('docs:') ? { ...Object(row), assignments: [{ id: id(1), classroom_id: classroomId, is_draft: false, released_at: null, docs }] } : row }).read()).rejects.toMatchObject({ statusCode: 503 })
+    await expect(fixture({ oldSchema: true, intercept: (row, url) => url.searchParams.get('select')?.includes('docs:') ? { ...Object(row), assignments: [{ id: id(1), classroom_id: classroomId, is_draft: false, released_at: null, docs }] } : row }).read()).rejects.toMatchObject({ statusCode: 503 })
   })
   it('binds every requirement to its parent and excludes owner self-enrollment docs', async () => {
-    await expect(fixture({ requirements: [{ ...requirement(1), assignment_id: id(2) }], intercept: (row, url) => {
+    await expect(fixture({ oldSchema: true, requirements: [{ ...requirement(1), assignment_id: id(2) }], intercept: (row, url) => {
       if (url.searchParams.get('select')?.includes('requirements:')) return { ...Object(row), assignments: [{ id: id(1), classroom_id: classroomId, is_draft: false, released_at: null, requirements: [{ ...requirement(1), assignment_id: id(2) }] }] }
       return row
     } }).read()).rejects.toMatchObject({ statusCode: 503 })
     const bad = { ...doc(1), student_id: actorId, participant: { id: actorId, enrollment: [{ classroom_id: classroomId, student_id: actorId }] } }
-    await expect(fixture({ docs: [bad] }).read()).rejects.toMatchObject({ statusCode: 503 })
+    await expect(fixture({ oldSchema: true, docs: [bad] }).read()).rejects.toMatchObject({ statusCode: 503 })
   })
   it('rejects same-page duplicate or backward assignment identities', async () => {
     for (const rows of [[assignment(1), assignment(1)], [assignment(2), assignment(1)]]) {

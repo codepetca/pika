@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   decodeAssignmentListProofManifest, validateAssignmentListProofTarget, containedAssignmentListProofFetch,
-  assignmentListProofDiagnostic,
+  assignmentListProofDiagnostic, isAssignmentListProofSummary, assignmentListProofRequests,
 } from '../../scripts/check-contextual-assignment-list-reads'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -18,6 +18,58 @@ const manifest = () => {
 }
 
 describe('assignment-list proof contracts (no commands, database or network)', () => {
+  it('permits only the bounded owner summary for the reviewed classroom and assignment IDs', () => {
+    const url = new URL(target().API_URL + '/rest/v1/rpc/get_assignment_list_summary_for_owner_v1')
+    const scope = { permission: 'owner' as const, actorId: uuid(1), classroomId: uuid(2), assignmentIds: [uuid(3)] }
+    const body = { p_actor_id: uuid(1), p_classroom_id: uuid(2), p_assignment_ids: [uuid(3)] }
+    const init = { method: 'POST', signal: new AbortController().signal, body: JSON.stringify(body) }
+    expect(isAssignmentListProofSummary(url, init, scope)).toBe(true)
+    expect(() => isAssignmentListProofSummary(url, init, { ...scope, permission: 'member' })).toThrow()
+    expect(() => isAssignmentListProofSummary(url, { ...init, method: 'GET' }, scope)).toThrow()
+    for (const patch of [{ p_actor_id: uuid(9) }, { p_classroom_id: uuid(9) }, { p_assignment_ids: [uuid(9)] },
+      { p_assignment_ids: [uuid(3), uuid(3)] }, { p_assignment_ids: [] }, { extra: true }]) {
+      expect(() => isAssignmentListProofSummary(url, { ...init, body: JSON.stringify({ ...body, ...patch }) }, scope)).toThrow()
+    }
+  })
+  const owner = { ...decodeAssignmentListProofManifest(manifest()).cases[0], assignmentIds: Array.from({ length: 51 }, (_, n) => uuid(60 - n)) }
+  const ids = [...owner.assignmentIds].sort()
+  const signal = new AbortController().signal
+  const summaryRequest = (batch: string[]) => [target().API_URL + '/rest/v1/rpc/get_assignment_list_summary_for_owner_v1', {
+    signal, method: 'POST', body: JSON.stringify({ p_actor_id: owner.actorId, p_classroom_id: owner.classroomId, p_assignment_ids: batch }),
+  }] as const
+  const classroom = (select: string) => `${target().API_URL}/rest/v1/classrooms?id=eq.${owner.classroomId}&teacher_id=eq.${owner.actorId}&select=${select}`
+  it('requires every successful summary batch in discovery order and a terminal classroom check', async () => {
+    const proof = assignmentListProofRequests(owner, async () => Response.json({}))
+    await proof.send(classroom('id,teacher_id'), { signal })
+    expect(proof.verifyComplete).toThrow('Missing owner assignment summary batches')
+    await proof.send(...summaryRequest(ids.slice(0, 50)))
+    await proof.send(classroom('id,teacher_id'), { signal })
+    expect(proof.verifyComplete).toThrow('Missing owner assignment summary batches')
+    await proof.send(...summaryRequest(ids.slice(50)))
+    expect(proof.verifyComplete).toThrow()
+    await proof.send(classroom('id,teacher_id'), { signal })
+    expect(proof.verifyComplete).not.toThrow()
+  })
+  it('rejects missing functions, partial, reordered and repeated batches in a migrated proof', async () => {
+    const transport = vi.fn<typeof fetch>(async () => Response.json({}))
+    const proof = assignmentListProofRequests(owner, transport)
+    await expect(proof.send(...summaryRequest(ids.slice(0, 49)))).rejects.toThrow()
+    await expect(proof.send(...summaryRequest(ids.slice(1)))).rejects.toThrow()
+    expect(transport).not.toHaveBeenCalled()
+    await proof.send(...summaryRequest(ids.slice(0, 50)))
+    await expect(proof.send(...summaryRequest(ids.slice(0, 50)))).rejects.toThrow()
+    const missing = assignmentListProofRequests(owner, async () => Response.json({ code: 'PGRST202' }, { status: 404 }))
+    await expect(missing.send(...summaryRequest(ids.slice(0, 50)))).rejects.toThrow('Owner assignment summary RPC failed')
+    expect(missing.verifyComplete).toThrow('Missing owner assignment summary batches')
+  })
+  it.each(['enrollments:classroom_enrollments', 'docs:assignment_docs', 'requirements:assignment_submission_requirements'])(
+    'prevents an owner fallback read of %s before transport', async select => {
+      const transport = vi.fn<typeof fetch>()
+      const proof = assignmentListProofRequests(owner, transport)
+      await expect(proof.send(classroom(select), { signal })).rejects.toThrow('Legacy owner list read')
+      expect(transport).not.toHaveBeenCalled()
+    },
+  )
   it('accepts only the exact local target and demo service identity', () => {
     expect(validateAssignmentListProofTarget(target())).toMatchObject({ API_URL: 'http://127.0.0.1:54321' })
   })

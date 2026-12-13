@@ -2,6 +2,7 @@
  * Root-run, local-only, READ-ONLY installed-SDK/PostgREST proof source.
  * Requires a separately reviewed scoped synthetic fixture manifest; this runner
  * neither provisions fixtures nor changes relationships to manufacture races.
+ * Successful owner cases require migration 347. Runtime fallback has separate tests.
  * No execution or runtime-success claim accompanies this source-only slice.
  *
  * pnpm exec tsx scripts/check-contextual-assignment-list-reads.ts \
@@ -83,6 +84,62 @@ export function decodeAssignmentListProofManifest(value: unknown): AssignmentLis
     return fixture
   } catch { throw new Error('Reviewed assignment-list fixture rejected') }
 }
+/** The only allowed non-classrooms request in an assignment-list proof. */
+export function isAssignmentListProofSummary(url: URL, init: RequestInit | undefined,
+  scope: { permission: 'owner' | 'member'; actorId: string; classroomId: string; assignmentIds: string[] }, expectedBatch?: string[]) {
+  if (url.pathname !== '/rest/v1/rpc/get_assignment_list_summary_for_owner_v1') return false
+  assert(scope.permission === 'owner' && !url.search && init?.method === 'POST' && init.signal instanceof AbortSignal)
+  assert(typeof init.body === 'string')
+  const body = z.object({
+    p_actor_id: z.literal(scope.actorId), p_classroom_id: z.literal(scope.classroomId),
+    p_assignment_ids: z.array(uuid).min(1).max(50),
+  }).strict().parse(JSON.parse(init.body))
+  const ids = body.p_assignment_ids
+  assert(new Set(ids).size === ids.length && ids.every(id => scope.assignmentIds.includes(id)))
+  if (expectedBatch) assert.deepEqual(ids, expectedBatch)
+  return true
+}
+
+/** Both SDK proofs must exercise the migrated path even when the old reader
+ * could return identical application data. Discovery pages are in UUID order. */
+export function assignmentListProofRequests(scope: AssignmentListProofManifest['cases'][number], safeFetch: typeof fetch) {
+  const expected = scope.permission === 'owner' ? [...scope.assignmentIds].sort() : []
+  const urls: URL[] = []
+  let completed = 0
+  const send: typeof fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    urls.push(url)
+    const batch = expected.slice(completed, completed + 50)
+    if (isAssignmentListProofSummary(url, init, scope, batch)) {
+      const response = await safeFetch(input, init)
+      assert(response.ok, 'Owner assignment summary RPC failed')
+      completed += batch.length
+      return response
+    }
+    assert.equal(url.pathname, '/rest/v1/classrooms')
+    assert.equal(url.searchParams.get('id'), `eq.${scope.classroomId}`)
+    const select = url.searchParams.get('select') ?? ''
+    assert(!select.includes('*') && init?.signal instanceof AbortSignal)
+    if (scope.permission === 'owner') {
+      assert(!/classroom_enrollments|assignment_docs|assignment_submission_requirements/.test(select), 'Legacy owner list read')
+    }
+    if (urls.length > 1) {
+      assert.equal(url.searchParams.get('teacher_id'), `${scope.permission === 'owner' ? 'eq' : 'neq'}.${scope.actorId}`)
+      if (scope.permission === 'member') {
+        assert.equal(url.searchParams.get('archived_at'), 'is.null')
+        assert.equal(url.searchParams.get('membership.student_id'), `eq.${scope.actorId}`)
+      }
+    }
+    return safeFetch(input, init)
+  }
+  function verifyComplete() {
+    assert.equal(completed, expected.length, 'Missing owner assignment summary batches')
+    assert.equal(urls.at(-1)?.pathname, '/rest/v1/classrooms')
+    assert(!urls.at(-1)?.searchParams.get('select')?.includes('assignments:'))
+  }
+  return { send, verifyComplete, urls }
+}
+
 /** No provider, Storage, authentication, redirects or unbounded transport. */
 export function containedAssignmentListProofFetch(original: typeof fetch, projectId = 'pika'): typeof fetch {
   const project = validateAssignmentListProofProject(projectId)
@@ -154,23 +211,10 @@ export async function assignmentListProofMain() {
   let statements = 0; let cases = 0
   for (const scenario of fixture.cases) {
     assert(actors.has(scenario.actorId)); assert(classrooms.has(scenario.classroomId))
-    const urls: URL[] = []
-    const client = createClient<Database>(local.API_URL, local.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: {
-      fetch: async (input, init) => {
-        const url = new URL(input instanceof Request ? input.url : String(input)); urls.push(url); statements++
-        assert.equal(url.origin, local.API_URL); assert.equal(url.pathname, '/rest/v1/classrooms')
-        assert.equal(url.searchParams.get('id'), `eq.${scenario.classroomId}`)
-        assert(!url.searchParams.get('select')?.includes('*')); assert(init?.signal instanceof AbortSignal)
-        if (urls.length > 1) {
-          assert.equal(url.searchParams.get('teacher_id'), `${scenario.permission === 'owner' ? 'eq' : 'neq'}.${scenario.actorId}`)
-          if (scenario.permission === 'member') {
-            assert.equal(url.searchParams.get('archived_at'), 'is.null')
-            assert.equal(url.searchParams.get('membership.student_id'), `eq.${scenario.actorId}`)
-          }
-        }
-        return safeFetch(input, init)
-      },
-    } })
+    const requests = assignmentListProofRequests(scenario, safeFetch)
+    const client = createClient<Database>(local.API_URL, local.SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: requests.send },
+    })
     const run = () => readContextualAssignmentList({ supabase: client, actorId: scenario.actorId, classroomId: scenario.classroomId, permission: scenario.permission, now: new Date(fixture.now) })
     if (scenario.expectedStatus !== '200') {
       await assert.rejects(run, error => error instanceof ApiError && error.statusCode === Number(scenario.expectedStatus))
@@ -190,8 +234,9 @@ export async function assignmentListProofMain() {
         assert(!('ai_grading_provenance' in doc)); assert(!('ai_grading_review' in doc))
         if (!doc.returned_at) for (const key of ['score_completion', 'score_thinking', 'score_workflow', 'graded_at', 'graded_by']) assert.equal(doc[key], null)
       }
-      assert(!urls.at(-1)?.searchParams.get('select')?.includes('assignments:'))
+      requests.verifyComplete()
     }
+    statements += requests.urls.length
     cases++
   }
   process.stdout.write(`PASS local assignment-list SDK proof: ${cases} reviewed synthetic cases, ${statements} statements; no fixture writes\n`)
