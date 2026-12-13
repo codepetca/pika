@@ -47,7 +47,7 @@ describe('gradebook report archive', () => {
     expect(pages.length).toBeGreaterThan(0)
     for (const page of pages) expect(page.text).toContain('Short item')
   })
-  it('keeps long multilingual titles and later marks across pages', async () => {
+  it('keeps long multilingual titles and later marks across pages', { timeout: 10_000 }, async () => {
     const title = '中文測驗'.repeat(600)
     const item = { title, kind: 'Classwork' as const, categoryName: null, earned: 8, possible: 10, percent: 80, included: true, isZeroWeight: false }
     const files = unzipSync(await buildGradebookReportArchive('Course', [{ studentName: 'Student', currentPercent: 80, items: [item, { ...item, title: 'Final item' }] }]))

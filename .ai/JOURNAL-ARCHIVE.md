@@ -54883,3 +54883,8 @@ Independent review found a competing first-save overwrite in legacy Pal writes. 
 ## 2026-11-28 Disposable local migration authority
 
 Recorded standing authority for verified, owned disposable local migration replays, with target, inventory, dry-run and post-apply checks. Shared and hosted targets retain explicit approval requirements. No database operations were performed.
+
+<!-- pika-session-log-archive-batch:79577519b6be1ff4f6fe4d3672fa13ce32a4ae2a90aeb0fa4be2262e70f38ef2 -->
+## 2026-11-28 — Student Classwork document reads
+
+Student Classwork consumes all actor-scoped documents in each assignment batch using the one-document-per-student constraint. A fixture with 50 returned assignments uses three queries for document details, grades, and feedback. Teacher pagination and the final authorization check remain in place.

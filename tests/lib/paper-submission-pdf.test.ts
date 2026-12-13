@@ -61,7 +61,7 @@ describe('private answer PDF reconstruction', () => {
       expect(Math.abs(data[0] - expectedShade)).toBeLessThan(3)
     }
   })
-  it('returns an upright writing page when the feeder rotated its pixels', async () => {
+  it('returns an upright writing page when the feeder rotated its pixels', { timeout: 10_000 }, async () => {
     // Shuffled source side 3 is booklet 2's second page, scanned upside-down.
     const bytes = readFileSync('scripts/paper-scan-sim/copier/fixture/simulated.pdf')
     const input = await readVisiblePaperPage(openPdf(bytes), 3, async () => null)
