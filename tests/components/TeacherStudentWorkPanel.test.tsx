@@ -2295,7 +2295,7 @@ describe('TeacherStudentWorkPanel', () => {
       inspectorWidth: 50,
     })
   })
-  it.each(['saved draft','returned work','fresh suggestion','legacy feedback'])('handles the individual repository summary with %s',async draftKind=>{
+  it.each(['saved draft','expired plan','already imported','returned work','fresh suggestion','legacy feedback'])('handles the individual repository summary with %s',async draftKind=>{
     const assignmentId = '10000000-0000-4000-8000-000000000001'
     const studentId = '20000000-0000-4000-8000-000000000001'
     const docId = '30000000-0000-4000-8000-000000000001'
@@ -2332,16 +2332,17 @@ describe('TeacherStudentWorkPanel', () => {
     const source = {available:true,repositoryUrl:repoUrl,githubUsername:'sample-student',usernameProvenance:'legacy',requirementId:null,period:null,periodDefaulted:false,notice:null}
     const run = {id:runId,status:'completed',sourceCurrent:true,canAdvance:false,canImport:true,reportAvailable:true,errorCode:null,nextRetryAt:null}
     const bundle = {...repoLightFixture.bundle,selection:{status:'matched',requestedGithubLogin:'sample-student',contributorId,notice:null}}
-    let started = false
+    const expired = draftKind === 'expired plan' || draftKind === 'already imported'
+    let started = expired
     const fetchMock = vi.mocked(global.fetch)
     fetchMock.mockImplementation(async (input,init)=>{
       const url = String(input)
       const reply = (payload:unknown) => ({ok:true,json:async()=>payload}) as Response
       if (url.endsWith('/repolight/runs')) {
         if (init?.method === 'POST') {started = true;return reply({run})}
-        return reply({state:'ready',source,run:started ? run : null})
+        return reply({state:expired ? 'access_required' : 'ready',source,run:started ? run : null})
       }
-      if (url.endsWith('/report?importReceipt=1')) return reply({run,report:{reportDigest:'a'.repeat(64),bundle,assignmentSummary:summary}})
+      if (url.endsWith('/report?importReceipt=1')) return reply({run,report:{reportDigest:'a'.repeat(64),bundle,assignmentSummary:summary,...(draftKind === 'already imported' ? {alreadyImported:true} : {})}})
       if (url.endsWith('/import')) {
         expect(JSON.parse(String(init?.body))).toMatchObject({scopeKey:summary.scopeKey,expectedDocUpdatedAt:work.doc.updated_at,expectedReportDigest:'a'.repeat(64),feedbackText:comment})
         return reply({imported:true,replayed:false,doc:{id:docId,assignment_id:assignmentId,student_id:studentId,updated_at:'2026-10-25T12:00:00Z',teacher_feedback_draft:draft,teacher_feedback_draft_updated_at:'2026-10-25T12:00:00Z'}})
@@ -2350,9 +2351,22 @@ describe('TeacherStudentWorkPanel', () => {
     })
     render(<TeacherStudentWorkPanel classroomId="classroom-1" assignmentId={assignmentId} studentId={studentId} inspectorCollapsed={false} totalWidth={1200} />)
     fireEvent.click(await screen.findByRole('button',{name:'Repository'}))
-    await within(screen.getByTestId('inspector-section-repository')).findByText(repoUrl)
-    expect(screen.queryByText('GitHub username: sample-student')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button',{name:'Analyze repository'}))
+    if (expired) {
+      await screen.findByText('Repository analysis requires an eligible plan or trial.')
+      expect(screen.queryByRole('button',{name:'Analyze repository'})).not.toBeInTheDocument()
+      if (draftKind === 'already imported') {
+        await waitFor(()=>expect(fetchMock.mock.calls.some(([url])=>String(url).endsWith('/report?importReceipt=1'))).toBe(true))
+        await act(async()=>{})
+        expect(screen.queryByRole('button',{name:'Add saved summary'})).not.toBeInTheDocument()
+        expect(fetchMock.mock.calls.some(([,init])=>init?.method === 'POST')).toBe(false)
+        return
+      }
+      fireEvent.click(await screen.findByRole('button',{name:'Add saved summary'}))
+    } else {
+      await within(screen.getByTestId('inspector-section-repository')).findByText(repoUrl)
+      expect(screen.queryByText('GitHub username: sample-student')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button',{name:'Analyze repository'}))
+    }
     if (draftKind === 'fresh suggestion' || draftKind === 'legacy feedback') {
       await screen.findByText('Save the current comment text, then select Analyze repository again.')
       expect(screen.getByRole('button',{name:'Analyze repository'})).toBeEnabled()
@@ -2367,14 +2381,14 @@ describe('TeacherStudentWorkPanel', () => {
     if (draftKind === 'returned work') {
       expect(screen.getByText('Previously returned comment.')).toBeInTheDocument()
     }
-    expect(screen.getAllByRole('button',{name:'Analyze repository'})).toHaveLength(1)
+    expect(screen.queryAllByRole('button',{name:'Analyze repository'})).toHaveLength(expired ? 0 : 1)
     expect(screen.queryByRole('button',{name:/copy comment|add saved summary|retry adding summary/i})).not.toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('Leave a comment...'),{target:{value:`${draft}\n\nTeacher edit.`}})
     expect(screen.getByPlaceholderText('Leave a comment...')).toHaveValue(`${draft}\n\nTeacher edit.`)
     expect(screen.queryByRole('button',{name:'View report'})).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog',{name:'Repository report'})).not.toBeInTheDocument()
     expect(screen.getByLabelText('Completion score')).toHaveValue(null)
-    expect(fetchMock.mock.calls.filter(([,init])=>init?.method === 'POST').map(([url])=>String(url).split('/').at(-1))).toEqual(['runs','import'])
+    expect(fetchMock.mock.calls.filter(([,init])=>init?.method === 'POST').map(([url])=>String(url).split('/').at(-1))).toEqual(expired ? ['import'] : ['runs','import'])
   })
 
   it.each([
