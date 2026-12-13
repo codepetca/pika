@@ -29,6 +29,18 @@ describe('StudentScanViewer', () => {
     expect(screen.getByRole('button', { name: 'Original' })).toHaveAttribute('aria-pressed', 'true')
     expect(fetch).toHaveBeenCalledWith('/scan?token=1&page=1', expect.objectContaining({ cache: 'no-store', redirect: 'error', headers: { 'X-Pika-Scan-Viewer': '1' } }))
   })
+  it('formats fractional totals like returned Test results', async () => {
+    const correct = { ...result, selected_option: 1, is_correct: true }
+    const results = [
+      { ...correct, points: 0.1, score: 0.1 },
+      { ...correct, question_id: 'q2', points: 0.2, score: 0.2 },
+    ]
+    render(<TooltipProvider><StudentScanViewer testId="test" onAccessChange={() => {}} results={results} /></TooltipProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: /View your scanned/ }))
+    const sidebar = await screen.findByRole('complementary', { name: 'Review mistakes' })
+    expect(within(sidebar).getByText('0.30 / 0.30')).toBeVisible()
+  })
+
   it('falls back to original-only for invalid grids', async () => {
     vi.mocked(fetch).mockResolvedValueOnce({ ok: true, headers: new Headers({ 'content-type': 'image/jpeg', 'X-Pika-Grid': '[["unknown",1000,2000,500,0,100]]' }), blob: async () => new Blob(['image']) } as Response)
     render(<TooltipProvider><StudentScanViewer testId="test" onAccessChange={() => {}} results={[result]} /></TooltipProvider>)

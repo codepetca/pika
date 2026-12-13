@@ -14,6 +14,10 @@ import { QuestionMarkdown } from '@/components/QuestionMarkdown'
 type ScanResult = Pick<TestQuestionResult, 'question_id' | 'question_type' | 'question_text' | 'options' |
   'points' | 'correct_option' | 'selected_option' | 'score' | 'feedback' | 'is_correct'>
 
+function formatPoints(points: number) {
+  return points.toFixed(2).replace(/\.00$/, '')
+}
+
 export function MarkedScanViewer({ scan, results, teacher = false }: {
   scan: PaperScanMetadata
   results: ScanResult[]
@@ -168,7 +172,7 @@ function ScanPage({ url, number, results, controls, teacher }: {
             {grid.length > 0 && <aside className="flex w-80 shrink-0 flex-col gap-3 overflow-auto border-l border-border bg-surface p-4 text-text-default" aria-label="Review mistakes">
               <div className="space-y-2 border-b border-border pb-3">
                 <div className="flex items-baseline justify-between tabular-nums">
-                  <p className="text-2xl font-semibold">{summary.earned_points === null ? 'Pending grading' : `${summary.earned_points} / ${summary.possible_points}`}</p>
+                  <p className="text-2xl font-semibold">{summary.earned_points === null ? 'Pending grading' : `${formatPoints(summary.earned_points)} / ${formatPoints(summary.possible_points)}`}</p>
                   {summary.percent !== null && <p className="font-medium text-text-muted">{summary.percent.toFixed(1)}%</p>}
                 </div>
                 {summary.percent !== null && <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-surface-3">
