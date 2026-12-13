@@ -36,7 +36,8 @@ vi.mock('@/lib/server/tests', async () => {
   }
 })
 
-const mockSupabaseClient = { from: vi.fn() }
+const rpc = vi.fn()
+const mockSupabaseClient = { from: vi.fn(), rpc }
 
 function mockMaybeSingle(result: { data: unknown; error: unknown }) {
   const query = {
@@ -80,6 +81,7 @@ describe('GET /api/student/tests/[id]/history', () => {
   afterEach(() => vi.restoreAllMocks())
   beforeEach(() => {
     vi.clearAllMocks()
+    rpc.mockReturnValue({ abortSignal: async () => ({ data: { mode: 'online' }, error: null }) })
     vi.mocked(serverTests.assertStudentCanAccessTest).mockResolvedValue({
       ok: true,
       test: { id: 'test-1', classroom_id: 'classroom-1', status: 'active' },
@@ -115,6 +117,23 @@ describe('GET /api/student/tests/[id]/history', () => {
     expect(response.status).toBe(200)
     expect(data.history).toEqual([])
     expect(data.attemptId).toBeNull()
+  })
+
+  it('does not disclose history for a submitted paper attempt', async () => {
+    rpc.mockReturnValueOnce({ abortSignal: async () => ({ data: { mode: 'review' }, error: null }) })
+    mockSupabaseClient.from.mockImplementation((table: string) => {
+      if (table === 'test_attempts') {
+        return mockMaybeSingle({ data: { id: 'attempt-1', is_submitted: true, returned_at: null }, error: null })
+      }
+      if (table === 'test_responses') return mockThenableRows({ data: [], error: null })
+      throw new Error(`Unexpected table: ${table}`)
+    })
+    const response = await GET(new NextRequest('http://localhost/api/student/tests/test-1/history'), {
+      params: Promise.resolve({ id: 'test-1' }),
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ history: [], attemptId: null })
+    expect(mockSupabaseClient.from).not.toHaveBeenCalledWith('test_attempt_history')
   })
 
   it.each(['attempt', 'responses', 'availability', 'read'] as const)('keeps history %s failures private and fails closed', async (failure) => {

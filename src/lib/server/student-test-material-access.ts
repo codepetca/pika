@@ -1,6 +1,7 @@
 import { ApiError } from '@/lib/api-handler'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { hasAnyMeaningfulTestResponse } from '@/lib/test-responses'
+import { readStudentPaperTestReview } from '@/lib/server/student-paper-test-review'
 import {
   assertStudentCanAccessTest,
   getEffectiveStudentTestAccess,
@@ -17,6 +18,7 @@ type StudentTestMaterialAccess =
 export async function getStudentTestMaterialAccess(
   studentId: string,
   testId: string,
+  signal: AbortSignal,
 ): Promise<StudentTestMaterialAccess> {
   const access = await assertStudentCanAccessTest(studentId, testId)
   if (!access.ok) return access
@@ -93,6 +95,11 @@ export async function getStudentTestMaterialAccess(
     isLockedForGrading,
   })
   if (!accessState.can_start_or_continue && !accessState.can_view_submitted) {
+    return { ok: false, status: 404, error: 'Document not found' }
+  }
+  if (await readStudentPaperTestReview({
+    supabase, actorId: studentId, testId, actorMode: 'existing', signal,
+  }) !== 'online') {
     return { ok: false, status: 404, error: 'Document not found' }
   }
 

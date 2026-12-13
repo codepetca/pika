@@ -13,6 +13,7 @@ import {
 } from '@/lib/server/tests'
 import { normalizeTestResponses, type TestResponses } from '@/lib/test-attempts'
 import { resolveTestDocumentUploadContentTypes } from '@/lib/server/test-document-content-types'
+import { readStudentPaperTestReview, studentPaperReviewHeaders } from '@/lib/server/student-paper-test-review'
 import { hasAnyMeaningfulTestResponse } from '@/lib/test-responses'
 import { withErrorHandler } from '@/lib/api-handler'
 
@@ -126,6 +127,29 @@ export const GET = withErrorHandler('GetStudentTest', async (request, context) =
     return NextResponse.json({ error: 'Test not found' }, { status: 404 })
   }
 
+  const studentStatus =
+    (hasSubmitted || isLockedForGrading) && attempt?.returned_at && accessState.effective_access === 'closed'
+      ? 'can_view_results'
+      : isLockedForGrading
+        ? 'responded'
+        : getStudentTestStatus(test, hasSubmitted, attempt?.returned_at)
+  const responseTest = {
+    id: test.id,
+    classroom_id: test.classroom_id,
+    title: test.title,
+    test_date: test.test_date ?? null,
+    assessment_type: 'test' as const,
+    status: test.status,
+    show_results: test.show_results,
+    position: test.position,
+    student_status: studentStatus,
+    returned_at: attempt?.returned_at || null,
+    access_state: accessState.access_state,
+    effective_access: accessState.effective_access,
+    created_at: test.created_at,
+    updated_at: test.updated_at,
+  }
+
   const { data: questions, error: questionsError } = await supabase
     .from('test_questions')
     .select('id, test_id, question_type, question_text, options, points, response_max_chars, response_monospace, position, created_at, updated_at')
@@ -136,13 +160,6 @@ export const GET = withErrorHandler('GetStudentTest', async (request, context) =
     logServerError('test.student_detail_questions', questionsError)
     return NextResponse.json({ error: 'Failed to fetch questions' }, { status: 500 })
   }
-
-  const studentStatus =
-    (hasSubmitted || isLockedForGrading) && attempt?.returned_at && accessState.effective_access === 'closed'
-      ? 'can_view_results'
-      : isLockedForGrading
-        ? 'responded'
-        : getStudentTestStatus(test, hasSubmitted, attempt?.returned_at)
 
   let studentResponses: TestResponses = draftResponses
   if (hasSubmitted || isLockedForGrading) {
@@ -185,26 +202,23 @@ export const GET = withErrorHandler('GetStudentTest', async (request, context) =
     .eq('student_id', user.id)
     .order('occurred_at', { ascending: true })
 
-  const responseTest = {
-    id: test.id,
-    classroom_id: test.classroom_id,
-    title: test.title,
-    test_date: test.test_date ?? null,
-    assessment_type: 'test' as const,
-    status: test.status,
-    show_results: test.show_results,
-    documents: await resolveTestDocumentUploadContentTypes(test.documents, test.classroom_id, supabase),
-    position: test.position,
-    student_status: studentStatus,
-    returned_at: attempt?.returned_at || null,
-    access_state: accessState.access_state,
-    effective_access: accessState.effective_access,
-    created_at: test.created_at,
-    updated_at: test.updated_at,
+  // An import can complete between the legacy attempt and response reads.
+  const paperReview = await readStudentPaperTestReview({
+    supabase, actorId: user.id, testId, actorMode: 'existing', signal: request.signal,
+  })
+  if (paperReview !== 'online') {
+    return NextResponse.json({
+      test: { ...responseTest, documents: [] },
+      questions: [],
+      student_status: studentStatus,
+      student_responses: {},
+      draft_revision: null,
+      focus_summary: summarizeTestFocusEvents([]),
+    }, { headers: studentPaperReviewHeaders })
   }
 
   return NextResponse.json({
-    test: responseTest,
+    test: { ...responseTest, documents: await resolveTestDocumentUploadContentTypes(test.documents, test.classroom_id, supabase) },
     questions: questions || [],
     student_status: studentStatus,
     student_responses: studentResponses,

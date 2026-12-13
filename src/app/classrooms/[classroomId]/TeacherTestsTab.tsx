@@ -39,6 +39,7 @@ import { AssessmentStatusIcon, type AssessmentStatusIconState } from '@/componen
 import { TestStudentGradingPanel } from '@/components/TestStudentGradingPanel'
 import { TeacherTestAuthoringDialog } from '@/components/test-workspace/TeacherTestAuthoringDialog'
 import { PrintTestDialog } from '@/components/test-workspace/PrintTestDialog'
+import { PaperReviewSetting } from '@/components/test-workspace/PaperReviewSetting'
 import { PaperScanDialog } from '@/components/test-workspace/PaperScanDialog'
 import {
   TeacherWorkSurfaceActionCluster,
@@ -3280,9 +3281,12 @@ export function TeacherTestsTab({
       splitVariant="gapped"
       animateInspector
       primary={
-        <TestWorkspacePaneFrame>
+        <div className="flex min-h-0 flex-1 flex-col">
+          {!isReadOnly && !isDraftSelectedTest && !scanTest && !printTest && (
+            <PaperReviewSetting key={selectedTest.id} testId={selectedTest.id} />
+          )}
           {gradingTable}
-        </TestWorkspacePaneFrame>
+        </div>
       }
       inspector={gradingInspector ? (
         <TestWorkspacePaneFrame>

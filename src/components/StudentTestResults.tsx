@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { isDesktopScanBrowser } from '@/lib/student-scan-device'
 import { Spinner } from '@/components/Spinner'
 import { StudentScanViewer } from '@/components/StudentScanViewer'
 import { QuestionMarkdown } from '@/components/QuestionMarkdown'
@@ -30,7 +31,8 @@ interface TestQuestionResult {
 }
 
 interface ResultsPayload {
-  question_results?: TestQuestionResult[]
+  paper_review?: 'marks' | 'desktop' | 'full'
+  question_results?: (TestQuestionResult | Pick<TestQuestionResult, 'question_id' | 'points' | 'score' | 'feedback'>)[]
   summary?: CompleteTestResultSummary | null
 }
 
@@ -50,8 +52,14 @@ export function StudentTestResults({
   }
 
   const [payload, setPayload] = useState<ResultsPayload | null>(null)
+  const [desktop, setDesktop] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [refresh, setRefresh] = useState(0)
+  const recheck = useCallback(() => {
+    setDesktop(false)
+    setRefresh(value => value + 1)
+  }, [])
   const requestIdRef = useRef(0)
   const requestOwnerId = useId()
 
@@ -62,14 +70,27 @@ export function StudentTestResults({
     setError('')
     setPayload(null)
 
+    const narrow = window.matchMedia('(width < 768px)')
+    const desktopBrowser = apiBasePath === '/api/student/tests' &&
+      isDesktopScanBrowser(navigator.userAgent, navigator.maxTouchPoints)
+    const eligible = () => desktopBrowser && !narrow.matches && !document.hidden
+    let hasReview = false
+
     async function loadResults() {
+      const requestDetails = eligible()
       try {
         const data = await fetchJSONWithCache(
           `student-test-results:${requestOwnerId}:${apiBasePath}:${testId}:${requestId}`,
-          () => fetchJSON<ResultsPayload>(`${apiBasePath}/${testId}/results`, { errorMessage: 'Failed to load results' }),
+          () => fetchJSON<ResultsPayload>(`${apiBasePath}/${testId}/results`, {
+            errorMessage: 'Failed to load results',
+            init: requestDetails ? { headers: { 'X-Pika-Scan-Viewer': '1' }, cache: 'no-store' } : undefined,
+          }),
           0,
         )
         if (requestIdRef.current !== requestId) return
+        hasReview = data.paper_review === 'full' || data.paper_review === 'desktop'
+        setDesktop(requestDetails && eligible())
+        if (hasReview && !requestDetails && eligible()) recheck()
         setPayload(data)
       } catch (err: any) {
         if (requestIdRef.current === requestId) {
@@ -81,8 +102,24 @@ export function StudentTestResults({
         }
       }
     }
-    loadResults()
-  }, [apiBasePath, requestOwnerId, testId])
+    // Never restore a previously authorized paper page after a tab or account change.
+    const suspend = () => setDesktop(false)
+    const update = () => {
+      if (!hasReview || !desktopBrowser) return
+      if (eligible()) recheck()
+      else suspend()
+    }
+    narrow.addEventListener('change', update)
+    document.addEventListener('visibilitychange', update)
+    window.addEventListener('pagehide', suspend)
+    void loadResults()
+    return () => {
+      narrow.removeEventListener('change', update)
+      document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('pagehide', suspend)
+      requestIdRef.current++
+    }
+  }, [apiBasePath, requestOwnerId, testId, refresh, recheck])
 
   if (loading) {
     return (
@@ -102,6 +139,9 @@ export function StudentTestResults({
 
   const questionResults = payload?.question_results || []
   const summary = summarizeTestQuestionScores(questionResults)
+  const paper = payload?.paper_review
+  const detailedPaper = paper === 'full' && desktop
+  const marksOnly = Boolean(paper && !detailedPaper)
 
   if (questionResults.length === 0) {
     return (
@@ -139,11 +179,27 @@ export function StudentTestResults({
         </div>
       )}
 
-      {apiBasePath === '/api/student/tests' && <StudentScanViewer key={testId} testId={testId} />}
+      {detailedPaper && <StudentScanViewer key={testId} testId={testId} onAccessChange={recheck} />}
+      {marksOnly && paper !== 'marks' && (
+        <p className="text-sm text-text-muted">View scanned answer sheets on a computer.</p>
+      )}
 
       {questionResults.map((result, index) => {
         const possible = Number(result.points || 0)
         const earned = result.score
+        if (marksOnly || !('question_type' in result)) {
+          return (
+            <div key={result.question_id} className="space-y-2 rounded-lg border border-border bg-surface p-4">
+              <div className="flex items-center justify-between gap-2 text-sm text-text-default">
+                <span className="font-medium">Question {index + 1}</span>
+                <span className="tabular-nums">Score: {earned == null ? 'Pending grading' : `${earned} / ${possible}`}</span>
+              </div>
+              {result.feedback && (
+                <p className="whitespace-pre-wrap break-words text-sm text-text-default">{result.feedback}</p>
+              )}
+            </div>
+          )
+        }
         const selectedOption =
           result.question_type === 'multiple_choice'
             ? normalizeMultipleChoiceOptionIndex(result.selected_option, result.options.length)

@@ -46,14 +46,16 @@ const document = { id: docId, title: 'PDF', source: 'upload', storage_bucket: 't
 const material = { document, content_type: 'application/pdf', object: { id: objectId, classroom_id: classroom,
   storage_path: path, status: 'ready', purpose: 'teacher_test_material', content_type: 'application/pdf' } }
 const ctx = { params: Promise.resolve({ id: testId, docId }) }
-const req = (method = 'GET', body?: unknown) => new NextRequest(`http://localhost/api/student/tests/${testId}`, { method,
-  ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) })
+const req = (method = 'GET', body?: unknown, headers?: HeadersInit) => new NextRequest(`http://localhost/api/student/tests/${testId}`, { method,
+  ...(body === undefined ? { headers } : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) })
 type Args = { p_operation: TestLearnerOperation; p_payload: Record<string, unknown> }
 let resultFor: (args: Args) => unknown
 let errorFor: (args: Args) => string | undefined
 let inlineHistoryFor: ((args: Args) => unknown) | undefined
+let reviewMode: 'online' | 'marks' | 'review' | null
 // Legacy flow assertions exclude the definitively missing 335 capability probe.
-const calls = () => rpc.mock.calls.filter(([name]) => inlineHistoryFor || name !== 'test_learner_save_with_history_v1').map(([,args]) => args.p_operation)
+const calls = () => rpc.mock.calls.filter(([name]) => name !== 'paper_test_review_v1'
+  && (inlineHistoryFor || name !== 'test_learner_save_with_history_v1')).map(([,args]) => args.p_operation)
 const rpcNames = () => rpc.mock.calls.map(([name]) => name)
 const missingMutation = { data: null, status: 404, error: { code: 'PGRST202',
   message: 'Could not find the function public.test_learner_self_mutation_v1(p_actor_id, p_deadline, p_operation, p_payload, p_test_id) in the schema cache' } }
@@ -65,6 +67,7 @@ describe('contextual learner Test positive dispatcher and dependent boundaries',
     vi.mocked(requireAuth).mockResolvedValue({ id: actor, role: 'teacher', email: 'free-member@example.test' })
     errorFor = () => undefined
     inlineHistoryFor = undefined
+    reviewMode = 'online'
     resultFor = ({ p_operation }) => ({
       inspect: { access_mode: 'member' }, start: { questions: [question], attempt }, recover: { attempt },
       detail: { state, attempt, questions: [question], submitted_responses: {}, focus_events: [] }, session: { state },
@@ -75,6 +78,8 @@ describe('contextual learner Test positive dispatcher and dependent boundaries',
         results: [], my_responses: {}, question_results: [], summary: { earned_points: 0, possible_points: 0, percent: 0 } },
     }[p_operation])
     rpc.mockImplementation((_name, args: Args) => ({ abortSignal: async () => {
+      if (_name === 'paper_test_review_v1') return reviewMode
+        ? { data: { mode: reviewMode }, error: null } : { data: null, error: { code: 'PGRST202' } }
       if (_name === 'read_test_session_for_member_v1') return { data: null, status: 404,
         error: { code: 'PGRST202', message: 'Could not find the function public.read_test_session_for_member_v1' } }
       const withHistory = _name === 'test_learner_save_with_history_v1'
@@ -103,6 +108,77 @@ describe('contextual learner Test positive dispatcher and dependent boundaries',
     expect(response.status).toBe(200); expect(value).toMatchObject({ questions: [question], student_responses: answers, draft_revision: 12 })
     expect(calls()).toEqual(['inspect','detail','detail']); expect(resolveTestDocumentUploadContentTypes).toHaveBeenCalledOnce()
     expect(JSON.stringify(value)).not.toMatch(/correct_option|sample_solution|score|feedback|ai_reference/)
+  })
+
+  it('keeps the contextual paper detail safe and blocks papers from opening as browser attempts', async () => {
+    reviewMode = 'review'
+    const base = resultFor
+    const submitted = { ...attempt, is_submitted: true, submitted_at: stamp }
+    resultFor = args => {
+      if (args.p_operation === 'recover') return { attempt: submitted }
+      if (args.p_operation !== 'detail') return base(args)
+      return {
+        state: { ...state, has_submitted: true, attempt: { ...state.attempt, is_submitted: true },
+          test: { ...state.test, documents: [document] } },
+        attempt: submitted, questions: [question], submitted_responses: answers, focus_events: [],
+      }
+    }
+    const response = await detail(req(), ctx)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      test: { documents: [], student_status: 'responded' },
+      questions: [], student_responses: {}, draft_revision: null,
+    })
+    expect(resolveTestDocumentUploadContentTypes).not.toHaveBeenCalled()
+    expect(await (await history(req(), ctx)).json()).toEqual({ history: [], attemptId: null })
+    const recovery = await recover(req(), ctx)
+    expect(recovery.status).toBe(403)
+    expect(await recovery.json()).not.toHaveProperty('attempt')
+    expect((await file(req(), ctx)).status).toBe(404)
+    expect((await snapshot(req(), ctx)).status).toBe(404)
+    expect(buildPrivateStorageRedirect).not.toHaveBeenCalled()
+    expect(buildSnapshotResponse).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { mode: 'marks', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'marks' },
+    { mode: 'review', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Android' }, expected: 'desktop' },
+    { mode: 'review', headers: { 'x-pika-scan-viewer': '1', 'user-agent': 'Windows NT' }, expected: 'full' },
+    { mode: null, headers: {}, expected: 'unavailable' },
+  ] as const)('projects returned paper results for $mode / $expected', async ({ mode, headers, expected }) => {
+    reviewMode = mode
+    const base = resultFor
+    const answer = { question_id: questionId, question_type: 'multiple_choice', question_text: 'Q',
+      options: ['A', 'B'], points: 5, response_max_chars: 5000, response_monospace: false, sample_solution: null,
+      correct_option: 0, selected_option: 1, response_text: null, score: 0, feedback: 'Review your work',
+      graded_at: stamp, is_correct: false }
+    const aggregate = { question_id: questionId, question_text: 'Q', options: ['A', 'B'], counts: [2, 1], total_responses: 3 }
+    resultFor = args => args.p_operation === 'results' ? { ...base(args) as object,
+      question_results: [answer], my_responses: { [questionId]: 1 }, results: [aggregate] } : base(args)
+    const response = await results(req('GET', undefined, new Headers(headers)), ctx)
+    const result = await response.json()
+    expect(rpc).toHaveBeenCalledWith('paper_test_review_v1', {
+      p_actor_id: actor, p_test_id: testId, p_actor_mode: 'shared', p_audience: 'student',
+    })
+    if (expected === 'unavailable') {
+      expect(response.status).toBe(503)
+      expect(result).toEqual({ error: 'Unable to verify test review access' })
+      return
+    }
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(result).toMatchObject({
+      paper_review: expected, summary: { earned_points: 0, possible_points: 5, percent: 0 },
+    })
+    if (expected === 'full') {
+      expect(result.question_results).toEqual([answer])
+      expect(result.results).toEqual([aggregate])
+      expect(result.my_responses).toEqual({ [questionId]: 1 })
+    } else {
+      expect(result.question_results).toEqual([{ question_id: questionId, points: 5, score: 0, feedback: 'Review your work' }])
+      expect(result.results).toEqual([])
+      expect(result.my_responses).toEqual({})
+    }
   })
   it('repeats the entire detail and enrichment after a concurrent change', async () => {
     let detailCalls = 0; const base = resultFor

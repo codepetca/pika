@@ -4,45 +4,39 @@ import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, ScanLine } from 'lucide-react'
 import { TestImageDocumentViewer } from '@/components/TestImageDocumentViewer'
 import { loadPaperScanMetadata, type PaperScanMetadata } from '@/lib/paper-scan-metadata'
-import { isDesktopScanBrowser } from '@/lib/student-scan-device'
 import { Button, ContentDialog, IconButton, PageState } from '@/ui'
 
-export function StudentScanViewer({ testId }: { testId: string }) {
+export function StudentScanViewer({ testId, onAccessChange }: { testId: string; onAccessChange: () => void }) {
   const [scan, setScan] = useState<PaperScanMetadata | null>(null)
-  const [desktop, setDesktop] = useState(false)
   const [page, setPage] = useState<number | null>(null)
 
   useEffect(() => {
     let active = true
+    let original: PaperScanMetadata | null = null
     void loadPaperScanMetadata(`/api/student/tests/${encodeURIComponent(testId)}/paper?metadata=1`)
-      .then(result => { if (active) setScan(result) })
-    return () => { active = false }
-  }, [testId])
-
-  useEffect(() => {
-    if (!scan) return
-    const narrow = window.matchMedia('(width < 768px)')
-    function update() {
-      const allowed = !narrow.matches && isDesktopScanBrowser(navigator.userAgent, navigator.maxTouchPoints)
-      setDesktop(allowed)
-      if (!allowed) setPage(null)
-    }
-    // Another tab may change the signed-in account while this one is hidden.
-    const close = () => setPage(null)
-    const onVisibilityChange = () => { if (document.hidden) close() }
-    update()
-    narrow.addEventListener('change', update)
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    window.addEventListener('pagehide', close)
+      .then(result => {
+        if (!active) return
+        original = result
+        setScan(result)
+      })
+    // Bind lightweight checks to the original student. If the scan was
+    // unavailable, recheck results so access to the questions can still expire.
+    let pending = false
+    const interval = window.setInterval(async () => {
+      if (pending || document.hidden) return
+      if (!original) return onAccessChange()
+      pending = true
+      const current = await loadPaperScanMetadata(`${original.url}&metadata=1`)
+      pending = false
+      if (active && (current?.url !== original.url || current.page_count !== original.page_count)) onAccessChange()
+    }, 60_000)
     return () => {
-      narrow.removeEventListener('change', update)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      window.removeEventListener('pagehide', close)
+      active = false
+      window.clearInterval(interval)
     }
-  }, [scan])
+  }, [testId, onAccessChange])
 
   if (!scan) return null
-  if (!desktop) return <p className="text-sm text-text-muted">View scanned answer sheets on a computer.</p>
 
   return (
     <>

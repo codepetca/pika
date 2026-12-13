@@ -5,6 +5,9 @@ import { requireRole } from '@/lib/auth'
 import { saveStudentTestAttempt } from '@/lib/server/test-submissions'
 import { mockAuthenticationError } from '../setup'
 
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc }) }))
+
 vi.mock('@/lib/auth', () => ({
   requireRole: vi.fn(async () => ({
     id: '10000000-0000-4000-8000-000000000002',
@@ -120,5 +123,21 @@ describe('PATCH /api/student/tests/[id]/attempt', () => {
 
     expect(response.status).toBe(403)
     expect(await response.json()).toEqual({ error: 'Cannot edit a submitted test' })
+  })
+
+  it('does not return a paper answer snapshot on a stale mutation', async () => {
+    const attempt = {
+      id: '10000000-0000-4000-8000-000000000020',
+      test_id: '10000000-0000-4000-8000-000000000010',
+      student_id: '10000000-0000-4000-8000-000000000002',
+      responses: { q: { response_text: 'Paper answer' } }, is_submitted: true, submitted_at: '2026-01-01',
+      created_at: '2026-01-01', updated_at: '2026-01-01', draft_revision: 9,
+    }
+    vi.mocked(saveStudentTestAttempt).mockResolvedValueOnce({ ok: false, status: 409,
+      error: 'Reconcile answers', error_code: 'test_attempt_revision_conflict', attempt })
+    rpc.mockReturnValueOnce({ abortSignal: async () => ({ data: { mode: 'marks' }, error: null }) })
+    const response = await PATCH(buildRequest({ expected_revision: 7, responses: { q: 0 } }), routeContext)
+    expect(response.status).toBe(403)
+    expect(await response.json()).not.toHaveProperty('attempt')
   })
 })

@@ -281,7 +281,8 @@ export function testMemberListExpectedResult(f: TestMemberListFixture, c: TestMe
   const student = c.actorId === f.actors[2].id
   const statuses = student ? ['not_started', 'not_started', 'can_view_results', 'responded', 'responded', 'not_started'] : ['responded', 'not_started', 'not_started', 'not_started', 'not_started', 'can_view_results']
   const effective = student ? ['open', 'closed', 'closed', 'open', 'open', 'closed'] : ['open', 'open', 'closed', 'open', 'closed', 'closed']
-  const visibleDocs = student ? [true, false, true, true, true, false] : [true, true, false, true, false, true]
+  // List summaries include materials only while the student can work on the Test.
+  const visibleDocs = student ? [true, false, false, false, false, false] : [false, true, false, true, false, false]
   const tests = f.tests.slice(0, 6).filter(t => t.classroom_id === c.classroomId).map((t, i) => {
     const persisted = s['public.tests'].find(r => r.id === t.id)!; assert(persisted)
     const projected = Object.fromEntries(TEST_MEMBER_LIST_TEST_FIELDS.split(',').map(k => [k, persisted[k]]))

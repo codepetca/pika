@@ -41,11 +41,49 @@ vi.mock('@/lib/server/tests', async () => {
   }
 })
 
-const mockSupabaseClient = { from: vi.fn() }
+const rpc = vi.fn()
+const mockSupabaseClient = { from: vi.fn(), rpc }
 
 describe('GET /api/student/tests/[id]', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    rpc.mockReturnValue({ abortSignal: async () => ({ data: { mode: 'online' }, error: null }) })
+  })
+
+  it.each(['marks', 'review'])('returns only Test status for a submitted paper attempt in %s mode', async mode => {
+    let detailResponseRead = false
+    rpc.mockReturnValueOnce({ abortSignal: async () => ({
+      data: { mode: detailResponseRead ? mode : 'online' }, error: null,
+    }) })
+    mockSupabaseClient.from.mockImplementation((table: string) => {
+      const query = { eq: vi.fn().mockReturnThis() }
+      if (table === 'test_attempts') {
+        return { select: () => ({ ...query, maybeSingle: async () => ({ data: {
+          responses: { q: { response_text: 'Paper transcription' } }, is_submitted: true,
+          returned_at: null, closed_for_grading_at: null, draft_revision: 7,
+        }, error: null }) }) }
+      }
+      if (table === 'test_responses') {
+        return { select: (columns: string) => ({ ...query, then: (resolve: (value: unknown) => void) => {
+          detailResponseRead ||= columns.includes('question_id')
+          resolve({ data: [{ question_id: 'question-1', response_text: 'Paper transcription' }], error: null })
+        } }) }
+      }
+      if (table === 'test_questions' || table === 'test_focus_events') {
+        return { select: () => ({ ...query, order: async () => ({ data: [], error: null }) }) }
+      }
+      throw new Error(`Unexpected table: ${table}`)
+    })
+    const response = await GET(new NextRequest('http://localhost/api/student/tests/test-1'), {
+      params: Promise.resolve({ id: 'test-1' }),
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      test: { documents: [], returned_at: null, student_status: 'responded' },
+      questions: [], student_responses: {}, draft_revision: null,
+    })
+    expect(detailResponseRead).toBe(true)
+    expect(rpc).toHaveBeenCalledOnce()
   })
 
   it('returns 500 when checking submitted test responses fails', async () => {

@@ -13450,6 +13450,16 @@ export type Database = {
         }
         Returns: Json
       }
+      paper_test_review_v1: {
+        Args: {
+          p_actor_id: string
+          p_actor_mode: string
+          p_audience: string
+          p_enabled?: boolean
+          p_test_id: string
+        }
+        Returns: Json
+      }
       paper_test_submission_scan_v1: {
         Args: {
           p_actor_id: string

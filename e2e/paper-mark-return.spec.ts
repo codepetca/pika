@@ -310,14 +310,54 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       await expect(writer.getByText('9 / 10', { exact: true })).toBeVisible()
       await expect(writer.getByText('Score: 5 / 5', { exact: true })).toBeVisible()
       await expect(writer.getByText('Score: 4 / 5', { exact: true })).toBeVisible()
-      await expect(writer.getByText(writerAnswer, { exact: true })).toBeVisible()
       await expect(writer.getByText(feedback, { exact: true })).toBeVisible()
+      // Returned paper work defaults to marks and feedback, without question or answer disclosure.
+      await expect(writer.getByText('Choose the correct value.', { exact: true })).toHaveCount(0)
+      await expect(writer.getByText(writerAnswer, { exact: true })).toHaveCount(0)
+      await expect(writer.getByRole('button', { name: 'View your scanned answer sheets', exact: true })).toHaveCount(0)
+      const viewerHeaders = { 'X-Pika-Scan-Viewer': '1' }
+      const pageUrl = `${scanUrl}&page=1`
+      const disabledMetadata = await writerContext.request.get(`${studentPath}/paper?metadata=1`, { timeout: requestTimeout })
+      expect(disabledMetadata.status()).toBe(200)
+      expect((await disabledMetadata.json()).paper_scan).toBeNull()
+      expect((await writerContext.request.get(pageUrl, { headers: viewerHeaders, timeout: requestTimeout })).ok()).toBe(false)
+      if (capture) {
+        for (const colorScheme of ['light', 'dark'] as const) {
+          await writer.emulateMedia({ colorScheme })
+          await writer.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), colorScheme)
+          await writer.screenshot({ path: testInfo.outputPath(`student-default-desktop-${colorScheme}.png`), animations: 'disabled' })
+        }
+        await writer.emulateMedia({ colorScheme: 'light' })
+        await writer.evaluate(() => document.documentElement.classList.remove('dark'))
+      }
+
+      await teacher.goto(grading)
+      const reviewSwitch = teacher.getByRole('switch', { name: 'Allow detailed paper review' })
+      await expect(reviewSwitch).not.toBeChecked()
+      if (capture) {
+        await reviewSwitch.focus()
+        for (const colorScheme of ['light', 'dark'] as const) {
+          await teacher.emulateMedia({ colorScheme })
+          await teacher.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), colorScheme)
+          for (const [device, size] of [['desktop', viewport], ['mobile', { width: 390, height: 844 }]] as const) {
+            await teacher.setViewportSize(size)
+            await teacher.screenshot({ path: testInfo.outputPath(`teacher-review-disabled-focus-${device}-${colorScheme}.png`), animations: 'disabled' })
+          }
+        }
+        await teacher.setViewportSize(viewport)
+        await teacher.emulateMedia({ colorScheme: 'light' })
+        await teacher.evaluate(() => document.documentElement.classList.remove('dark'))
+      }
+      await reviewSwitch.click()
+      await expect(reviewSwitch).toBeChecked()
+      if (capture) await teacher.screenshot({ path: testInfo.outputPath('teacher-review-enabled.png'), animations: 'disabled' })
+      await writer.reload()
+      await writer.getByRole('button', { name: new RegExp(title) }).first().click()
+      await expect(writer.getByText(writerAnswer, { exact: true })).toBeVisible()
 
       const metadata = await writerContext.request.get(`${studentPath}/paper?metadata=1`, { timeout: requestTimeout })
       expect(metadata.status()).toBe(200)
       expect((await metadata.json()).paper_scan.page_count).toBe(2)
-      const pageUrl = `${scanUrl}&page=1`
-      const viewerHeaders = { 'X-Pika-Scan-Viewer': '1' }
       expect((await writerContext.request.get(scanUrl, { timeout: requestTimeout })).ok()).toBe(false)
       expect((await writerContext.request.get(pageUrl, { timeout: requestTimeout })).ok()).toBe(false)
       const image = await writerContext.request.get(pageUrl, { headers: viewerHeaders, timeout: requestTimeout })
@@ -360,7 +400,11 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       await writer.setViewportSize({ width: 390, height: 844 })
       await expect(viewer).toBeHidden()
       await expect(writer.getByText('View scanned answer sheets on a computer.', { exact: true })).toBeVisible()
+      const widenedResults = writer.waitForResponse(response => response.url().endsWith(`${studentPath}/results`) && response.request().headers()['x-pika-scan-viewer'] === '1')
       await writer.setViewportSize(viewport)
+      expect((await widenedResults).ok()).toBe(true)
+      await expect(writer.getByText(writerAnswer, { exact: true })).toBeVisible()
+      await expect(writer.getByRole('button', { name: 'View your scanned answer sheets', exact: true })).toBeVisible()
 
       const mobileContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' })
       try {
@@ -375,6 +419,8 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
         await expect(mobile.getByText('9 / 10', { exact: true })).toBeVisible()
         await expect(mobile.getByText('Score: 4 / 5', { exact: true })).toBeVisible()
         await expect(mobile.getByText(feedback, { exact: true })).toBeVisible()
+        await expect(mobile.getByText(writerAnswer, { exact: true })).toHaveCount(0)
+        await expect(mobile.getByText('Choose the correct value.', { exact: true })).toHaveCount(0)
         if (capture) {
           for (const colorScheme of ['light', 'dark'] as const) {
             await mobile.emulateMedia({ colorScheme })
@@ -385,6 +431,35 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       } finally {
         await mobileContext.close()
       }
+      // Desktop-mode Android tablets still receive the restricted mobile presentation.
+      const tabletContext = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 }, hasTouch: true,
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' })
+      try {
+        const tablet = await tabletContext.newPage()
+        tablet.setDefaultTimeout(requestTimeout)
+        await login(tablet, owned.studentEmail, password)
+        await tablet.goto(classroom)
+        const tabletResults = tablet.waitForResponse(response => response.url().endsWith(`${studentPath}/results`))
+        await tablet.getByRole('button', { name: new RegExp(title) }).first().click()
+        const tabletResponse = await tabletResults
+        expect(tabletResponse.request().headers()['x-pika-scan-viewer']).toBeUndefined()
+        expect(JSON.stringify(await tabletResponse.json())).not.toContain(writerAnswer)
+        await expect(tablet.getByText(feedback, { exact: true })).toBeVisible()
+        await expect(tablet.getByText(writerAnswer, { exact: true })).toHaveCount(0)
+        await expect(tablet.getByRole('button', { name: 'View your scanned answer sheets', exact: true })).toHaveCount(0)
+        if (capture) await tablet.screenshot({ path: testInfo.outputPath('student-tablet-desktop-mode.png'), animations: 'disabled' })
+      } finally {
+        await tabletContext.close()
+      }
+      await teacher.goto(grading)
+      await expect(reviewSwitch).toBeChecked()
+      await reviewSwitch.click()
+      await expect(reviewSwitch).not.toBeChecked()
+      await writer.reload()
+      await writer.getByRole('button', { name: new RegExp(title) }).first().click()
+      await expect(writer.getByText(feedback, { exact: true })).toBeVisible()
+      await expect(writer.getByText(writerAnswer, { exact: true })).toHaveCount(0)
+      expect((await writerContext.request.get(pageUrl, { headers: viewerHeaders, timeout: requestTimeout })).ok()).toBe(false)
       expect((await writerContext.request.get(batchUrl, { timeout: requestTimeout })).status()).toBe(403)
     } finally {
       await Promise.all([teacherContext.close(), writerContext.close(), otherContext.close()])

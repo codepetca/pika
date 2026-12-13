@@ -36,11 +36,14 @@ describe('contextual pristine Test discard rollback database contracts', () => {
     expect(TEST_OWNER_PRISTINE_DISCARD_DB_CHECK_LABELS).toHaveLength(Object.keys(TEST_OWNER_PRISTINE_DISCARD_FAILURE_LABELS).length - 2)
   })
 
-  it('includes the paper form FK only in profiles that replay migration 339', () => {
+  it('includes paper form and review FKs only in profiles that replay the corresponding migration', () => {
     const legacyProfile = mkdtempSync(join(tmpdir(), 'pika-discard-profile-'))
     try {
-      expect(sql).toContain('paper_test_forms_test_id_fkey')
-      expect(testOwnerPristineDiscardDbContractsSql(f, project, legacyProfile)).not.toContain('paper_test_forms_test_id_fkey')
+      const historicalSql = testOwnerPristineDiscardDbContractsSql(f, project, legacyProfile)
+      for (const fk of ['paper_test_forms_test_id_fkey', 'paper_test_review_settings_test_id_fkey']) {
+        expect(sql).toContain(fk)
+        expect(historicalSql).not.toContain(fk)
+      }
     } finally {
       rmSync(legacyProfile, { recursive: true, force: true })
     }

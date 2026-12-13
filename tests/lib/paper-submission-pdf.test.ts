@@ -202,7 +202,8 @@ describe('private student scan image', () => {
     const indexed = await buildStudentScanImage({ page, readRange }, studentLabel)
     const legacy = await buildStudentScanImage({ bytes, ordinal: 3 }, studentLabel)
     expect(readRange).toHaveBeenCalledExactlyOnceWith(page)
-    expect(indexed).toEqual(legacy)
+    // Compare the bytes directly without recursively walking every pixel byte under coverage.
+    expect(Buffer.from(indexed).equals(legacy)).toBe(true)
     expect(indexed.byteLength).toBeLessThan(4 * 1024 * 1024)
     const { data, info: { width, height } } = await sharp(legacy).greyscale().raw().toBuffer({ resolveWithObject: true })
     const original = await readVisiblePaperPage(openPdf(bytes), 3, async () => null)
@@ -211,7 +212,7 @@ describe('private student scan image', () => {
     expect(await readCompactPaperQr({ data, width, height })).toMatchObject({
       barcode: (originalCode as { barcode: string }).barcode, turns: 0,
     })
-  })
+  }, 20_000)
 
   it('bakes in repeated personalized pixels while retaining dark ink and dropping source metadata', async () => {
     const width = 480, height = 640

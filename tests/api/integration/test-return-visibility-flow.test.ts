@@ -138,7 +138,11 @@ vi.mock('@/lib/server/tests', async () => {
 })
 
 function setupSupabaseMock() {
-  mockSupabaseClient.rpc = vi.fn(async (fnName: string, params?: Record<string, any>) => {
+  mockSupabaseClient.rpc = vi.fn((fnName: string, params?: Record<string, any>) => {
+    if (fnName === 'paper_test_review_v1') {
+      expect(params).toMatchObject({ p_actor_id: currentUser?.id, p_audience: 'student' })
+      return { abortSignal: async () => ({ data: { mode: 'online' }, error: null }) }
+    }
     if (fnName === 'finalize_test_attempts_for_grading_atomic') {
       return {
         data: { finalized_attempts: 0, inserted_responses: 0 },

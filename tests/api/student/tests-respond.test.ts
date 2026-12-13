@@ -5,6 +5,9 @@ import { requireRole } from '@/lib/auth'
 import { submitStudentTestAttempt } from '@/lib/server/test-submissions'
 import { mockAuthenticationError } from '../setup'
 
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc }) }))
+
 vi.mock('@/lib/auth', () => ({
   requireRole: vi.fn(async () => ({
     id: 'student-1',
@@ -94,5 +97,19 @@ describe('POST /api/student/tests/[id]/respond', () => {
 
     expect(response.status).toBe(400)
     expect(await response.json()).toEqual({ error: 'All questions must be answered' })
+  })
+
+  it('does not return a paper answer snapshot on a stale submission', async () => {
+    const attempt = {
+      id: 'attempt-1', test_id: 'test-1', student_id: 'student-1',
+      responses: { q: { response_text: 'Paper answer' } }, is_submitted: true, submitted_at: '2026-01-01',
+      created_at: '2026-01-01', updated_at: '2026-01-01', draft_revision: 9,
+    }
+    vi.mocked(submitStudentTestAttempt).mockResolvedValueOnce({ ok: false, status: 409,
+      error: 'Reconcile answers', error_code: 'test_attempt_revision_conflict', attempt })
+    rpc.mockReturnValueOnce({ abortSignal: async () => ({ data: { mode: 'review' }, error: null }) })
+    const response = await POST(buildRequest({ expected_revision: 1, responses: { q: 0 } }), routeContext)
+    expect(response.status).toBe(403)
+    expect(await response.json()).not.toHaveProperty('attempt')
   })
 })

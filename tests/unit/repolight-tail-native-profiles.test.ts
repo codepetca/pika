@@ -48,29 +48,29 @@ describe('sealed 300 native source profiles (offline only)', () => {
     expect(() => classroomTestQuotaProofCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current)).toThrow()
     expect(actual.length).toBeGreaterThan(332)
     expect(() => validateTestMemberListReviewedMigrations(actual)).not.toThrow()
-    expect(testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, actual)).toEqual([...testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current), 'private.paper_test_forms', 'private.paper_scan_batches', 'private.test_paper_submissions'].sort())
+    expect(testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, actual)).toEqual([...testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current), 'private.paper_test_forms', 'private.paper_scan_batches', 'private.test_paper_submissions', 'private.paper_test_review_settings'].sort())
     expect(() => createOfflineTestLearnerRepository(repository)).toThrow()
   })
 
   it('checks exact reviewed member-list tails and the paper table fingerprints', () => {
-    expect(actual).toHaveLength(345)
+    expect(actual).toHaveLength(346)
     const expected = testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current)
     for (const count of [333, 334, 335, 336, 337, 338]) {
       const inventory = actual.slice(0, count)
       expect(() => validateTestMemberListReviewedMigrations(inventory)).not.toThrow()
       expect(testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, inventory)).toEqual(expected)
     }
-    const currentCatalog = [...expected, 'private.paper_test_forms', 'private.paper_scan_batches', 'private.test_paper_submissions'].sort()
+    const currentCatalog = [...expected, 'private.paper_test_forms', 'private.paper_scan_batches', 'private.test_paper_submissions', 'private.paper_test_review_settings'].sort()
     const scanCatalog = disposableClassroomTestQuotaProofCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, actual.slice(0, 340))
     expect(testMemberListReviewedIsolatedCatalog(scanCatalog, actual)).toEqual(currentCatalog)
-    for (const index of [332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344]) {
+    for (const index of [332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345]) {
       const changed = actual.map(migration => ({ ...migration }))
       changed[index].sql += '\n'
       changed[index].sha256 = hash(changed[index].sql)
       expect(() => validateTestMemberListReviewedMigrations(changed)).toThrow()
       expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, changed)).toThrow()
     }
-    const future = [...actual, { name: '346_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
+    const future = [...actual, { name: '347_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
     expect(() => validateTestMemberListReviewedMigrations(future)).toThrow()
     expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, future)).toThrow()
   }, 30_000)

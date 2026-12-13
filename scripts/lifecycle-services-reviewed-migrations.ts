@@ -88,7 +88,7 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
   validateLifecycleServicesReviewedMigrations(migrations.slice(0, 301))
   if (migrations.length <= 301) return
 
-  assert([303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345].includes(migrations.length), 'Expected a complete reviewed disposable replay through migration 345')
+  assert([303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346].includes(migrations.length), 'Expected a complete reviewed disposable replay through migration 346')
   assert.equal(createHash('sha256').update(JSON.stringify(disposableBillingReplayTail)).digest('hex'),
     '34300b3689fb206fba1ec60296d184c32024cdf2466e690ad9c4b0fb2821b80d', 'Unreviewed billing replay seal')
   assert.equal(disposableBillingReplayTail.length, 6)
@@ -163,7 +163,7 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
     assert.equal(migration.sha256, sha256)
     assert.equal(createHash('sha256').update(migration.sql).digest('hex'), sha256)
   }
-  // These service-only functions add no tables or lifecycle activation.
+  // Seal every reviewed suffix migration before disposable replay.
   for (const [index, name, sha256] of [
     [332, '333_contextual_test_member_session_read.sql', '954100a80e95af4f5e85817d4e76895c769affd6eeccdeb1c0a786cf8a4af484'],
     [333, '334_contextual_test_self_mutation.sql', 'aabbf346902c933a1e0de7393b2a4a4ca28c248917fbb51f4c5cb8947c425c92'],
@@ -178,6 +178,7 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
     [342, '343_paper_test_unsubmit_guard.sql', '9e1e7a39633e5fbcc09919d00e9ad080b9a579fe2b3626c6492fdf638e8f7476'],
     [343, '344_paper_scan_page_index.sql', '8d4071f4b35c387768c6dc716db40c30effef4c369ba5403d27e89b61e36c113'],
     [344, '345_paper_scan_departed_student.sql', '7d308bc24e22c5a8e07c4294c4e8b0043dd6db6dae22dc75a0c8d6d33ec94200'],
+    [345, '346_paper_test_review.sql', 'af56e29603d30675f1f39faf80d2fb9983b3675633432240a39ecc69a12b1127'],
   ] as const) {
     if (migrations.length <= index) continue
     const migration = migrations[index]

@@ -46,7 +46,8 @@ describe('contextual learner Test route group', () => {
   ])('projects returned unsubmitted results with scores $scores without treating missing grades as zero', async ({ scores, earned, percent }) => {
     const stamp = '2026-10-14T12:00:00Z'
     vi.stubEnv('PIKA_CLASSROOM_EXPERIENCE_ADMISSION', JSON.stringify({ version: 1, admittedUserIds: [actor] }))
-    rpc.mockImplementation((_name, args) => ({ abortSignal: () => Promise.resolve({ error: null, data: {
+    rpc.mockImplementation((name, args) => ({ abortSignal: () => Promise.resolve(name === 'paper_test_review_v1'
+      ? { error: null, data: { mode: 'online' } } : { error: null, data: {
       version: 1, actor_id: actor, classroom_id: classroomId, test_id: testId, subject_id: actor,
       operation: args.p_operation,
       result: args.p_operation === 'inspect' ? { access_mode: 'member' } : {

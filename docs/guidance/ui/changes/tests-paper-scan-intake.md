@@ -86,3 +86,21 @@ The student route accepts page requests from the same-origin viewer. It checks t
 The viewer requires a desktop browser and at least 768 CSS pixels of width. The server rejects recognized mobile and unknown browser identities for image requests. Browser hints and hiding the viewer from print discourage sharing. They cannot prevent screenshots, photography, or device impersonation.
 
 Verify student and teacher desktop (1440 × 900) and mobile (390 × 844) in light and dark themes. Check focus return, zoom, page bounds, pending and failed reads, hiding, dismissal, resizing and cross-student denial. Keep download, print and sharing controls out of the student viewer. The teacher keeps PDF access. Reuse the default text color on both page counters for dark theme contrast. The existing dialog and native buttons cover keyboard behavior without a new composite widget.
+
+### Teacher control for returned paper work
+
+In Tests grading, show **Allow detailed paper review** above the roster after answer sheets have been issued. It starts off. A teacher can open or close review for all returned paper attempts in that Test. Return remains independent. Students with online attempts see their usual results, even when classmates used paper. A paper receipt continues to identify a paper attempt after scan deletion.
+
+| Need | Existing candidate | Decision | Reason |
+|---|---|---|---|
+| Teacher preference | Pattern Lab settings-switch-motion, SettingsSwitchRow | reuse | Native keyboard activation and visible server-confirmed state |
+| Results | StudentTestResults | extend | Show question numbers, marks and feedback independently of answer content |
+| Scan viewer | StudentScanViewer | extend | Use the same desktop decision for detailed results and page requests |
+
+Check the teacher switch off, saving, on, failed and retry states, plus the student's marks-only, desktop review and closed review states. Use both themes at 1440 × 900 and 390 × 844. Check a wide touch tablet reporting Linux and a touch Chromebook. An eligible desktop opens the existing viewer. Marks-only results omit questions, answers, solutions and aggregates at the API. The existing switch and modal do not introduce a new composite widget. This change excludes online grading and publication controls.
+
+Hiding a detailed review or narrowing the window closes the viewer. Returning to an eligible desktop view requests fresh results. While a scan is available, a visible detailed review rechecks the original student's metadata every minute. A change prompts a fresh results request. Closing review blocks new requests immediately. Already displayed content and copies cannot be recalled.
+
+Desktop-mode Android tablets can identify as Linux computers. The client withholds the desktop request header on touch Linux and touch macOS profiles. A touchscreen Linux laptop may also get the restricted view. Touch Chromebooks and Windows laptops remain eligible. Treat this as a deterrent. The server always enforces the student's identity, submission, return status and the teacher's setting separately.
+
+Deploy the reviewed paper review migration before the corresponding application release. The new policy check fails closed if its database function is missing. The older application does not enforce marks-only result filtering, so complete both steps before relying on this setting. If the new application needs rollback, keep the new setting table and avoid returning paper exams until the protected application is restored.
