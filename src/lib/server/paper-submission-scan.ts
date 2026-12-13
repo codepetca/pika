@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { getTodayInToronto } from '@/lib/timezone'
 import { isDeepStrictEqual } from 'node:util'
 import { NextResponse } from 'next/server'
 import type { z } from 'zod'
@@ -6,7 +8,7 @@ import { requireRole } from '@/lib/auth'
 import { authorizeSharedTestDetailReadActor } from '@/lib/server/contextual-test-detail-read'
 import { paperScanPdfResponse } from '@/lib/server/paper-scan-response'
 import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
-import { buildIndexedPaperSubmissionPdf, buildPaperSubmissionPdf } from '@/lib/server/paper-submission-pdf'
+import { buildIndexedPaperSubmissionPdf, buildPaperSubmissionPdf, buildStudentScanImage } from '@/lib/server/paper-submission-pdf'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { paperSubmissionBindingSchema, paperSubmissionQuerySchema } from '@/lib/validations/paper-submission-scan'
 
@@ -27,7 +29,7 @@ export async function servePaperSubmissionScan(input: {
   query: z.infer<typeof paperSubmissionQuerySchema>
 }) {
   const { audience, actorMode, actorId, testId, studentId, query } = input
-  if ((audience === 'student' && actorId !== studentId) ||
+  if ((audience === 'student' && (actorId !== studentId || (!query.metadata && !query.page))) ||
       (query.studentId !== undefined && query.studentId !== studentId)) {
     throw new ApiError(403, 'Scan unavailable')
   }
@@ -59,10 +61,29 @@ export async function servePaperSubmissionScan(input: {
   }
   const ordinals = query.page ? [original.pageOrdinals[query.page - 1]] : original.pageOrdinals
   const { pages, readRange, readVerifiedSource } = await loadPaperPageRanges({ supabase: db, testId, storagePath: original.storagePath, sha256: original.sha256 }, ordinals)
-  const pdf = pages.some(page => !page)
-    ? await buildPaperSubmissionPdf(await readVerifiedSource(), ordinals)
-    : await buildIndexedPaperSubmissionPdf(pages, readRange)
+  let response: NextResponse
+  if (audience === 'student') {
+    const { data, error } = await db.from('student_profiles').select('first_name, last_name')
+      .eq('user_id', studentId).maybeSingle()
+    if (error) throw new ApiError(503, 'Unable to prepare the scan right now.')
+    const name = [data?.first_name, data?.last_name].filter(Boolean).join(' ').trim() || 'Student'
+    const reference = createHash('sha256').update(original.attemptId).digest('hex').slice(0, 8).toUpperCase()
+    const image = await buildStudentScanImage(
+      pages[0] ? { page: pages[0], readRange } : { bytes: await readVerifiedSource(), ordinal: ordinals[0] },
+      `${name} · ${getTodayInToronto()} · ${reference}`,
+    )
+    response = new NextResponse(Uint8Array.from(image), { headers: {
+      'Content-Type': 'image/jpeg',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'X-Content-Type-Options': 'nosniff',
+    } })
+  } else {
+    const pdf = pages.some(page => !page)
+      ? await buildPaperSubmissionPdf(await readVerifiedSource(), ordinals)
+      : await buildIndexedPaperSubmissionPdf(pages, readRange)
+    response = paperScanPdfResponse(pdf)
+  }
   // Return, roster, ownership or attempt bindings may change while decoding a scan.
   if (!isDeepStrictEqual(await binding(), original)) throw new ApiError(409, 'Scan access changed. Reload before viewing.')
-  return paperScanPdfResponse(pdf)
+  return response
 }

@@ -6,7 +6,7 @@ import { readVisiblePaperPage } from '@/lib/paper-scan-read'
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
 import { getSharp } from 'next/dist/server/image-optimizer'
 import { openPdf, isStream, isDict } from 'pdfnative'
-import { buildIndexedPaperSubmissionPdf, buildPaperPageIndex, buildPaperSubmissionPdf, validateIndexedPaperPages, validatePaperSubmissionPages } from '@/lib/server/paper-submission-pdf'
+import { buildIndexedPaperSubmissionPdf, buildPaperPageIndex, buildPaperSubmissionPdf, buildStudentScanImage, validateIndexedPaperPages, validatePaperSubmissionPages } from '@/lib/server/paper-submission-pdf'
 
 import type { PaperPageRange } from '@/lib/validations/paper-page-index'
 
@@ -189,5 +189,73 @@ describe('private answer PDF reconstruction', () => {
       encoded.dict.set(PDFName.of('DecodeParms'), pdf.context.obj([{Predictor:2}]))
       expect(buildPaperPageIndex(await pdf.save()).pages).toEqual([null])
     }
+  })
+})
+
+const studentLabel = 'Zoë D’Arcy · 2026-12-13 · C0A1F13D'
+
+describe('private student scan image', () => {
+  it('returns the same newly encoded upright JPEG from an indexed range or a verified legacy page', async () => {
+    const bytes = readFileSync('scripts/paper-scan-sim/copier/fixture/simulated.pdf')
+    const page = buildPaperPageIndex(bytes).pages[2]!
+    const readRange = fetchRange(bytes)
+    const indexed = await buildStudentScanImage({ page, readRange }, studentLabel)
+    const legacy = await buildStudentScanImage({ bytes, ordinal: 3 }, studentLabel)
+    expect(readRange).toHaveBeenCalledExactlyOnceWith(page)
+    expect(indexed).toEqual(legacy)
+    expect(indexed.byteLength).toBeLessThan(4 * 1024 * 1024)
+    const { data, info: { width, height } } = await sharp(legacy).greyscale().raw().toBuffer({ resolveWithObject: true })
+    const original = await readVisiblePaperPage(openPdf(bytes), 3, async () => null)
+    const originalCode = await readCompactPaperQr(original!)
+    expect(originalCode).toMatchObject({ turns: 2 })
+    expect(await readCompactPaperQr({ data, width, height })).toMatchObject({
+      barcode: (originalCode as { barcode: string }).barcode, turns: 0,
+    })
+  })
+
+  it('bakes in repeated personalized pixels while retaining dark ink and dropping source metadata', async () => {
+    const width = 480, height = 640
+    const raster = Buffer.alloc(width * height, 255)
+    raster.fill(0, 40 * width, 48 * width)
+    const image = await sharp(raster, { raw: { width, height, channels: 1 } }).jpeg().toBuffer()
+    const privateText = Buffer.from('Synthetic description in the original JPEG')
+    const segment = Buffer.concat([Buffer.from([0xff, 0xfe, 0, privateText.length + 2]), privateText])
+    const pdf = await PDFDocument.create()
+    const jpeg = Uint8Array.from(Buffer.concat([image.subarray(0, 2), segment, image.subarray(2)]))
+    const embedded = await pdf.embedJpg(jpeg)
+    pdf.addPage([width, height]).drawImage(embedded, { width, height })
+    pdf.setSubject('synthetic class batch metadata')
+    const bytes = await pdf.save()
+    const original = { bytes, ordinal: 1 }
+    const stamped = await buildStudentScanImage(original, 'Zoë & <D’Arcy> · 2026-12-13 · C0A1F13D')
+    const changedReference = await buildStudentScanImage(original, 'Zoë & <D’Arcy> · 2026-12-13 · FFC7BB00')
+    expect(stamped).not.toEqual(changedReference)
+    const metadata = await sharp(stamped).metadata()
+    expect(metadata).toMatchObject({ format: 'jpeg', width, height })
+    expect(metadata.exif).toBeUndefined()
+    expect(Buffer.from(stamped).includes(privateText)).toBe(false)
+    const data = await sharp(stamped).greyscale().raw().toBuffer()
+    expect(data[44 * width + 240]).toBeLessThan(20)
+    for (const [left, top] of [[0, 0], [240, 0], [0, 320], [240, 320]]) {
+      let stampedPixels = 0
+      for (let y = top; y < top + 320; y++) {
+        for (let x = left; x < left + 240; x++) {
+          const pixel = data[y * width + x]
+          if (pixel > 160 && pixel < 237) stampedPixels++
+        }
+      }
+      expect(stampedPixels).toBeGreaterThan(700)
+    }
+  })
+
+  it('keeps the original parse and range verification boundaries for student images', async () => {
+    const pdf = await batch()
+    pdf.getPage(0).setCropBox(0, 0, 20, 20)
+    const bytes = await pdf.save()
+    const page = buildPaperPageIndex(bytes).pages[1]!
+    await expect(buildStudentScanImage({ bytes, ordinal: 1 }, studentLabel)).rejects.toMatchObject({ statusCode: 422 })
+    await expect(buildStudentScanImage({ bytes, ordinal: 4 }, studentLabel)).rejects.toMatchObject({ statusCode: 409 })
+    const readRange = async () => new Uint8Array(page.length)
+    await expect(buildStudentScanImage({ page, readRange }, studentLabel)).rejects.toMatchObject({ statusCode: 409 })
   })
 })

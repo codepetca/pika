@@ -68,6 +68,14 @@ async function sheetCodes(bytes: Buffer) {
   return pages.map(page => page.barcode)
 }
 
+async function imageCode(bytes: Buffer) {
+  const pdf = await PDFDocument.create()
+  const image = await pdf.embedJpg(bytes)
+  const page = pdf.addPage([612, 792])
+  page.drawImage(image, { x: 0, y: 0, width: 612, height: 792 })
+  return (await sheetCodes(Buffer.from(await pdf.save())))[0]
+}
+
 async function expectUnrelatedTeacherCannotPreview(browser: Browser, baseURL: string, previewPath: string) {
   const fixture = await createIsolatedLifecycleFixture()
   try {
@@ -249,6 +257,7 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       const studentPath = `/api/student/tests/${created.id}`
       const scanUrl = `${studentPath}/paper?studentId=${studentId}`
       expect((await writerContext.request.get(scanUrl, { timeout: requestTimeout })).status()).toBe(403)
+      expect((await writerContext.request.get(`${scanUrl}&page=1`, { headers: { 'X-Pika-Scan-Viewer': '1' }, timeout: requestTimeout })).status()).toBe(403)
       expect((await writerContext.request.get(`${studentPath}/results`, { timeout: requestTimeout })).status()).toBe(403)
 
       await teacher.goto(`${grading}&testStudentId=${studentId}`)
@@ -266,8 +275,23 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       await comment.press('Tab')
       expect((await commenting).ok()).toBe(true)
 
+      const teacherBooklet = await api.get(`${path}/students/${studentId}/paper`, { timeout: requestTimeout })
+      expect(teacherBooklet.status()).toBe(200)
+      expect(await sheetCodes(await teacherBooklet.body())).toEqual([`P1|${form}|001|1|2`, `P1|${form}|001|2|2`])
       await teacher.getByRole('button', { name: 'View scanned answer sheets', exact: true }).click()
       await expect(teacher.getByTitle('Scanned answer sheet, page 1')).toBeVisible()
+      if (capture) {
+        for (const colorScheme of ['light', 'dark'] as const) {
+          await teacher.emulateMedia({ colorScheme })
+          await teacher.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), colorScheme)
+          await snapshot(`teacher-scan-${colorScheme}`)
+          await teacher.setViewportSize({ width: 390, height: 844 })
+          await snapshot(`teacher-scan-mobile-${colorScheme}`)
+          await teacher.setViewportSize(viewport)
+        }
+        await teacher.emulateMedia({ colorScheme: 'light' })
+        await teacher.evaluate(() => document.documentElement.classList.remove('dark'))
+      }
       await teacher.getByRole('button', { name: /^Next(?: page)?$/i }).click()
       await expect(teacher.getByTitle('Scanned answer sheet, page 2')).toBeVisible()
       const gradebook = await json<{ students: Array<{ student_id: string; assessment_scores: Array<{ assessment_id: string; earned: number; possible: number }> }> }>(api, 'GET', `/api/teacher/gradebook?classroom_id=${classroomId}`)
@@ -283,22 +307,84 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
 
       await writer.goto(classroom)
       await writer.getByRole('button', { name: new RegExp(title) }).first().click()
-      const link = writer.getByRole('link', { name: 'View your scanned answer sheets' })
-      await expect(link).toHaveAttribute('href', scanUrl)
       await expect(writer.getByText('9 / 10', { exact: true })).toBeVisible()
       await expect(writer.getByText('Score: 5 / 5', { exact: true })).toBeVisible()
       await expect(writer.getByText('Score: 4 / 5', { exact: true })).toBeVisible()
       await expect(writer.getByText(writerAnswer, { exact: true })).toBeVisible()
       await expect(writer.getByText(feedback, { exact: true })).toBeVisible()
 
-      const pdf = await writerContext.request.get(scanUrl, { timeout: requestTimeout })
-      expect(pdf.headers()['content-type']).toBe('application/pdf')
-      expect(pdf.headers()['cache-control']).toContain('no-store')
-      expect(await sheetCodes(await pdf.body())).toEqual([`P1|${form}|001|1|2`, `P1|${form}|001|2|2`])
-      const secondPage = await writer.getByRole('link', { name: 'Page 2', exact: true }).getAttribute('href')
-      expect(await sheetCodes(await (await writerContext.request.get(secondPage!, { timeout: requestTimeout })).body())).toEqual([`P1|${form}|001|2|2`])
-      expect((await otherContext.request.get(scanUrl, { timeout: requestTimeout })).status()).toBe(403)
+      const metadata = await writerContext.request.get(`${studentPath}/paper?metadata=1`, { timeout: requestTimeout })
+      expect(metadata.status()).toBe(200)
+      expect((await metadata.json()).paper_scan.page_count).toBe(2)
+      const pageUrl = `${scanUrl}&page=1`
+      const viewerHeaders = { 'X-Pika-Scan-Viewer': '1' }
+      expect((await writerContext.request.get(scanUrl, { timeout: requestTimeout })).ok()).toBe(false)
+      expect((await writerContext.request.get(pageUrl, { timeout: requestTimeout })).ok()).toBe(false)
+      const image = await writerContext.request.get(pageUrl, { headers: viewerHeaders, timeout: requestTimeout })
+      expect(image.status()).toBe(200)
+      expect(image.headers()['content-type']).toContain('image/jpeg')
+      expect(image.headers()['cache-control']).toContain('no-store')
+      expect(await imageCode(await image.body())).toBe(`P1|${form}|001|1|2`)
+      const image2 = await writerContext.request.get(`${scanUrl}&page=2`, { headers: viewerHeaders, timeout: requestTimeout })
+      expect(image2.status()).toBe(200)
+      expect(await imageCode(await image2.body())).toBe(`P1|${form}|001|2|2`)
+      expect((await otherContext.request.get(pageUrl, { headers: viewerHeaders, timeout: requestTimeout })).status()).toBe(403)
       expect((await otherContext.request.get(`${studentPath}/paper`, { timeout: requestTimeout })).status()).toBe(403)
+
+      const openingImage = writer.waitForResponse(response => response.url().endsWith(pageUrl) && response.request().headers()['x-pika-scan-viewer'] === '1')
+      await writer.getByRole('button', { name: 'View your scanned answer sheets', exact: true }).click()
+      expect((await openingImage).status()).toBe(200)
+      const viewer = writer.getByRole('dialog', { name: 'Scanned answer sheets' })
+      await expect(viewer).toBeVisible()
+      await expect(viewer.getByRole('button', { name: 'Zoom in', exact: true })).toBeEnabled()
+      if (capture) {
+        for (const colorScheme of ['light', 'dark'] as const) {
+          await writer.emulateMedia({ colorScheme })
+          await writer.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), colorScheme)
+          await writer.screenshot({ path: testInfo.outputPath(`student-scan-${colorScheme}.png`), animations: 'disabled' })
+        }
+      }
+      await viewer.getByRole('button', { name: 'Zoom in', exact: true }).click()
+      await viewer.getByRole('button', { name: 'Zoom out', exact: true }).click()
+      await viewer.getByRole('button', { name: 'Fit image', exact: true }).click()
+      const nextImage = writer.waitForResponse(response => response.url().endsWith(`${scanUrl}&page=2`) && response.request().headers()['x-pika-scan-viewer'] === '1')
+      await viewer.getByRole('button', { name: 'Next page', exact: true }).click()
+      expect((await nextImage).status()).toBe(200)
+      await viewer.getByRole('button', { name: 'Previous page', exact: true }).click()
+      await writer.keyboard.press('Escape')
+      await expect(viewer).toBeHidden()
+      const openViewer = writer.getByRole('button', { name: 'View your scanned answer sheets', exact: true })
+      await expect(openViewer).toBeFocused()
+      await openViewer.click()
+      await expect(viewer).toBeVisible()
+      await writer.setViewportSize({ width: 390, height: 844 })
+      await expect(viewer).toBeHidden()
+      await expect(writer.getByText('View scanned answer sheets on a computer.', { exact: true })).toBeVisible()
+      await writer.setViewportSize(viewport)
+
+      const mobileContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' })
+      try {
+        const mobile = await mobileContext.newPage()
+        mobile.setDefaultTimeout(requestTimeout)
+        await login(mobile, owned.studentEmail, password)
+        expect((await mobileContext.request.get(`${studentPath}/paper?metadata=1`, { timeout: requestTimeout })).status()).toBe(200)
+        expect((await mobileContext.request.get(pageUrl, { headers: viewerHeaders, timeout: requestTimeout })).ok()).toBe(false)
+        await mobile.goto(classroom)
+        await mobile.getByRole('button', { name: new RegExp(title) }).first().click()
+        await expect(mobile.getByText('View scanned answer sheets on a computer.', { exact: true })).toBeVisible()
+        await expect(mobile.getByText('9 / 10', { exact: true })).toBeVisible()
+        await expect(mobile.getByText('Score: 4 / 5', { exact: true })).toBeVisible()
+        await expect(mobile.getByText(feedback, { exact: true })).toBeVisible()
+        if (capture) {
+          for (const colorScheme of ['light', 'dark'] as const) {
+            await mobile.emulateMedia({ colorScheme })
+            await mobile.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), colorScheme)
+            await mobile.screenshot({ path: testInfo.outputPath(`student-results-mobile-${colorScheme}.png`), animations: 'disabled' })
+          }
+        }
+      } finally {
+        await mobileContext.close()
+      }
       expect((await writerContext.request.get(batchUrl, { timeout: requestTimeout })).status()).toBe(403)
     } finally {
       await Promise.all([teacherContext.close(), writerContext.close(), otherContext.close()])

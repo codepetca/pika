@@ -61,6 +61,35 @@ async function indexedPagePixels(
   return confirmedPageReader(source, [1])(1, orientByCode)
 }
 
+/** Reconstruct a single approved page, then burn its label into fresh raster pixels. */
+export async function buildStudentScanImage(
+  source: { page: PaperPageRange; readRange: ReadImageRange } | { bytes: Uint8Array; ordinal: number },
+  label: string,
+): Promise<Uint8Array> {
+  const pixels = 'page' in source
+    ? await indexedPagePixels(source.page, source.readRange, true)
+    : await confirmedPageReader(source.bytes, [source.ordinal])(source.ordinal, true)
+  const { width, height, data } = pixels
+  // Make low-resolution scans readable without exceeding the existing pixel cap.
+  const scale = Math.max(1, Math.min(
+    480 / Math.min(width, height),
+    2400 / Math.max(width, height),
+    Math.sqrt(3_000_000 / (width * height)),
+  ))
+  const outputWidth = Math.floor(width * scale)
+  const outputHeight = Math.floor(height * scale)
+  if (Math.min(outputWidth, outputHeight) < 160) throw new ApiError(422, 'This page needs a readable image scan before it can be shared.')
+  const { scanWatermark } = await import('@/lib/server/paper-scan-watermark')
+  const jpeg = await scanImageProcessor()(data, { raw: { width, height, channels: 1 } })
+    .resize(outputWidth, outputHeight, { fit: 'fill' })
+    .composite([{ input: scanWatermark(outputWidth, outputHeight, label) }])
+    .toColourspace('b-w')
+    .jpeg({ quality: 86 })
+    .toBuffer()
+  if (jpeg.length > MAX_RESPONSE_BYTES) throw new ApiError(413, 'This scan page is too large to display.')
+  return new Uint8Array(jpeg)
+}
+
 export async function validateIndexedPaperPages(pages: readonly (PaperPageRange | null)[], readRange: ReadImageRange) {
   if (!pages.length) throw new ApiError(409, 'The confirmed pages do not match this scan.')
   for (const page of pages) await indexedPagePixels(page, readRange)
