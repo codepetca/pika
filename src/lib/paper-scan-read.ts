@@ -369,18 +369,22 @@ export function getVisiblePaperImage(reader: PdfReader, ordinal: number) {
   return { image, turns: placement.turns }
 }
 
+/** A missing symbol permits manual location. Positive contrary evidence never does. */
+export class PaperCodeConflict extends Error {}
+
 export type PaperQrObservation = { barcode: string; corners: PaperScanQrCorners; pixels: PaperScanPixels }
 
 export async function readVisiblePaperPage(
   reader: PdfReader, ordinal: number, decodeJpeg: PaperScanJpegDecoder, orientByCode = false,
   observeQr?: (page: PaperQrObservation) => void,
+  expectedCode?: string,
 ) {
   const source = getVisiblePaperImage(reader, ordinal)
   if (!source) return null
   const pixels = await imagePixels(reader, source.image, ordinal, decodeJpeg)
   if (!pixels) return null
   const visible = orientPaperScanPixels(pixels, source.turns)
-  if (!orientByCode) return visible
+  if (!orientByCode && !expectedCode) return visible
 
   // Some feeders bake the wrong orientation into an otherwise valid full-page image.
   // An unreadable/conflicting code keeps the angle the original PDF displays.
@@ -388,8 +392,11 @@ export async function readVisiblePaperPage(
   const linear = readCode128(visible)
   if (qr === 'unresolved' || linear === 'unresolved' ||
       (qr && linear && (qr.barcode !== linear.barcode || (linear.singleOrientation && qr.turns !== linear.turns)))) {
+    if (expectedCode) throw new PaperCodeConflict()
     return visible
   }
+  const observedCode = qr?.barcode ?? linear?.barcode
+  if (expectedCode && observedCode && observedCode !== expectedCode) throw new PaperCodeConflict()
   const oriented = orientPaperScanPixels(visible, qr?.turns ?? (linear?.singleOrientation ? linear.turns : 0))
   if (qr) observeQr?.({ barcode: qr.barcode, corners: qr.corners, pixels: oriented })
   return oriented

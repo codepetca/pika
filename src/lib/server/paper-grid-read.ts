@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ApiError } from '@/lib/api-error'
 import type { PaperGrid } from '@/lib/paper-grid'
 import { readPaperBubbles, type PaperBubbleRead } from '@/lib/paper-bubble-read'
 import type { ScanBooklet } from '@/lib/paper-scan'
@@ -63,6 +64,10 @@ export async function returnedGridHeader(
   return rows ? serializePaperGrid(rows) : null
 }
 
+export function expectedPageCode(booklet: ScanBooklet, page: number) {
+  return `P1|${booklet.form}|${String(booklet.booklet).padStart(3, '0')}|${page}|${booklet.pages.length}`
+}
+
 type PrintedQuestion = { id: string; question_type: string; options: string[]; pages: number[] }
 type Suggestion = Pick<PaperBubbleRead, 'state' | 'selectedOption'>
 
@@ -78,7 +83,7 @@ export async function readBookletSuggestions(
   if (!grids) return suggestions
   const selected = booklet.pages.flatMap(({ page, selected }) => {
     if (!selected) return []
-    const barcode = `P1|${booklet.form}|${String(booklet.booklet).padStart(3, '0')}|${page}|${booklet.pages.length}`
+    const barcode = expectedPageCode(booklet, page)
     const grid = grids.get(barcode)
     if (!grid || !grid.rows.every(row => questions.some(q => q.id === row.questionId &&
       q.question_type === 'multiple_choice' && q.pages.includes(page) && q.options.length === row.labels.length))) return []
@@ -89,8 +94,9 @@ export async function readBookletSuggestions(
     supabase: access.supabase, testId: access.testId, storagePath: batch.storagePath, sha256: batch.sha256,
   }, selected.map(s => s.ordinal))
   for (const [index, { barcode, grid }] of selected.entries()) {
-    const observation = await observeIndexedPaperPage(pages[index], readRange)
-    if (!observation || observation.barcode !== barcode) continue
+    const observation = await observeIndexedPaperPage(pages[index], readRange, barcode)
+    if (!observation) continue
+    if (observation.barcode !== barcode) throw new ApiError(409, 'The printed code conflicts with the selected page. Check the booklet and page number before importing.')
     const readings = readPaperBubbles(observation.pixels, grid, observation.corners)
     for (const { questionId, state, selectedOption } of readings ?? []) {
       suggestions.set(questionId, { state, selectedOption })

@@ -6,7 +6,7 @@ import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
 import { openIndexedPaperImage } from '@/lib/server/paper-page-range'
 import { paperPageRangeSchema, type PaperPageRange } from '@/lib/validations/paper-page-index'
 import type { PaperScanPixels } from '@/lib/paper-scan-qr'
-import { readVisiblePaperPage, type PaperQrObservation } from '@/lib/paper-scan-read'
+import { PaperCodeConflict, readVisiblePaperPage, type PaperQrObservation } from '@/lib/paper-scan-read'
 
 export { buildPaperPageIndex } from '@/lib/server/paper-page-range'
 
@@ -28,12 +28,15 @@ function confirmedPageReader(bytes: Uint8Array, ordinals: number[]) {
     throw new ApiError(409, 'The confirmed pages do not match this scan.')
   }
   const sharp = scanImageProcessor()
-  return async (ordinal: number, orientByCode = false, observeQr?: ObserveQr) => {
+  return async (ordinal: number, orientByCode = false, observeQr?: ObserveQr, expectedCode?: string) => {
     const pixels = await readVisiblePaperPage(reader, ordinal, async ({ jpeg, width, height }) =>
       sharp(jpeg, { limitInputPixels: 20_000_000, failOn: 'warning' }).resize(width, height, { fit: 'fill' })
         .greyscale().raw().toBuffer(),
-      orientByCode, observeQr,
-    ).catch(() => null)
+      orientByCode, observeQr, expectedCode,
+    ).catch(error => {
+      if (error instanceof PaperCodeConflict) throw new ApiError(409, 'The printed code conflicts with the selected page. Check the booklet and page number before importing.')
+      return null
+    })
     if (!pixels) throw new ApiError(422, 'This page needs a flattened image scan before it can be shared.')
     return pixels
   }
@@ -55,17 +58,17 @@ export async function buildPaperSubmissionPdf(bytes: Uint8Array, ordinals: numbe
 type ReadImageRange = (page: PaperPageRange) => Promise<Uint8Array>
 
 async function indexedPagePixels(
-  page: PaperPageRange | null, readRange: ReadImageRange, orientByCode = false, observeQr?: ObserveQr,
+  page: PaperPageRange | null, readRange: ReadImageRange, orientByCode = false, observeQr?: ObserveQr, expectedCode?: string,
 ) {
   const parsed = paperPageRangeSchema.safeParse(page)
   if (!parsed.success) throw new ApiError(422, 'This page needs a flattened image scan before it can be shared.')
   const source = await openIndexedPaperImage(parsed.data, await readRange(parsed.data))
-  return confirmedPageReader(source, [1])(1, orientByCode, observeQr)
+  return confirmedPageReader(source, [1])(1, orientByCode, observeQr, expectedCode)
 }
 
-export async function observeIndexedPaperPage(page: PaperPageRange | null, readRange: ReadImageRange) {
+export async function observeIndexedPaperPage(page: PaperPageRange | null, readRange: ReadImageRange, expectedCode: string) {
   let observed: PaperQrObservation | undefined
-  if (page) await indexedPagePixels(page, readRange, true, value => { observed = value })
+  if (page) await indexedPagePixels(page, readRange, true, value => { observed = value }, expectedCode)
   return observed
 }
 
@@ -99,9 +102,11 @@ export async function buildStudentScanImage(
   return new Uint8Array(jpeg)
 }
 
-export async function validateIndexedPaperPages(pages: readonly (PaperPageRange | null)[], readRange: ReadImageRange) {
-  if (!pages.length) throw new ApiError(409, 'The confirmed pages do not match this scan.')
-  for (const page of pages) await indexedPagePixels(page, readRange)
+export async function validateIndexedPaperPages(
+  pages: readonly (PaperPageRange | null)[], readRange: ReadImageRange, expectedCodes: readonly string[],
+) {
+  if (!pages.length || expectedCodes.length !== pages.length) throw new ApiError(409, 'The confirmed pages do not match this scan.')
+  for (const [index, page] of pages.entries()) await indexedPagePixels(page, readRange, true, undefined, expectedCodes[index])
 }
 
 export async function buildIndexedPaperSubmissionPdf(pages: readonly (PaperPageRange | null)[], readRange: ReadImageRange) {

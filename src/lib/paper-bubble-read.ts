@@ -199,10 +199,20 @@ function readMark(image: PaperScanPixels, transform: Transform, center: Point, r
     if (outsideCore >= 0.40 * rays.length) return 'full'
   }
   if (mean >= 2.4 && trace >= 0.12 * INK_SAMPLES.length) return 'trace'
+  // A dot or short stroke may hug the inside of a bubble. Check adjacent
+  // angular samples at two depths, both clear of the printed outline.
+  let previous = false
+  for (let i = 0; i <= rays.length; i++) {
+    const { x, y } = rays[i % rays.length]
+    const ink = background - interpolated(image, center.x + x * 2.6, center.y + y * 2.6) >= 55 &&
+      background - interpolated(image, center.x + x * 3, center.y + y * 3) >= 55
+    if (ink && previous) return 'trace'
+    previous = ink
+  }
   return 'clear'
 }
 
-function hasIntermediateTones({ data }: PaperScanPixels) {
+function inkRange({ data }: PaperScanPixels) {
   // Thresholding can erase a second pencil mark while retaining a dark fill.
   // Require evidence of intermediate tones, including when a two-tone raster's
   // ink and paper values differ from 0 and 255.
@@ -211,10 +221,25 @@ function hasIntermediateTones({ data }: PaperScanPixels) {
   for (let i = 0; i < data.length; i += stride) histogram[data[i]]++
   const low = histogram.findIndex(count => count >= 4)
   const high = histogram.findLastIndex(count => count >= 4)
-  if (low < 0 || high - low < 24) return false
+  if (low < 0 || high - low < 42) return null
   let gray = 0
   for (let tone = low + 12; tone <= high - 12; tone++) gray += histogram[tone]
-  return gray >= 8
+  return gray >= 8 ? { min: low + 17, max: high - 24 } : null
+}
+
+function hasGrayInk(image: PaperScanPixels, transform: Transform, point: Point, range: { min: number; max: number }) {
+  // JPEG can add intermediate tones around the edges of a thresholded scan.
+  // Look for sustained gray ink deep inside a mark, clear of those edges.
+  let gray = 0
+  for (const x of [-0.55, 0, 0.55]) {
+    for (const y of [-0.55, 0, 0.55]) {
+      const px = point.x + transform.a * x + (transform.shear - transform.b) * y
+      const py = point.y + transform.b * x + (transform.a + transform.stretch) * y
+      const tone = sample(image, px, py)
+      if (tone >= range.min && tone <= range.max) gray++
+    }
+  }
+  return gray >= 7
 }
 
 function validGrid({ version, rows }: PaperGrid) {
@@ -243,7 +268,8 @@ export function readPaperBubbles(
   const transform = fitGrid(image, registrationAnchors(grid.rows), corners)
   if (!transform) return null
   const rays = ringRays(transform, VERIFY_RAYS)
-  const tonal = hasIntermediateTones(image)
+  const range = inkRange(image)
+  let grayInk = false
   const readings: PaperBubbleRead[] = []
   let unavailable = 0, options = 0
   for (const row of grid.rows) {
@@ -258,8 +284,9 @@ export function readPaperBubbles(
         missing++
         continue
       }
-      if (!tonal) continue
+      if (!range) continue
       const mark = readMark(image, transform, at, rays)
+      if (!grayInk && mark !== 'clear') grayInk = hasGrayInk(image, transform, at, range)
       if (mark === 'full') marked.push(option)
       if (mark === 'trace') traces = true
     }
@@ -267,7 +294,7 @@ export function readPaperBubbles(
     unavailable += missing
     options += row.labels.length
     let state: PaperBubbleRead['state'] = 'uncertain'
-    if (tonal && missing === 0) {
+    if (missing === 0) {
       if (marked.length > 1) state = 'multiple'
       else if (!traces) state = marked.length === 1 ? 'single' : 'blank'
     }
@@ -278,5 +305,12 @@ export function readPaperBubbles(
       r: Math.hypot(transform.a, transform.b) * BUBBLE_RADIUS / width,
     })
   }
-  return unavailable > 0.06 * options ? null : readings
+  if (unavailable > 0.06 * options) return null
+  if (!grayInk) {
+    for (const reading of readings) {
+      reading.state = 'uncertain'
+      reading.selectedOption = null
+    }
+  }
+  return readings
 }

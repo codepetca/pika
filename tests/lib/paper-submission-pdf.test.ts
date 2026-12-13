@@ -77,6 +77,18 @@ describe('private answer PDF reconstruction', () => {
     expect(returned).toMatchObject({ barcode: (original as {barcode:string}).barcode, turns: 0 })
   })
 
+  it('rejects an otherwise shareable page with a contrary visible booklet code', { timeout: 10_000 }, async () => {
+    const bytes = readFileSync('scripts/paper-scan-sim/copier/fixture/simulated.pdf')
+    const page = buildPaperPageIndex(bytes).pages[2]
+    const pixels = await readVisiblePaperPage(openPdf(bytes), 3, async () => null)
+    const qr = await readCompactPaperQr(pixels!)
+    if (!qr || qr === 'unresolved') throw new Error('Expected a readable compact page')
+    const wrong = qr.barcode.replace('|002|', '|001|')
+    expect(wrong).not.toBe(qr.barcode)
+    await expect(validateIndexedPaperPages([page], fetchRange(bytes), [wrong])).rejects.toMatchObject({ statusCode: 409 })
+    await expect(validateIndexedPaperPages([page], fetchRange(bytes), [qr.barcode])).resolves.toBeUndefined()
+  })
+
   it('refuses a clipped or visually annotated page and invalid selections', async () => {
     const pdf = await batch()
     pdf.getPage(0).setCropBox(0, 0, 20, 20)
@@ -87,7 +99,7 @@ describe('private answer PDF reconstruction', () => {
     const fetch = fetchRange(source)
     await expect(buildIndexedPaperSubmissionPdf([index.pages[0]], fetch)).rejects.toMatchObject({statusCode:422})
     expect(fetch).not.toHaveBeenCalled()
-    await expect(validateIndexedPaperPages([index.pages[2]], fetch)).resolves.toBeUndefined()
+    await expect(validateIndexedPaperPages([index.pages[2]], fetch, ['manual'])).resolves.toBeUndefined()
     for (const ordinal of [1, 2]) {
       await expect(validatePaperSubmissionPages(source, [ordinal])).rejects.toMatchObject({statusCode:422})
     }
@@ -116,7 +128,7 @@ describe('private answer PDF reconstruction', () => {
     const [descriptor] = buildPaperPageIndex(source).pages
     expect(descriptor).toBeTruthy()
     const wrong = new Uint8Array(descriptor!.length)
-    await expect(validateIndexedPaperPages([descriptor], async () => wrong)).rejects.toMatchObject({statusCode:409})
+    await expect(validateIndexedPaperPages([descriptor], async () => wrong, ['manual'])).rejects.toMatchObject({statusCode:409})
     await expect(buildIndexedPaperSubmissionPdf([descriptor], async () => wrong.slice(1))).rejects.toMatchObject({statusCode:409})
   })
   it('preserves rotated, inverted one-bit Flate pixels with a PNG row predictor', async () => {
@@ -179,7 +191,7 @@ describe('private answer PDF reconstruction', () => {
     const source = await pdf.save()
     await expect(validatePaperSubmissionPages(source, [1])).resolves.toBeUndefined()
     const [selected] = buildPaperPageIndex(source).pages
-    await expect(validateIndexedPaperPages([selected], fetchRange(source))).resolves.toBeUndefined()
+    await expect(validateIndexedPaperPages([selected], fetchRange(source), ['manual'])).resolves.toBeUndefined()
     const decode = (bytes: Uint8Array) => readVisiblePaperPage(openPdf(bytes), 1, async ({jpeg}) => sharp(jpeg).greyscale().raw().toBuffer())
     const indexed = await decode(await buildIndexedPaperSubmissionPdf([selected], fetchRange(source)))
     const expected = await decode(await buildPaperSubmissionPdf(source, [1]))

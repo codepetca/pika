@@ -1,8 +1,9 @@
+import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import { readPaperBubbles } from '@/lib/paper-bubble-read'
 import type { PaperGrid } from '@/lib/paper-grid'
 
-type Ink = { row: number; option: number; gray: number; shape?: 'dot' | 'check'; offset?: number; radius?: number }
+type Ink = { row: number; option: number; gray: number; shape?: 'dot' | 'check' | 'slash'; offset?: number; radius?: number }
 
 function form(rows: string[]): PaperGrid {
   return {
@@ -55,6 +56,7 @@ function scan(
     const row = grid.rows[mark.row]
     paint(row.x + row.step * mark.option + (mark.offset ?? 0), row.y, (x, y) => {
       if (mark.shape === 'dot') return Math.hypot(x, y) <= 1.1 ? mark.gray : 255
+      if (mark.shape === 'slash') return Math.abs(x) <= 0.6 && Math.abs(y) <= 2.45 ? mark.gray : 255
       if (mark.shape === 'check') return (x >= -3 && x <= 5 && Math.abs(y - (x < -1 ? x + 3 : 1 - x)) < 0.5) ? mark.gray : 255
       return Math.hypot(x, y) <= (mark.radius ?? 3.5) ? mark.gray : 255
     })
@@ -103,6 +105,41 @@ describe('readPaperBubbles', () => {
     expect(readPaperBubbles(image, grid, corners)?.map(({ state, selectedOption }) => [state, selectedOption])).toEqual([
       ['uncertain', null], ['uncertain', null],
     ])
+  })
+
+  it('keeps off-centre competing dots and slashes in review', () => {
+    const grid = form(['ABCDE', 'ABCDE', 'ABCDE'])
+    const { image, corners } = scan(grid, [
+      { row: 0, option: 0, gray: 25 }, { row: 0, option: 1, gray: 28, shape: 'dot', offset: 2.8 },
+      { row: 1, option: 0, gray: 25 }, { row: 1, option: 3, gray: 24, shape: 'slash', offset: 3 },
+      { row: 2, option: 0, gray: 25 },
+    ])
+    expect(readPaperBubbles(image, grid, corners)?.map(({ state, selectedOption }) => [state, selectedOption])).toEqual([
+      ['uncertain', null], ['uncertain', null], ['single', 0],
+    ])
+  })
+
+  it.each([60, 75, 86])('keeps thresholded scans re-encoded as quality %i JPEG in review', async (quality) => {
+    const sharp = createRequire(require.resolve('next/package.json'))('sharp')
+    const grid = form(Array.from({ length: 25 }, () => 'ABCDE'))
+    const { image, corners } = scan(grid, [
+      { row: 0, option: 0, gray: 32 }, { row: 0, option: 3, gray: 195 }, { row: 1, option: 1, gray: 32 },
+    ])
+    const raw = { width: image.width, height: image.height, channels: 1 } as const
+    async function roundTrip(data: Uint8Array) {
+      const jpeg = await sharp(data, { raw }).greyscale().jpeg({ quality }).toBuffer()
+      return sharp(jpeg).greyscale().raw().toBuffer()
+    }
+    const gray = await roundTrip(image.data)
+    expect(readPaperBubbles({ ...image, data: gray }, grid, corners)?.slice(0, 2)).toMatchObject([
+      { state: 'uncertain', selectedOption: null },
+      { state: 'single', selectedOption: 1 },
+    ])
+    const thresholded = image.data.map(pixel => pixel < 160 ? 0 : 255)
+    const binary = await roundTrip(thresholded)
+    expect(readPaperBubbles({ ...image, data: binary }, grid, corners)?.map(row => [row.state, row.selectedOption])).toEqual(
+      Array.from({ length: 25 }, () => ['uncertain', null]),
+    )
   })
 
   it('supports one row and scales its search using page coordinates', () => {

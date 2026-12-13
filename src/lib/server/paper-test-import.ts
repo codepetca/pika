@@ -1,4 +1,5 @@
-import { readBookletSuggestions } from '@/lib/server/paper-grid-read'
+import { isDeepStrictEqual } from 'node:util'
+import { expectedPageCode, readBookletSuggestions } from '@/lib/server/paper-grid-read'
 import { ApiError } from '@/lib/api-error'
 import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
 import { buildPaperScanReview } from '@/lib/paper-scan'
@@ -62,7 +63,18 @@ export async function readPaperBookletQuestions(access: BookletAccess) {
   // Recognition is advisory. Missing geometry or unreadable scans retain
   // the existing manual review path. Import revalidates the batch version.
   const readings = result.data.imported ? null
-    : await readBookletSuggestions(access, batch, booklet, result.data.questions).catch(() => null)
+    : await readBookletSuggestions(access, batch, booklet, result.data.questions).catch(error => {
+      if (error instanceof ApiError && [403, 404, 409].includes(error.statusCode)) throw error
+      return null
+    })
+  if (readings?.size) {
+    // Optical work can outlive the requesting teacher's access or page selection.
+    const current = await loadBooklet(access)
+    if (current.batch.version !== batch.version || current.batch.storagePath !== batch.storagePath ||
+        current.batch.sha256 !== batch.sha256 || !isDeepStrictEqual(current.booklet, booklet)) {
+      throw new ApiError(409, importConflicts.get('paper_review_stale')!)
+    }
+  }
   const ordinals = new Map(booklet.pages.map(page => [page.page, page.selected]))
   return {
     imported: result.data.imported,
@@ -91,11 +103,14 @@ export async function importPaperBooklet(access: BookletAccess, request: PaperBo
   }))
   let witness: Json = null
   if (!booklet?.imported && booklet?.ready && booklet.studentId && batch.version === request.version) {
-    const pageOrdinals = booklet.pages.flatMap(page => page.selected === null ? [] : [page.selected])
+    const chosen = booklet.pages.flatMap(page => page.selected === null ? [] : [{
+      ordinal: page.selected, code: expectedPageCode(booklet, page.page),
+    }])
+    const pageOrdinals = chosen.map(page => page.ordinal)
     // Verify that the exact selected pages can be delivered without exposing
     // the shared original. The save RPC rejects a concurrent review change.
     const { pages, readRange } = await loadPaperPageRanges({ ...access, storagePath: batch.storagePath, sha256: batch.sha256 }, pageOrdinals)
-    await validateIndexedPaperPages(pages, readRange)
+    await validateIndexedPaperPages(pages, readRange, chosen.map(page => page.code))
     witness = { studentId: booklet.studentId, pageOrdinals, roster: context.roster.map(({ id, name }) => ({ id, name })) }
   }
 
