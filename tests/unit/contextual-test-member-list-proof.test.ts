@@ -366,6 +366,27 @@ describe('finite member SDK manifest', () => {
     await expect(transport.fetch(fetcher.mock.calls[0][0], fetcher.mock.calls[0][1])).rejects.toThrow()
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
+  it('rejects an oversized parent filter before dispatch', async () => {
+    const { f, target, project } = fixture()
+    const transport = createTestMemberListProofTransport(f, target, project, sourceFetch(f), async () => {})
+    const c = f.cases[0]
+    transport.readContext(c.classroomId, c.actorId)
+    let changed = false
+    const oversized: typeof fetch = (input, init) => {
+      const url = new URL(String(input))
+      if (url.searchParams.has('tests.or')) {
+        changed = true
+        url.searchParams.set('tests.limit', '50')
+      }
+      return transport.fetch(url.toString(), init)
+    }
+    const supabase = createClient<Database>(target.API_URL, target.SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: oversized },
+    })
+    await expect(readContextualStudentTestList({ supabase, actorId: c.actorId, classroomId: c.classroomId, memberSummary: false }))
+      .rejects.toMatchObject({ statusCode: 503 })
+    expect(changed).toBe(true)
+  })
   it('serializes all nine fixed helper cases through the independent member manifest', async () => {
     const { f, target, project } = fixture(), guard = vi.fn(async () => {})
     const transport = createTestMemberListProofTransport(f, target, project, sourceFetch(f), guard)

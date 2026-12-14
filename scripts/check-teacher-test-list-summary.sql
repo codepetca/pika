@@ -89,6 +89,13 @@ begin
   result := public.get_test_list_summary_for_owner_v1(owner_id,other_class,array[other_id]);
   assert result->>'total_students' = '0' and result#>>'{tests,0,open_access}' = '0'
     and result->>'roster_hash' = encode(sha256(''::bytea),'hex');
+  -- The paged reader rejects non-RFC child IDs even when PostgreSQL accepts them.
+  begin
+    insert into public.test_questions(id,test_id,question_type,question_text,points,position)
+      values ('00000000-0000-0000-0000-000000000001',other_id,'open_response','Malformed ID',1,0);
+    perform public.get_test_list_summary_for_owner_v1(owner_id,other_class,array[other_id]);
+    raise exception 'Accepted malformed question ID';
+  exception when sqlstate 'PT503' then assert sqlerrm = 'test_list_child_invalid'; end;
   update public.classrooms set teacher_id = students[6] where id = classroom;
   assert public.get_test_list_summary_for_owner_v1(owner_id,classroom,array[active_id]) is null;
 end;

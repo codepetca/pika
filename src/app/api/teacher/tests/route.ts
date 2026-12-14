@@ -380,8 +380,6 @@ export const POST = withErrorHandler('CreateTeacherTest', async (request) => {
   if (actor.mode === 'shared') {
     const deadline = Date.now() + TEST_CREATE_DEADLINE_MS
     const decoded = await readContextualTestCreateBody(request, deadline)
-    const params = new URL(request.url).searchParams
-    const calendar = testCalendarViewSchema.parse(params.get('calendar'))
     const input = contextualTestCreateRequestSchema.parse(decoded.body)
     const result = await createContextualTest({ supabase: getServiceRoleClient(), actorId: actor.user.id, input, deadline, bodyBytes: decoded.bytes, signal: request.signal })
     return NextResponse.json(result, { status: 201 })

@@ -64,6 +64,14 @@ describe('contextual owner empty Test POST route', () => {
     expect(createAssessmentDraft).not.toHaveBeenCalled(); expect(network).toHaveBeenCalledTimes(1)
     expect(String(network.mock.calls[0][0])).toContain('/rpc/create_test_for_owner_v1')
   })
+  it('ignores the list-only calendar query when creating a Test', async () => {
+    admitted()
+    const req = new NextRequest('http://localhost/api/teacher/tests?calendar=0', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ classroom_id: classroomId, title }),
+    })
+    expect((await POST(req)).status).toBe(201)
+    expect(network).toHaveBeenCalledTimes(1)
+  })
   it('preserves the ordinary caller transport with only classroom_id', async () => {
     admitted(); const fallback = 'Untitled 2026-10-05 23:25:00'
     result = { ...witness(), test: { ...test, title: fallback }, draft: { ...draft, content: { ...content, title: fallback } } }

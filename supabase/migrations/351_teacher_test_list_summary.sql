@@ -49,12 +49,18 @@ begin
   loop
     -- Unique (test_id, student_id) keys bound attempts and overrides to the
     -- roster size. Limit the two many-row collections before aggregating.
-    with attempts as (
-      select a.student_id, a.is_submitted from public.test_attempts a
+    with questions as (
+      select id from public.test_questions where test_id = v_parent.id limit 10001
+    ), overrides as (
+      select a.id, a.state from public.test_student_availability a
+      join public.classroom_enrollments e on e.student_id = a.student_id
+      where a.test_id = v_parent.id and e.classroom_id = p_classroom_id and e.student_id <> p_actor_id
+    ), attempts as (
+      select a.id, a.student_id, a.is_submitted from public.test_attempts a
       join public.classroom_enrollments e on e.student_id = a.student_id
       where a.test_id = v_parent.id and e.classroom_id = p_classroom_id and e.student_id <> p_actor_id
     ), answers as (
-      select r.student_id, case when r.selected_option is not null then r.selected_option >= 0
+      select r.id, r.student_id, case when r.selected_option is not null then r.selected_option >= 0
         else length(btrim(r.response_text, v_trim)) > 0 end as meaningful
       from public.test_responses r
       join public.classroom_enrollments e on e.student_id = r.student_id
@@ -65,7 +71,16 @@ begin
       union
       select student_id from answers where meaningful
     )
-    select (select count(*) from (select 1 from public.test_questions where test_id = v_parent.id limit 10001) q) as questions_count,
+    select (select count(*) from questions) as questions_count,
+      -- Preserve the paged decoder's UUID check without returning child IDs.
+      exists (
+        select 1 from (
+          select id from questions union all select id from attempts
+          union all select id from answers union all select id from overrides
+        ) children
+        where id not in ('00000000-0000-0000-0000-000000000000', 'ffffffff-ffff-ffff-ffff-ffffffffffff')
+          and id::text !~ '^.{14}[1-8].{4}[89ab]'
+      ) as invalid_id,
       (select count(*) from attempts) as attempt_count,
       (select count(*) from answers) as response_count,
       (select count(*) from responded) as responded,
@@ -77,15 +92,17 @@ begin
         else count(*) filter (where a.state = 'open')
       end as open_access
     into v_stats
-    from public.test_student_availability a
-    join public.classroom_enrollments e on e.student_id = a.student_id
-    where a.test_id = v_parent.id and e.classroom_id = p_classroom_id and e.student_id <> p_actor_id;
+    from overrides a;
+
+    if v_stats.invalid_id then
+      raise exception using errcode = 'PT503', message = 'test_list_child_invalid';
+    end if;
 
     v_children := v_children + v_stats.questions_count + v_stats.attempt_count + v_stats.response_count + v_stats.availability_count;
     if v_stats.questions_count > 10000 or v_stats.response_count > 10000 or v_children > 100000 then
       raise exception using errcode = 'PT503', message = 'test_list_child_limit';
     end if;
-    v_rows := array_append(v_rows, to_jsonb(v_parent) || to_jsonb(v_stats));
+    v_rows := array_append(v_rows, to_jsonb(v_parent) || (to_jsonb(v_stats) - 'invalid_id'));
   end loop;
   return jsonb_build_object('classroom_id', p_classroom_id, 'teacher_id', p_actor_id,
     'total_students', v_students, 'roster_hash', v_roster_hash, 'tests', v_rows);

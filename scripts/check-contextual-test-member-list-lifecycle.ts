@@ -1,4 +1,3 @@
-import { TEST_LIST_BATCH_SIZE } from '../src/lib/validations/contextual-test-list-read'
 import { validateDisposableBillingReplayMigrations } from './lifecycle-services-reviewed-migrations'
 import { validateGradebookWorkflowReviewedMigration } from './gradebook-workflow-reviewed-migration'
 import { validateGradebookCompactZeroWeightAssessmentsReviewedMigration } from './gradebook-compact-zero-weight-assessments-reviewed-migration'
@@ -183,7 +182,7 @@ export function createTestMemberListProofTransport(f: TestMemberListFixture, raw
       } else if (select !== root) {
         assert(c.feature_visibility.tests && batch.length && batch.every(t => stamps.has(t.id)))
         Object.assign(expected, { 'tests.classroom_id': `eq.${classroomId}`, 'tests.status': 'in.(active,closed)', 'tests.id': `in.(${batch.map(t => t.id).join(',')})`,
-          'tests.or': `(${batch.map(t => `and(id.eq.${t.id},status.eq.${t.status},updated_at.eq.${stamps.get(t.id)})`).join(',')})`, 'tests.order': 'id.asc', 'tests.limit': String(TEST_LIST_BATCH_SIZE) })
+          'tests.or': `(${batch.map(t => `and(id.eq.${t.id},status.eq.${t.status},updated_at.eq.${stamps.get(t.id)})`).join(',')})`, 'tests.order': 'id.asc', 'tests.limit': '30' })
         const kind = kinds.find(k => TEST_MEMBER_LIST_PROJECTIONS[k] === select)
         if (kind) {
           const ref = `tests.${kind}`; Object.assign(expected, { [`${ref}.student_id`]: `eq.${actorId}`, [`${ref}.order`]: 'id.asc', [`${ref}.limit`]: '100' })
