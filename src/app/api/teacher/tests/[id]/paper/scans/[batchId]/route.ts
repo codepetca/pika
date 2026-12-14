@@ -1,3 +1,4 @@
+import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 import { NextResponse } from 'next/server'
 import { withErrorHandler } from '@/lib/api-handler'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -13,14 +14,16 @@ const privateResponse = { cacheControl: 'private, no-store' }
 export const GET = withErrorHandler('ReadPaperScan', async (_request, context) => {
   const actor = await authorizePaperTestActor()
   const { id: testId, batchId } = paperScanBatchParamsSchema.parse(await context.params)
-  return NextResponse.json(await loadPaperScanReview({ supabase: getServiceRoleClient(), testId, batchId, ...actor }))
+  const result = await loadPaperScanReview({ supabase: getServiceRoleClient(), testId, batchId, ...actor })
+  return NextResponse.json(isPaperWritingAiEnabled() ? { ...result, handwritingEnabled: true } : result)
 }, privateResponse)
 
 export const PATCH = withErrorHandler('ResolvePaperScan', async (request, context) => {
   const actor = await authorizePaperTestActor()
   const { id: testId, batchId } = paperScanBatchParamsSchema.parse(await context.params)
   const body = paperScanPatchSchema.parse(await readContextualTestOwnerBody(request, Date.now() + TEST_OWNER_WORKFLOW_DEADLINE_MS))
-  return NextResponse.json(await resolvePaperScan({ supabase: getServiceRoleClient(), testId, batchId, ...actor }, body))
+  const result = await resolvePaperScan({ supabase: getServiceRoleClient(), testId, batchId, ...actor }, body)
+  return NextResponse.json(isPaperWritingAiEnabled() ? { ...result, handwritingEnabled: true } : result)
 }, privateResponse)
 
 export const DELETE = withErrorHandler('RemovePaperScan', async (request, context) => {

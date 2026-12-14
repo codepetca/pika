@@ -54899,7 +54899,7 @@ The session watcher can recover from a transient session lookup failure without 
 
 Added an allowlisted student Classrooms scanner using existing attendance status and canonical QR routes, with opt-in auto-open and camera cleanup. Five Playwright checks pass with synthetic media. Browser-native QR support targets Android Chrome pending explicit approval for a Safari decoder. Physical-device and student-cohort evidence are pending.
 
-<!-- pika-session-log-archive-batch:5edb9b2ea3ba30977cec3a27b2ca0ce850049f0cde8e1b3e1513dbcbe737ec9a -->
+<!-- pika-session-log-archive-batch:921bf00a2b2b42b8d16548efb376826b1d85052607ac18b4947a25316671e7a6 -->
 ## 2026-11-28 — Live Test stability
 
 Risk: exam-mode, workspace-state, runtime-platform. Intent: continuous Student Test edits attempt a save within 20 seconds when no save is in flight. Keep the latest pending answers, verify lost receipts against the server revision, and skip a redundant final PATCH when the exact draft is confirmed. Contextual status reads use one service-only read snapshot when migration 333 is present. Missing RPC selects the previous contextual path. Pika UI reference is Pattern Lab Student Test Attempt; reuse SaveStatus, submit dialog and recovery controls. Student desktop/mobile and light/dark Playwright fixture check exercised edit, busy, saved and confirmed submit. Teacher visual changes are a separate slice.
@@ -54907,3 +54907,15 @@ Risk: exam-mode, workspace-state, runtime-platform. Intent: continuous Student T
 Terra medium built the isolated HTTP runner. Sol high implemented compact session source and preserved the historical profile seals. Astra high reviewed access, deadlines and the next load reduction. Native checks passed on the authorized disposable candidate replay 001–333. The deployed baseline replay 001–332 reproduced Busy retries and database deadline rejection. The candidate caps its database deadline with 1 second of clock headroom.
 
 All four 30-learner runs verified submissions and exact rows. One of three 40-learner runs verified all submissions, while two stopped after an autosave 409. An instrumented warm run confirmed the 409 was Busy. Preflight `inspect` caused 185 of 429 busy RPC attempts at 30 and 290 of 662 in the successful warm 40 run. Test removing the redundant exclusive learner preflight while preserving the locked mutation’s authority and revision checks. Compact teacher polling remains a separate change. Keep production release on hold until repeated 40-learner runs meet both integrity and latency goals.
+
+<!-- pika-session-log-archive-batch:97166d168148bb0f00d0f2a38eeb54d15b211439bc4816c13608098ba61643c1 -->
+## 2026-11-28 — Live Test single-call learner mutations
+
+Migration 334 adds an invoker RPC for own Start, save, submit and focus events. It discovers the Test parent and passes the exact parent to the existing locked write. Its confirmed-missing fallback retains the previous contextual transaction path. Independent Astra high authority review and Sol high compatibility review accompany the 40-learner comparison. The runner attests zero preflight `inspect` calls and checks final history alongside submitted answers. No production change was authorized.
+
+<!-- pika-session-log-archive-batch:c1223413f12089dd8869626b380753853d6a92efefc972c2f547defb8421f8fa -->
+## 2026-11-28 — Inline contextual Test history plan
+
+Risk profile exam-mode and runtime-platform. Migration 335 reuses the authoritative save and submit transaction for the optional history plan. The existing history write still checks the exact attempt revision and latest entry. Browser responses keep the current shape. The owned 001–335 replay passed native ACL, stale revision, peer isolation, optional history failure, and stored submission checks. The 40-learner runner verifies that no separate history plan runs and checks the final saved answers and submit snapshot.
+
+All three warm 40-learner runs on application head 84b7b4018 passed. Autosave p95 was 1.00–1.24 seconds. Astra high verified that optional history validation preserves the save acknowledgment. GitHub's older reorder proof rejected the migration inventory before exercising a reorder. The compatibility patch admits exact 333–335 source digests in the existing disposable proofs and keeps older, narrower native profiles sealed.

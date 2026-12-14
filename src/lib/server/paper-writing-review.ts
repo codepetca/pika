@@ -1,0 +1,132 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { z } from 'zod'
+import { ApiError } from '@/lib/api-error'
+import {
+  getTestOpenResponseGradingModel,
+  getTestOpenResponseReferenceFallbackModel,
+  resolveReusableTestOpenResponseReferenceAnswers,
+} from '@/lib/ai-test-grading'
+import { buildPaperScanReview } from '@/lib/paper-scan'
+import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess } from '@/lib/server/paper-scan-store'
+import { readWritingCrops, writingRegions } from '@/lib/server/paper-writing-crops'
+import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
+import { PAPER_WRITING_GRADER_VERSION, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
+import type { PaperWritingRequest } from '@/lib/validations/paper-test-import'
+import type { Json } from '@/types/database.generated'
+
+type Access = PaperScanAccess & { batchId: string; form: string; booklet: number }
+const sourceSchema = z.object({
+  classroomId: z.string().uuid(), testTitle: z.string().max(500),
+  questionText: z.string().max(20000), maxPoints: z.number().positive(),
+  answerKey: z.string().nullable(), sampleSolution: z.string().nullable(),
+  responseMonospace: z.boolean(), responseMaxChars: z.number().int().nullable(),
+  regions: writingRegions,
+}).strict()
+const boundedText = (max: number) => z.string().max(max).refine(s => !s.includes('\0'))
+const draftSchema = z.object({
+  responseText: boundedText(5000), score: z.number().positive().nullable(),
+  feedback: boundedText(10000), reason: boundedText(500).nullable(),
+  provenance: z.object({ readerModel: boundedText(128), gradingModel: boundedText(128).nullable() }).strict().optional(),
+  retryable: z.boolean().optional(),
+}).strict()
+
+function stale() {
+  return new ApiError(409, 'The booklet or student match changed. Reopen the batch before reading the writing.')
+}
+
+async function resolveWriting(access: Access, input: PaperWritingRequest) {
+  const [context, batch] = await Promise.all([getPaperScanContext(access), getPaperScanBatch(access)])
+  const booklet = buildPaperScanReview(batch, context).booklets.find(
+    b => b.form === access.form && b.booklet === access.booklet,
+  )
+  if (!booklet?.ready || booklet.imported || booklet.studentId !== input.studentId || batch.version !== input.version) throw stale()
+  return { batch, booklet, roster: context.roster }
+}
+
+function writingLanguage(text: string) {
+  const java = /\bjava\b|\bpublic\s+(?:static\s+)?(?:int|double|boolean|String)\b/i.test(text)
+  const python = /\bpython\b|\bdef\s+\w+\(/i.test(text)
+  return java === python ? 'other' : java ? 'java' : 'python'
+}
+
+export async function reviewPaperWriting(access: Access, input: PaperWritingRequest) {
+  if (!isPaperWritingAiEnabled()) throw new ApiError(403, 'Handwriting suggestions are disabled.')
+  const { supabase, testId, batchId, actorId, actorMode, form, booklet } = access
+  const { studentId, version, questionId } = input
+  async function command(operation: 'source'|'claim'|'release'|'finish', payload: Json = {}) {
+    const {data, error} = await supabase.rpc('paper_writing_review_v1', {
+      p_actor_id: actorId, p_actor_mode: actorMode, p_test_id: testId, p_batch_id: batchId,
+      p_form_code: form, p_booklet: booklet, p_student_id: studentId, p_version: version,
+      p_question_id: questionId, p_operation: operation, p_input: payload,
+    })
+    if (error?.code === 'PT403') throw new ApiError(403, 'You no longer have access to this Test.')
+    if (error?.code === 'PT404') throw new ApiError(404, 'Booklet unavailable.')
+    if (error?.message === 'paper_writing_busy') throw new ApiError(409, 'This answer is already being read. Try again shortly.')
+    if (error?.code === 'PT409') throw stale()
+    if (error) throw new ApiError(503, 'Handwriting review is unavailable. Retry or enter this answer manually.')
+    return data
+  }
+
+  const current = await resolveWriting(access, input)
+  const source = sourceSchema.safeParse(await command('source'))
+  if (!source.success) throw new ApiError(422, 'Check this answer on the scanned page and enter it manually.')
+  const snapshot = source.data
+  const { classroomId, regions, ...question } = snapshot
+  const images = await readWritingCrops(access, current.batch, current.booklet, regions)
+  const language = writingLanguage([question.questionText,question.sampleSolution,question.testTitle].join('\n'))
+  const model = getTestOpenResponseGradingModel()
+  let referenceAnswers: string[] | null = null
+  if (!question.answerKey?.trim()) {
+    // Use the online adapter's cache validation. No references for another
+    // prompt, point value, model, or Test can serve as a marking basis.
+    const { data, error } = await supabase.from('test_questions')
+      .select('ai_reference_cache_key, ai_reference_cache_answers, ai_reference_cache_model')
+      .eq('test_id', testId).eq('id', questionId).maybeSingle()
+    if (error) throw new ApiError(503,'Could not check grading references. Retry or enter the mark manually.')
+    referenceAnswers = resolveReusableTestOpenResponseReferenceAnswers({
+      testTitle: question.testTitle, questionText: question.questionText,
+      maxPoints: question.maxPoints, isCodingQuestion: question.responseMonospace,
+      model, fallbackModel: getTestOpenResponseReferenceFallbackModel(),
+      cacheKey: data?.ai_reference_cache_key, cacheAnswers: data?.ai_reference_cache_answers,
+      cacheModel: data?.ai_reference_cache_model,
+    }).referenceAnswers
+  }
+  const hash = createHash('sha256').update(JSON.stringify([
+    PAPER_WRITING_GRADER_VERSION, model, referenceAnswers, language,
+    actorId, actorMode, testId, batchId, form, booklet, studentId, version, questionId,
+    current.batch.sha256, current.booklet.pages, current.roster, snapshot,
+  ]))
+  for (const image of images) hash.update(image)
+  const key = { fingerprint: hash.digest('hex'), lease: randomUUID(), snapshot }
+  const claim = z.union([
+    z.object({ claimed:z.literal(true) }).strict(), z.object({suggestion:draftSchema}).strict(),
+  ]).safeParse(await command('claim', key))
+  if (!claim.success) throw stale()
+  const claimed = 'claimed' in claim.data
+  let release = claimed
+  try {
+    const result = 'suggestion' in claim.data ? claim.data.suggestion :
+      await suggestPaperWriting({ images, language, question: { ...question, referenceAnswers }, classroomId, supabase })
+    const draft = draftSchema.safeParse(result)
+    if (!draft.success || (result.score !== null && (result.score > question.maxPoints ||
+        result.reason || result.retryable || !result.responseText.trim() || !result.feedback.trim()))) {
+      throw new ApiError(503,'Review this answer manually. Its suggested mark could not be verified.')
+    }
+    // Reauthorize after the long-running reads, including on cache hits.
+    const latest = await resolveWriting(access,input)
+    if (latest.batch.sha256 !== current.batch.sha256 || latest.batch.storagePath !== current.batch.storagePath ||
+        !isDeepStrictEqual(latest.booklet, current.booklet) || !isDeepStrictEqual(latest.roster, current.roster)) throw stale()
+    if (claimed && !result.retryable) {
+      const saved = await command('finish',{...key,suggestion:draft.data})
+      if (!z.object({ saved:z.literal(true) }).safeParse(saved).success) throw stale()
+      release = false
+    }
+    const { responseText, score, feedback, reason, retryable } = draft.data
+    return { responseText, score, feedback, reason, retryable,
+      images: images.map(image => 'data:image/png;base64,' + image.toString('base64')) }
+  } finally {
+    // A lost worker's lease also expires at the DB. Never discard a newer claim.
+    if (release) await command('release',key).catch(() => undefined)
+  }
+}
