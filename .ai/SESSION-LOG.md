@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-01 — Student Today Materials prefetch pilot
-
-The student classroom page reads the default-off server setting `PIKA_DEFER_TODAY_MATERIALS`. Its exact value `true` defers the idle Materials read on Today until navigation intent or demand. The existing Classwork and Calendar owners, 20-second cache, and update invalidation still serve the read. The development fixture can exercise treatment with `deferTodayMaterials=true`. Four synthetic cache traces cover Today control and treatment, a non-Today entry, and leaving Today before the idle callback fires. In one local Playwright pair per input with 180 ms of injected Materials delay, Today starts fell from one to zero and both profiles made one request after opening Classwork. Content appeared in 35/205 ms on desktop and 52/215 ms on emulated touch (control/treatment). Keep the pilot off pending five comparable teaching days of consumption and content-ready latency evidence. Risk profile runtime-platform.
-
 ## 2026-12-01 Mobile attendance scanner and Daily
 
 Classrooms opens the allowlisted student's scanner for a new eligible check-in when camera permission is granted. Eligible classroom cards have a separate scan action. Mobile Daily has a manual scan action above Daily Log, independent disclosures for past logs and class dates, and up to five previous class days. The expanded date cards touch.
@@ -185,6 +181,10 @@ Branch `codex/paper-printed-version`. Migration 352 reads the issued questions a
 ## 2026-12-14 — Package the paper handwriting processor
 
 Branch `codex/trace-paper-handwriting`, runtime-platform. In a production build the booklet import trace carried Sharp and its native dependencies, while the writing trace omitted them. An isolated synthetic PNG crop from only the traced files worked for import and failed to load Sharp for writing. Include the existing platform-specific files on the writing route too. Regression coverage checks both routes. No change to marking criteria, scan boundaries, provider input or database schema.
+
+## 2026-12-14 — Distinguish copied writing guides and code examples
+
+Branch `codex/paper-reading-recovery`. Paper handwriting review checks dark rule endpoints without widening the issued crop or relaxing QR, alignment or horizontal cuts. Rephrase two teacher code examples before sanitization and version only affected drafts. Synthetic regressions cover boundary ink, privacy, provider payloads and draft reuse. No change to student text, online grading, import, Return or schema.
 
 ## 2026-12-14 — Combine session and registry reads for classroom APIs
 
