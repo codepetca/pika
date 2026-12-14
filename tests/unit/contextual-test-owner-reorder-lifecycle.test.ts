@@ -101,11 +101,11 @@ describe('closed reorder lifecycle exact actual-source profiles', () => {
 })
 
 describe('closed reorder lifecycle source contracts', () => {
-  it('preserves the complete dormant billing and RepoLight setup checks at the reviewed 349 tail', async () => {
+  it('preserves the complete dormant billing and RepoLight setup checks at the reviewed 351 tail', async () => {
     const actual = await vi.importActual<typeof import('../../scripts/contextual-assignment-list-proof-platform')>('../../scripts/contextual-assignment-list-proof-platform')
     const inventory = actual.loadAssignmentListReviewedMigrations(process.cwd())
-    expect(inventory).toHaveLength(349)
-    for (const count of [333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349]) expect(() => validateTestOwnerReorderReviewedMigrations(inventory.slice(0, count))).not.toThrow()
+    expect(inventory).toHaveLength(351)
+    for (const count of [333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351]) expect(() => validateTestOwnerReorderReviewedMigrations(inventory.slice(0, count))).not.toThrow()
     const setup = testOwnerReorderUnionManifest(original, fixture, 'a'.repeat(40), process.cwd()).sql.setup
     for (const token of ['private.repolight_managed_connections', 'private.repolight_provision_outbox',
       'private.repolight_provision_control', 'not managed_provisioning_enabled', 'not plan_enforcement_enabled',
@@ -118,7 +118,7 @@ describe('closed reorder lifecycle source contracts', () => {
       expect(() => validateTestOwnerReorderReviewedMigrations(changed)).toThrow()
       expect(() => testOwnerReorderTableCatalogFromCanonical(canonical, changed)).toThrow()
     }
-    const future = [...inventory, { name: '350_unknown.sql', sql: 'select 1;', sha256: testOwnerDigest('select 1;') }]
+    const future = [...inventory, { name: '352_unknown.sql', sql: 'select 1;', sha256: testOwnerDigest('select 1;') }]
     expect(() => validateTestOwnerReorderReviewedMigrations(future)).toThrow()
     expect(() => testOwnerReorderTableCatalogFromCanonical(canonical, future)).toThrow()
   })

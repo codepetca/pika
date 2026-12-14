@@ -81,7 +81,7 @@ export function createTestOwnerListProofTransport(f: TestOwnerListFixture, rawTa
     } else if (select !== root) {
       assert(batch.length && batch.every(t => stamps.has(t.id)))
       Object.assign(expected, { 'tests.classroom_id': `eq.${classroomId}`, 'tests.id': `in.(${batch.map(t => t.id).join(',')})`,
-        'tests.or': `(${batch.map(t => `and(id.eq.${t.id},status.eq.${t.status},updated_at.eq.${stamps.get(t.id)})`).join(',')})`, 'tests.order': 'id.asc', 'tests.limit': '50' })
+        'tests.or': `(${batch.map(t => `and(id.eq.${t.id},status.eq.${t.status},updated_at.eq.${stamps.get(t.id)})`).join(',')})`, 'tests.order': 'id.asc', 'tests.limit': '30' })
       const kind = kinds.find(k => TEST_OWNER_LIST_PROJECTIONS[k] === select)
       if (kind) {
         const ref = `tests.${kind}`
@@ -286,7 +286,7 @@ export async function testOwnerListLifecycleMain(args = process.argv.slice(2)) {
       const before = await snapshot(); const rows = validateTestOwnerListSetupSnapshot(f, JSON.parse(before)); transport.readContext(proofCase.classroomId, proofCase.actorId)
       const count = transport.counts.network
       const read = async () => {
-        try { return await readContextualTestList({ supabase: client!, actorId: proofCase.actorId, classroomId: proofCase.classroomId }) }
+        try { return await readContextualTestList({ statistics: 'paged', supabase: client!, actorId: proofCase.actorId, classroomId: proofCase.classroomId }) }
         catch (error) { readDiagnostic = testOwnerListReadDiagnostic(error); transport!.freezeDiagnostic(); throw error }
       }
       if (proofCase.status === 403) {

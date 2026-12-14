@@ -127,7 +127,7 @@ describe('TeacherLessonCalendarTab', () => {
   beforeEach(() => {
     resetTeacherLessonPlanMutationQueuesForTests()
     invalidateTeacherLessonPlansForClassroom(classroom.id)
-    invalidateCachedJSON(`teacher-tests:${classroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${classroom.id}`)
     invalidateCachedJSON(`teacher-materials:${classroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${classroom.id}`)
@@ -146,7 +146,7 @@ describe('TeacherLessonCalendarTab', () => {
   afterEach(() => {
     resetTeacherLessonPlanMutationQueuesForTests()
     invalidateTeacherLessonPlansForClassroom(classroom.id)
-    invalidateCachedJSON(`teacher-tests:${classroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${classroom.id}`)
     invalidateCachedJSON(`teacher-materials:${classroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${classroom.id}`)
@@ -455,7 +455,7 @@ describe('TeacherLessonCalendarTab', () => {
     let firstClassroomAssignmentReads = 0
 
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
-    invalidateCachedJSON(`teacher-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
@@ -568,7 +568,7 @@ describe('TeacherLessonCalendarTab', () => {
     const secondAnnouncementsRequest = deferred<any>()
 
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
-    invalidateCachedJSON(`teacher-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
@@ -653,7 +653,7 @@ describe('TeacherLessonCalendarTab', () => {
     const secondAnnouncementsRequest = deferred<any>()
 
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
-    invalidateCachedJSON(`teacher-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
@@ -735,7 +735,7 @@ describe('TeacherLessonCalendarTab', () => {
     let latestSidebarState: CalendarSidebarState | null = null
 
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
-    invalidateCachedJSON(`teacher-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
@@ -825,7 +825,7 @@ describe('TeacherLessonCalendarTab', () => {
     let latestSidebarState: CalendarSidebarState | null = null
 
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
-    invalidateCachedJSON(`teacher-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
@@ -888,7 +888,7 @@ describe('TeacherLessonCalendarTab', () => {
     let latestSidebarState: CalendarSidebarState | null = null
 
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
-    invalidateCachedJSON(`teacher-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
@@ -945,7 +945,7 @@ describe('TeacherLessonCalendarTab', () => {
     let latestSidebarState: CalendarSidebarState | null = null
 
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
-    invalidateCachedJSON(`teacher-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
@@ -1029,7 +1029,7 @@ describe('TeacherLessonCalendarTab', () => {
     const firstAutosaveRequest = deferred<any>()
 
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
-    invalidateCachedJSON(`teacher-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
@@ -1138,7 +1138,7 @@ describe('TeacherLessonCalendarTab', () => {
     let classroomAAutosaves = 0
 
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
-    invalidateCachedJSON(`teacher-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
@@ -1773,7 +1773,7 @@ describe('TeacherLessonCalendarTab', () => {
     expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-test-ids', 'second-test')
   })
 
-  it('shares a pending tests read without retaining it for the next Tests read', async () => {
+  it('shares only pending calendar reads and keeps full Tests requests independent', async () => {
     let resolveTests!: (response: { ok: boolean; json: () => Promise<unknown> }) => void
     fetchMock.mockImplementation((url: string) => {
       if (url.includes(`/tests?classroom_id=${classroom.id}`)) {
@@ -1785,7 +1785,11 @@ describe('TeacherLessonCalendarTab', () => {
     await waitFor(() => expect(resolveTests).toBeTypeOf('function'))
 
     const nextFetcher = vi.fn(async () => ({ tests: [{ id: 'fresh-test' }] }))
-    const sharedRead = fetchJSONWithCache(`teacher-tests:${classroom.id}`, nextFetcher, 0)
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/tests?classroom_id=' + classroom.id + '&calendar=1'))).toBe(true)
+    const fullList = vi.fn(async () => ({ tests: [{ id: 'full-list' }] }))
+    await expect(fetchJSONWithCache(`teacher-tests:${classroom.id}`, fullList, 0)).resolves.toEqual({ tests: [{ id: 'full-list' }] })
+    expect(fullList).toHaveBeenCalledTimes(1)
+    const sharedRead = fetchJSONWithCache(`teacher-calendar-tests:${classroom.id}`, nextFetcher, 0)
     await act(async () => {
       resolveTests({ ok: true, json: async () => ({ tests: [{ id: 'calendar-test' }] }) })
       await expect(sharedRead).resolves.toEqual({ tests: [{ id: 'calendar-test' }] })
@@ -1793,7 +1797,7 @@ describe('TeacherLessonCalendarTab', () => {
     expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-test-ids', 'calendar-test')
     expect(nextFetcher).not.toHaveBeenCalled()
 
-    await expect(fetchJSONWithCache(`teacher-tests:${classroom.id}`, nextFetcher, 0))
+    await expect(fetchJSONWithCache(`teacher-calendar-tests:${classroom.id}`, nextFetcher, 0))
       .resolves.toEqual({ tests: [{ id: 'fresh-test' }] })
     expect(nextFetcher).toHaveBeenCalledTimes(1)
   })

@@ -13,7 +13,7 @@ import { isCalendarAnnouncementScheduled, isCalendarMaterialScheduled } from '@/
 import { useMarkdownPreference } from '@/contexts/MarkdownPreferenceContext'
 import { getLessonPlanMarkdown } from '@/lib/lesson-plan-content'
 import { Button, IconButton, Tooltip } from '@/ui'
-import type { Announcement, Assignment, ClassworkMaterial, LessonPlan, TestAssessment } from '@/types'
+import type { Announcement, Assignment, ClassworkMaterial, LessonPlan, CalendarTest } from '@/types'
 
 // Month/Term use dense rows on fine pointers; touch and unknown pointers keep
 // the standard target. Week agenda and the day dialog do not use this style.
@@ -38,7 +38,7 @@ interface LessonDayCellProps {
   date: string // YYYY-MM-DD
   day: Date
   lessonPlan: LessonPlan | null
-  tests?: TestAssessment[]
+  tests?: CalendarTest[]
   assignments?: Assignment[]
   materials?: ClassworkMaterial[]
   announcements?: Announcement[]
@@ -51,7 +51,7 @@ interface LessonDayCellProps {
   denseAgenda?: boolean
   onPresentDay?: () => void
   onContentChange?: (date: string, contentMarkdown: string) => void
-  onTestClick?: (test: TestAssessment) => void
+  onTestClick?: (test: CalendarTest) => void
   onAssignmentClick?: (assignment: Assignment) => void
   onMaterialClick?: (material: ClassworkMaterial) => void
   onAnnouncementClick?: () => void

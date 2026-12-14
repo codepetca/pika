@@ -66,12 +66,12 @@ describe('StudentLessonCalendarTab', () => {
 
   beforeEach(() => {
     invalidateCachedJSON(`student-lesson-plans:${classroom.id}:2025-01-01:2025-06-30`)
-    invalidateCachedJSON(`student-tests:${classroom.id}`)
+    invalidateCachedJSON(`student-calendar-tests:${classroom.id}`)
     invalidateCachedJSON(`student-materials:${classroom.id}`)
     invalidateCachedJSON(`student-assignments:${classroom.id}`)
     invalidateCachedJSON(`student-announcements:${classroom.id}`)
     invalidateCachedJSON(`student-lesson-plans:${secondClassroom.id}:2025-01-01:2025-06-30`)
-    invalidateCachedJSON(`student-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`student-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`student-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`student-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`student-announcements:${secondClassroom.id}`)
@@ -86,12 +86,12 @@ describe('StudentLessonCalendarTab', () => {
 
   afterEach(() => {
     invalidateCachedJSON(`student-lesson-plans:${classroom.id}:2025-01-01:2025-06-30`)
-    invalidateCachedJSON(`student-tests:${classroom.id}`)
+    invalidateCachedJSON(`student-calendar-tests:${classroom.id}`)
     invalidateCachedJSON(`student-materials:${classroom.id}`)
     invalidateCachedJSON(`student-assignments:${classroom.id}`)
     invalidateCachedJSON(`student-announcements:${classroom.id}`)
     invalidateCachedJSON(`student-lesson-plans:${secondClassroom.id}:2025-01-01:2025-06-30`)
-    invalidateCachedJSON(`student-tests:${secondClassroom.id}`)
+    invalidateCachedJSON(`student-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`student-materials:${secondClassroom.id}`)
     invalidateCachedJSON(`student-assignments:${secondClassroom.id}`)
     invalidateCachedJSON(`student-announcements:${secondClassroom.id}`)
@@ -564,7 +564,7 @@ describe('StudentLessonCalendarTab', () => {
     expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-test-ids', 'second-test')
   })
 
-  it('shares a pending tests read without retaining it for the next Tests read', async () => {
+  it('shares only pending calendar reads and keeps full Tests requests independent', async () => {
     let resolveTests!: (response: { ok: boolean; json: () => Promise<unknown> }) => void
     fetchMock.mockImplementation((url: string) => {
       if (url.includes(`/tests?classroom_id=${classroom.id}`)) {
@@ -576,7 +576,11 @@ describe('StudentLessonCalendarTab', () => {
     await waitFor(() => expect(resolveTests).toBeTypeOf('function'))
 
     const nextFetcher = vi.fn(async () => ({ tests: [{ id: 'fresh-test' }] }))
-    const sharedRead = fetchJSONWithCache(`student-tests:${classroom.id}`, nextFetcher, 0)
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/tests?classroom_id=' + classroom.id + '&calendar=1'))).toBe(true)
+    const fullList = vi.fn(async () => ({ tests: [{ id: 'full-list' }] }))
+    await expect(fetchJSONWithCache(`student-tests:${classroom.id}`, fullList, 0)).resolves.toEqual({ tests: [{ id: 'full-list' }] })
+    expect(fullList).toHaveBeenCalledTimes(1)
+    const sharedRead = fetchJSONWithCache(`student-calendar-tests:${classroom.id}`, nextFetcher, 0)
     await act(async () => {
       resolveTests({ ok: true, json: async () => ({ tests: [{ id: 'calendar-test' }] }) })
       await expect(sharedRead).resolves.toEqual({ tests: [{ id: 'calendar-test' }] })
@@ -584,7 +588,7 @@ describe('StudentLessonCalendarTab', () => {
     expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-test-ids', 'calendar-test')
     expect(nextFetcher).not.toHaveBeenCalled()
 
-    await expect(fetchJSONWithCache(`student-tests:${classroom.id}`, nextFetcher, 0))
+    await expect(fetchJSONWithCache(`student-calendar-tests:${classroom.id}`, nextFetcher, 0))
       .resolves.toEqual({ tests: [{ id: 'fresh-test' }] })
     expect(nextFetcher).toHaveBeenCalledTimes(1)
   })

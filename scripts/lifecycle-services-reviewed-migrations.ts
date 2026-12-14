@@ -88,7 +88,7 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
   validateLifecycleServicesReviewedMigrations(migrations.slice(0, 301))
   if (migrations.length <= 301) return
 
-  assert([303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349].includes(migrations.length), 'Expected a complete reviewed disposable replay through migration 349')
+  assert([303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351].includes(migrations.length), 'Expected a complete reviewed disposable replay through migration 351')
   assert.equal(createHash('sha256').update(JSON.stringify(disposableBillingReplayTail)).digest('hex'),
     '34300b3689fb206fba1ec60296d184c32024cdf2466e690ad9c4b0fb2821b80d', 'Unreviewed billing replay seal')
   assert.equal(disposableBillingReplayTail.length, 6)
@@ -182,6 +182,8 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
     [346, '347_teacher_assignment_list_summary.sql', 'eb07bb61ea63bd713afed2e9652fbad71817974fff3d837931f7ece4469d1c5d'],
     [347, '348_paper_test_grid.sql', 'cf8e65f0e9a32190a953505ea1dd4fbdf6fe0f34918a749cee1344370ae4046c'],
     [348, '349_paper_writing_review.sql', '38b150d81fb938fa36ddd34d8a9188138a8b30eaea55f3f25a02a37fa4ee32cb'],
+    [349, '350_student_test_list_summary.sql', '20d5e8b5ffb198d095a726e9e63bc95da71b3ba503789f0e33c1d3aa7630e562'],
+    [350, '351_teacher_test_list_summary.sql', '41ebd1626ded61566dfa41a9040a605e3325f07a54b280f921b914cb481df05d'],
   ] as const) {
     if (migrations.length <= index) continue
     const migration = migrations[index]

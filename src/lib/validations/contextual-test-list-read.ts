@@ -4,7 +4,8 @@ import { boundedAssignmentListJson } from '@/lib/validations/contextual-assignme
 import { contextualTestDetailDraftSchema } from '@/lib/validations/contextual-test-detail-read'
 
 export const TEST_LIST_PAGE_SIZE = 1000
-export const TEST_LIST_BATCH_SIZE = 50
+// Keep encoded parent-control and draft filters under the gateway URI limit.
+export const TEST_LIST_BATCH_SIZE = 30
 export const TEST_LIST_CHILD_PAGE_SIZE = 100
 export const TEST_LIST_COLLECTION_LIMIT = 10000
 export const TEST_LIST_AGGREGATE_LIMIT = 100000
@@ -28,6 +29,9 @@ export const contextualTestListTestSchema = contextualTestListControlSchema.exte
   gradebook_weight: z.number().finite(), include_in_final: z.boolean(), points_possible: z.number().finite(), position: z.number().int(),
   questions_locked_at: timestamp.nullable(), show_results: z.boolean(), source_artifact_id: uuid.nullable(), source_blueprint_version_id: uuid.nullable(), test_date: testCalendarDateSchema, title: z.string(),
 }).strict()
+export const contextualTestListCalendarSchema = contextualTestListTestSchema.pick({
+  id: true, classroom_id: true, status: true, updated_at: true, title: true, test_date: true, position: true, created_at: true,
+})
 export const contextualTestListQuestionSchema = z.object({ id: uuid, test_id: uuid }).strict()
 const student = z.object({
   id: uuid, test_id: uuid, student_id: uuid,
@@ -44,7 +48,7 @@ export const contextualTestListParentSchema = contextualTestListControlSchema.ex
   availability: z.array(contextualTestListAvailabilitySchema).max(TEST_LIST_CHILD_PAGE_SIZE).optional(),
 }).strict()
 export const contextualTestListRootSchema = contextualTestListClassroomSchema.extend({
-  tests: z.array(z.union([contextualTestListTestSchema, contextualTestListParentSchema])).max(TEST_LIST_PAGE_SIZE).optional(),
+  tests: z.array(z.union([contextualTestListTestSchema, contextualTestListParentSchema, contextualTestListCalendarSchema])).max(TEST_LIST_PAGE_SIZE).optional(),
   enrollments: z.array(contextualTestListEnrollmentSchema).max(TEST_LIST_PAGE_SIZE).optional(),
   drafts: z.array(contextualTestListDraftSchema).max(TEST_LIST_PAGE_SIZE).optional(),
 }).strict()
@@ -53,3 +57,20 @@ export function contextualTestListEnvelopeSchema<T extends z.ZodType>(data: T) {
     status: z.number().int().min(200).max(299).optional(), statusText: z.string().optional(),
   }).strict()
 }
+
+const count = z.number().int().min(0).max(TEST_LIST_COLLECTION_LIMIT)
+export const testListOwnerSummaryEnvelopeSchema = contextualTestListEnvelopeSchema(z.object({
+  classroom_id: uuid, teacher_id: uuid, total_students: count, roster_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  tests: z.array(contextualTestListControlSchema.omit({ classroom_id: true }).extend({
+    questions_count: count, attempt_count: count, response_count: count, availability_count: count,
+    responded: count, submitted: count, open_access: count,
+  })).min(1).max(TEST_LIST_BATCH_SIZE),
+}).strict())
+
+export const missingTestListOwnerSummarySchema = z.object({
+  status: z.literal(404), data: z.null(),
+  error: z.object({
+    code: z.literal('PGRST202'),
+    message: z.string().regex(/\bpublic\.get_test_list_summary_for_owner_v1\s*\(/),
+  }),
+})

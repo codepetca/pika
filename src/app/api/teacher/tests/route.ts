@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { testCalendarViewSchema } from '@/lib/validations/test-calendar-date'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { logServerError } from '@/lib/server/diagnostics'
 import { requireRole } from '@/lib/auth'
@@ -113,12 +114,44 @@ async function loadTestAvailabilityRows(
   }
 }
 
+async function readTestListDrafts(supabase: ReturnType<typeof getServiceRoleClient>, testIds: string[]) {
+  const draftByTestId: Record<string, TestDraftContent> = {}
+  if (testIds.length > 0) {
+    for (const testIdChunk of chunkValues(testIds)) {
+      try {
+        const { data: draftRows, error: draftError } = await supabase
+          .from('assessment_drafts')
+          .select('assessment_id, content')
+          .eq('assessment_type', 'test')
+          .in('assessment_id', testIdChunk)
+
+        if (draftError && !isMissingAssessmentDraftsError(draftError)) {
+          logServerError('test.list_drafts', draftError)
+        }
+
+        for (const row of draftRows || []) {
+          const parsed = validateTestDraftContent(row.content, {
+            allowEmptyQuestionText: true,
+          })
+          if (!parsed.valid) continue
+          draftByTestId[row.assessment_id] = parsed.value
+        }
+      } catch {
+        // Older test mocks may not implement this table query yet.
+      }
+    }
+  }
+  return draftByTestId
+}
+
 // GET /api/teacher/tests?classroom_id=xxx - List tests for a classroom
 export const GET = withErrorHandler('GetTeacherTests', async (request) => {
   const actor = await authorizeSharedTestListReadActor()
   if (actor.mode === 'shared') {
-    const input = contextualTestListQuerySchema.parse({ classroomId: new URL(request.url).searchParams.get('classroom_id') })
-    return NextResponse.json(await readContextualTestList({ supabase: getServiceRoleClient(), actorId: actor.user.id, classroomId: input.classroomId }))
+    const params = new URL(request.url).searchParams
+    const calendar = testCalendarViewSchema.parse(params.get('calendar'))
+    const input = contextualTestListQuerySchema.parse({ classroomId: params.get('classroom_id') })
+    return NextResponse.json(await readContextualTestList({ supabase: getServiceRoleClient(), actorId: actor.user.id, classroomId: input.classroomId, ...(calendar && { calendarOnly: true }) }))
   }
   const user = await requireRole('teacher')
   const { searchParams } = new URL(request.url)
@@ -140,6 +173,20 @@ export const GET = withErrorHandler('GetTeacherTests', async (request) => {
   }
 
   const supabase = getServiceRoleClient()
+
+  if (testCalendarViewSchema.parse(searchParams.get('calendar'))) {
+    const { data, error } = await supabase.from('tests').select('id,title,test_date,status')
+      .eq('classroom_id', classroomId).order('position', { ascending: false }).order('created_at', { ascending: false })
+    if (error) {
+      if (error.code === 'PGRST205') return NextResponse.json({ tests: [], migration_required: true })
+      logServerError('test.list_tests', error)
+      return NextResponse.json({ error: 'Failed to fetch tests' }, { status: 500 })
+    }
+    const rows = data ?? []
+    const drafts = await readTestListDrafts(supabase, rows.filter(row => row.status === 'draft').map(row => row.id))
+    const tests = rows.map(({ id, title, test_date, status }) => ({ id, title: drafts[id]?.title ?? title, test_date, status }))
+    return NextResponse.json({ tests })
+  }
 
   // Observe roster failures immediately, but preserve tests-read error precedence.
   // Promise.resolve also safely assimilates a rejecting thenable.
@@ -281,32 +328,7 @@ export const GET = withErrorHandler('GetTeacherTests', async (request) => {
     }
   }
 
-  const draftByTestId: Record<string, TestDraftContent> = {}
-  if (testIds.length > 0) {
-    for (const testIdChunk of chunkValues(testIds)) {
-      try {
-        const { data: draftRows, error: draftError } = await supabase
-          .from('assessment_drafts')
-          .select('assessment_id, content')
-          .eq('assessment_type', 'test')
-          .in('assessment_id', testIdChunk)
-
-        if (draftError && !isMissingAssessmentDraftsError(draftError)) {
-          logServerError('test.list_drafts', draftError)
-        }
-
-        for (const row of draftRows || []) {
-          const parsed = validateTestDraftContent(row.content, {
-            allowEmptyQuestionText: true,
-          })
-          if (!parsed.valid) continue
-          draftByTestId[row.assessment_id] = parsed.value
-        }
-      } catch {
-        // Older test mocks may not implement this table query yet.
-      }
-    }
-  }
+  const draftByTestId = await readTestListDrafts(supabase, testIds)
 
   const testsWithStats = (tests || []).map((test) => {
     const totalStudentCount = classroomStudentsResult.totalStudents
@@ -358,6 +380,8 @@ export const POST = withErrorHandler('CreateTeacherTest', async (request) => {
   if (actor.mode === 'shared') {
     const deadline = Date.now() + TEST_CREATE_DEADLINE_MS
     const decoded = await readContextualTestCreateBody(request, deadline)
+    const params = new URL(request.url).searchParams
+    const calendar = testCalendarViewSchema.parse(params.get('calendar'))
     const input = contextualTestCreateRequestSchema.parse(decoded.body)
     const result = await createContextualTest({ supabase: getServiceRoleClient(), actorId: actor.user.id, input, deadline, bodyBytes: decoded.bytes, signal: request.signal })
     return NextResponse.json(result, { status: 201 })

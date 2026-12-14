@@ -152,6 +152,29 @@ describe('GET /api/teacher/tests', () => {
     return pages
   }
 
+  it('loads calendar labels without requesting student work or statistics', async () => {
+    const fields: string[] = []
+    mockSupabaseClient.from = vi.fn((table: string) => {
+      expect(table).toBe('tests')
+      let status = 'active'
+      const query = {
+        select(value: string) { fields.push(value); return query },
+        eq(key: string, value: string) { if (key === 'status') status = value; return query },
+        order() { return query },
+        then(resolve: (value: unknown) => void) {
+          resolve({ data: [{ id: status, status, title: 'Quiz', test_date: null, documents: ['private'] }], error: null })
+        },
+      }
+      return query
+    })
+    const response = await GET(new NextRequest('http://localhost/api/teacher/tests?classroom_id=classroom-1&calendar=1'))
+    expect(response.status).toBe(200)
+    const statuses = ['active']
+    expect(await response.json()).toEqual({ tests: statuses.map(status => ({ id: status, status, title: 'Quiz', test_date: null })) })
+    expect(fields).toEqual(statuses.map(() => 'id,title,test_date,status'))
+    expect(mockGetClassroomStudentIds).not.toHaveBeenCalled()
+  })
+
   it('reads all statistics beyond the PostgREST cap with stable ordering', async () => {
     const pages = setupPagedStats()
     const response = await GET(new NextRequest('http://localhost:3000/api/teacher/tests?classroom_id=classroom-1'))

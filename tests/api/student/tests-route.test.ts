@@ -30,6 +30,29 @@ describe('GET /api/student/tests', () => {
     vi.clearAllMocks()
   })
 
+  it('loads calendar labels without requesting student work or statistics', async () => {
+    const fields: string[] = []
+    mockSupabaseClient.from = vi.fn((table: string) => {
+      expect(table).toBe('tests')
+      let status = 'active'
+      const query = {
+        select(value: string) { fields.push(value); return query },
+        eq(key: string, value: string) { if (key === 'status') status = value; return query },
+        order() { return query },
+        then(resolve: (value: unknown) => void) {
+          resolve({ data: [{ id: status, status, title: 'Quiz', test_date: null, documents: ['private'] }], error: null })
+        },
+      }
+      return query
+    })
+    const response = await GET(new NextRequest('http://localhost/api/student/tests?classroom_id=classroom-1&calendar=1'))
+    expect(response.status).toBe(200)
+    const statuses = ['active', 'closed']
+    expect(await response.json()).toEqual({ tests: statuses.map(status => ({ id: status, status, title: 'Quiz', test_date: null })) })
+    expect(fields).toEqual(statuses.map(() => 'id,title,test_date,status'))
+    expect(assertStudentCanAccessClassroom).toHaveBeenCalledWith('student-1', 'classroom-1')
+  })
+
   it('starts both status reads before either finishes', async () => {
     const pending: Record<string, (value: unknown) => void> = {}
     const starts: string[] = []

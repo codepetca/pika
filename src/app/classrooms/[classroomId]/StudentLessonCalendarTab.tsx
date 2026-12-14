@@ -13,7 +13,7 @@ import { CLASSWORK_MATERIALS_UPDATED_EVENT } from '@/lib/events'
 import { getCalendarTestDate } from '@/lib/calendar-items'
 import { filterCalendarAnnouncements, filterCalendarMaterials } from '@/lib/calendar-post-visibility'
 import { nowInToronto } from '@/lib/timezone'
-import type { Classroom, LessonPlan, Assignment, Announcement, ClassworkMaterial, TestAssessment } from '@/types'
+import type { Classroom, LessonPlan, Assignment, Announcement, ClassworkMaterial, CalendarTest } from '@/types'
 import { Button, PageState, RefreshingIndicator } from '@/ui'
 
 interface Props {
@@ -60,7 +60,7 @@ export function StudentLessonCalendarTab({
   onNavigateToAnnouncements = () => {},
 }: Props) {
   const [lessonPlans, setLessonPlans] = useState<LessonPlan[]>([])
-  const [tests, setTests] = useState<TestAssessment[]>([])
+  const [tests, setTests] = useState<CalendarTest[]>([])
   const [materials, setMaterials] = useState<ClassworkMaterial[]>([])
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
@@ -169,7 +169,7 @@ export function StudentLessonCalendarTab({
       }))
       return
     }
-    const cacheKey = `student-tests:${requestedClassroomId}`
+    const cacheKey = `student-calendar-tests:${requestedClassroomId}`
     if (force) invalidateCachedJSON(cacheKey)
     setSourceStatus((current) => ({
       ...current,
@@ -181,9 +181,9 @@ export function StudentLessonCalendarTab({
       },
     }))
     try {
-      const data = await fetchCachedJSON<{ tests?: TestAssessment[] }>(
+      const data = await fetchCachedJSON<{ tests?: CalendarTest[] }>(
         cacheKey,
-        `/api/student/tests?classroom_id=${requestedClassroomId}`,
+        `/api/student/tests?classroom_id=${requestedClassroomId}&calendar=1`,
         { ttlMs: 0, errorMessage: 'Failed to load tests' },
       )
       if (loadRequestIdsRef.current[source] !== requestId || currentClassroomIdRef.current !== requestedClassroomId) return

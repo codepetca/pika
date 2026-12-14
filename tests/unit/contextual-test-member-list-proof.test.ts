@@ -372,7 +372,8 @@ describe('finite member SDK manifest', () => {
     const client = createClient<Database>(target.API_URL, target.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: transport.fetch } })
     for (const c of f.cases) {
       transport.readContext(c.classroomId, c.actorId)
-      const read = () => readContextualStudentTestList({ supabase: client, actorId: c.actorId, classroomId: c.classroomId })
+      // Preserve the original no-RPC proof of the pre-350 query path.
+      const read = () => readContextualStudentTestList({ supabase: client, actorId: c.actorId, classroomId: c.classroomId, memberSummary: false })
       if (c.status === 403) await expect(read()).rejects.toMatchObject({ statusCode: 403 })
       else expect(await read()).toEqual(testMemberListExpectedResult(f, c, snapshot(f)))
     }
