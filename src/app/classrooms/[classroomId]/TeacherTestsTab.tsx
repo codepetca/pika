@@ -3259,6 +3259,14 @@ export function TeacherTestsTab({
     setTests,
   ])
 
+  function refreshPaperGrades(testId: string) {
+    resultsReader.invalidate(`${apiBasePath}/${testId}/results`)
+    setTestGradingPanelRefreshToken(previous => previous + 1)
+    invalidateGradebookForClassroom(classroom.id)
+    onTestGradingDataRefresh?.()
+    if (selectedWorkspaceTab === 'grading') void loadGradingRows({ fresh: true, preserveRows: true })
+  }
+
   const workspaceContent = !hasTestsSnapshot ? (
     testsLoadError ? (
       <PageState
@@ -3379,14 +3387,11 @@ export function TeacherTestsTab({
 
       {scanTest && selectedTestId === scanTest.id && !isReadOnly && (
         <PaperScanDialog key={`${classroom.id}:${scanTest.id}`} testId={scanTest.id} title={scanTest.title} onClose={() => setScanTest(null)}
+          onBatchImported={() => refreshPaperGrades(scanTest.id)}
           onImported={(studentId) => {
-            resultsReader.invalidate(`${apiBasePath}/${scanTest.id}/results`)
-            setTestGradingPanelRefreshToken(previous => previous + 1)
-            invalidateGradebookForClassroom(classroom.id)
-            onTestGradingDataRefresh?.()
+            refreshPaperGrades(scanTest.id)
             setScanTest(null)
             navigateTestWorkspace({ testId: scanTest.id, mode: 'grading', studentId })
-            if (selectedWorkspaceTab === 'grading') void loadGradingRows({ fresh: true, preserveRows: true })
           }} />
       )}
 

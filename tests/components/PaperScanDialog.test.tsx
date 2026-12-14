@@ -216,6 +216,8 @@ describe('ready booklet review', () => {
     })
     fireEvent.change(await screen.findByLabelText('Load reviewed answers (optional)'), { target: { files: [file] } })
     expect(await screen.findByDisplayValue('Reviewed draft')).toBeInTheDocument()
+    fireEvent.change(screen.getByDisplayValue('Reviewed draft'), { target: { value: 'Revised draft' } })
+    expect(screen.getByLabelText('Score for question 1')).toHaveValue(2)
     expect(screen.getByDisplayValue('Check this')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
@@ -244,4 +246,93 @@ describe('ready booklet review', () => {
     expect(await screen.findByText('Imported. Continue grading in Tests.')).toBeInTheDocument()
     expect(onImported).toHaveBeenCalledWith('student-1')
   })
+})
+
+describe('written answer review', () => {
+  it('requires an explicit read, resolves uncertainty, and clears marks after editing a transcript', async () => {
+    const ready = { ...review, handwritingEnabled: true, readyCount: 1, unassigned: [], booklets: [{ ...review.booklets[0], studentId: 'student-1', needsStudent: false, ready: true, pages: [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }] }] }
+    const questions = [
+      { id: 'q1', question_text: 'Explain', question_type: 'open_response', options: [], points: 3 },
+      { id: 'q2', question_text: 'Code', question_type: 'open_response', options: [], points: 4 },
+    ]
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(index)).mockResolvedValueOnce(response(ready))
+      .mockResolvedValueOnce(response({ questions, imported: false, handwritingEnabled: true }))
+      .mockResolvedValueOnce(response({ responseText: 'Answer one', score: 2, feedback: 'Good', reason: null, images: ['data:image/png;base64,AA=='] }))
+      .mockResolvedValueOnce(response({ responseText: 'Answer two', score: 3, feedback: 'Check', reason: 'Unclear writing', images: [] }))
+      .mockResolvedValueOnce(response({ studentId: 'student-1' }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: /3 pages/ }))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(await screen.findByText(/Only written answer crops are sent to AI/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Read and grade writing' }))
+    expect(await screen.findByText('Needs review: Unclear writing')).toBeInTheDocument()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5))
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ version: 1, studentId: 'student-1', questionId: 'q1' })
+    expect(screen.queryByLabelText('Answer for question 1')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Approve and import ready booklets (0)' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm written answer' }))
+    expect(await screen.findByRole('button', { name: 'Approve and import ready booklets (1)' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all answers' }))
+    expect(screen.getByRole('img', { name: 'Scanned answer for question 1, part 1' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Answer for question 1'), { target: { value: 'Corrected' } })
+    expect(screen.getByLabelText('Score for question 1')).toHaveValue(null)
+    expect(screen.getByLabelText('Comment for question 1')).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('Score for question 1'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('Comment for question 1'), { target: { value: 'Manual' } })
+    fireEvent.change(screen.getByLabelText('Answer for question 1'), { target: { value: 'Corrected again' } })
+    expect(screen.getByLabelText('Score for question 1')).toHaveValue(1)
+    expect(screen.getByLabelText('Comment for question 1')).toHaveValue('Manual')
+    fireEvent.click(screen.getByRole('button', { name: 'Approve and import answers' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Resolve each uncertain written answer')
+    expect(fetchMock).toHaveBeenCalledTimes(5)
+  })
+})
+
+it('keeps the batch open and refreshes the workspace once after multiple imports', async () => {
+  const onImported = vi.fn(), onBatchImported = vi.fn()
+  const ready = { ...review, readyCount: 2, unassigned: [], booklets: [1, 2].map(booklet => ({
+    ...review.booklets[0], booklet, studentId: 'student-' + booklet, needsStudent: false, ready: true,
+    pages: [{ page: 1, ordinals: [booklet], selected: booklet, missingAccepted: false }],
+  })) }
+  const question = { id: 'q1', question_text: 'Explain', question_type: 'open_response', options: [], points: 3 }
+  const fetchMock = vi.fn().mockResolvedValueOnce(response({...index,handwritingEnabled:true})).mockResolvedValueOnce(response(ready))
+  for (const i of [1,2]) {
+    fetchMock.mockResolvedValueOnce(response({questions:[question],imported:false}))
+      .mockResolvedValueOnce(response({responseText:'Work ' + i,score:2,feedback:'Good',reason:null,images:[]}))
+  }
+  for (const i of [1,2]) fetchMock.mockResolvedValueOnce(response({studentId:'student-' + i}))
+  vi.stubGlobal('fetch',fetchMock)
+  render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} onImported={onImported} onBatchImported={onBatchImported} />)
+  fireEvent.click(await screen.findByRole('button',{name:/3 pages/}))
+  fireEvent.click(await screen.findByRole('button',{name:'Read and grade writing'}))
+  const approve = await screen.findByRole('button',{name:'Approve and import ready booklets (2)'})
+  await waitFor(() => expect(approve).toBeEnabled())
+  fireEvent.click(approve)
+  await waitFor(() => expect(onBatchImported).toHaveBeenCalledTimes(1))
+  expect(onImported).not.toHaveBeenCalled()
+  expect(screen.getAllByText('Imported. Continue grading in Tests.')).toHaveLength(2)
+  expect(screen.getByText(/0 booklets ready/)).toBeInTheDocument()
+  expect(fetchMock).toHaveBeenCalledTimes(8)
+})
+
+it('allows a failed read into the ready batch only after teacher resolution and a valid mark', async () => {
+  const ready = { ...review, readyCount: 1, unassigned: [], booklets: [{
+    ...review.booklets[0], studentId: 'student-1', needsStudent: false, ready: true,
+    pages: [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }],
+  }] }
+  const question = { id: 'q1', question_text: 'Explain', question_type: 'open_response', options: [], points: 3 }
+  const fetchMock = vi.fn().mockResolvedValueOnce(response({...index,handwritingEnabled:true})).mockResolvedValueOnce(response(ready))
+    .mockResolvedValueOnce(response({questions:[question],imported:false}))
+    .mockResolvedValueOnce(response({error:'Manual review'},false))
+  vi.stubGlobal('fetch',fetchMock)
+  render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button',{name:/3 pages/}))
+  fireEvent.click(await screen.findByRole('button',{name:'Read and grade writing'}))
+  await screen.findByText('Needs review: Manual review')
+  fireEvent.change(screen.getByLabelText('Answer for question 1'),{target:{value:'Teacher transcript'}})
+  fireEvent.change(screen.getByLabelText('Score for question 1'),{target:{value:'2'}})
+  expect(screen.getByRole('button',{name:'Approve and import ready booklets (0)'})).toBeDisabled()
+  fireEvent.click(screen.getByRole('button',{name:'Confirm written answer'}))
+  expect(await screen.findByRole('button',{name:'Approve and import ready booklets (1)'})).toBeEnabled()
 })

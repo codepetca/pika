@@ -13,7 +13,7 @@ export { buildPaperPageIndex } from '@/lib/server/paper-page-range'
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 // Next already installs the platform-specific Sharp binary for image optimization.
-function scanImageProcessor(): ReturnType<typeof getSharp> {
+export function scanImageProcessor(): ReturnType<typeof getSharp> {
   const load = process.getBuiltinModule('module').createRequire(resolve('package.json'))
   const entry = process.env.PIKA_PAPER_IMAGE_ENTRY
   return load(entry ? resolve(entry) : load.resolve('sharp', { paths: [load.resolve('next/package.json')] }))
