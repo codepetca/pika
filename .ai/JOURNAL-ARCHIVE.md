@@ -54929,3 +54929,8 @@ Expanded the single-student attendance pilot to mobile WebKit with the approved 
 ## 2026-11-29 — Fence delayed Test autosaves
 
 An unchanged revision after a lost save response leaves the original write unresolved. Recover that exact write with its original revision before writing the latest answers or reporting Saved. Regression cases exercise a late earlier commit, reverting an answer during recovery, flushing on unmount, and a separate revision conflict.
+
+<!-- pika-session-log-archive-batch:3b49a284c0be11f16497543507c2a0262ac17fa787249309469c1c5a36eecb15 -->
+## 2026-11-30 — GPT-6.2 Sol across Pika
+
+Use GPT-6.2 Sol with high reasoning for assignment and test grading, repository reviews, daily summaries, developer feedback, curriculum imports, and guided drafting. Existing alternate model overrides and DeepSeek behavior remain available. Grading provenance policy versions distinguish the new defaults. A synthetic developer-feedback request hit the nightly five-second deadline. Its optional budget is now up to 15 seconds inside the existing 50-second cron budget, after required summaries. Live synthetic checks passed for the grading and authoring paths and all 13 daily-summary cases.

@@ -16,6 +16,7 @@ import {
   getStudentPaperReviewPresentation,
   projectPaperQuestionMarks,
   readStudentPaperTestReview,
+  withPrintedQuestionLabels,
   studentPaperReviewHeaders,
 } from '@/lib/server/student-paper-test-review'
 import { normalizeTestResponses, buildTestAttemptHistoryMetrics } from '@/lib/test-attempts'
@@ -387,7 +388,11 @@ export async function handleContextualTestLearnerRequest(operation: Exclude<Test
       return NextResponse.json({ test, paper_review: paperReview, summary, results: [], my_responses: {},
         question_results: result.question_results.map(projectPaperQuestionMarks) }, { headers: studentPaperReviewHeaders })
     }
-    return NextResponse.json({ test, ...result, summary, ...(paperReview === 'full' ? { paper_review: paperReview } : {}) },
+    const labels = paperReview === 'full' ? await flow.within(() => withPrintedQuestionLabels({
+      supabase: client, actorId: actor.id, actorMode: 'shared', testId: parsedParams.id,
+      attemptId: state.attempt?.id, signal: request.signal, question_results: result.question_results, results: result.results,
+    })) : {}
+    return NextResponse.json({ test, ...result, ...labels, summary, ...(paperReview === 'full' ? { paper_review: paperReview } : {}) },
       paperReview === 'full' ? { headers: studentPaperReviewHeaders } : undefined)
   }
   const { state } = await flow.run('session'); const { access, status } = statePresentation(state)

@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-30 — GPT-6.2 Sol across Pika
-
-Use GPT-6.2 Sol with high reasoning for assignment and test grading, repository reviews, daily summaries, developer feedback, curriculum imports, and guided drafting. Existing alternate model overrides and DeepSeek behavior remain available. Grading provenance policy versions distinguish the new defaults. A synthetic developer-feedback request hit the nightly five-second deadline. Its optional budget is now up to 15 seconds inside the existing 50-second cron budget, after required summaries. Live synthetic checks passed for the grading and authoring paths and all 13 daily-summary cases.
-
 ## 2026-11-30 — Back off repeated email sign-in code requests
 
 Sign-in, signup, and resend share a rolling limit of ten code requests per email. Migration 336 adds waits of 30 and 60 seconds, then two and four minutes, capped at five minutes. Early retries leave the email budget intact and return the retry time. Reuse the Pattern Lab FormField error on the shared signed-out surfaces. Disposable Postgres verified timing, expiry, concurrent requests, and grants. Local browser fixtures covered sign-in and signup at desktop and mobile sizes in both themes. Apply the migration before deploying the application cap.
@@ -189,3 +185,7 @@ The opt-in Java and Python pilot in scripts/paper-scan-sim/practice compares two
 - Local SQL contracts passed. Twenty Tests took 134 → 10 student requests and 94 → 10 teacher requests, with identical results. Both roles loaded 51 Tests. No hosted DB changes or restart. Retain separate session expiry checks.
 - Astra high owned both reader slices, Terra high assessed session freshness. Coordinator integrated calendar, migration inventories, replay and measurements. Started 08:31 Toronto at 57% weekly remaining. Per-task usage unavailable.
 - PR #1927 passed the initial gate after the browser fixture correction. Synced with the three paper Test PRs through d3bb41444, preserving both session histories. Migrations 350 and 351 remain unapplied on production. Archiving continues separately.
+
+## 2026-12-14 — Grade paper Tests from the issued version
+
+Branch `codex/paper-printed-version`. Migration 352 reads the issued questions and writing rubric, preserves compatibility checks on approval, and projects printed labels for authorized full returned results. Risk profiles async-grading, exam-mode and runtime-platform. An isolated synthetic replay reproduced the stale-form failure at 349 and passed the rollback-only import, Return and cross-student checks before resequencing the same SQL to 352 after the statistics migrations. Both learner result routes and paper grading API checks passed (92 tests). No real scans or roster data in the fixtures. Production rollout requires its own reviewed preview.

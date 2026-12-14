@@ -13443,6 +13443,15 @@ export type Database = {
         }
         Returns: Json
       }
+      paper_returned_questions_v1: {
+        Args: {
+          p_actor_id: string
+          p_actor_mode: string
+          p_attempt_id: string
+          p_test_id: string
+        }
+        Returns: Json
+      }
       paper_scan_intake_v1: {
         Args: {
           p_actor_id: string
