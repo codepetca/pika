@@ -78,6 +78,9 @@ describe('contextual learner Test positive dispatcher and dependent boundaries',
         results: [], my_responses: {}, question_results: [], summary: { earned_points: 0, possible_points: 0, percent: 0 } },
     }[p_operation])
     rpc.mockImplementation((_name, args: Args & { p_expected_attempt_id?: string; p_require_return?: boolean }) => ({ abortSignal: async () => {
+      if (_name === 'paper_returned_questions_v1') return {
+        data: [{ question_id: questionId, question_text: 'Printed', options: ['A', 'B'] }], error: null,
+      }
       if (_name === 'paper_test_review_v1') {
         if (reviewMode === 'replaced' || reviewMode === 'recalled') {
           if (args.p_expected_attempt_id === attemptId && (reviewMode === 'replaced' || args.p_require_return)) {
@@ -190,8 +193,8 @@ describe('contextual learner Test positive dispatcher and dependent boundaries',
       paper_review: expected, summary: { earned_points: 0, possible_points: 5, percent: 0 },
     })
     if (expected === 'full') {
-      expect(result.question_results).toEqual([answer])
-      expect(result.results).toEqual([aggregate])
+      expect(result.question_results).toEqual([{ ...answer, question_text: 'Printed' }])
+      expect(result.results).toEqual([{ ...aggregate, question_text: 'Printed' }])
       expect(result.my_responses).toEqual({ [questionId]: 1 })
     } else {
       expect(result.question_results).toEqual([{ question_id: questionId, points: 5, score: 0, feedback: 'Review your work' }])

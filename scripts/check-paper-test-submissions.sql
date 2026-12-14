@@ -45,6 +45,7 @@ declare
  decisions jsonb;
  input jsonb;
  result jsonb;
+ printed_policy constant boolean:=to_regprocedure('public.paper_returned_questions_v1(uuid,text,uuid,uuid)') is not null;
  review_policy constant boolean:=to_regprocedure('public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)') is not null;
 begin
  assert not has_table_privilege('service_role','private.test_paper_submissions','select');
@@ -93,6 +94,7 @@ begin
    exception when sqlstate 'PT400' then null; end;
  end if;
 
+ update public.test_questions set answer_key='Original rubric' where test_id=tid and position=2;
  select jsonb_build_object('testId',t.id,'classroomId',t.classroom_id,'title',t.title,'sourceUpdatedAt',t.updated_at,
    'questions',(select jsonb_agg(jsonb_build_object('id',coalesce(q.source_artifact_id,q.artifact_id,q.id),
      'questionType',q.question_type,'text',q.question_text,'options',q.options,'points',q.points,
@@ -102,7 +104,8 @@ begin
  into source from public.tests t where t.id=tid;
  select jsonb_build_array(
    jsonb_build_object('page',1,'regions',jsonb_agg(jsonb_build_object('questionId',value->>'id')) filter(where position in (1,2))),
-   jsonb_build_object('page',2,'regions',jsonb_agg(jsonb_build_object('questionId',value->>'id')) filter(where position in (3,4))))
+   jsonb_build_object('page',2,'regions',jsonb_agg(jsonb_build_object('questionId',value->>'id','kind','written',
+     'x',45,'y',case when position=3 then 388 else 128 end,'width',522,'height',234,'lineCount',9,'firstLine',1)) filter(where position in (3,4))))
  into layout from jsonb_array_elements(source->'questions') with ordinality rows(value,position);
  assert public.issue_paper_test_form_v1(owner_id,tid,form,3,source,layout,'existing')=form;
  if review_policy then
@@ -150,12 +153,48 @@ begin
  result:=public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'review');
  assert jsonb_array_length(result->'questions')=4 and result::text not like '%correctOption%';
  assert result->'questions'->0->'pages'='[1]'::jsonb and result->'questions'->3->'pages'='[2]'::jsonb;
- update public.test_questions set question_text='Changed' where test_id=tid and position=0;
- begin
-   perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
-   raise exception 'Stale form was used';
- exception when sqlstate 'PT409' then assert sqlerrm='paper_form_stale'; end;
- update public.test_questions set question_text='Choose an answer' where test_id=tid and position=0;
+ if printed_policy then
+   -- Both the review DTO and provider snapshot must use the issued form after editing.
+   update public.tests set title='New title' where id=tid;
+   update public.test_questions set question_text='New wording',options='["`A`","`B`"]' where test_id=tid and position=0;
+   update public.test_questions set question_text='Edited writing prompt' where test_id=tid and position=2;
+   result:=public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'review');
+   assert result->'questions'->0->>'question_text'='Choose an answer' and result->'questions'->0->'options'='["A","B"]'::jsonb;
+   assert result->'questions'->2->>'question_text'='Write an answer' and result::text not like '%Original rubric%';
+   begin
+     update public.test_questions set answer_key='New rubric',points=6 where test_id=tid and position=2;
+     result:=public.paper_writing_review_v1(owner_id,'existing',tid,batch,form,1,
+       'ab341000-0000-4000-8000-000000000033',learner,2,'source');
+     assert result->>'questionText'='Write an answer' and result->>'answerKey'='Original rubric'
+       and result->>'testTitle'='Paper import contract' and (result->>'maxPoints')::numeric=4
+       and jsonb_array_length(result->'regions')=1;
+     perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+     raise exception 'Incompatible grading change accepted';
+   exception when sqlstate 'PT409' then assert sqlerrm='paper_form_stale'; end;
+   begin
+     update public.test_questions set correct_option=0 where test_id=tid and position=0;
+     perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+     raise exception 'New answer key silently accepted';
+   exception when sqlstate 'PT409' then assert sqlerrm='paper_form_stale'; end;
+   begin
+     update public.test_questions set options='["B","A"]' where test_id=tid and position=0;
+     perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+     raise exception 'Reordered choices accepted';
+   exception when sqlstate 'PT409' then assert sqlerrm='paper_form_stale'; end;
+   begin
+     update public.test_questions set position=10 where test_id=tid and position=0;
+     perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'review');
+     raise exception 'Question mapping drift accepted';
+   exception when sqlstate 'PT409' then assert sqlerrm='paper_form_stale'; end;
+   assert not exists(select 1 from public.test_attempts where test_id=tid);
+ else
+   update public.test_questions set question_text='Changed' where test_id=tid and position=0;
+   begin
+     perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+     raise exception 'Stale form was used';
+   exception when sqlstate 'PT409' then assert sqlerrm='paper_form_stale'; end;
+   update public.test_questions set question_text='Choose an answer' where test_id=tid and position=0;
+ end if;
  begin
    perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',jsonb_set(input,'{version}','1'));
    raise exception 'Stale review was used';
@@ -284,7 +323,28 @@ begin
    perform public.paper_test_submission_scan_v1(tid,learner,learner,'existing','student');
    raise exception 'Unreturned scan was disclosed';
  exception when sqlstate 'PT403' then null; end;
+ if printed_policy then
+   assert not has_function_privilege('authenticated','public.paper_returned_questions_v1(uuid,text,uuid,uuid)','execute');
+   begin
+     perform public.paper_returned_questions_v1(learner,'existing',tid,attempt);
+     raise exception 'Unreturned printed questions disclosed';
+   exception when sqlstate 'PT409' then null; end;
+ end if;
  assert public.return_test_attempts_checked_atomic(tid,array[learner],owner_id)->>'returned_count'='1';
+ if printed_policy then
+   result:=public.paper_returned_questions_v1(learner,'existing',tid,attempt);
+   assert result->0->>'question_text'='Choose an answer' and result->0->'options'='["A","B"]'::jsonb;
+   assert result->2->>'question_text'='Write an answer' and result::text not like '%Original rubric%';
+   begin
+     perform public.paper_returned_questions_v1(other_learner,'shared',tid,attempt);
+     raise exception 'Another learner obtained this paper';
+   exception when sqlstate 'PT409' then null; end;
+   begin
+     perform public.paper_test_review_v1(owner_id,tid,'existing','teacher',false);
+     perform public.paper_returned_questions_v1(learner,'shared',tid,attempt);
+     raise exception 'Printed questions disclosed after review closed';
+   exception when sqlstate 'PT409' then null; end;
+ end if;
  if review_policy then
    assert public.paper_test_review_v1(learner,tid,'existing','student',p_expected_attempt_id=>attempt,p_require_return=>true)
      ='{"mode":"review"}'::jsonb;
