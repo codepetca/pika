@@ -60,3 +60,7 @@ pnpm --silent benchmark:paper-copier --vision --json --scan /path/to/pilot.pdf -
 Intake counts page identities and outstanding roster decisions. Inspect per-page geometry and reader diagnostics to determine which answer regions were usable. A page without verified evidence can have an unreadable symbol or an unsupported encoding. Then check how many single marks the shadow policy would accept, how many of those disagree with the observed marks, and how many items would reach a teacher. A faithfully read incorrect student answer counts as a successful reading. The two writing passes retain their exact candidates for comparison. All written answers currently need confirmation. These local counts describe a proposed review workflow; the teacher upload still performs intake only.
 
 Keep the physical development and held-out results separate when comparing reader changes. Record each tested revision with its input digests. Use the same scan and labels to compare how many wrong readings escape review and how much work the teacher would do. When evaluating grading later, preserve a teacher-adjudicated mark separately from the transcription. The copier benchmark makes zero model calls and saves zero grades.
+
+## Read and grade synthetic practice code
+
+The [practice pilot](practice/README.md) uses fixed, identity-free answer crops from the Java and Python practice sheets. It measures actual image transcription, rubric grading and referrals separately. The pilot requires explicit paid execution and does not accept classroom files.
