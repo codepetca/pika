@@ -560,25 +560,46 @@ function rewriteResourceValue(args: {
       throw new Error('Archive submission image URL does not match its source')
     }
   }
-  // Newer uploads persist the authenticated route. A history patch may
-  // contain only the URL, so resolve it by the verified submission ID.
-  if (typeof value.src === 'string' && value.src.startsWith('/api/storage/submission-images?')) {
-    const params = new URLSearchParams(value.src.slice(value.src.indexOf('?') + 1))
+  // A JSON Patch operation can replace one attribute without carrying
+  // its siblings. Only interpret pointers to known image fields in history.
+  const patchOperation = table === 'assignment_doc_history' && key === 'patch'
+  const patchField = patchOperation && typeof value.path === 'string'
+    && (value.op === 'replace' || value.op === 'add' || value.op === 'test')
+    && typeof value.value === 'string'
+    ? value.path.match(/\/attrs\/(src|managed_object_id|storage_path)$/)?.[1]
+    : undefined
+  if (patchField === 'managed_object_id' && typeof value.value === 'string') {
+    rewritten.value = args.submissionIds.get(value.value.toLowerCase()) || value.value
+  }
+  if (patchField === 'storage_path' && typeof value.value === 'string') {
+    rewritten.value = restoredPaths.get(`submission-images\0${value.value}`) || value.value
+  }
+  const srcKey = patchField === 'src' ? 'value' : 'src'
+  const src = value[srcKey]
+  if (typeof src === 'string' && src.startsWith('/api/storage/submission-images?')) {
+    const params = new URLSearchParams(src.slice(src.indexOf('?') + 1))
     const objectId = params.get('object_id')
     const path = params.get('path')
     const validId = objectId && uuidSchema.safeParse(objectId).success
-    const mapped = validId ? args.submissionIds.get(objectId.toLowerCase()) : undefined
-    if ((validId && !mapped)
+    const mapped = validId ? args.submissionIds.get(objectId.toLowerCase())
+      : path ? restoredManagedIds.get(`submission-images\0${path}`) : undefined
+    if (params.getAll('object_id').length + params.getAll('path').length !== 1
+      || (path && !mapped && !args.preserveSourceIdentities)
+      || (validId && !mapped)
       || (directIdentity && mapped && directIdentity !== mapped)
       || (path && rawPath && path !== value.storage_path)) {
       throw new Error('Archive protected submission image does not match its source')
     }
+    // Pre-managed bundles can carry a placeholder ID alongside an exact key.
     const imageId = mapped ?? (explicitStorageBucket === 'submission-images' ? directIdentity : undefined)
-    if (imageId && !args.preserveSourceIdentities) {
-      rewritten.src = `/api/storage/submission-images?object_id=${imageId}`
-      embeddedIdentities.add(imageId)
+    if (!args.preserveSourceIdentities) {
+      if (!imageId) throw new Error('Archive protected submission image is unresolved')
+      rewritten[srcKey] = `/api/storage/submission-images?object_id=${imageId}`
+      if (!patchField) embeddedIdentities.add(imageId)
     }
   }
+  // The history reader accepts only the standard JSON Patch fields.
+  if (patchOperation) return rewritten
   if (directIdentity) embeddedIdentities.add(directIdentity)
   if (embeddedIdentities.size === 1) {
     const [identity] = embeddedIdentities

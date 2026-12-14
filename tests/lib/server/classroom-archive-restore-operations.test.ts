@@ -84,7 +84,12 @@ function fixture(options: {
         snapshot: { type: 'image', attrs }, patch: null,
       }, {
         id: '20000000-0000-4000-8000-000000000002', assignment_doc_id: DOC_ID,
-        snapshot: null, patch: [{ op: 'add', path: '/content/0', value: { type: 'image', attrs: { src } } }],
+        snapshot: null, patch: [
+          { op: 'add', path: '/content/0', value: { type: 'image', attrs: { src } } },
+          { op: 'replace', path: '/content/0/attrs/src', value: src },
+          { op: 'add', path: '/content/0/attrs/managed_object_id', value: INLINE_ID },
+          { op: 'add', path: '/content/0/attrs/storage_path', value: attrs.storage_path },
+        ],
       }],
     })
   }
@@ -501,28 +506,40 @@ describe('classroom archive restore coordinator', () => {
       attrs: { ...attrs, storage_path: reservation.p_storage_path },
       link: 'https://other.example/storage/v1/object/public/submission-images/student/inline.png',
     } }])
+    expect(staged('assignment_doc_history')[1].patch[1]).toEqual({
+      op: 'replace', path: '/content/0/attrs/src', value: attrs.src,
+    })
     expect(staged('assignment_doc_history')).toMatchObject([
       { snapshot: { attrs: { ...attrs, storage_path: reservation.p_storage_path } } },
-      { patch: [{ value: { attrs } }] },
+      { patch: [
+        { value: { attrs } },
+        { value: attrs.src },
+        { value: attrs.managed_object_id },
+        { value: reservation.p_storage_path },
+      ] },
     ])
   })
 
-  it('rekeys protected submission URLs in current and historical images', async () => {
-    const prefix = '/api/storage/submission-images?object_id='
-    const mock = createSupabaseMock({ archiveVersion: 2, coldActors, inlineImage: true, imageSource: prefix + INLINE_ID })
-    const input = { ...coldInput(mock.client), sourceSupabaseUrl: 'https://source.example' }
-    expect(await restoreClassroomArchive(input, 'cold-actor-id')).toMatchObject({ ok: true })
-    const objectId = mock.rpc.mock.calls.find(([name, args]) =>
-      name === 'begin_managed_storage_upload' && args.p_storage_bucket === 'submission-images')![1].p_object_id
-    expect(objectId).not.toBe(INLINE_ID)
-    const rows = mock.rpc.mock.calls.filter(([name]) => name === 'stage_classroom_archive_restore_rows')
-    expect(JSON.stringify(rows)).not.toContain(INLINE_ID)
-    expect(JSON.stringify(rows).split(prefix + objectId)).toHaveLength(4)
-  })
+  it.each(['object_id=' + INLINE_ID, 'path=student%2Finline.png'])(
+    'rekeys protected submission URLs in current and historical images using %s', async query => {
+      const prefix = '/api/storage/submission-images?object_id='
+      const mock = createSupabaseMock({ archiveVersion: 2, coldActors, inlineImage: true, imageSource: '/api/storage/submission-images?' + query })
+      const input = { ...coldInput(mock.client), sourceSupabaseUrl: 'https://source.example' }
+      expect(await restoreClassroomArchive(input, 'cold-actor-id')).toMatchObject({ ok: true })
+      const objectId = mock.rpc.mock.calls.find(([name, args]) =>
+        name === 'begin_managed_storage_upload' && args.p_storage_bucket === 'submission-images')![1].p_object_id
+      expect(objectId).not.toBe(INLINE_ID)
+      const rows = mock.rpc.mock.calls.filter(([name]) => name === 'stage_classroom_archive_restore_rows')
+      expect(JSON.stringify(rows)).not.toContain(INLINE_ID)
+      expect(JSON.stringify(rows).split(prefix + objectId)).toHaveLength(5)
+      expect(JSON.stringify(rows)).not.toContain('student%2Finline.png')
+    },
+  )
 
-  it('rejects conflicting protected image identities before making reservations', async () => {
+  it.each(['object_id=' + ARTIFACT_ID, 'object_id=' + INLINE_ID + '&object_id=' + ARTIFACT_ID,
+    'path=student%2Funrelated.png'])('rejects conflicting protected image identities (%s) before reservations', async query => {
     const mock = createSupabaseMock({ archiveVersion: 2, coldActors, inlineImage: true,
-      imageSource: '/api/storage/submission-images?object_id=' + ARTIFACT_ID })
+      imageSource: '/api/storage/submission-images?' + query })
     const input = { ...coldInput(mock.client), sourceSupabaseUrl: 'https://source.example' }
     expect(await restoreClassroomArchive(input, 'cold-actor-id')).toMatchObject({ ok: false })
     expect(mock.rpc).not.toHaveBeenCalled()
