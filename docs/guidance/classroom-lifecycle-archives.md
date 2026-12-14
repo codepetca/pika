@@ -281,7 +281,9 @@ patches. Scalar edits can change the URL without changing its stored ID. Validat
 that every historical image has a matching object and a durable reference before
 approving compaction. Earlier cleanup may already have removed an image that only
 appeared in a scalar edit. Missing bytes cannot be recovered by rewriting a URL.
-Stop and reconcile against retained source copies if this check fails.
+The planner rejects an image carried exclusively by scalar patch values because
+the ownership trigger needs a structured reference. Stop and reconcile against
+retained source copies if this check fails.
 
 If recovery reports `classroom_archive_image_reservation_conflict`, keep the
 archive and the cold record. Inspect the operation and its existing reservation

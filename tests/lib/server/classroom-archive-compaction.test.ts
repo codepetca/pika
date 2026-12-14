@@ -75,9 +75,9 @@ function fixture(options: {
         id: OTHER_ARCHIVE_ID, student_id: STUDENT_ID,
         content: storageObjects
           .filter((object) => object.bucket === 'submission-images')
-          .map((object) =>
-            `https://project.supabase.co/storage/v1/object/public/${object.bucket}/${object.sourcePath}`
-          ),
+          .map((object) => ({
+            src: `https://project.supabase.co/storage/v1/object/public/${object.bucket}/${object.sourcePath}`,
+          })),
       }] : [],
       assignment_submission_artifacts: storageObjects
         .filter((object) => object.bucket === 'assignment-artifacts')
@@ -616,7 +616,7 @@ describe('classroom archive cold-compaction coordinator', () => {
       { id: TEACHER_ID, email: 'teacher@example.test', role: 'teacher' as const },
       { id: STUDENT_ID, email: 'student@example.test', role: 'student' as const },
     ]
-    function planArgs(nextSrc: string, wrongPurpose = false) {
+    function planArgs(nextSrc: string, wrongPurpose = false, scalarOnly = false) {
       const { archive } = buildClassroomArchiveBundle({
         version: 2, archiveId: ARCHIVE_ID, classroomId: CLASSROOM_ID, teacherId: TEACHER_ID,
         createdAt: '2026-07-13T12:00:00.000Z',
@@ -625,7 +625,7 @@ describe('classroom archive cold-compaction coordinator', () => {
         resources: {
           ...emptyResources(), classrooms: [{ id: CLASSROOM_ID, teacher_id: TEACHER_ID }],
           assignment_docs: [{ id: OTHER_ARCHIVE_ID, student_id: STUDENT_ID,
-            content: { type: 'doc', content: [image(0, true), image(1, true)] } }],
+            content: { type: 'doc', content: scalarOnly ? [image(0, true)] : [image(0, true), image(1, true)] } }],
           assignment_doc_history: [
             { id: OTHER_CLASSROOM_ID, assignment_doc_id: OTHER_ARCHIVE_ID,
               snapshot: { type: 'doc', content: [image(0)] }, patch: null },
@@ -664,10 +664,20 @@ describe('classroom archive cold-compaction coordinator', () => {
       expect(attrs?.storage_path).toBe(restored.restorePath)
       expect(getProtectedSubmissionImageUrl(attrs!)).toBe('/api/storage/submission-images?object_id=' + restored.managedObjectId)
     }
+    const external = 'https://external.example/diagram.png'
+    const switched = buildClassroomArchiveV2RestorePlan(planArgs(external))
+    const entries = order.map(id => switched.resources.assignment_doc_history
+      .find(row => row.id === id)) as unknown as AssignmentDocHistoryEntry[]
+    const externalAttrs = reconstructAssignmentDocContent(entries, OPERATION_ID)?.content?.[0].attrs
+    expect(getProtectedSubmissionImageUrl(externalAttrs!)).toBe(external)
+    expect(externalAttrs?.storage_path).toBeFalsy()
     for (const build of [buildClassroomArchiveCompactionRehearsalPlan, buildClassroomArchiveV2RestorePlan]) {
       expect(() => build(planArgs('/api/storage/submission-images?path=student%2Fmissing.png'))).toThrow(/source/)
       expect(() => build(planArgs('/api/storage/submission-images?object_id=placeholder'))).toThrow(/source/)
       expect(() => build(planArgs(url(1), true))).toThrow(/purpose/)
+      if (kind === 'public') {
+        expect(() => build(planArgs(url(1), false, true))).toThrow(/ownership/)
+      }
     }
   })
 

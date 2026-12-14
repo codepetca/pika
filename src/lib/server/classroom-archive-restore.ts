@@ -306,6 +306,14 @@ function hasManagedStorageReference(args: {
       && args.key === 'snapshot_path'
       && args.value === args.path
     ) return true
+    // A scalar JSON Patch value can establish that bytes were exported,
+    // but cannot register a durable owner with the managed-storage trigger.
+    // Require a structured host in this document or its history as well.
+    if (args.bucket === 'submission-images') {
+      if (!['src', 'url', 'public_url'].includes(args.key || '')) return false
+      const parsed = parseManagedUrl(args.value, args.supabaseOrigin)
+      return parsed?.bucket === args.bucket && parsed.path === args.path
+    }
     return [...args.value.matchAll(managedUrlPattern)].some((match) => {
       const parsed = parseManagedUrl(match[0], args.supabaseOrigin)
       return parsed?.bucket === args.bucket && parsed.path === args.path
@@ -542,21 +550,22 @@ function rewriteResourceValue(args: {
     }
     return value.flatMap(item => {
       const operation = rewriteResourceValue({ ...args, value: item }) as JsonObject
-      if (!isJsonObject(item) || typeof item.path !== 'string' || typeof item.value !== 'string'
-        || !['add', 'replace', 'test'].includes(String(item.op))) return [operation]
+      if (!isJsonObject(item) || typeof item.path !== 'string'
+        || !['add', 'replace', 'remove', 'test'].includes(String(item.op))) return [operation]
       // Project just the changed attribute. The operation itself must stay
       // strict JSON Patch, never a host for managed storage attributes.
       if (item.path.endsWith('/attrs/src')) {
         const attrs = rewriteResourceValue({ ...args, key: 'attrs', value: { src: item.value } }) as JsonObject
-        operation.value = attrs.src
-        if (args.preserveSourceIdentities || item.op === 'test' || !attrs.managed_object_id) return [operation]
+        if (item.op !== 'remove') operation.value = attrs.src
+        if (args.preserveSourceIdentities || item.op === 'test' || !args.imagesByPath.size) return [operation]
         // A prior projected snapshot can now carry an ID the source lacked.
-        // RFC 6902 add also replaces a sibling left over from the old image.
+        // RFC 6902 add also replaces an existing sibling. Null clears an
+        // injected managed identity when the new src is external or removed.
         const parent = item.path.slice(0, -3)
         return [operation, ...['managed_object_id', 'storage_bucket', 'storage_path']
-          .filter(field => attrs[field] != null)
-          .map(field => ({ op: 'add', path: parent + field, value: attrs[field] }))]
+          .map(field => ({ op: 'add', path: parent + field, value: attrs[field] ?? null }))]
       }
+      if (typeof item.value !== 'string') return [operation]
       const idField = item.path.endsWith('/attrs/managed_object_id')
       if (idField || item.path.endsWith('/attrs/storage_path')) {
         const image = idField ? args.imagesById.get(item.value.toLowerCase()) : args.imagesByPath.get(item.value)
