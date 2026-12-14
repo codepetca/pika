@@ -625,11 +625,28 @@ export async function restoreClassroomArchive(args: {
         contentType: object.contentType,
         byteSize: object.bytes.byteLength,
         // Protected authoring-image URLs require restored managed identities.
-        allowLegacyCompatibility: !plan.storageObjects.some((item) => item.purpose === 'teacher_authoring_image'),
+        allowLegacyCompatibility: !plan.storageObjects.some((item) => item.purpose === 'teacher_authoring_image'
+          || item.purpose === 'student_inline_image'),
       })
       if (!reservation) {
         managedStorageEnabled = false
         break
+      }
+      // An interrupted pre-upgrade restore can return a deterministic
+      // reservation with the old teacher creator. Never finalize it unreadable.
+      if (object.purpose === 'student_inline_image' && (
+        reservation.id !== object.managedObjectId || reservation.storage_bucket !== object.bucket
+        || reservation.storage_path !== object.restorePath || reservation.classroom_id !== args.classroomId
+        || reservation.purpose !== object.purpose || reservation.resource_type !== object.resourceType
+        || reservation.resource_id !== object.resourceId || reservation.created_by_user_id !== object.createdByUserId
+        || reservation.data_subject_user_id !== object.dataSubjectUserId
+      )) {
+        throw new ClassroomArchiveRestoreError(
+          'classroom_archive_image_reservation_conflict',
+          'Verify the existing image reservation and document owner before retrying recovery',
+          409,
+          false,
+        )
       }
       reservedManagedObjectIds.push(object.managedObjectId)
     }

@@ -276,6 +276,20 @@ images. Compare restored bytes, ownership, references and access decisions.
 Keep the archive through same-key replay. This procedure adds no hosted import
 endpoint or permission to move real records.
 
+For each image check the current document, previous snapshots and reconstructed
+patches. Scalar edits can change the URL without changing its stored ID. Validate
+that every historical image has a matching object and a durable reference before
+approving compaction. Earlier cleanup may already have removed an image that only
+appeared in a scalar edit. Missing bytes cannot be recovered by rewriting a URL.
+Stop and reconcile against retained source copies if this check fails.
+
+If recovery reports `classroom_archive_image_reservation_conflict`, keep the
+archive and the cold record. Inspect the operation and its existing reservation
+against the verified document, creator and student. A pre-upgrade reservation
+may still name the teacher. Do not overwrite the owner or retry with an arbitrary
+new key. An operator must reconcile that reservation under separate authorization
+before recovery proceeds.
+
 ### Named Production Round-Trip Canary
 
 `pnpm canary:classroom-archive-production` is the only supported operator runner for the first named
