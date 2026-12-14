@@ -39,7 +39,7 @@ export async function authorizeSharedLessonPlanReadActor(): Promise<{ mode: 'exi
   if (!isClassroomExperienceAdmissionConfigured()) {
     return { mode: 'existing' }
   }
-  const user = await requireAuth()
+  const user = await requireAuth({ classroomAdmission: true })
   if ((await resolveClassroomExperienceAdmission(user)).status !== 'admitted') {
     return { mode: 'existing' }
   }

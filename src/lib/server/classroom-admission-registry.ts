@@ -24,6 +24,20 @@ function unavailable(): ApiError {
   return new ApiError(503, 'Classroom experience admission configuration is unavailable')
 }
 
+function validateDecision(data: unknown, actorId: string, manifest: string): ClassroomAdmissionRegistryDecision {
+  const parsed = registryDecisionSchema.safeParse(data)
+  if (!parsed.success || parsed.data.actor_id !== actorId
+    || parsed.data.bootstrap_manifest_sha256 !== manifest) throw unavailable()
+  return parsed.data
+}
+
+// Seed only this API invocation, after authentication. Never replace a previous
+// decision (including a pending or failed read) in the same request.
+export async function rememberSessionAdmission(data: unknown, actorId: string, manifest: string) {
+  const decision = validateDecision(data, actorId, manifest)
+  await memoizeAdmissionRequestRead(`${manifest}:${actorId}`, () => Promise.resolve(decision))
+}
+
 async function readRegistry(actorId: string, manifest: string): Promise<ClassroomAdmissionRegistryDecision> {
   try {
     // Keep the wire boundary narrow; generated JSON metadata cannot validate
@@ -38,10 +52,7 @@ async function readRegistry(actorId: string, manifest: string): Promise<Classroo
     const rpc = (client.rpc as unknown as AdmissionReadRpc).bind(client)
     const result = await rpc('read_classroom_experience_admission_v2', { p_actor_id: actorId })
     if (result.error) throw unavailable()
-    const parsed = registryDecisionSchema.safeParse(result.data)
-    if (!parsed.success || parsed.data.actor_id !== actorId
-      || parsed.data.bootstrap_manifest_sha256 !== manifest) throw unavailable()
-    return parsed.data
+    return validateDecision(result.data, actorId, manifest)
   } catch {
     // Neither a transport failure nor an unknown contract may become a legacy
     // fallback, an empty success, or a diagnostic containing registry contents.

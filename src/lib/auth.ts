@@ -10,6 +10,9 @@ import {
 } from '@/lib/auth-session-policy'
 import { recordPalAuthenticatedSession } from '@/lib/server/pal-signals'
 import { isWorkOSMagicAuthPilotEnabled } from '@/lib/server/workos-pilot'
+import { ApiError } from '@/lib/api-error'
+import { rememberSessionAdmission } from '@/lib/server/classroom-admission-registry'
+import { readSessionAdmission, sessionAdmissionManifest } from '@/lib/server/session-admission'
 import { getServiceRoleClient } from '@/lib/supabase'
 
 const AUTH_SESSION_TOKEN_BYTES = 32
@@ -200,6 +203,22 @@ export async function getCurrentUser(
   }
   if (!resolvedSession) return null
 
+  return validateSessionUser(resolvedSession)
+}
+
+async function validateSessionUser(resolvedSession: {
+  user_id: string
+  auth_source: string
+  workos_user_id: string | null
+  credential_version: number
+  users: {
+    id: string
+    email: string
+    role: string
+    workos_user_id: string | null
+    auth_credential_version: number
+  }
+}): Promise<AuthenticatedUser | null> {
   const currentUser = resolvedSession.users
   if (
     currentUser.id !== resolvedSession.user_id
@@ -257,7 +276,31 @@ export async function getCurrentUser(
 /**
  * Requires authentication - throws AuthenticationError if not authenticated
  */
-export async function requireAuth(): Promise<AuthenticatedUser> {
+export async function requireAuth(
+  options: { classroomAdmission?: boolean } = {},
+): Promise<AuthenticatedUser> {
+  const manifest = options.classroomAdmission && sessionAdmissionManifest()
+  if (manifest) {
+    const { auth } = await getSession()
+    if (auth?.version !== AUTH_SESSION_VERSION || !auth.token) {
+      throw new AuthenticationError('Not authenticated')
+    }
+    const result = await readSessionAdmission(hashSessionToken(auth.token))
+    if (result.kind === 'found') {
+      const user = await validateSessionUser(result.session)
+      if (!user) throw new AuthenticationError('Not authenticated')
+      await rememberSessionAdmission(result.admission, user.id, manifest)
+      return user
+    }
+    if (result.kind === 'invalid') throw new AuthenticationError('Not authenticated')
+    if (result.kind === 'failure') {
+      // Distinguish an invalid credential from a registry outage. This probe
+      // can only deny access, never authorize after an uncertain response.
+      if (!await getCurrentUser()) throw new AuthenticationError('Not authenticated')
+      throw new ApiError(503, 'Session lookup unavailable')
+    }
+    // Only an absent migration may retry through the complete original path.
+  }
   const user = await getCurrentUser()
 
   if (!user) {
