@@ -7,6 +7,7 @@ import {
 import { DEFAULT_OPENAI_MODEL } from '@/lib/openai-defaults'
 import { loadClassroomAiSanitizationContext } from '@/lib/server/ai-sanitization'
 import type { PaperScanAccess } from '@/lib/server/paper-scan-store'
+import { paperWritingExamples } from '@/lib/server/paper-writing-materials'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
 export { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
@@ -223,7 +224,8 @@ export async function suggestPaperWriting(input: {
   const apiKey = process.env.OPENAI_API_KEY?.trim()
   if (!apiKey) return held('The handwriting reader is unavailable. Read the scan.', { retryable: true })
 
-  const { images, language, question } = input
+  const { images, language } = input
+  const question = { ...input.question, ...paperWritingExamples(language, input.question) }
   if (!imagesWithinLimits(images)) return held('Check the answer region in the scan.')
   if (!Number.isFinite(question.maxPoints) || question.maxPoints <= 0) {
     return held('Check the question’s maximum mark.')

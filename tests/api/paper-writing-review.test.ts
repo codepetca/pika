@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/booklets/[booklet]/writing/route'
@@ -40,7 +41,7 @@ const context = { roster: [{ id: studentId, name: 'Synthetic Learner' }], forms:
 const snapshot = {
   classroomId: id, testTitle: 'Arrays', questionText: 'Write in Java', maxPoints: 4,
   answerKey: 'secret rubric', sampleSolution: null, responseMonospace: true, responseMaxChars: 2000,
-  regions: [{page: 1, x: 45, y: 388, width: 522, height: 234, firstLine: 1, lineCount: 9}],
+  regions: [{page: 1, x: 45, width: 522, y: 388, height: 234, firstLine: 1, lineCount: 9}],
 }
 const mark = { responseText: 'return 7;', score: 3, feedback: 'Partial', reason: null,
   provenance: { readerModel: 'vision', gradingModel: 'grader' } }
@@ -94,6 +95,25 @@ describe('teacher paper writing review', () => {
     rpc.mockResolvedValueOnce({data:{...snapshot,regions:[]}})
     expect((await post()).status).toBe(422)
     expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+  it('invalidates affected privacy holds without changing the issued snapshot or unrelated drafts', async () => {
+    const example = { ...snapshot, answerKey: 'Accept approaches such as Math.max.' }
+    const claims = []
+    for (const source of [snapshot, example, example]) {
+      rpc.mockResolvedValueOnce({ data: source })
+      expect((await post()).status).toBe(200)
+      const claim = rpc.mock.calls.find(([, args]) => args.p_operation === 'claim')?.[1].p_input
+      expect(claim.snapshot).toEqual(source)
+      claims.push(claim.fingerprint)
+      rpc.mockClear()
+    }
+    const legacy = (source: typeof snapshot) => createHash('sha256').update(JSON.stringify([
+      'test', 'test', null, 'java', actorId, 'existing', id, batchId, form, 1, studentId, 1, questionId,
+      batch.sha256, [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }], context.roster, source,
+    ])).update('crop').digest('hex')
+    expect(claims[0]).toBe(legacy(snapshot))
+    expect(claims[1]).not.toBe(legacy(example))
+    expect(claims[2]).toBe(claims[1])
   })
   it('reuses the suggestion and refuses duplicate in-flight work', async () => {
     rpc.mockResolvedValueOnce({data:snapshot}).mockResolvedValueOnce({data:{suggestion:mark}})

@@ -26,10 +26,59 @@ function manual() {
   return new ApiError(422, 'Check the full scanned page and enter this answer manually. Its writing area could not be verified.')
 }
 
+// Copiers can make the printed guides as dark as handwriting. At a side
+// only, require a thin stroke across the page with a clean endpoint.
+// Use physical dimensions so the checks scale with scanner resolution.
+function isCopiedGuide(
+  { data, width, height }: PaperQrObservation['pixels'],
+  y: number, edge: number, direction: 1 | -1, span: number,
+) {
+  const sx = width / 612, sy = height / 792
+  const radius = Math.floor(sy / 2)
+  const tone = (x: number, dy: number) => data[(y + dy) * width + edge + direction * x]
+  // Sharp includes the left column and excludes the right column.
+  const firstInside = direction === 1 ? 0 : 1
+  let darkest = 255
+  for (let x = -Math.ceil(3 * sx); x <= Math.ceil(2 * sx); x++) {
+    for (let dy = -Math.ceil(2 * sy); dy <= Math.ceil(2 * sy); dy++) {
+      const value = tone(x, dy)
+      if (x < firstInside || Math.abs(dy) > radius) {
+        if (value < 120) return false
+      } else darkest = Math.min(darkest, value)
+    }
+  }
+  // Reject strong pen marks even if directly on top of a rule.
+  if (darkest < 55) return false
+  // A short gap can separate an isolated edge mark from a printed rule.
+  // Check the adjacent segment as well as the full-width samples.
+  const lineTone = (x: number, tolerance: number) => {
+    const background = Math.min(tone(x, -Math.round(2 * sy)), tone(x, Math.round(2 * sy)))
+    let line = 255
+    for (let dy = -tolerance; dy <= tolerance; dy++) line = Math.min(line, tone(x, dy))
+    return background - line >= 30 ? line : 255
+  }
+  // Check every adjacent column. A faded guide farther along cannot
+  // justify a disconnected or substantially darker pencil mark here.
+  const length = Math.ceil(6 * sx)
+  let total = 0
+  for (let x = 1; x <= length; x++) {
+    const local = lineTone(x, radius)
+    if (local > darkest + 90) return false
+    total += local
+  }
+  if (total / length > darkest + 40) return false
+  let matches = 0
+  for (let i = 1; i <= 100; i++) {
+    if (lineTone(Math.round(span * i / 101), Math.floor(sy)) <= darkest + 85) matches++
+  }
+  return matches >= 85
+}
+
 // A small rotation about the QR can move the far edge by a full line.
 // Check ruled lines near both margins and in the middle, including the
 // last interior line. Never infer alignment from answer text alone.
-function checkWritingArea({ width, height, data }: PaperQrObservation['pixels'], space: Region) {
+function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
+  const { width, height, data } = pixels
   const sx = width / 612, sy = height / 792
   const bottom = 792 - space.y, top = bottom - space.height
   const tone = (x: number, y: number) => data[Math.round(y * sy) * width + Math.round(x * sx)]
@@ -60,10 +109,16 @@ function checkWritingArea({ width, height, data }: PaperQrObservation['pixels'],
   const left = Math.round(space.x * sx), right = Math.round((space.x + space.width) * sx)
   for (let y = Math.round(top * sy); y <= Math.round((bottom + 4) * sy); y++) {
     const edge = y <= top * sy + 1 || y >= (bottom - 1) * sy
-    for (let x = left - 1; x <= right + 1; x++) {
-      if (!edge && x > left + 1 && x < right - 1) continue
-      if (data[y * width + x] < 120) throw manual()
+    const hasInk = (start: number, end: number) => {
+      for (let x = start; x <= end; x++) if (data[y * width + x] < 120) return true
+      return false
     }
+    if (edge) {
+      if (hasInk(left - 1, right + 1)) throw manual()
+      continue
+    }
+    if (hasInk(left - 1, left + 1) && !isCopiedGuide(pixels, y, left, 1, right - left)) throw manual()
+    if (hasInk(right - 1, right + 1) && !isCopiedGuide(pixels, y, right, -1, right - left)) throw manual()
   }
 }
 

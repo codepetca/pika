@@ -12,6 +12,7 @@ import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess } from '@/
 import { readWritingCrops, writingRegions } from '@/lib/server/paper-writing-crops'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 import { PAPER_WRITING_GRADER_VERSION, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
+import { paperWritingExamples } from '@/lib/server/paper-writing-materials'
 import type { PaperWritingRequest } from '@/lib/validations/paper-test-import'
 import type { Json } from '@/types/database.generated'
 
@@ -97,6 +98,10 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     actorId, actorMode, testId, batchId, form, booklet, studentId, version, questionId,
     current.batch.sha256, current.booklet.pages, current.roster, snapshot,
   ]))
+  // Fork only the affected cache entries, including old privacy holds.
+  // Keep the original snapshot for every database authorization check.
+  const examples = paperWritingExamples(language, question)
+  if (examples) hash.update(JSON.stringify(['paper-examples-v1', examples]))
   for (const image of images) hash.update(image)
   const key = { fingerprint: hash.digest('hex'), lease: randomUUID(), snapshot }
   const claim = z.union([

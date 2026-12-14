@@ -54939,3 +54939,8 @@ Use GPT-6.2 Sol with high reasoning for assignment and test grading, repository 
 ## 2026-11-30 — Back off repeated email sign-in code requests
 
 Sign-in, signup, and resend share a rolling limit of ten code requests per email. Migration 336 adds waits of 30 and 60 seconds, then two and four minutes, capped at five minutes. Early retries leave the email budget intact and return the retry time. Reuse the Pattern Lab FormField error on the shared signed-out surfaces. Disposable Postgres verified timing, expiry, concurrent requests, and grants. Local browser fixtures covered sign-in and signup at desktop and mobile sizes in both themes. Apply the migration before deploying the application cap.
+
+<!-- pika-session-log-archive-batch:b6d0a3d8fae042c2cf658f420236814af6c75d3da3bce602642ebe7357d3415e -->
+## 2026-12-01 — Diagnose attendance refresh failures
+
+The teacher attendance-hours read classifies failed HTTP requests, transport errors, malformed JSON, and invalid policy responses. The next successful authorized read in the same tab sends one short-lived, allowlisted diagnostic to Vercel. No new requests or data writes are needed for Pika. Compare its observed timestamp with Bara Display’s connection recovery and QR-open observations. Risk profile runtime-platform.
