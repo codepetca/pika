@@ -616,7 +616,7 @@ describe('classroom archive cold-compaction coordinator', () => {
       { id: TEACHER_ID, email: 'teacher@example.test', role: 'teacher' as const },
       { id: STUDENT_ID, email: 'student@example.test', role: 'student' as const },
     ]
-    function planArgs(nextSrc: string, wrongPurpose = false, scalarOnly = false) {
+    function planArgs(nextSrc: string, wrongPurpose = false, scalarOnly = false, clearSiblings = false) {
       const { archive } = buildClassroomArchiveBundle({
         version: 2, archiveId: ARCHIVE_ID, classroomId: CLASSROOM_ID, teacherId: TEACHER_ID,
         createdAt: '2026-07-13T12:00:00.000Z',
@@ -628,9 +628,11 @@ describe('classroom archive cold-compaction coordinator', () => {
             content: { type: 'doc', content: scalarOnly ? [image(0, true)] : [image(0, true), image(1, true)] } }],
           assignment_doc_history: [
             { id: OTHER_CLASSROOM_ID, assignment_doc_id: OTHER_ARCHIVE_ID,
-              snapshot: { type: 'doc', content: [image(0)] }, patch: null },
+              snapshot: { type: 'doc', content: [image(0, clearSiblings)] }, patch: null },
             { id: OPERATION_ID, assignment_doc_id: OTHER_ARCHIVE_ID, snapshot: null,
-              patch: [{ op: 'replace', path: '/content/0/attrs/src', value: nextSrc }] },
+              patch: [{ op: 'replace', path: '/content/0/attrs/src', value: nextSrc },
+                ...(clearSiblings ? ['managed_object_id', 'storage_bucket', 'storage_path']
+                  .map(key => ({ op: 'remove', path: '/content/0/attrs/' + key })) : [])] },
           ],
         },
         actors: actors.map(actor => ({ ...actor, profile: null })),
@@ -665,12 +667,14 @@ describe('classroom archive cold-compaction coordinator', () => {
       expect(getProtectedSubmissionImageUrl(attrs!)).toBe('/api/storage/submission-images?object_id=' + restored.managedObjectId)
     }
     const external = 'https://external.example/diagram.png'
-    const switched = buildClassroomArchiveV2RestorePlan(planArgs(external))
-    const entries = order.map(id => switched.resources.assignment_doc_history
-      .find(row => row.id === id)) as unknown as AssignmentDocHistoryEntry[]
-    const externalAttrs = reconstructAssignmentDocContent(entries, OPERATION_ID)?.content?.[0].attrs
-    expect(getProtectedSubmissionImageUrl(externalAttrs!)).toBe(external)
-    expect(externalAttrs?.storage_path).toBeFalsy()
+    for (const clearSiblings of [false, true]) {
+      const switched = buildClassroomArchiveV2RestorePlan(planArgs(external, false, false, clearSiblings))
+      const entries = order.map(id => switched.resources.assignment_doc_history
+        .find(row => row.id === id)) as unknown as AssignmentDocHistoryEntry[]
+      const externalAttrs = reconstructAssignmentDocContent(entries, OPERATION_ID)?.content?.[0].attrs
+      expect(getProtectedSubmissionImageUrl(externalAttrs!)).toBe(external)
+      expect(externalAttrs).toEqual({ src: external })
+    }
     for (const build of [buildClassroomArchiveCompactionRehearsalPlan, buildClassroomArchiveV2RestorePlan]) {
       expect(() => build(planArgs('/api/storage/submission-images?path=student%2Fmissing.png'))).toThrow(/source/)
       expect(() => build(planArgs('/api/storage/submission-images?object_id=placeholder'))).toThrow(/source/)

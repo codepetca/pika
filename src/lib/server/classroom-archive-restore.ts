@@ -512,6 +512,13 @@ function submissionImageAliases(resources: Record<string, JsonObject[]>) {
 
 type SubmissionImage = { id: string | null; path: string; documentId: string | null }
 
+// RFC 6902 remove requires the key to exist. A projected earlier edit can
+// already have cleared it. Add then remove is safe for either shape and
+// keeps explicit null managed IDs out of documents saved from history.
+function clearImageAttribute(path: string) {
+  return [{ op: 'add', path, value: null }, { op: 'remove', path }]
+}
+
 function rewriteResourceValue(args: {
   value: unknown
   table: string
@@ -559,11 +566,18 @@ function rewriteResourceValue(args: {
         if (item.op !== 'remove') operation.value = attrs.src
         if (args.preserveSourceIdentities || item.op === 'test' || !args.imagesByPath.size) return [operation]
         // A prior projected snapshot can now carry an ID the source lacked.
-        // RFC 6902 add also replaces an existing sibling. Null clears an
-        // injected managed identity when the new src is external or removed.
         const parent = item.path.slice(0, -3)
-        return [operation, ...['managed_object_id', 'storage_bucket', 'storage_path']
-          .map(field => ({ op: 'add', path: parent + field, value: attrs[field] ?? null }))]
+        const fields = ['managed_object_id', 'storage_bucket', 'storage_path']
+        if (!attrs.managed_object_id) {
+          return [operation, ...fields.flatMap(field => clearImageAttribute(parent + field))]
+        }
+        return [operation, ...fields.map(field => ({ op: 'add', path: parent + field, value: attrs[field] }))]
+      }
+      if (!args.preserveSourceIdentities && item.op !== 'test' && args.imagesByPath.size
+        && /\/attrs\/(managed_object_id|storage_bucket|storage_path)$/.test(item.path)) {
+        if (item.op === 'remove' || item.value === null) return clearImageAttribute(item.path)
+        // A source replace may follow an edit which removed a projected sibling.
+        if (item.op === 'replace') operation.op = 'add'
       }
       if (typeof item.value !== 'string') return [operation]
       const idField = item.path.endsWith('/attrs/managed_object_id')
