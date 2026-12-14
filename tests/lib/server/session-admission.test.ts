@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getServiceRoleClient } from '@/lib/supabase'
 import { AuthenticationError, requireAuth } from '@/lib/auth'
 import { withAdmissionRequestContext } from '@/lib/server/admission-request-context'
 import { resolveAttendanceProtocolCompatibility, resolveClassroomExperienceAdmission } from '@/lib/server/classroom-experience-admission'
@@ -13,10 +14,10 @@ vi.mock('iron-session', () => ({ getIronSession: mocks.session }))
 vi.mock('@workos-inc/authkit-nextjs', () => ({ withAuth: mocks.provider }))
 vi.mock('@/lib/server/diagnostics', () => ({ logServerError: mocks.log }))
 vi.mock('@/lib/supabase', () => ({
-  getServiceRoleClient: () => ({
+  getServiceRoleClient: vi.fn(() => ({
     rpc: mocks.rpc,
     from: () => ({ select: () => ({ eq: () => ({ gt: () => ({ maybeSingle: mocks.single }) }) }) }),
-  }),
+  })),
 }))
 
 const actor = '00000000-0000-4000-8000-000000000101'
@@ -48,6 +49,14 @@ describe('API session and classroom admission', () => {
     }))
   })
   afterEach(() => { vi.unstubAllEnvs() })
+
+  it.each([{}, { auth: { version: 2, token: 'old' } }, { auth: { version: 3, token: '' } }])(
+    'rejects a missing or invalid seal before either database read %#', async session => {
+      mocks.session.mockResolvedValueOnce(session)
+      await expect(read()).rejects.toBeInstanceOf(AuthenticationError)
+      expect(getServiceRoleClient).not.toHaveBeenCalled()
+    },
+  )
 
   it('shares only the validated decision, preserving the narrower attendance cohort', async () => {
     await withAdmissionRequestContext(async () => {
@@ -135,11 +144,27 @@ describe('API session and classroom admission', () => {
     if (failure === 'timeout') {
       vi.useFakeTimers()
       try {
-        mocks.single.mockImplementationOnce(() => new Promise(() => {}))
+        const transport = vi.fn((_request: RequestInfo | URL, init: RequestInit) =>
+          new Promise<Response>((_, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+          }))
+        vi.stubGlobal('fetch', transport)
+        mocks.single.mockImplementationOnce(() => {
+          const probe = vi.mocked(getServiceRoleClient).mock.calls.at(-1)?.[0]?.fetch
+          if (!probe) throw new Error('Missing probe transport')
+          return probe('https://example.invalid/', { method: 'GET' })
+        })
         const rejection = expect(read()).rejects.toMatchObject({ statusCode: 503 })
         await vi.advanceTimersByTimeAsync(1_500)
         await rejection
-      } finally { vi.useRealTimers() }
+        expect(transport).toHaveBeenCalledOnce()
+        const init = transport.mock.calls[0][1]
+        expect(init).toMatchObject({ method: 'GET', cache: 'no-store' })
+        expect(init.signal?.aborted).toBe(true)
+      } finally {
+        vi.useRealTimers()
+        vi.unstubAllGlobals()
+      }
     } else {
       if (failure === 'rejection') mocks.single.mockRejectedValueOnce(new Error('transport'))
       else if (failure === 'empty 204') mocks.single.mockResolvedValueOnce({ data: null, status: 204, error: null })
