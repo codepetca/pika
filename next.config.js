@@ -4,7 +4,7 @@ const path = require('node:path')
 
 // pnpm installs Next's optional image processor under its virtual store. Native
 // modules run outside webpack, so include the installed platform's binaries and
-// their runtime dependencies in the three scan handlers' production traces.
+// their runtime dependencies in the scan handlers' production traces.
 const scanTrace = {}
 let scanImageEntry = ''
 try {
@@ -17,6 +17,7 @@ try {
   scanTrace['/api/teacher/tests/**/paper/scans/**/file'] = files
   scanTrace['/api/teacher/tests/**/students/**/paper'] = files
   scanTrace['/api/teacher/tests/**/paper/scans/**/booklets/**/import'] = files
+  scanTrace['/api/teacher/tests/**/paper/scans/**/booklets/**/writing'] = files
 } catch (error) {
   if (error.code !== 'MODULE_NOT_FOUND') throw error
 }

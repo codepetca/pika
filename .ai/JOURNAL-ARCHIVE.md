@@ -55759,3 +55759,8 @@ An unchanged revision after a lost save response leaves the original write unres
 ## 2026-11-30 — GPT-6.2 Sol across Pika
 
 Use GPT-6.2 Sol with high reasoning for assignment and test grading, repository reviews, daily summaries, developer feedback, curriculum imports, and guided drafting. Existing alternate model overrides and DeepSeek behavior remain available. Grading provenance policy versions distinguish the new defaults. A synthetic developer-feedback request hit the nightly five-second deadline. Its optional budget is now up to 15 seconds inside the existing 50-second cron budget, after required summaries. Live synthetic checks passed for the grading and authoring paths and all 13 daily-summary cases.
+
+<!-- pika-session-log-archive-batch:0dd4285696d7fa2ed00d0fd346fbc65a2f57e08505ebd5fb09fe909496fb316a -->
+## 2026-11-30 — Back off repeated email sign-in code requests
+
+Sign-in, signup, and resend share a rolling limit of ten code requests per email. Migration 336 adds waits of 30 and 60 seconds, then two and four minutes, capped at five minutes. Early retries leave the email budget intact and return the retry time. Reuse the Pattern Lab FormField error on the shared signed-out surfaces. Disposable Postgres verified timing, expiry, concurrent requests, and grants. Local browser fixtures covered sign-in and signup at desktop and mobile sizes in both themes. Apply the migration before deploying the application cap.
