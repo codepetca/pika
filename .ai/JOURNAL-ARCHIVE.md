@@ -54908,7 +54908,24 @@ Terra medium built the isolated HTTP runner. Sol high implemented compact sessio
 
 All four 30-learner runs verified submissions and exact rows. One of three 40-learner runs verified all submissions, while two stopped after an autosave 409. An instrumented warm run confirmed the 409 was Busy. Preflight `inspect` caused 185 of 429 busy RPC attempts at 30 and 290 of 662 in the successful warm 40 run. Test removing the redundant exclusive learner preflight while preserving the locked mutation’s authority and revision checks. Compact teacher polling remains a separate change. Keep production release on hold until repeated 40-learner runs meet both integrity and latency goals.
 
-<!-- pika-session-log-archive-batch:237646d0c8eda82d73f06abd7fbd4c025e895eeae336b6502029e27bb9f36248 -->
+<!-- pika-session-log-archive-batch:97166d168148bb0f00d0f2a38eeb54d15b211439bc4816c13608098ba61643c1 -->
 ## 2026-11-28 — Live Test single-call learner mutations
 
 Migration 334 adds an invoker RPC for own Start, save, submit and focus events. It discovers the Test parent and passes the exact parent to the existing locked write. Its confirmed-missing fallback retains the previous contextual transaction path. Independent Astra high authority review and Sol high compatibility review accompany the 40-learner comparison. The runner attests zero preflight `inspect` calls and checks final history alongside submitted answers. No production change was authorized.
+
+<!-- pika-session-log-archive-batch:c1223413f12089dd8869626b380753853d6a92efefc972c2f547defb8421f8fa -->
+## 2026-11-28 — Inline contextual Test history plan
+
+Risk profile exam-mode and runtime-platform. Migration 335 reuses the authoritative save and submit transaction for the optional history plan. The existing history write still checks the exact attempt revision and latest entry. Browser responses keep the current shape. The owned 001–335 replay passed native ACL, stale revision, peer isolation, optional history failure, and stored submission checks. The 40-learner runner verifies that no separate history plan runs and checks the final saved answers and submit snapshot.
+
+All three warm 40-learner runs on application head 84b7b4018 passed. Autosave p95 was 1.00–1.24 seconds. Astra high verified that optional history validation preserves the save acknowledgment. GitHub's older reorder proof rejected the migration inventory before exercising a reorder. The compatibility patch admits exact 333–335 source digests in the existing disposable proofs and keeps older, narrower native profiles sealed.
+
+<!-- pika-session-log-archive-batch:d819bc235867cfc339f9b418787ed27c8088f35a113c35e59c02c8df744e4acf -->
+## 2026-11-29 Full-screen iPhone attendance pilot
+
+Expanded the single-student attendance pilot to mobile WebKit with the approved lazy-loaded jsQR decoder. The camera fills the available viewport, and existing QR routes and server admission handle check-in. A simulated video stream with real QR pixels verified local decoding and route handoff. Physical phone verification is pending.
+
+<!-- pika-session-log-archive-batch:7c344c953685914b2979a1454957e283d775f717c91f4a4e6a271cb74c266f3d -->
+## 2026-11-29 — Fence delayed Test autosaves
+
+An unchanged revision after a lost save response leaves the original write unresolved. Recover that exact write with its original revision before writing the latest answers or reporting Saved. Regression cases exercise a late earlier commit, reverting an answer during recovery, flushing on unmount, and a separate revision conflict.

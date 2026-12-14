@@ -11,20 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-28 — Inline contextual Test history plan
-
-Risk profile exam-mode and runtime-platform. Migration 335 reuses the authoritative save and submit transaction for the optional history plan. The existing history write still checks the exact attempt revision and latest entry. Browser responses keep the current shape. The owned 001–335 replay passed native ACL, stale revision, peer isolation, optional history failure, and stored submission checks. The 40-learner runner verifies that no separate history plan runs and checks the final saved answers and submit snapshot.
-
-All three warm 40-learner runs on application head 84b7b4018 passed. Autosave p95 was 1.00–1.24 seconds. Astra high verified that optional history validation preserves the save acknowledgment. GitHub's older reorder proof rejected the migration inventory before exercising a reorder. The compatibility patch admits exact 333–335 source digests in the existing disposable proofs and keeps older, narrower native profiles sealed.
-
-## 2026-11-29 Full-screen iPhone attendance pilot
-
-Expanded the single-student attendance pilot to mobile WebKit with the approved lazy-loaded jsQR decoder. The camera fills the available viewport, and existing QR routes and server admission handle check-in. A simulated video stream with real QR pixels verified local decoding and route handoff. Physical phone verification is pending.
-
-## 2026-11-29 — Fence delayed Test autosaves
-
-An unchanged revision after a lost save response leaves the original write unresolved. Recover that exact write with its original revision before writing the latest answers or reporting Saved. Regression cases exercise a late earlier commit, reverting an answer during recovery, flushing on unmount, and a separate revision conflict.
-
 ## 2026-11-30 — GPT-6.2 Sol across Pika
 
 Use GPT-6.2 Sol with high reasoning for assignment and test grading, repository reviews, daily summaries, developer feedback, curriculum imports, and guided drafting. Existing alternate model overrides and DeepSeek behavior remain available. Grading provenance policy versions distinguish the new defaults. A synthetic developer-feedback request hit the nightly five-second deadline. Its optional budget is now up to 15 seconds inside the existing 50-second cron budget, after required summaries. Live synthetic checks passed for the grading and authoring paths and all 13 daily-summary cases.
@@ -183,8 +169,23 @@ PR #1913 batches statistics and submission requirements for up to 50 assignments
 - Migration 349 adds service-only geometry and leased drafts tied to scan deletion. No production changes. Real handwriting, skew and scanner performance still need validation.
 - Sol high owned reading and the local Java/Python browser scenario. Terra high owned the dialog extension and sealed profile checks. The coordinator integrated the server and added retry, access and review checks. Work began with 66% account weekly usage remaining. Individual worker costs are unknown.
 
+## 2026-12-14 — Print from the teacher Test dialog
+
+Extended the existing dialog on `codex/paper-print-actions`. Teachers can open native print preview from either generated PDF and still download the same files. Print one question booklet per student and one complete coded answer batch. A blocked viewer leaves downloads available. No change to publication, issued forms, grading or student access.
+
+The teacher-only Pattern Lab rehearsal used two synthetic booklets. Chrome opened native print preview for the question booklet and answer sheets. WebKit opened both PDFs. Playwright verified downloads against both files and exercised the desktop and mobile dialog in light and dark themes. No physical job was sent.
+
+## 2026-12-14 — Synthetic practice handwriting benchmark
+
+The opt-in Java and Python pilot in scripts/paper-scan-sim/practice compares two readings of each fixed synthetic crop and grades through the existing Test adapter. In the original December 13 rehearsal, 25 of 36 answers matched the expected transcript and mark, two were blank and nine needed review. The benchmark has no classroom writes. Physical scans and independent teacher calibration remain unverified.
+
+## 2026-12-14 — Paper Tests release verification
+
+[Production record](../docs/guidance/paper-tests-rollout.md) consolidates the checks for migrations 339–346, 348 and 349 and confirms deployment of the direct print controls in #1928. The Java and Python benchmark from #1922 is on main. Physical copier validation with a synthetic booklet remains pending.
+
 ## 2026-12-14 — Reduce Tests list and calendar reads
 
 - Branch `codex/test-read-volume-dec14` from 74cb6c7f9. Migrations 350 and 351 summarize member and owner state for authenticated server reads. Calendar requests use separate keys and only return date, title, ID and status. Outbound parent batches are 30 because 50 exceeded the isolated gateway URI limit.
 - Local SQL contracts passed. Twenty Tests took 134 → 10 student requests and 94 → 10 teacher requests, with identical results. Both roles loaded 51 Tests. No hosted DB changes or restart. Retain separate session expiry checks.
 - Astra high owned both reader slices, Terra high assessed session freshness. Coordinator integrated calendar, migration inventories, replay and measurements. Started 08:31 Toronto at 57% weekly remaining. Per-task usage unavailable.
+- PR #1927 passed the initial gate after the browser fixture correction. Synced with the three paper Test PRs through d3bb41444, preserving both session histories. Migrations 350 and 351 remain unapplied on production. Archiving continues separately.
