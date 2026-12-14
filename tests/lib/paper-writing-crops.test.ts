@@ -39,6 +39,53 @@ describe('handwriting crop boundary', () => {
     const tilted = { ...observation, pixels: { ...observation.pixels, data: ruled(angle) } }
     await expect(cropPaperWriting(tilted, region)).rejects.toThrow()
   })
+  function copied() {
+    const data = ruled()
+    // A second, denser print layout has additional interior guides.
+    for (const y of [196, 215, 253, 378]) data.fill(95, y * 612 + 45, y * 612 + 567)
+    return { ...observation, pixels: { ...observation.pixels, data } }
+  }
+  it('recognizes dark thin guides at the sides without expanding the crop', async () => {
+    const png = await cropPaperWriting(copied(), region)
+    const { data, info } = await scanImageProcessor()(png).greyscale().raw().toBuffer({ resolveWithObject: true })
+    expect([info.width, info.height, data[26 * 522]]).toEqual([522, 234, 95])
+  })
+  it.each([
+    [45, 170], [300, 404], [45, 250], [566, 250], [45, 196], [566, 196], [43, 196], [568, 196],
+  ])('holds ink on or beyond a copied guide at %i,%i', async (x, y) => {
+    const scan = copied()
+    scan.pixels.data[y * 612 + x] = 20
+    await expect(cropPaperWriting(scan, region)).rejects.toThrow()
+  })
+  it.each([
+    [1134, 1136, 1132], // dot beyond a gap
+    [1131, 1136, 1134], // stroke across the cut
+    [1131, 1134, 1134], // darker endpoint on a light rule
+    [89, 92, 1134], // overhang on the left
+  ])('holds pencil strokes at 144 dpi from x=%i to %i', async (start, end, guideEnd) => {
+    const width = 1224, height = 1584
+    const data = new Uint8Array(width * height).fill(255)
+    for (let y = 392; y <= 808; y += 52) data.fill(166, y * width + 90, y * width + (y === 392 ? guideEnd : 1134))
+    for (const y of [391, 392]) data.fill(95, y * width + start, y * width + end)
+    const scaled = Object.fromEntries(Object.entries(corners).map(([key, p]) => [key, { x: p.x * 2, y: p.y * 2 }])) as typeof corners
+    const scan = { ...observation, corners: scaled, pixels: { width, height, data } }
+    await expect(cropPaperWriting(scan, region)).rejects.toThrow()
+    data.fill(255, 391 * width, 393 * width)
+    data.fill(95, 392 * width + 90, 392 * width + 1134)
+    await expect(cropPaperWriting(scan, region)).resolves.toBeInstanceOf(Buffer)
+  })
+  it('holds an isolated margin mark near a dark guide', async () => {
+    const scan = copied()
+    scan.pixels.data.fill(255, 196 * 612 + 46, 196 * 612 + 53)
+    await expect(cropPaperWriting(scan, region)).rejects.toThrow()
+  })
+  it('rejects short strokes, thick strokes and marks extending past the margin', async () => {
+    for (const [y, from, to] of [[218, 45, 220], [197, 45, 567], [196, 39, 45]]) {
+      const scan = copied()
+      scan.pixels.data.fill(95, y * 612 + from, y * 612 + to)
+      await expect(cropPaperWriting(scan, region)).rejects.toThrow()
+    }
+  })
   it('holds ink crossing the last baseline instead of grading a clipped character', async () => {
     const data = ruled()
     for (let y = 400; y < 409; y++) data[y * 612 + 80] = 35
