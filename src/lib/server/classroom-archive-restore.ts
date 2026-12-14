@@ -662,6 +662,14 @@ function rewriteResourceValue(args: {
         || (rawPath && (explicitStorageBucket !== 'submission-images' || rewritten.storage_path !== image.path))) {
         throw new Error('Archive submission image does not match its document and source')
       }
+      // The database recognizes only public Storage URLs as raw keys.
+      // Rehearsal keeps the original signed/authenticated URL, so pair
+      // its verified ID with the archived bucket and path explicitly.
+      if (args.preserveSourceIdentities && publicUrl && image.id
+        && !new URL(value.src).pathname.startsWith('/storage/v1/object/public/')) {
+        rewritten.storage_bucket = 'submission-images'
+        rewritten.storage_path = image.path
+      }
       if (!args.preserveSourceIdentities) {
         if (!image.id) throw new Error('Archive submission image lacks a destination identity')
         if (protectedUrl) rewritten.src = `/api/storage/submission-images?object_id=${image.id}`

@@ -600,13 +600,14 @@ describe('classroom archive cold-compaction coordinator', () => {
     }))
   })
 
-  it.each(['protected', 'public'])('reconstructs %s image changes in a compatibility archive', kind => {
+  it.each(['protected', 'public', 'sign', 'authenticated'])('reconstructs %s image changes in a compatibility archive', kind => {
     const origin = 'https://source.example'
     const ids = ['00000000-0000-4000-8000-000000000009', AUTHORING_IMAGE_ID]
     const paths = ['student/a.png', 'student/b.png']
     const url = (index: number) => kind === 'protected'
       ? '/api/storage/submission-images?object_id=' + ids[index]
-      : origin + '/storage/v1/object/public/submission-images/' + paths[index]
+      : origin + '/storage/v1/object/' + kind + '/submission-images/' + paths[index]
+        + (kind === 'sign' ? '?token=fixture' : '')
     const image = (index: number, full = false) => ({ type: 'image', attrs: {
       src: url(index), ...(full && {
         storage_bucket: 'submission-images', storage_path: paths[index], managed_object_id: ids[index],
@@ -654,6 +655,10 @@ describe('classroom archive cold-compaction coordinator', () => {
     expect(rehearsal.resources.assignment_docs[0].content).toEqual({
       type: 'doc', content: [image(0, true), image(1, true)],
     })
+    if (kind === 'sign' || kind === 'authenticated') {
+      const baseline = rehearsal.resources.assignment_doc_history.find(row => row.id === OTHER_CLASSROOM_ID)
+      expect(baseline?.snapshot).toEqual({ type: 'doc', content: [image(0, true)] })
+    }
     const durable = buildClassroomArchiveV2RestorePlan({
       ...args, sourceSupabaseUrl: origin, supabaseUrl: 'https://destination.example',
     })

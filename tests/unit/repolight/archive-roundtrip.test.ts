@@ -46,7 +46,8 @@ describe('RepoLight facts through the actual TypeScript archive pipeline', () =>
     Object.assign(resources, {
       classrooms: [{ id: run.classroom_id, teacher_id: actor, title: 'Synthetic archive' }],
       assignments: [{ id: run.assignment_id, classroom_id: run.classroom_id, created_by: actor, instructions_markdown: `${managedUrl} ${authoringUrl}` }],
-      assignment_docs: [{ id: source.doc.id, assignment_id: run.assignment_id, student_id: student, content: managedUrl }],
+      assignment_docs: [{ id: source.doc.id, assignment_id: run.assignment_id, student_id: student,
+        content: { type: 'doc', content: [{ type: 'image', attrs: { src: managedUrl } }] } }],
       assignment_repolight_runs: [run], assignment_repolight_reports: [report], assignment_repolight_feedback_imports: [receipt],
     })
     const actors = [{ id: actor, email: 'teacher@example.test', role: 'teacher', profile: null },
@@ -70,6 +71,13 @@ describe('RepoLight facts through the actual TypeScript archive pipeline', () =>
     expect(plan.resources.assignment_repolight_reports).toEqual([report])
     expect(plan.resources.assignment_repolight_feedback_imports).toEqual([receipt])
     expect(plan.resources.assignment_repolight_runs[0]).toEqual({ ...run, detached: true, subject_binding_id: null, poll_failure_count: 0 })
+    const relocated = plan.storageObjects.find(row => row.bucket === 'submission-images')!
+    expect(plan.resources.assignment_docs[0].content).toEqual({ type: 'doc', content: [{
+      type: 'image', attrs: {
+        src: `${origin}/storage/v1/object/public/submission-images/${relocated.restorePath}`,
+        storage_bucket: relocated.bucket, storage_path: relocated.restorePath, managed_object_id: relocated.managedObjectId,
+      },
+    }] })
     expect(plan.resources.assignments[0].instructions_markdown).toContain(plan.storageObjects.find(row => row.bucket === 'submission-images')!.restorePath)
     expect(plan.resources.assignments[0].instructions_markdown).toContain(plan.storageObjects.find(row => row.purpose === 'teacher_authoring_image')!.managedObjectId)
     expect(plan.resources.assignments[0].instructions_markdown).not.toContain(authoringUrl)
