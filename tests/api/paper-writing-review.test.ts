@@ -7,15 +7,19 @@ import { readWritingCrops } from '@/lib/server/paper-writing-crops'
 import { suggestPaperWriting } from '@/lib/server/paper-writing-grader'
 import { ApiError } from '@/lib/api-error'
 
-const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }))
-vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc }) }))
+const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }))
+vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc, from }) }))
 vi.mock('@/lib/server/paper-test-source')
 vi.mock('@/lib/server/paper-scan-store')
 vi.mock('@/lib/server/paper-writing-crops', async original => ({
   ...await original<typeof import('@/lib/server/paper-writing-crops')>(), readWritingCrops: vi.fn(),
 }))
 vi.mock('@/lib/server/paper-writing-grader', () => ({ PAPER_WRITING_GRADER_VERSION: 'test', suggestPaperWriting: vi.fn() }))
-vi.mock('@/lib/ai-test-grading', () => ({getTestOpenResponseGradingModel: () => 'test'}))
+vi.mock('@/lib/ai-test-grading', async original => ({
+  ...await original<typeof import('@/lib/ai-test-grading')>(),
+  getTestOpenResponseGradingModel: () => 'test',
+  getTestOpenResponseReferenceFallbackModel: () => null,
+}))
 
 const id = '03490000-0000-4000-8000-000000000001'
 const batchId = '03490000-0000-4000-8000-000000000002'
@@ -133,4 +137,24 @@ it('never accepts a missing required answer page as an empty response', async ()
   expect(response.status).toBe(422)
   expect(suggestPaperWriting).not.toHaveBeenCalled()
   expect(rpc.mock.calls.map(([,args]) => args.p_operation)).toEqual(['source'])
+})
+
+it.each([true,false])('resolves online references only for the same unkeyed grading context (valid=%s)', async valid => {
+  const { buildTestOpenResponseReferenceCacheKey } = await import('@/lib/ai-test-grading')
+  const cacheKey = buildTestOpenResponseReferenceCacheKey({
+    testTitle: snapshot.testTitle, questionText: snapshot.questionText, maxPoints: valid ? 4 : 8,
+    model: 'test', isCodingQuestion: true,
+  })
+  const query = {
+    select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: {
+      ai_reference_cache_key: cacheKey, ai_reference_cache_model:'test', ai_reference_cache_answers:['return 7;'],
+    } }),
+  }
+  from.mockReturnValue(query)
+  rpc.mockResolvedValueOnce({data:{...snapshot,answerKey:null}})
+  expect((await post()).status).toBe(200)
+  expect(query.eq).toHaveBeenCalledWith('test_id',id)
+  expect(query.eq).toHaveBeenCalledWith('id',questionId)
+  expect(vi.mocked(suggestPaperWriting).mock.calls[0][0].question.referenceAnswers).toEqual(valid ? ['return 7;'] : null)
 })

@@ -11,7 +11,7 @@ import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
 export { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
-export const PAPER_WRITING_GRADER_VERSION = 'paper-writing-v1'
+export const PAPER_WRITING_GRADER_VERSION = 'paper-writing-v2'
 
 const MAX_READING_CHARS = 5_000
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -267,6 +267,10 @@ export async function suggestPaperWriting(input: {
   }
   if (responseText.length > (question.responseMaxChars ?? MAX_READING_CHARS)) {
     return held('The transcription exceeds the question’s answer limit. Check it against the scan.', draft)
+  }
+  // Never synthesize a fresh marking reference for every student.
+  if (!question.answerKey?.trim() && !question.referenceAnswers?.length) {
+    return held('No shared answer key or reference is available. Mark this answer in review.', draft)
   }
   if ([question.questionText, question.answerKey, question.sampleSolution, ...(question.referenceAnswers ?? [])].some(text =>
     text && sanitizeAiText(text, sanitizationContext) !== text)) {

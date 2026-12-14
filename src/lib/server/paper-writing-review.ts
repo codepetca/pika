@@ -2,7 +2,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
-import { getTestOpenResponseGradingModel } from '@/lib/ai-test-grading'
+import {
+  getTestOpenResponseGradingModel,
+  getTestOpenResponseReferenceFallbackModel,
+  resolveReusableTestOpenResponseReferenceAnswers,
+} from '@/lib/ai-test-grading'
 import { buildPaperScanReview } from '@/lib/paper-scan'
 import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess } from '@/lib/server/paper-scan-store'
 import { readWritingCrops, writingRegions } from '@/lib/server/paper-writing-crops'
@@ -71,8 +75,25 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
   const { classroomId, regions, ...question } = snapshot
   const images = await readWritingCrops(access, current.batch, current.booklet, regions)
   const language = writingLanguage([question.questionText,question.sampleSolution,question.testTitle].join('\n'))
+  const model = getTestOpenResponseGradingModel()
+  let referenceAnswers: string[] | null = null
+  if (!question.answerKey?.trim()) {
+    // Use the online adapter's cache validation. No references for another
+    // prompt, point value, model, or Test can serve as a marking basis.
+    const { data, error } = await supabase.from('test_questions')
+      .select('ai_reference_cache_key, ai_reference_cache_answers, ai_reference_cache_model')
+      .eq('test_id', testId).eq('id', questionId).maybeSingle()
+    if (error) throw new ApiError(503,'Could not check grading references. Retry or enter the mark manually.')
+    referenceAnswers = resolveReusableTestOpenResponseReferenceAnswers({
+      testTitle: question.testTitle, questionText: question.questionText,
+      maxPoints: question.maxPoints, isCodingQuestion: question.responseMonospace,
+      model, fallbackModel: getTestOpenResponseReferenceFallbackModel(),
+      cacheKey: data?.ai_reference_cache_key, cacheAnswers: data?.ai_reference_cache_answers,
+      cacheModel: data?.ai_reference_cache_model,
+    }).referenceAnswers
+  }
   const hash = createHash('sha256').update(JSON.stringify([
-    PAPER_WRITING_GRADER_VERSION, getTestOpenResponseGradingModel(), language,
+    PAPER_WRITING_GRADER_VERSION, model, referenceAnswers, language,
     actorId, actorMode, testId, batchId, form, booklet, studentId, version, questionId,
     current.batch.sha256, current.booklet.pages, current.roster, snapshot,
   ]))
@@ -86,7 +107,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
   let release = claimed
   try {
     const result = 'suggestion' in claim.data ? claim.data.suggestion :
-      await suggestPaperWriting({ images, language, question, classroomId, supabase })
+      await suggestPaperWriting({ images, language, question: { ...question, referenceAnswers }, classroomId, supabase })
     const draft = draftSchema.safeParse(result)
     if (!draft.success || (result.score !== null && (result.score > question.maxPoints ||
         result.reason || result.retryable || !result.responseText.trim() || !result.feedback.trim()))) {

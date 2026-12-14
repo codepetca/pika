@@ -9,7 +9,7 @@ import { parsePaperReviewDraft } from '@/lib/paper-review-draft'
 
 type Question = { id: string; question_text: string; question_type: 'multiple_choice' | 'open_response'; options: string[]; points: number; pageOrdinals?: number[]; reading?: BubbleSuggestion }
 type Draft = { selectedOption: string; responseText: string; score: string; feedback: string }
-type Writing = { reason: string | null; images: string[]; resolved: boolean; failed?: boolean }
+type Writing = { reason: string | null; images: string[]; resolved: boolean; failed?: boolean; manualScore?: boolean; manualFeedback?: boolean }
 export type BookletReviewHandle = { readWriting: () => Promise<void>; save: () => Promise<void>; isClean: () => boolean; isBusy: () => boolean }
 type Props = {
   base: string
@@ -163,6 +163,20 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
 
   function update(id: string, change: Partial<Draft>) {
     teacherEdits.current.add(id)
+    const reading = writing[id]
+    if (reading) {
+      const edited = { ...reading }
+      if (change.responseText !== undefined) {
+        if (!reading.manualScore) change.score = ''
+        if (!reading.manualFeedback) change.feedback = ''
+        edited.resolved = false
+        edited.reason = 'The transcription changed. Review the score and comment.'
+      } else {
+        if (change.score !== undefined) edited.manualScore = true
+        if (change.feedback !== undefined) edited.manualFeedback = true
+      }
+      setWriting(current => ({ ...current, [id]: edited }))
+    }
     setDrafts(current => ({ ...current, [id]: { ...current[id], ...change } }))
   }
 
@@ -243,10 +257,10 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
         {question.question_type === 'multiple_choice' ? <FormField label={`Answer for question ${index + 1}`}>
           <Select value={drafts[question.id]?.selectedOption || ''} placeholder="Select an answer" options={[...question.options.map((option, i) => ({ value: String(i), label: option })), { value: 'blank', label: 'Confirmed blank' }]} disabled={controlsDisabled} onChange={event => update(question.id, { selectedOption: event.target.value })} />
         </FormField> : <>
-          <FormField label={`Answer for question ${index + 1}`}><textarea className="font-mono min-h-24 w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus" value={drafts[question.id]?.responseText || ''} disabled={controlsDisabled} onChange={event => { update(question.id, { responseText: event.target.value, score: '', feedback: '' }); if (writing[question.id]) setWriting(current => ({ ...current, [question.id]: { ...current[question.id], resolved: false, reason: 'The transcription changed. Review the score and comment.' } })) }} /></FormField>
+          <FormField label={`Answer for question ${index + 1}`}><textarea className="font-mono min-h-24 w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus" value={drafts[question.id]?.responseText || ''} disabled={controlsDisabled} onChange={event => update(question.id, { responseText: event.target.value })} /></FormField>
           <FormField label={`Score for question ${index + 1}`}><Input type="number" min="0" max={question.points} step="0.25" value={drafts[question.id]?.score || ''} disabled={controlsDisabled} onChange={event => update(question.id, { score: event.target.value })} /></FormField>
           <FormField label={`Comment for question ${index + 1}`}><textarea className="min-h-20 w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus" value={drafts[question.id]?.feedback || ''} disabled={controlsDisabled} onChange={event => update(question.id, { feedback: event.target.value })} /></FormField>
-          {writing[question.id] && !writing[question.id].resolved && <Button variant="secondary" disabled={controlsDisabled} onClick={() => setWriting(current => ({ ...current, [question.id]: { ...current[question.id], resolved: true, reason: null } }))}>Confirm written answer</Button>}
+          {writing[question.id] && !writing[question.id].resolved && <Button variant="secondary" disabled={controlsDisabled} onClick={() => setWriting(current => ({ ...current, [question.id]: { ...current[question.id], resolved: true, failed: false, reason: null } }))}>Confirm written answer</Button>}
         </>}
       </div>)}
       <Button disabled={controlsDisabled} loading={busy} onClick={() => void save()}>Approve and import answers</Button>

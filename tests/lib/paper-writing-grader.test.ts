@@ -199,6 +199,21 @@ describe('paper writing grader', () => {
     expect(request).toHaveBeenCalledTimes(2)
   })
 
+  it('does not generate different references for each unkeyed paper', async () => {
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+    const suggestion = await suggestPaperWriting({ ...input, question: { ...question, answerKey: null } })
+    expect(suggestion).toMatchObject({ responseText: answer, score: null, reason: expect.stringMatching(/reference/) })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('uses a previously validated common reference for an unkeyed paper', async () => {
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+      .mockResolvedValueOnce(grade(4)).mockResolvedValueOnce(grade(4))
+    const suggestion = await suggestPaperWriting({ ...input, question: { ...question, answerKey: null, referenceAnswers: [answer] } })
+    expect(suggestion.score).toBe(4)
+    expect(request).toHaveBeenCalledTimes(4)
+  })
+
   it('holds drafts beyond the question’s authored answer length', async () => {
     request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
     const suggestion = await suggestPaperWriting({ ...input, question: { ...question, responseMaxChars: 20 } })

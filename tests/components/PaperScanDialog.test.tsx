@@ -216,6 +216,8 @@ describe('ready booklet review', () => {
     })
     fireEvent.change(await screen.findByLabelText('Load reviewed answers (optional)'), { target: { files: [file] } })
     expect(await screen.findByDisplayValue('Reviewed draft')).toBeInTheDocument()
+    fireEvent.change(screen.getByDisplayValue('Reviewed draft'), { target: { value: 'Revised draft' } })
+    expect(screen.getByLabelText('Score for question 1')).toHaveValue(2)
     expect(screen.getByDisplayValue('Check this')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
@@ -276,6 +278,11 @@ describe('written answer review', () => {
     fireEvent.change(screen.getByLabelText('Answer for question 1'), { target: { value: 'Corrected' } })
     expect(screen.getByLabelText('Score for question 1')).toHaveValue(null)
     expect(screen.getByLabelText('Comment for question 1')).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('Score for question 1'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('Comment for question 1'), { target: { value: 'Manual' } })
+    fireEvent.change(screen.getByLabelText('Answer for question 1'), { target: { value: 'Corrected again' } })
+    expect(screen.getByLabelText('Score for question 1')).toHaveValue(1)
+    expect(screen.getByLabelText('Comment for question 1')).toHaveValue('Manual')
     fireEvent.click(screen.getByRole('button', { name: 'Approve and import answers' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Resolve each uncertain written answer')
     expect(fetchMock).toHaveBeenCalledTimes(5)
@@ -305,5 +312,27 @@ it('keeps the batch open and refreshes the workspace once after multiple imports
   await waitFor(() => expect(onBatchImported).toHaveBeenCalledTimes(1))
   expect(onImported).not.toHaveBeenCalled()
   expect(screen.getAllByText('Imported. Continue grading in Tests.')).toHaveLength(2)
+  expect(screen.getByText(/0 booklets ready/)).toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledTimes(8)
+})
+
+it('allows a failed read into the ready batch only after teacher resolution and a valid mark', async () => {
+  const ready = { ...review, readyCount: 1, unassigned: [], booklets: [{
+    ...review.booklets[0], studentId: 'student-1', needsStudent: false, ready: true,
+    pages: [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }],
+  }] }
+  const question = { id: 'q1', question_text: 'Explain', question_type: 'open_response', options: [], points: 3 }
+  const fetchMock = vi.fn().mockResolvedValueOnce(response({...index,handwritingEnabled:true})).mockResolvedValueOnce(response(ready))
+    .mockResolvedValueOnce(response({questions:[question],imported:false}))
+    .mockResolvedValueOnce(response({error:'Manual review'},false))
+  vi.stubGlobal('fetch',fetchMock)
+  render(<PaperScanDialog testId="test-1" title="Test" onClose={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button',{name:/3 pages/}))
+  fireEvent.click(await screen.findByRole('button',{name:'Read and grade writing'}))
+  await screen.findByText('Needs review: Manual review')
+  fireEvent.change(screen.getByLabelText('Answer for question 1'),{target:{value:'Teacher transcript'}})
+  fireEvent.change(screen.getByLabelText('Score for question 1'),{target:{value:'2'}})
+  expect(screen.getByRole('button',{name:'Approve and import ready booklets (0)'})).toBeDisabled()
+  fireEvent.click(screen.getByRole('button',{name:'Confirm written answer'}))
+  expect(await screen.findByRole('button',{name:'Approve and import ready booklets (1)'})).toBeEnabled()
 })

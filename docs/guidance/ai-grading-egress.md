@@ -82,11 +82,15 @@ feature on the assumption that cropping anonymizes handwriting. Both reading
 passes use the same model and can share a mistake.
 
 Only agreed text proceeds to the existing classroom-sanitized Test adapter.
+Without an authored key Pika checks the online grader’s validated question-level
+reference cache. A missing or invalid shared reference requires manual grading.
+The reader also checks line alignment across the page and holds detected ink at
+the crop boundary for manual inspection of the full scan.
 The usual text grading provider and fallback rules apply. An altered response,
 ambiguous read, possible blank, mark disagreement or potential zero needs review.
 Teachers can inspect the crop, correct the transcript, enter marks and comments,
 and approve individual or ready booklets. Changing a transcription clears stale
-suggested marks and comments. No provider operation imports, returns, or changes
+suggested marks and comments and keeps teacher-entered values. No provider operation imports, returns, or changes
 an existing response. The existing teacher-approved paper import remains the
 grade write. These drafts do not initialize an online grading review snapshot.
 

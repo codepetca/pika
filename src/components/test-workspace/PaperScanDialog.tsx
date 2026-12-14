@@ -186,7 +186,7 @@ export function PaperScanDialog({ testId, title, onClose, onImported, onBatchImp
       {review && index && <>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-sm" role="status">{review.readyCount} {review.readyCount === 1 ? 'booklet' : 'booklets'} ready · {review.pageCount} scanned {review.pageCount === 1 ? 'page' : 'pages'}</p>
+            <p className="text-sm" role="status">{readyBooklets.length} {readyBooklets.length === 1 ? 'booklet' : 'booklets'} ready · {review.pageCount} scanned {review.pageCount === 1 ? 'page' : 'pages'}</p>
             <a className="inline-flex min-h-11 items-center text-sm text-primary underline"
               href={`${base}/${encodeURIComponent(review.id)}/file`} target="_blank" rel="noreferrer">
               View scanned PDF
@@ -202,7 +202,7 @@ export function PaperScanDialog({ testId, title, onClose, onImported, onBatchImp
             No booklet codes were read. Check that you scanned the answer sheets. Try a colour or grayscale PDF with one complete answer page per side.
           </p>}
         {(index.handwritingEnabled ?? (review as ScanReview & { handwritingEnabled?: boolean }).handwritingEnabled) && readyBooklets.length > 0 && <div className="space-y-2">
-          <p className="text-sm text-text-muted">Only written answer crops are sent to AI for reading. Anything written there, including names, will be visible to OpenAI. Pika grades the text and waits for your approval.</p>
+          <p className="text-sm text-text-muted">Only written answer crops are sent to AI for reading. Anything written there, including names, will be visible to OpenAI. Pika sends filtered text and grading materials to the configured AI grader (OpenAI or DeepSeek). You approve the marks.</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={busy || bookletBusy} onClick={() => void readAllWriting()}>Read and grade writing</Button>
             <Button disabled={busy || bookletBusy || cleanCount === 0} onClick={() => void importClean()}>Approve and import ready booklets ({cleanCount})</Button>
