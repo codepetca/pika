@@ -1,0 +1,136 @@
+import { NextRequest } from 'next/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { POST } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/booklets/[booklet]/writing/route'
+import { authorizePaperTestActor } from '@/lib/server/paper-test-source'
+import { getPaperScanBatch, getPaperScanContext } from '@/lib/server/paper-scan-store'
+import { readWritingCrops } from '@/lib/server/paper-writing-crops'
+import { suggestPaperWriting } from '@/lib/server/paper-writing-grader'
+import { ApiError } from '@/lib/api-error'
+
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc }) }))
+vi.mock('@/lib/server/paper-test-source')
+vi.mock('@/lib/server/paper-scan-store')
+vi.mock('@/lib/server/paper-writing-crops', async original => ({
+  ...await original<typeof import('@/lib/server/paper-writing-crops')>(), readWritingCrops: vi.fn(),
+}))
+vi.mock('@/lib/server/paper-writing-grader', () => ({ PAPER_WRITING_GRADER_VERSION: 'test', suggestPaperWriting: vi.fn() }))
+vi.mock('@/lib/ai-test-grading', () => ({getTestOpenResponseGradingModel: () => 'test'}))
+
+const id = '03490000-0000-4000-8000-000000000001'
+const batchId = '03490000-0000-4000-8000-000000000002'
+const actorId = '03490000-0000-4000-8000-000000000003'
+const studentId = '03490000-0000-4000-8000-000000000004'
+const questionId = '03490000-0000-4000-8000-000000000005'
+const form = 'PRINTFORM001'
+const params = Promise.resolve({ id, batchId, booklet: form + '.1' })
+const request = { studentId, version: 1, questionId }
+const post = (input: unknown = request) => POST(new NextRequest('http://localhost/api/teacher/writing', {
+  method: 'POST', body: JSON.stringify(input), headers: { 'content-type': 'application/json' },
+}), { params })
+const batch = {
+  id: batchId, version: 1, sha256: 'd'.repeat(64), storagePath: 'private', pageCount: 1, createdAt: '', updatedAt: '',
+  pages: [{ ordinal: 1, barcode: 'P1|' + form + '|001|1|1', name: 'Synthetic Learner' }], resolutions: [],
+}
+const context = { roster: [{ id: studentId, name: 'Synthetic Learner' }], forms: [{code: form, copies: 1, pageCount: 1}], batches: [] }
+const snapshot = {
+  classroomId: id, testTitle: 'Arrays', questionText: 'Write in Java', maxPoints: 4,
+  answerKey: 'secret rubric', sampleSolution: null, responseMonospace: true, responseMaxChars: 2000,
+  regions: [{page: 1, x: 45, y: 388, width: 522, height: 234, firstLine: 1, lineCount: 9}],
+}
+const mark = { responseText: 'return 7;', score: 3, feedback: 'Partial', reason: null,
+  provenance: { readerModel: 'vision', gradingModel: 'grader' } }
+
+afterEach(() => { vi.unstubAllEnvs() })
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED','true')
+  vi.stubEnv('PIKA_AI_API_ENABLED','true')
+  vi.stubEnv('OPENAI_API_KEY','synthetic')
+  vi.mocked(authorizePaperTestActor).mockResolvedValue({ actorId, actorMode: 'existing' })
+  vi.mocked(getPaperScanBatch).mockResolvedValue(batch)
+  vi.mocked(getPaperScanContext).mockResolvedValue(context)
+  vi.mocked(readWritingCrops).mockResolvedValue([Buffer.from('crop')])
+  vi.mocked(suggestPaperWriting).mockResolvedValue(mark)
+  rpc.mockImplementation(async (_, {p_operation}) => ({ data: p_operation === 'source' ? snapshot :
+    p_operation === 'claim' ? {claimed:true} : {saved:true}, error:null }))
+})
+
+describe('teacher paper writing review', () => {
+  it('rejects disabled, unauthorized, malformed and stale reads before provider access', async () => {
+    vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED','false')
+    expect((await post()).status).toBe(403)
+    vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED','true')
+    vi.mocked(authorizePaperTestActor).mockRejectedValueOnce(new ApiError(403,'Forbidden'))
+    expect((await post()).status).toBe(403)
+    expect((await post({...request,images:['fake']})).status).toBe(400)
+    expect((await post({...request,studentId:actorId})).status).toBe(409)
+    expect((await post({...request,version:2})).status).toBe(409)
+    expect(readWritingCrops).not.toHaveBeenCalled()
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+  it('does not expose the key or cache the crop, and never imports on read', async () => {
+    const response = await post()
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    const body = await response.json()
+    expect(body).toMatchObject({responseText:mark.responseText,score:3,images:['data:image/png;base64,Y3JvcA==']})
+    expect(JSON.stringify(body)).not.toContain('secret')
+    expect(suggestPaperWriting).toHaveBeenCalledWith(expect.objectContaining({language:'java',question:expect.objectContaining({answerKey:snapshot.answerKey})}))
+    expect(rpc.mock.calls.every(([name]) => name === 'paper_writing_review_v1')).toBe(true)
+    const saved = rpc.mock.calls.find(([,args]) => args.p_operation === 'finish')?.[1].p_input.suggestion
+    expect(saved).toEqual(mark)
+  })
+  it('rejects an imported booklet, unreadable page, or missing mapping', async () => {
+    vi.mocked(getPaperScanBatch).mockResolvedValueOnce({...batch,importedBooklets:[{form,booklet:1,studentId}]})
+    expect((await post()).status).toBe(409)
+    vi.mocked(readWritingCrops).mockRejectedValueOnce(new ApiError(422,'Manual review'))
+    expect((await post()).status).toBe(422)
+    rpc.mockResolvedValueOnce({data:{...snapshot,regions:[]}})
+    expect((await post()).status).toBe(422)
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+  it('reuses the suggestion and refuses duplicate in-flight work', async () => {
+    rpc.mockResolvedValueOnce({data:snapshot}).mockResolvedValueOnce({data:{suggestion:mark}})
+    expect((await post()).status).toBe(200)
+    rpc.mockResolvedValueOnce({data:snapshot}).mockResolvedValueOnce({error:{code:'PT409',message:'paper_writing_busy'}})
+    expect((await post()).status).toBe(409)
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+  it('rejects a changed enrollment or version while work is in flight', async () => {
+    vi.mocked(suggestPaperWriting).mockImplementationOnce(async () => {
+      vi.mocked(getPaperScanContext).mockResolvedValue({...context,roster:[]})
+      return mark
+    })
+    expect((await post()).status).toBe(409)
+    expect(rpc.mock.calls.some(([,args]) => args.p_operation === 'finish')).toBe(false)
+  })
+})
+
+it('releases transient failures so retry can grade while keeping the useful reading', async () => {
+  vi.mocked(suggestPaperWriting).mockResolvedValueOnce({
+    responseText: 'return 7;', feedback: '', score: null, reason: 'Retry', retryable: true,
+  })
+  const response = await post()
+  expect(await response.json()).toMatchObject({ responseText: 'return 7;', score: null, retryable: true })
+  expect(rpc.mock.calls.map(([,args]) => args.p_operation)).toEqual(['source','claim','release'])
+  expect((await post()).status).toBe(200)
+  expect(suggestPaperWriting).toHaveBeenCalledTimes(2)
+})
+
+it('denies changed ownership at the last write even after a valid suggestion', async () => {
+  rpc.mockResolvedValueOnce({data:snapshot}).mockResolvedValueOnce({data:{claimed:true}})
+    .mockResolvedValueOnce({error:{code:'PT403'}})
+  const response = await post()
+  expect(response.status).toBe(403)
+  expect(await response.text()).not.toContain(mark.responseText)
+})
+
+it('never accepts a missing required answer page as an empty response', async () => {
+  vi.mocked(readWritingCrops).mockRejectedValueOnce(new ApiError(422,'No writing area'))
+  const response = await post()
+  expect(response.status).toBe(422)
+  expect(suggestPaperWriting).not.toHaveBeenCalled()
+  expect(rpc.mock.calls.map(([,args]) => args.p_operation)).toEqual(['source'])
+})

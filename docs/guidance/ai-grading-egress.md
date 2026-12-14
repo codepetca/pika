@@ -61,3 +61,42 @@ may define its own provider schema, but it should be constructed from sanitized
 text and pseudonymous refs only. If GradeX needs artifact URLs or other richer
 context, that should be an explicit profile flag with tests that prove the
 additional field is intentional.
+
+## Paper Tests handwriting pilot
+
+The opt-in reader is a separate **image** boundary before text grading.
+Keep `PIKA_PAPER_HANDWRITING_ENABLED` off by default. Enabling it requires
+migration 349, an OpenAI key, approval for student answer images to be processed
+by OpenAI, and validation on representative scanner output. The global
+`PIKA_AI_API_ENABLED` stop also applies. The synthetic rehearsal does not
+establish permission to use real student scans.
+
+A teacher explicitly chooses **Read and grade writing** in scan review. The
+server authenticates the owner, checks the issued form, roster match and selected
+pages, and reads the visible QR from the private raster. Only the re-encoded
+written regions for one question, in order, plus a language hint go to OpenAI
+Responses with storage disabled. No PDF, OCR layer, name box, ID grid, QR,
+rubric or roster goes into the reading prompt. Anything written **inside** a
+region, including personal information, can still leave Pika. Do not enable the
+feature on the assumption that cropping anonymizes handwriting. Both reading
+passes use the same model and can share a mistake.
+
+Only agreed text proceeds to the existing classroom-sanitized Test adapter.
+The usual text grading provider and fallback rules apply. An altered response,
+ambiguous read, possible blank, mark disagreement or potential zero needs review.
+Teachers can inspect the crop, correct the transcript, enter marks and comments,
+and approve individual or ready booklets. Changing a transcription clears stale
+suggested marks and comments. No provider operation imports, returns, or changes
+an existing response. The existing teacher-approved paper import remains the
+grade write. These drafts do not initialize an online grading review snapshot.
+
+Private drafts contain the proposed transcription, mark, feedback, review reason
+and available model metadata. They have no additional scan bytes and cascade on
+batch deletion. Cache identity includes the actor, test, issued form and booklet,
+student, scan and review version, selected pages, roster, question snapshot,
+crop bytes, language and grader version. Bump the version when changing reader
+or grading semantics. A matching claim suppresses concurrent work, expires
+after six minutes on worker loss, and releases on transient failure. Retry can
+incur new provider costs after failure or a changed review. Teacher edits remain
+in the dialog until approval. Removing the flag restores manual intake without
+changing imported marks or Return access.

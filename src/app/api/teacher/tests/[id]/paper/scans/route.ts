@@ -1,3 +1,4 @@
+import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 import { NextResponse } from 'next/server'
 import { withErrorHandler } from '@/lib/api-handler'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -14,7 +15,7 @@ export const GET = withErrorHandler('ListPaperScans', async (_request, context) 
   const actor = await authorizePaperTestActor()
   const { id: testId } = paperScanTestParamsSchema.parse(await context.params)
   const { forms, roster, batches } = await getPaperScanContext({ supabase: getServiceRoleClient(), testId, ...actor })
-  return NextResponse.json({ forms, roster, batches: batches.map(({ id, createdAt, pageCount }) => ({ id, createdAt, pageCount })) })
+  return NextResponse.json({ ...(isPaperWritingAiEnabled() ? { handwritingEnabled: true } : {}), forms, roster, batches: batches.map(({ id, createdAt, pageCount }) => ({ id, createdAt, pageCount })) })
 }, privateResponse)
 
 export const POST = withErrorHandler('UploadPaperScan', async (request, context) => {
@@ -23,5 +24,5 @@ export const POST = withErrorHandler('UploadPaperScan', async (request, context)
   const body = paperScanUploadSchema.parse(await readContextualTestOwnerBody(request, Date.now() + TEST_OWNER_WORKFLOW_DEADLINE_MS))
   const input = { supabase: getServiceRoleClient(), testId, ...actor }
   const result = body.action === 'prepare' ? await preparePaperScan(input, body) : await acceptPaperScan(input, body)
-  return NextResponse.json(result)
+  return NextResponse.json(body.action === 'finish' && isPaperWritingAiEnabled() ? { ...result, handwritingEnabled: true } : result)
 }, privateResponse)

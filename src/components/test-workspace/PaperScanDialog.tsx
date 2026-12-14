@@ -1,15 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, ConfirmDialog, ContentDialog, FormField, Input, Select } from '@/ui'
 import { PAPER_SCAN_MAX_BYTES, canUndoScanDecision, mayLocateUnassignedPage, type ScanDecision, type ScanReview } from '@/lib/paper-scan'
-import { PaperBookletReview } from './PaperBookletReview'
+import { PaperBookletReview, type BookletReviewHandle } from './PaperBookletReview'
 
 type Form = { code: string; copies: number; pageCount: number }
 type RosterStudent = { id: string; name: string; label?: string }
 type Batch = { id: string; createdAt: string; pageCount: number }
-type Index = { forms: Form[]; roster: RosterStudent[]; batches: Batch[] }
-type Props = { testId: string; title: string; onClose: () => void; onImported?: (studentId: string) => void }
+type Index = { forms: Form[]; roster: RosterStudent[]; batches: Batch[]; handwritingEnabled?: boolean }
+type Props = { testId: string; title: string; onClose: () => void; onImported?: (studentId: string) => void; onBatchImported?: () => void }
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init)
@@ -18,8 +18,15 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-export function PaperScanDialog({ testId, title, onClose, onImported }: Props) {
+export function PaperScanDialog({ testId, title, onClose, onImported, onBatchImported }: Props) {
   const base = `/api/teacher/tests/${encodeURIComponent(testId)}/paper/scans`
+  // Once a teacher starts a batch, even an individual approval must
+  // leave other students' unsaved corrections mounted.
+  const readingBatch = useRef<string | null>(null)
+  const bulk = useRef({ running: false, changed: false })
+  const bookletRefs = useRef<Record<string, BookletReviewHandle | null>>({})
+  const [, setReadinessRevision] = useState(0)
+  const onReadinessChange = useCallback(() => setReadinessRevision(value => value + 1), [])
   const [index, setIndex] = useState<Index | null>(null)
   const [review, setReview] = useState<ScanReview | null>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -117,6 +124,43 @@ export function PaperScanDialog({ testId, title, onClose, onImported }: Props) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not remove the batch.') }
     finally { setBusy(false) }
   }
+  const readyBooklets = review?.booklets.filter(booklet => booklet.ready && !booklet.imported) ?? []
+  const keyFor = (form: string, booklet: number) => `${form}:${booklet}`
+  const cleanCount = readyBooklets.filter(booklet => bookletRefs.current[keyFor(booklet.form, booklet.booklet)]?.isClean()).length
+  const bookletBusy = readyBooklets.some(booklet => bookletRefs.current[keyFor(booklet.form, booklet.booklet)]?.isBusy())
+  async function readAllWriting() {
+    readingBatch.current = review?.id ?? null
+    setBusy(true); setError(''); setProgress('Reading written answers…')
+    try {
+      for (const [index, booklet] of readyBooklets.entries()) {
+        setProgress(`Reading booklet ${index + 1} of ${readyBooklets.length}…`)
+        await bookletRefs.current[keyFor(booklet.form, booklet.booklet)]?.readWriting()
+      }
+    } finally { setBusy(false); setProgress('') }
+  }
+  function importedBooklet(studentId: string) {
+    setReview(current => current && ({ ...current, booklets: current.booklets.map(booklet =>
+      booklet.studentId === studentId && booklet.ready ? { ...booklet, imported: true } : booklet) }))
+    if (bulk.current.running) bulk.current.changed = true
+    else if (readingBatch.current === review?.id) onBatchImported?.()
+    else onImported?.(studentId)
+  }
+  async function importClean() {
+    if (bulk.current.running) return
+    bulk.current = { running: true, changed: false }
+    setBusy(true); setError(''); setProgress('Importing ready booklets…')
+    try {
+      for (const booklet of readyBooklets) {
+        const handle = bookletRefs.current[keyFor(booklet.form, booklet.booklet)]
+        if (handle?.isClean()) await handle.save()
+      }
+    } finally {
+      bulk.current.running = false
+      setBusy(false)
+      setProgress('')
+      if (bulk.current.changed) onBatchImported?.()
+    }
+  }
   const pageLink = (ordinal: number) => `${base}/${encodeURIComponent(review!.id)}/file?page=${ordinal}`
   return <><ContentDialog isOpen onClose={onClose} closeDisabled={busy} title="Scan answer sheets" subtitle={title} maxWidth="max-w-2xl" panelClassName="sm:!max-w-2xl" showFooterClose={false}>
     <div className="space-y-4 text-text-default">
@@ -157,13 +201,21 @@ export function PaperScanDialog({ testId, title, onClose, onImported }: Props) {
           <p className="text-sm text-text-muted">
             No booklet codes were read. Check that you scanned the answer sheets. Try a colour or grayscale PDF with one complete answer page per side.
           </p>}
+        {(index.handwritingEnabled ?? (review as ScanReview & { handwritingEnabled?: boolean }).handwritingEnabled) && readyBooklets.length > 0 && <div className="space-y-2">
+          <p className="text-sm text-text-muted">Only written answer crops are sent to AI for reading. Anything written there, including names, will be visible to OpenAI. Pika grades the text and waits for your approval.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" disabled={busy || bookletBusy} onClick={() => void readAllWriting()}>Read and grade writing</Button>
+            <Button disabled={busy || bookletBusy || cleanCount === 0} onClick={() => void importClean()}>Approve and import ready booklets ({cleanCount})</Button>
+          </div>
+          {busy && progress && <p role="status" className="text-sm">{progress}</p>}
+        </div>}
         {review.booklets.filter(booklet => booklet.ready).map(booklet => {
           const pageSelection = booklet.pages.map(page => page.selected ?? 'missing').join(',')
           const studentName = studentOptions.find(student => student.value === booklet.studentId)?.label || 'Student'
-          return <PaperBookletReview key={`${review.id}:${booklet.form}:${booklet.booklet}:${booklet.studentId}:${pageSelection}`} base={base} batchId={review.id}
+          return <PaperBookletReview ref={handle => { bookletRefs.current[keyFor(booklet.form, booklet.booklet)] = handle }} onReadinessChange={onReadinessChange} key={`${review.id}:${booklet.form}:${booklet.booklet}:${booklet.studentId}:${pageSelection}`} base={base} batchId={review.id}
             version={review.version} booklet={booklet} studentName={studentName} studentOptions={studentOptions}
             resolving={busy} onChangeStudent={studentId => decide({ kind: 'student', form: booklet.form, booklet: booklet.booklet, studentId })}
-            onImported={onImported} />
+            onImported={importedBooklet} />
         })}
         {review.booklets.filter(booklet => !booklet.ready).map(booklet => (
           <section key={`${booklet.form}:${booklet.booklet}`} className="space-y-3 rounded-control bg-surface-2 p-3">

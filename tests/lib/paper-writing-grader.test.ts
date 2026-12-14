@@ -1,0 +1,249 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isPaperWritingAiEnabled, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
+
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64')
+const verifiedModel = 'gpt-verified-version'
+const answer = 'def double(n):\n  return n * 2'
+const classroomId = 'classroom-for-testing'
+const question = {
+  testTitle: 'Practice Test',
+  questionText: 'Write a function that doubles its input.',
+  maxPoints: 5,
+  answerKey: 'Use a function with one parameter, return twice its value, and award partial credit for each step.',
+  sampleSolution: 'def twice(value):\n  return value * 2',
+  responseMonospace: true,
+  responseMaxChars: null,
+}
+
+function testRoster(error?: string) {
+  const enrolled = vi.fn(async () => ({ data: [{ student_id: 'private-student-id' }], error: null }))
+  const roster = vi.fn(async () => ({ data: [{ first_name: 'Ada', last_name: 'Lovelace' }], error }))
+  const profiles = vi.fn(async () => ({ data: [{ first_name: 'Grace', last_name: 'Hopper' }], error: null }))
+  const supabase = {
+    from: vi.fn((table: string) => ({
+      select: () => ({ eq: table === 'classroom_enrollments' ? enrolled : roster, in: profiles }),
+    })),
+  }
+  return {
+    supabase: supabase as unknown as Parameters<typeof suggestPaperWriting>[0]['supabase'],
+    enrolled, roster, profiles,
+  }
+}
+
+function wrappedOutput(content: unknown, model = verifiedModel): Response {
+  return Response.json({
+    model,
+    status: 'completed',
+    output: [{ type: 'reasoning', summary: [] },
+      { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(content) }] }],
+  })
+}
+
+function read(text: string, status: 'clear' | 'uncertain' | 'blank' = 'clear') {
+  return wrappedOutput({ status, text })
+}
+
+function grade(score: number, feedback = 'The function doubles its input.') {
+  return wrappedOutput({ score, feedback })
+}
+
+describe('paper writing grader', () => {
+  const request = vi.fn()
+  let access: ReturnType<typeof testRoster>
+  let input: Parameters<typeof suggestPaperWriting>[0]
+
+  beforeEach(() => {
+    request.mockReset()
+    vi.stubGlobal('fetch', request)
+    vi.stubEnv('OPENAI_API_KEY', 'test-key')
+    vi.stubEnv('OPENAI_GRADING_MODEL', 'gpt-test-model')
+    vi.stubEnv('PIKA_AI_GRADING_PROVIDER', 'openai')
+    vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED', 'true')
+    vi.stubEnv('PIKA_AI_API_ENABLED', 'true')
+
+    access = testRoster()
+    input = { images: [png], language: 'python', question, classroomId, supabase: access.supabase }
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it.each([
+    ['false', 'true'], [undefined, 'true'], ['TRUE', 'true'], ['true', 'false'], ['true', 'FALSE'],
+  ])('requires the exact feature opt-in and obeys the shared outbound gate (%s, %s)', async (enabled, outbound) => {
+    vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED', enabled)
+    vi.stubEnv('PIKA_AI_API_ENABLED', outbound)
+    expect(isPaperWritingAiEnabled()).toBe(false)
+    expect(await suggestPaperWriting(input)).toMatchObject({ score: null, reason: 'Handwriting suggestions are unavailable.' })
+    expect(access.roster).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('sends only ordered exact crops to the reader and uses the online rubric for two independent text-only grades', async () => {
+    const secondPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAsTj2FAAAAABJRU5ErkJggg==', 'base64')
+    input.images = [png, secondPng]
+    input.question = { ...question, testTitle: 'Practice Test for Ada' }
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read('def double(n):\n    return n*2'))
+      .mockResolvedValueOnce(grade(4.2, 'Grace, the function doubles its input.'))
+      .mockResolvedValueOnce(grade(4.1, 'The return is correct.'))
+    expect(await suggestPaperWriting(input)).toEqual({
+      responseText: answer, score: 4, feedback: 'G.H., the function doubles its input.', reason: null,
+      provenance: { readerModel: verifiedModel, gradingModel: 'gpt-test-model' },
+    })
+    expect(access.enrolled).toHaveBeenCalledWith('classroom_id', classroomId)
+    expect(access.roster).toHaveBeenCalledWith('classroom_id', classroomId)
+    expect(access.profiles).toHaveBeenCalledWith('user_id', ['private-student-id'])
+    expect(request).toHaveBeenCalledTimes(4)
+    const [readerOne, readerTwo, gradeOne, gradeTwo] = request.mock.calls.map(([url, init]) => {
+      expect(url).toBe('https://api.openai.com/v1/responses')
+      expect(init.redirect).toBe('error')
+      if (JSON.parse(init.body).input[1].content.some((part: { type: string }) => part.type === 'input_image')) {
+        expect(init.cache).toBe('no-store')
+      }
+      expect(init.signal).toBeInstanceOf(AbortSignal)
+      const data = JSON.parse(init.body)
+      expect(data.store).toBe(false)
+      return data
+    })
+    expect(readerOne.input[0].content).not.toBe(readerTwo.input[0].content)
+    for (const reading of [readerOne, readerTwo]) {
+      expect(reading.input[1].content).toEqual([
+        { type: 'input_text', text: 'Read this handwritten python answer.' },
+        ...input.images.map(image => ({ type: 'input_image', detail: 'high', image_url: 'data:image/png;base64,' + image.toString('base64') })),
+      ])
+      for (const privateValue of ['Ada', 'Grace', 'Practice Test', 'partial credit', 'private-student-id', classroomId]) {
+        expect(JSON.stringify(reading)).not.toContain(privateValue)
+      }
+    }
+    for (const mark of [gradeOne, gradeTwo]) {
+      const payload = JSON.stringify(mark)
+      expect(payload).toContain('Practice Test for A.L.')
+      expect(payload).toContain('award partial credit')
+      expect(payload).toContain('return n * 2')
+      for (const privateValue of ['Ada', 'Grace', 'input_image', 'private-student-id', classroomId]) {
+        expect(payload).not.toContain(privateValue)
+      }
+    }
+  })
+
+  it('fails closed when classroom names cannot be loaded', async () => {
+    input.supabase = testRoster('private roster error').supabase
+    expect(await suggestPaperWriting(input)).toMatchObject({
+      score: null, reason: 'Could not check the classroom roster. Retry the suggestion.', retryable: true,
+    })
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('rejects oversized and invalid crop input before any provider requests', async () => {
+    const oversized = Buffer.concat([png, Buffer.alloc(9 * 1024 * 1024)])
+    for (const images of [[Buffer.from('%PDF-shuffled')], [oversized], Array(5).fill(png)]) {
+      expect(await suggestPaperWriting({ ...input, images })).toMatchObject({
+        score: null, reason: 'Check the answer region in the scan.',
+      })
+    }
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a changed operator', 'def double(n):\n  return n * 2', 'def double(n):\n  return n / 2'],
+    ['indentation that changes a Python block', 'for item in a:\n  if item:\n    return item', 'for item in a:\n  if item:\n  return item'],
+    ['a changed string literal', 'def double(n):\n  return "two n"', 'def double(n):\n  return "twon"'],
+  ])('holds %s and preserves the first literal reading', async (_, first, second) => {
+    request.mockResolvedValueOnce(read(first)).mockResolvedValueOnce(read(second))
+    expect(await suggestPaperWriting(input)).toMatchObject({
+      responseText: first, reason: 'The two reads differ. Check the transcription.', score: null, feedback: '',
+    })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('holds Java punctuation disagreements without repairing the draft', async () => {
+    input.language = 'java'
+    request.mockResolvedValueOnce(read('return n * 2')).mockResolvedValueOnce(read('return n * 2;'))
+    expect(await suggestPaperWriting(input)).toMatchObject({
+      responseText: 'return n * 2', reason: 'The two reads differ. Check the transcription.', score: null,
+    })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves two blank readings for the teacher to confirm', async () => {
+    request.mockResolvedValueOnce(read('', 'blank')).mockResolvedValueOnce(read('', 'blank'))
+    expect(await suggestPaperWriting(input)).toMatchObject({
+      responseText: '', score: null, feedback: '', reason: 'Confirm whether the answer is blank.',
+    })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('holds obscured writing with a draft', async () => {
+    request.mockResolvedValueOnce(read(answer, 'uncertain')).mockResolvedValueOnce(read(answer))
+    expect(await suggestPaperWriting(input)).toMatchObject({
+      responseText: answer, score: null, reason: 'Some writing is unclear. Compare the draft with the scan.',
+    })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['Ada', 'Hopper', '4165551234'])('withholds drafts changed by the classroom privacy filter (%s)', async identifier => {
+    const privateAnswer = 'return "' + identifier + '"'
+    request.mockResolvedValueOnce(read(privateAnswer)).mockResolvedValueOnce(read(privateAnswer))
+    expect(await suggestPaperWriting(input)).toMatchObject({
+      responseText: '', score: null, reason: 'Privacy filtering changes the transcription. Read the scan and enter a mark.',
+    })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves code altered by privacy filtering in the key for teacher marking', async () => {
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+    const suggestion = await suggestPaperWriting({ ...input, question: { ...question, sampleSolution: 'return 4165551234' } })
+    expect(suggestion).toMatchObject({ responseText: answer, score: null, reason: 'Privacy filtering changes the grading materials. Mark this answer in review.' })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('holds drafts beyond the question’s authored answer length', async () => {
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+    const suggestion = await suggestPaperWriting({ ...input, question: { ...question, responseMaxChars: 20 } })
+    expect(suggestion).toMatchObject({ responseText: answer, score: null, reason: expect.stringContaining('answer limit') })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [3, 4, 'The two marks differ. Check the rubric.'],
+    [0, 0, 'Check for partial credit before giving zero.'],
+  ])('holds uncertain marks with no speculative feedback (%s, %s)', async (first, second, reason) => {
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+      .mockResolvedValueOnce(grade(first)).mockResolvedValueOnce(grade(second))
+    expect(await suggestPaperWriting(input)).toMatchObject({ responseText: answer, score: null, reason, feedback: '' })
+    expect(request).toHaveBeenCalledTimes(4)
+  })
+
+  it('reports transient partial failures without forwarding provider diagnostics', async () => {
+    request.mockResolvedValueOnce(read(answer))
+      .mockResolvedValueOnce(new Response('private provider error', { status: 503 }))
+    expect(await suggestPaperWriting(input)).toMatchObject({
+      responseText: answer, score: null, retryable: true,
+      reason: 'Could not complete both handwriting reads. Retry or read the scan.',
+    })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps invalid provider output retryable without saving a partial mark', async () => {
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+      .mockResolvedValueOnce(wrappedOutput({ unknown: 'private provider error' })).mockResolvedValueOnce(grade(4))
+    expect(await suggestPaperWriting(input)).toMatchObject({
+      responseText: answer, score: null, feedback: '', retryable: true,
+      reason: 'Could not complete grading. Retry or mark in review.',
+    })
+    expect(request).toHaveBeenCalledTimes(4)
+  })
+
+  it('rechecks the outbound gate before follow-on grading', async () => {
+    request.mockResolvedValueOnce(read(answer)).mockImplementationOnce(async () => {
+      vi.stubEnv('PIKA_AI_API_ENABLED', 'false')
+      return read(answer)
+    })
+    expect(await suggestPaperWriting(input)).toMatchObject({
+      responseText: answer, score: null, reason: 'Handwriting suggestions are unavailable.',
+    })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+})

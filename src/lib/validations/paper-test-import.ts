@@ -46,3 +46,7 @@ export const paperBookletImportedSchema = z.object({
   alreadyImported: z.boolean(),
 }).strict()
 export type PaperBookletImport = z.infer<typeof paperBookletImportSchema>
+
+export const paperWritingRequestSchema = paperBookletImportSchema.pick({ studentId: true, version: true })
+  .extend({ questionId: uuid }).strict()
+export type PaperWritingRequest = z.infer<typeof paperWritingRequestSchema>
