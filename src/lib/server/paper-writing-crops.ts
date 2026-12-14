@@ -36,11 +36,13 @@ function isCopiedGuide(
   const sx = width / 612, sy = height / 792
   const radius = Math.floor(sy / 2)
   const tone = (x: number, dy: number) => data[(y + dy) * width + edge + direction * x]
+  // Sharp includes the left column and excludes the right column.
+  const firstInside = direction === 1 ? 0 : 1
   let darkest = 255
   for (let x = -Math.ceil(3 * sx); x <= Math.ceil(2 * sx); x++) {
     for (let dy = -Math.ceil(2 * sy); dy <= Math.ceil(2 * sy); dy++) {
       const value = tone(x, dy)
-      if (x < -1 || Math.abs(dy) > radius) {
+      if (x < firstInside || Math.abs(dy) > radius) {
         if (value < 120) return false
       } else darkest = Math.min(darkest, value)
     }
@@ -49,20 +51,25 @@ function isCopiedGuide(
   if (darkest < 55) return false
   // A short gap can separate an isolated edge mark from a printed rule.
   // Check the adjacent segment as well as the full-width samples.
-  const followsLine = (x: number, tolerance: number) => {
+  const lineTone = (x: number, tolerance: number) => {
     const background = Math.min(tone(x, -Math.round(2 * sy)), tone(x, Math.round(2 * sy)))
     let line = 255
     for (let dy = -tolerance; dy <= tolerance; dy++) line = Math.min(line, tone(x, dy))
-    return background - line >= 30 && line <= darkest + 85
+    return background - line >= 30 ? line : 255
   }
-  let nearby = 0
-  for (let i = 1; i <= 6; i++) {
-    if (followsLine(Math.round(i * sx), radius)) nearby++
+  // Check every adjacent column. A faded guide farther along cannot
+  // justify a disconnected or substantially darker pencil mark here.
+  const length = Math.ceil(6 * sx)
+  let total = 0
+  for (let x = 1; x <= length; x++) {
+    const local = lineTone(x, radius)
+    if (local > darkest + 90) return false
+    total += local
   }
-  if (nearby < 5) return false
+  if (total / length > darkest + 40) return false
   let matches = 0
   for (let i = 1; i <= 100; i++) {
-    if (followsLine(Math.round(span * i / 101), Math.floor(sy))) matches++
+    if (lineTone(Math.round(span * i / 101), Math.floor(sy)) <= darkest + 85) matches++
   }
   return matches >= 85
 }

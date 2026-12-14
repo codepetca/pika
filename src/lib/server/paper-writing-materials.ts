@@ -11,6 +11,9 @@ export function paperWritingExamples(
     if (prose !== answerKey) return { answerKey: prose }
   }
   if (language === 'python' && sampleSolution) {
+    // Do not introduce calls in samples that may shadow these built-ins
+    // or contain a matching line inside a multiline literal.
+    if (/\b(?:str|map|range)\b|"{3}|'{3}|\\|import\s+\*/.test(sampleSolution)) return null
     // Represent the ASCII digit alphabet by construction. Keep substring
     // membership semantics (including empty strings) and exclude bare IDs.
     const code = sampleSolution.replace(
