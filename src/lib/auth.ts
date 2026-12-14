@@ -167,14 +167,18 @@ export async function destroySession() {
  * Gets the current user from session (or null if not authenticated)
  */
 export async function getCurrentUser(
-  options: { throwOnSessionLookupError?: boolean } = {},
+  options: { throwOnSessionLookupError?: boolean; lookupSignal?: AbortSignal } = {},
 ): Promise<AuthenticatedUser | null> {
   const session = await getSession()
   if (session.auth?.version !== AUTH_SESSION_VERSION || !session.auth.token) {
     return null
   }
 
-  const supabase = getServiceRoleClient()
+  const supabase = options.lookupSignal
+    ? getServiceRoleClient({ fetch: (request, init) => fetch(request, {
+      ...init, cache: 'no-store', signal: options.lookupSignal,
+    }) })
+    : getServiceRoleClient()
   const { data: resolvedSession, error, status } = await supabase
     .from('auth_sessions')
     .select(`
@@ -273,6 +277,27 @@ async function validateSessionUser(resolvedSession: {
   return pikaEmail === workOSEmail ? pikaUser : null
 }
 
+// Classify a failed combined read without granting access. Bound the entire
+// probe, including provider verification, and cancel the database request.
+async function denyAfterFailedLookup(): Promise<never> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 1_500)
+  try {
+    const user = await Promise.race([
+      getCurrentUser({ throwOnSessionLookupError: true, lookupSignal: controller.signal }),
+      new Promise<never>((_, reject) => {
+        controller.signal.addEventListener('abort', () => reject(new SessionLookupError()), { once: true })
+      }),
+    ])
+    if (!user) throw new AuthenticationError('Not authenticated')
+  } catch (error) {
+    if (!(error instanceof SessionLookupError)) throw error
+  } finally {
+    clearTimeout(timer)
+  }
+  throw new ApiError(503, 'Session lookup unavailable')
+}
+
 /**
  * Requires authentication - throws AuthenticationError if not authenticated
  */
@@ -293,12 +318,7 @@ export async function requireAuth(
       return user
     }
     if (result.kind === 'invalid') throw new AuthenticationError('Not authenticated')
-    if (result.kind === 'failure') {
-      // Distinguish an invalid credential from a registry outage. This probe
-      // can only deny access, never authorize after an uncertain response.
-      if (!await getCurrentUser()) throw new AuthenticationError('Not authenticated')
-      throw new ApiError(503, 'Session lookup unavailable')
-    }
+    if (result.kind === 'failure') return denyAfterFailedLookup()
     // Only an absent migration may retry through the complete original path.
   }
   const user = await getCurrentUser()

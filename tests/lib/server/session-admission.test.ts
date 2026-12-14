@@ -103,7 +103,7 @@ describe('API session and classroom admission', () => {
   })
 
   it('uses both original reads only for the explicit missing RPC', async () => {
-    mocks.rpc.mockResolvedValueOnce({ status: 404, error: {
+    mocks.rpc.mockResolvedValueOnce({ status: 404, data: null, error: {
       code: 'PGRST202', message: 'Could not find the function public.read_session_admission_v1(p_after, p_token_hash)',
     } }).mockResolvedValueOnce(ok(a))
     expect(await read()).toMatchObject({ mode: 'shared' })
@@ -112,12 +112,42 @@ describe('API session and classroom admission', () => {
   })
 
   it('reports failures, denying access even if a session probe succeeds', async () => {
-    mocks.rpc.mockResolvedValueOnce({ status: 404, error: { code: 'PGRST202', message: 'other function' } })
+    mocks.rpc.mockResolvedValueOnce({ status: 404, data: null, error: { code: 'PGRST202', message: 'other function' } })
     await expect(read()).rejects.toMatchObject({ statusCode: 503 })
     expect(mocks.log).toHaveBeenCalledWith('auth.session', expect.anything())
     mocks.rpc.mockRejectedValueOnce(new Error('transport'))
     mocks.single.mockResolvedValueOnce(ok(null))
     await expect(read()).rejects.toBeInstanceOf(AuthenticationError)
+  })
+
+  it.each([
+    [null, 'Could not find the function public.read_session_admission_v1_other()'],
+    [null, undefined],
+    [{}, 'Could not find the function public.read_session_admission_v1()'],
+  ])('denies ambiguous missing-function responses %#', async (data, message) => {
+    mocks.rpc.mockResolvedValueOnce({ status: 404, data, error: { code: 'PGRST202', message } })
+    await expect(read()).rejects.toMatchObject({ statusCode: 503 })
+    expect(mocks.rpc).toHaveBeenCalledOnce()
+  })
+
+  it.each(['SDK error', 'empty 204', 'rejection', 'timeout'])('does not sign out on a failed probe — %s', async failure => {
+    mocks.rpc.mockRejectedValueOnce(new Error('transport'))
+    if (failure === 'timeout') {
+      vi.useFakeTimers()
+      try {
+        mocks.single.mockImplementationOnce(() => new Promise(() => {}))
+        const rejection = expect(read()).rejects.toMatchObject({ statusCode: 503 })
+        await vi.advanceTimersByTimeAsync(1_500)
+        await rejection
+      } finally { vi.useRealTimers() }
+    } else {
+      if (failure === 'rejection') mocks.single.mockRejectedValueOnce(new Error('transport'))
+      else if (failure === 'empty 204') mocks.single.mockResolvedValueOnce({ data: null, status: 204, error: null })
+      else mocks.single.mockResolvedValueOnce({ data: null, status: 503, error: { code: 'unavailable' } })
+      await expect(read()).rejects.toMatchObject({ statusCode: 503 })
+    }
+    expect(mocks.single).toHaveBeenCalledOnce()
+    expect(await read()).toMatchObject({ mode: 'shared' })
   })
 
   it('keeps ordinary authentication, legacy selectors and the rollback path separate', async () => {

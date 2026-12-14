@@ -49,8 +49,9 @@ export async function readSessionAdmission(tokenHash: string) {
     return null
   })
   if (!response) return { kind: 'failure' } as const
-  if (response.status === 404 && response.error?.code === 'PGRST202'
-    && response.error.message.includes('public.read_session_admission_v1')) {
+  if (response.status === 404 && response.data === null && response.error?.code === 'PGRST202'
+    && typeof response.error.message === 'string'
+    && response.error.message.startsWith('Could not find the function public.read_session_admission_v1(')) {
     return { kind: 'missing' } as const
   }
   if (response.status !== 200 || response.error) {

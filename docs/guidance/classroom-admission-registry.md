@@ -52,8 +52,9 @@ no classroom permission. Attendance still uses the bootstrap member bit.
 
 Apply 353 before enabling the new code. If PostgREST explicitly reports this
 function missing, run the existing session and registry reads. Other failed
-calls can recheck authentication to classify the denial as 401 or 503 and
-must never authorize from that probe. Schema or manifest mismatches fail
+calls can recheck authentication for up to 1.5 seconds. Only a confirmed
+invalid or absent session yields 401. An inconclusive check yields 503.
+The probe cannot authorize the request. Schema or manifest mismatches fail
 closed. The client never caches the combined response. Outside an API
 request context, for legacy selectors and for session-only callers, the
 existing reads continue unchanged.
