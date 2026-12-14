@@ -4,7 +4,7 @@ export const practiceQuestions = {
     6: {
       maxPoints: 4,
       questionText: 'Write public int roundScore(int[] points) in Java. An array holds exactly three round scores. The middle round counts twice. Return the total score.',
-      answerKey: 'Give 1 mark each for including the first score, counting the middle score twice, including the third score, and returning the correct total. Accept equivalent Java, including adding the middle score twice.',
+      answerKey: 'Give 1 mark each for including the first score, counting the middle score twice, including the third score, and returning the computed total. Do not deduct twice for a missing term. A bare constant without a calculation earns no return point. Accept equivalent Java, including adding the middle score twice.',
       sampleSolution: 'public int roundScore(int[] points) { return points[0] + 2 * points[1] + points[2]; }',
     },
     7: {
@@ -25,7 +25,7 @@ export const practiceQuestions = {
       maxPoints: 5,
       questionText: 'Write the Python function count_digits(text). Use a loop to return the number of digit characters (0 to 9) in text. Count each digit separately, even when several appear together. Ignore other characters.',
       answerKey: 'Award 1 mark each for starting a count at zero, looping over the characters, identifying digits correctly, incrementing once for each digit only, and returning the count after the loop including zero for empty input. Accept isdigit() or another equivalent digit check. A correct non-loop solution loses only the loop mark.',
-      sampleSolution: 'def count_digits(text):\n    count = 0\n    for ch in text:\n        if ch in "0123456789":\n            count += 1\n    return count',
+      sampleSolution: 'def count_digits(text):\n    count = 0\n    for ch in text:\n        if "0" <= ch <= "9":\n            count += 1\n    return count',
     },
   },
 }

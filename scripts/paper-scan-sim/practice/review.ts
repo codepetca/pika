@@ -17,8 +17,12 @@ function signature(language: Language, text: string): string {
       else while (indent < levels[levels.length - 1]) levels.pop()
       if (levels[levels.length - 1] !== indent || lines.length === 0 && indent !== 0) return ''
     }
-    const code = language === 'java' ? line.trim().replace(/;$/, '') : line.trim()
-    const tokens = code.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\w+|[+*/%<>!=&|^:~-]+|\S/g)
+    // An empty loop or if body is meaningful. Only forgive the terminal
+    // punctuation of a standalone return expression.
+    const trimmed = line.trim()
+    const code = language === 'java' && /^return\s+[^;]+;$/.test(trimmed)
+      ? trimmed.slice(0, -1) : trimmed
+    const tokens = code.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\d+\.\d+|\w+|[+*/%<>!=&|^:~-]+|\S/g)
     if (!tokens || tokens.includes('"') || tokens.includes("'")) return ''
     lines.push([levels.length, tokens])
   }
@@ -32,6 +36,7 @@ export function agreeOnWriting(language: Language, a?: Reading, b?: Reading, min
     if (!a.text && !b.text && minGray !== undefined && minGray >= 150 && minGray <= 255) return { blank: true }
     return { reason: 'Confirm blank' }
   }
+  if (minGray !== undefined && minGray >= 150) return { reason: 'Check faint writing' }
   if ([a, b].some(r => r.status !== 'clear' || !r.text.trim() || r.text.includes('\t'))) {
     return { reason: 'Unclear writing' }
   }

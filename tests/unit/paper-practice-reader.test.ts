@@ -40,3 +40,30 @@ describe('pilot acceptance guards', () => {
     expect(agreeOnWriting('java',blank,{...blank,text:'x'},190)).toHaveProperty('reason')
   })
 })
+
+it('preserves semicolons that could change Java control flow', () => {
+  for (const head of ['if (x)', 'for (int i=0; i<n; i++)', 'while (ready)']) {
+    expect(agreeOnWriting('java', read(head), read(head+';'))).toHaveProperty('reason')
+  }
+})
+it('holds a reading when both passes invent writing on a clean sheet', () => {
+  expect(agreeOnWriting('java', read('return 1;'), read('return 1;'), 165)).toHaveProperty('reason')
+})
+
+it('does not merge decimal fragments or send a redacted marking reference', async () => {
+  expect(agreeOnWriting('java',read('return 1.5;'),read('return 1 . 5;'))).toHaveProperty('reason')
+  const { sanitizeAiText } = await import('@/lib/ai-sanitization')
+  const { practiceQuestions } = await import('../../scripts/paper-scan-sim/practice/questions')
+  for (const questions of Object.values(practiceQuestions)) {
+    for (const question of Object.values(questions)) {
+      for (const value of [question.questionText, question.sampleSolution, question.answerKey]) {
+        expect(sanitizeAiText(value)).toBe(value)
+      }
+    }
+  }
+})
+
+it('does not treat Java empty statements as a harmless missing semicolon', () => {
+  const body = '\n  total += day - 30;'
+  expect(agreeOnWriting('java', read('if (day > 30);' + body), read('if (day > 30)' + body))).toHaveProperty('reason')
+})

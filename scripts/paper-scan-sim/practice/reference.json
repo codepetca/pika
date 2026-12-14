@@ -85,15 +85,15 @@
   },
   {
     "id": "java-8-6",
-    "score": 1,
+    "score": null,
     "text": "return 0;",
-    "reason": "Returns a value but does not use any round."
+    "reason": "Disputed partial credit. Initial reference proposed 1 for returning a value. Both grading passes awarded 0 for no computed total."
   },
   {
     "id": "java-8-7",
-    "score": 1,
+    "score": null,
     "text": "return minutes.length;",
-    "reason": "Returns a value, lacks traversal, threshold, subtraction and accumulation."
+    "reason": "Disputed partial credit. Initial reference proposed 1 for returning a value. Both grading passes awarded 0 for no computed total."
   },
   {
     "id": "java-9-6",
