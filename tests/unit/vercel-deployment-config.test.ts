@@ -11,6 +11,7 @@ const vercel = JSON.parse(readFileSync(resolve(process.cwd(), 'vercel.json'), 'u
 }
 const require = createRequire(import.meta.url)
 const nextConfig = require(resolve(process.cwd(), 'next.config.js')) as {
+  outputFileTracingIncludes: Record<string, string[]>
   poweredByHeader?: boolean
   headers?: () => Promise<Array<{
     source: string
@@ -25,6 +26,14 @@ describe('Vercel deployment configuration', () => {
       production: true,
       '**': false,
     })
+  })
+
+  it('packages the native scan processor for handwriting as well as booklet imports', () => {
+    const traces = nextConfig.outputFileTracingIncludes
+    const booklets = '/api/teacher/tests/**/paper/scans/**/booklets/**'
+    const files = traces[`${booklets}/import`]
+    expect(files).toEqual(expect.arrayContaining([expect.stringContaining('sharp')]))
+    expect(traces[`${booklets}/writing`]).toEqual(files)
   })
 
   it('applies baseline browser security headers to every route', async () => {
