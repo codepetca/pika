@@ -71,3 +71,44 @@ export async function assertLegacyStudentTestSnapshotAccess(input: {
   if (error) throw new ApiError(503, 'Unable to verify the current Test revision')
   if (!data) throw new ApiError(409, 'Test access changed; reload and retry')
 }
+
+const printedQuestions = z.array(z.object({
+  question_id: z.string().min(1),
+  question_text: z.string().min(1).max(20000),
+  options: z.array(z.string().max(10000)).max(6),
+}).strict()).min(1).max(200)
+
+// Only full returned review needs question content. Recheck the release and
+// bind both sets of labels to the same receipt, even after scan retirement.
+export async function withPrintedQuestionLabels<
+  Answer extends { question_id: string }, Aggregate extends { question_id: string },
+>(input: {
+  supabase: ReturnType<typeof getServiceRoleClient>
+  actorId: string
+  actorMode: 'existing' | 'shared'
+  testId: string
+  attemptId?: string
+  signal: AbortSignal
+  question_results: Answer[]
+  results: Aggregate[]
+}) {
+  const unavailable = () => new ApiError(409, 'Test access changed; reload and retry')
+  if (!input.attemptId) throw unavailable()
+  const { data, error } = await input.supabase.rpc('paper_returned_questions_v1', {
+    p_actor_id: input.actorId, p_actor_mode: input.actorMode,
+    p_test_id: input.testId, p_attempt_id: input.attemptId,
+  }).abortSignal(AbortSignal.any([input.signal, AbortSignal.timeout(5000)]))
+  if (error?.code === 'PT403') throw new ApiError(403, 'Forbidden')
+  if (error?.code === 'PT409') throw unavailable()
+  const parsed = printedQuestions.safeParse(data)
+  if (error || !parsed.success) throw new ApiError(503, 'Unable to verify the printed questions')
+  const byId = new Map(parsed.data.map(q => [q.question_id, q]))
+  if (byId.size !== parsed.data.length || byId.size !== input.question_results.length ||
+      new Set(input.question_results.map(q => q.question_id)).size !== byId.size) throw unavailable()
+  function label<T extends { question_id: string }>(row: T) {
+    const question = byId.get(row.question_id)
+    if (!question) throw unavailable()
+    return { ...row, question_text: question.question_text, options: question.options }
+  }
+  return { question_results: input.question_results.map(label), results: input.results.map(label) }
+}

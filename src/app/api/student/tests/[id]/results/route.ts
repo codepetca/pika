@@ -20,6 +20,7 @@ import {
   getStudentPaperReviewPresentation,
   projectPaperQuestionMarks,
   readStudentPaperTestReview,
+  withPrintedQuestionLabels,
   studentPaperReviewHeaders,
 } from '@/lib/server/student-paper-test-review'
 import type { TestAssessmentQuestion, TestAssessmentResponse } from '@/types'
@@ -430,11 +431,15 @@ export const GET = withErrorHandler('GetStudentTestResults', async (request, con
     if (currentReview !== 'full') throw new ApiError(409, 'Test access changed; reload and retry')
   }
 
+  const labels = paperReview === 'full' ? await withPrintedQuestionLabels({
+    supabase, actorId: user.id, actorMode: 'existing', testId, attemptId: attempt?.id,
+    signal: request.signal, question_results: questionResults, results: aggregated,
+  }) : { question_results: questionResults, results: aggregated }
+
   return NextResponse.json({
     test: responseTest,
-    results: aggregated,
+    ...labels,
     my_responses: myResponses,
-    question_results: questionResults,
     summary,
     ...(paperReview === 'full' ? { paper_review: paperReview } : {}),
   }, paperReview === 'full' ? { headers: studentPaperReviewHeaders } : undefined)

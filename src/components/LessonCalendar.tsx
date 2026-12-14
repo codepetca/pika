@@ -13,7 +13,7 @@ import { getLessonPlanMarkdown } from '@/lib/lesson-plan-content'
 import { useKeyboardShortcutHint } from '@/hooks/use-keyboard-shortcut-hint'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { Button, DialogPanel, IconButton, SegmentedControl, Tooltip } from '@/ui'
-import type { Announcement, Assignment, ClassDay, Classroom, ClassworkMaterial, LessonPlan, TestAssessment } from '@/types'
+import type { Announcement, Assignment, ClassDay, Classroom, ClassworkMaterial, LessonPlan, CalendarTest } from '@/types'
 
 export type CalendarViewMode = 'list' | 'grid'
 
@@ -21,7 +21,7 @@ interface LessonCalendarProps {
   classroom: Classroom
   lessonPlans: LessonPlan[]
   assignments?: Assignment[]
-  tests?: TestAssessment[]
+  tests?: CalendarTest[]
   materials?: ClassworkMaterial[]
   announcements?: Announcement[]
   classDays?: ClassDay[]
@@ -38,7 +38,7 @@ interface LessonCalendarProps {
   onViewModeChange: (mode: CalendarViewMode) => void
   onContentChange?: (date: string, contentMarkdown: string) => void
   onAssignmentClick?: (assignment: Assignment) => void
-  onTestClick?: (test: TestAssessment) => void
+  onTestClick?: (test: CalendarTest) => void
   onMaterialClick?: (material: ClassworkMaterial) => void
   onAnnouncementClick?: () => void
   onMarkdownToggle?: () => void
@@ -153,7 +153,7 @@ export function LessonCalendar({
   }, [assignments])
 
   const testsByDate = useMemo(() => {
-    const map = new Map<string, TestAssessment[]>()
+    const map = new Map<string, CalendarTest[]>()
     for (const test of tests) {
       const date = getCalendarTestDate(test)
       if (date) map.set(date, [...(map.get(date) || []), test])

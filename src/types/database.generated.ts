@@ -13054,6 +13054,24 @@ export type Database = {
           version: number
         }[]
       }
+      get_test_list_summary_for_member_v1: {
+        Args: {
+          p_actor_id: string
+          p_classroom_id: string
+          p_feature_visibility: Json
+          p_teacher_id: string
+          p_tests: Json
+        }
+        Returns: Json
+      }
+      get_test_list_summary_for_owner_v1: {
+        Args: {
+          p_actor_id: string
+          p_classroom_id: string
+          p_test_ids: string[]
+        }
+        Returns: Json
+      }
       guard_classroom_purge_lifecycle: {
         Args: { p_classroom_id: string }
         Returns: undefined
@@ -13422,6 +13440,15 @@ export type Database = {
           p_assignment_id: string
           p_pal_event?: Json
           p_viewed_at: string
+        }
+        Returns: Json
+      }
+      paper_returned_questions_v1: {
+        Args: {
+          p_actor_id: string
+          p_actor_mode: string
+          p_attempt_id: string
+          p_test_id: string
         }
         Returns: Json
       }

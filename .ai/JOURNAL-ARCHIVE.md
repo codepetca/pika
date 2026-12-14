@@ -55737,3 +55737,25 @@ All four 30-learner runs verified submissions and exact rows. One of three 40-le
 ## 2026-11-28 — Live Test single-call learner mutations
 
 Migration 334 adds an invoker RPC for own Start, save, submit and focus events. It discovers the Test parent and passes the exact parent to the existing locked write. Its confirmed-missing fallback retains the previous contextual transaction path. Independent Astra high authority review and Sol high compatibility review accompany the 40-learner comparison. The runner attests zero preflight `inspect` calls and checks final history alongside submitted answers. No production change was authorized.
+
+<!-- pika-session-log-archive-batch:c1223413f12089dd8869626b380753853d6a92efefc972c2f547defb8421f8fa -->
+## 2026-11-28 — Inline contextual Test history plan
+
+Risk profile exam-mode and runtime-platform. Migration 335 reuses the authoritative save and submit transaction for the optional history plan. The existing history write still checks the exact attempt revision and latest entry. Browser responses keep the current shape. The owned 001–335 replay passed native ACL, stale revision, peer isolation, optional history failure, and stored submission checks. The 40-learner runner verifies that no separate history plan runs and checks the final saved answers and submit snapshot.
+
+All three warm 40-learner runs on application head 84b7b4018 passed. Autosave p95 was 1.00–1.24 seconds. Astra high verified that optional history validation preserves the save acknowledgment. GitHub's older reorder proof rejected the migration inventory before exercising a reorder. The compatibility patch admits exact 333–335 source digests in the existing disposable proofs and keeps older, narrower native profiles sealed.
+
+<!-- pika-session-log-archive-batch:d819bc235867cfc339f9b418787ed27c8088f35a113c35e59c02c8df744e4acf -->
+## 2026-11-29 Full-screen iPhone attendance pilot
+
+Expanded the single-student attendance pilot to mobile WebKit with the approved lazy-loaded jsQR decoder. The camera fills the available viewport, and existing QR routes and server admission handle check-in. A simulated video stream with real QR pixels verified local decoding and route handoff. Physical phone verification is pending.
+
+<!-- pika-session-log-archive-batch:7c344c953685914b2979a1454957e283d775f717c91f4a4e6a271cb74c266f3d -->
+## 2026-11-29 — Fence delayed Test autosaves
+
+An unchanged revision after a lost save response leaves the original write unresolved. Recover that exact write with its original revision before writing the latest answers or reporting Saved. Regression cases exercise a late earlier commit, reverting an answer during recovery, flushing on unmount, and a separate revision conflict.
+
+<!-- pika-session-log-archive-batch:3b49a284c0be11f16497543507c2a0262ac17fa787249309469c1c5a36eecb15 -->
+## 2026-11-30 — GPT-6.2 Sol across Pika
+
+Use GPT-6.2 Sol with high reasoning for assignment and test grading, repository reviews, daily summaries, developer feedback, curriculum imports, and guided drafting. Existing alternate model overrides and DeepSeek behavior remain available. Grading provenance policy versions distinguish the new defaults. A synthetic developer-feedback request hit the nightly five-second deadline. Its optional budget is now up to 15 seconds inside the existing 50-second cron budget, after required summaries. Live synthetic checks passed for the grading and authoring paths and all 13 daily-summary cases.

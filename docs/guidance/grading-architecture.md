@@ -489,3 +489,17 @@ submission receipt. Rehearse with the opt-in local Playwright scenario in
 `e2e/paper-handwriting.spec.ts` and the hash-pinned synthetic practice fixture
 directory from the handwriting benchmark. A real copier check is still required
 before enabling the reader for classroom use.
+
+Migration 352 uses the immutable issued form for scan review, writing prompts,
+rubrics, sample solutions, point limits and multiple-choice scoring. Only an
+unchanged question identity, type and order can map to the live response rows.
+Draft review uses the printed key even after an edit. Approval additionally
+requires compatible grade and response fields and the same ordered options
+(allowing a whole option to gain or lose inline code formatting). A changed
+weight, key or rubric cannot silently enter the shared online grade model.
+
+For full returned review the service rechecks the learner, attempt, Return and
+review setting before reading the original question text and options from that
+attempt's receipt. Marks-only and online reads do not request the printed text.
+The receipt remains available after retiring a batch. Keep the original form
+private and never send its rubric or the complete form to the learner.

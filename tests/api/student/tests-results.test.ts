@@ -271,7 +271,11 @@ describe('GET /api/student/tests/[id]/results', () => {
         return { data: { mode: currentMode }, error: null }
       },
     })
-    rpc.mockImplementation((_name, args) => reviewReply(args, latestMode ?? mode))
+    rpc.mockImplementation((name, args) => name === 'paper_returned_questions_v1'
+      ? { abortSignal: async () => ({ data: [
+        { question_id: 'question-1', question_text: 'Printed prompt', options: [] },
+        { question_id: 'question-2', question_text: 'Printed choice', options: ['A', 'B'] },
+      ], error: null }) } : reviewReply(args, latestMode ?? mode))
       .mockImplementationOnce((_name, args) => reviewReply(args, mode))
     ;(mockSupabaseClient.from as any) = vi.fn((table: string) => {
       if (table === 'test_attempts') {
@@ -505,6 +509,10 @@ describe('GET /api/student/tests/[id]/results', () => {
         expect(mockSupabaseClient.from).not.toHaveBeenCalledWith('classroom_enrollments')
       }
       return
+    }
+    if (expected === 'full') {
+      expect(data.question_results[0].question_text).toBe('Printed prompt')
+      expect(data.results[0].question_text).toBe('Printed choice')
     }
     expect(data.question_results[0].sample_solution).toContain('println')
     expect(data.results[0]).toEqual(

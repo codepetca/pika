@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { testCalendarViewSchema } from '@/lib/validations/test-calendar-date'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { logServerError } from '@/lib/server/diagnostics'
 import { requireRole } from '@/lib/auth'
@@ -25,8 +26,10 @@ const STUDENT_TEST_LIST_COLUMNS = 'id, classroom_id, test_date, title, status, s
 export const GET = withErrorHandler('GetStudentTests', async (request, context) => {
   const shared = await authorizeSharedStudentTestListReadActor()
   if (shared.mode === 'shared') {
-    const input = contextualStudentTestListQuerySchema.parse({ classroomId: new URL(request.url).searchParams.get('classroom_id') })
-    return NextResponse.json(await readContextualStudentTestList({ supabase: getServiceRoleClient(), actorId: shared.user.id, classroomId: input.classroomId }))
+    const params = new URL(request.url).searchParams
+    const calendar = testCalendarViewSchema.parse(params.get('calendar'))
+    const input = contextualStudentTestListQuerySchema.parse({ classroomId: params.get('classroom_id') })
+    return NextResponse.json(await readContextualStudentTestList({ supabase: getServiceRoleClient(), actorId: shared.user.id, classroomId: input.classroomId, ...(calendar && { calendarOnly: true }) }))
   }
   const user = await requireRole('student')
   const { searchParams } = new URL(request.url)
@@ -37,6 +40,7 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
   }
   const requestedClassroomId = classroomId
 
+  const calendar = testCalendarViewSchema.parse(searchParams.get('calendar'))
   const supabase = getServiceRoleClient()
 
   const access = await assertStudentCanAccessClassroom(user.id, classroomId)
@@ -45,12 +49,13 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
   }
 
   async function fetchByStatus(status: 'active' | 'closed') {
-    return supabase
-      .from('tests')
-      .select(STUDENT_TEST_LIST_COLUMNS)
-      .eq('classroom_id', requestedClassroomId)
-      .eq('status', status)
-      .order('position', { ascending: false })
+    const tests = supabase.from('tests')
+    if (calendar) {
+      return tests.select('id,title,test_date,status')
+        .eq('classroom_id', requestedClassroomId).eq('status', status).order('position', { ascending: false })
+    }
+    return tests.select(STUDENT_TEST_LIST_COLUMNS)
+      .eq('classroom_id', requestedClassroomId).eq('status', status).order('position', { ascending: false })
   }
 
   // Start both authorized reads together, while handling the active result first.
@@ -78,6 +83,11 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
   if (closedError) {
     logServerError('test.student_list_closed', closedError)
     return NextResponse.json({ error: 'Failed to fetch tests' }, { status: 500 })
+  }
+
+  if (calendar) {
+    const tests = [...(activeTests ?? []), ...(closedTests ?? [])]
+    return NextResponse.json({ tests: tests.map(({ id, title, test_date, status }) => ({ id, title, test_date, status })) })
   }
 
   const classroomTestIds = [

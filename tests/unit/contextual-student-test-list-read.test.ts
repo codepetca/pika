@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { getServiceRoleClient } from '@/lib/supabase'
+import { TEST_LIST_BATCH_SIZE } from '@/lib/validations/contextual-test-list-read'
 import { ApiError } from '@/lib/api-error'
 import { readContextualStudentTestList } from '@/lib/server/contextual-student-test-list-read'
 
@@ -17,7 +18,17 @@ const attempt = (n = 40, parent = 10) => ({ id: uuid(n), test_id: uuid(parent), 
 const response = (n = 50, parent = 10) => ({ id: uuid(n), test_id: uuid(parent), student_id: actorId,
   selected_option: null, response_text: null })
 const availability = (n = 60, parent = 10) => ({ id: uuid(n), test_id: uuid(parent), student_id: actorId, state: 'open' })
-function fixture(options: { tests?: Row[]; attempts?: Row[]; responses?: Row[]; availability?: Row[]; cap?: number;
+const missing = { status: 404, data: null, error: {
+  code: 'PGRST202', message: 'Could not find the function public.get_test_list_summary_for_member_v1(p_actor_id, p_classroom_id, p_feature_visibility, p_teacher_id, p_tests) in the schema cache',
+} }
+function summary(t: Pick<ReturnType<typeof test>, 'id' | 'status' | 'updated_at'> = test(), patch: Row = {}) {
+  return { id: t.id, classroom_id: classroomId, status: t.status, updated_at: t.updated_at,
+    attempt: null, availability: null, response_count: 0, has_response: false, response_digest: null, ...patch }
+}
+function envelope(tests: Row[] = [summary()], patch: Row = {}) {
+  return { data: { student_id: actorId, classroom_id: classroomId, teacher_id: ownerId, feature_visibility: {}, tests, ...patch }, error: null }
+}
+function fixture(options: { rpcReply?: (call: number, batch: Row[]) => unknown; tests?: Row[]; attempts?: Row[]; responses?: Row[]; availability?: Row[]; cap?: number;
   intercept?: (row: Row, call: Call, index: number) => unknown; reply?: (row: Row, call: Call, index: number) => unknown } = {}) {
   const tests = options.tests ?? [test()]; const calls: Call[] = []
   const kinds = ['attempts', 'responses', 'availability'] as const
@@ -54,6 +65,10 @@ function fixture(options: { tests?: Row[]; attempts?: Row[]; responses?: Row[]; 
           const ids = call.ops.find(o => o[0] === 'in' && o[1] === 'tests.id')?.[2]
           const batch = Array.isArray(ids) ? tests.filter(t => ids.includes(t.id)) : page('tests', tests.filter(t => t.status === 'active' || t.status === 'closed'))
           row.tests = batch.map(t => {
+            if (call.select.includes('test_date,title,status,position,created_at,updated_at')) {
+              const { id, classroom_id, test_date, title, status, position, created_at, updated_at } = t
+              return { id, classroom_id, test_date, title, status, position, created_at, updated_at }
+            }
             if (!call.select.includes('tests_classroom_id_fkey!inner')) return { ...t }
             const parent: Row = { id: t.id, classroom_id: t.classroom_id, status: t.status, updated_at: t.updated_at }
             for (const kind of kinds) if (call.select.includes(`${kind}:`)) parent[kind] = page(`tests.${kind}`, (indexed.get(kind)?.get(t.id) ?? []).filter(r => r.student_id === actorId))
@@ -66,8 +81,19 @@ function fixture(options: { tests?: Row[]; attempts?: Row[]; responses?: Row[]; 
     }
     return query
   })
-  const client = { from } as unknown as ReturnType<typeof getServiceRoleClient>
-  return { calls, from, client, read: () => readContextualStudentTestList({ supabase: client, actorId, classroomId }) }
+  // Existing page fixtures exercise the exact pre-install response.
+  let count = 0
+  const signals: AbortSignal[] = []
+  const rpc = vi.fn((_name: string, args: { p_tests: Row[] }) => ({
+    async abortSignal(signal: AbortSignal) {
+      signals.push(signal)
+      return options.rpcReply ? options.rpcReply(++count, args.p_tests) : missing
+    },
+  }))
+  const client = { from, rpc } as unknown as ReturnType<typeof getServiceRoleClient>
+  return { calls, from, client, rpc, signals,
+    calendar: () => readContextualStudentTestList({ supabase: client, actorId, classroomId, calendarOnly: true }),
+    read: () => readContextualStudentTestList({ supabase: client, actorId, classroomId }) }
 }
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 describe('bounded contextual member Test list', () => {
@@ -104,7 +130,7 @@ describe('bounded contextual member Test list', () => {
     await expect(f.read()).rejects.toMatchObject({ statusCode: 403 }); expect(f.calls).toHaveLength(2)
   })
   it.each([[], [{ classroom_id: uuid(99), student_id: actorId }], [{ classroom_id: classroomId, student_id: uuid(99) }],
-    [{ classroom_id: classroomId, student_id: actorId }, { classroom_id: classroomId, student_id: actorId }]])('rejects invalid membership %#', async membership => {
+    [{ classroom_id: classroomId, student_id: actorId }, { classroom_id: classroomId, student_id: actorId }]].map(membership => ({ membership })))('rejects invalid membership %#', async ({ membership }) => {
     await expect(fixture({ intercept: (row, c) => c.select.includes('membership:') ? { ...row, membership } : row }).read()).rejects.toMatchObject({ statusCode: 503 })
   })
   it('returns 404 for absent Class and verifies empty collections through final authority', async () => {
@@ -239,5 +265,108 @@ describe('bounded contextual member Test list', () => {
     const f = fixture({ reply: () => new Promise(() => {}) }); const pending = expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
     await vi.advanceTimersByTimeAsync(20001); await pending
     expect((f.calls[0].ops.find(o => o[0] === 'abortSignal')?.[1] as AbortSignal).aborted).toBe(true)
+  })
+})
+
+describe('compact member Test list', () => {
+  it('uses one bounded summary per pass and preserves fallback statuses, access and documents', async () => {
+    const documents = [{ id: 'doc', title: 'Exam', source: 'upload', storage_path: 'class/test.pdf', upload_content_type: 'application/pdf' }]
+    const tests = [test(10), test(11), { ...test(12), status: 'closed' }, { ...test(13), status: 'closed' }, test(14)]
+      .map(t => ({ ...t, documents: structuredClone(documents) }))
+    const locked = { ...attempt(40, 12), closed_for_grading_at: time, returned_at: time }
+    const submitted = { ...attempt(41, 14), is_submitted: true }
+    const override = availability(60, 13)
+    const old = fixture({ tests, attempts: [locked, submitted], availability: [override],
+      responses: [{ ...response(50, 11), selected_option: 0 }] })
+    const f = fixture({ tests, rpcReply: () => envelope([
+      summary(tests[0]), summary(tests[1], { has_response: true, response_count: 1, response_digest: 'a'.repeat(64) }),
+      summary(tests[2], { attempt: locked }), summary(tests[3], { availability: override }), summary(tests[4], { attempt: submitted }),
+    ]) })
+    const result = await f.read()
+    expect(result).toEqual(await old.read())
+    expect(JSON.stringify(result)).not.toMatch(/response_digest|attempt|availability|response_count|student_id/)
+    expect(old.rpc).toHaveBeenCalledTimes(1)
+    expect(f.rpc).toHaveBeenCalledTimes(2)
+    expect(f.rpc).toHaveBeenCalledWith('get_test_list_summary_for_member_v1', {
+      p_actor_id: actorId, p_classroom_id: classroomId, p_teacher_id: ownerId, p_feature_visibility: {},
+      p_tests: tests.map(({ id, status, updated_at }) => ({ id, status, updated_at })),
+    })
+    expect(f.signals).toHaveLength(2)
+    expect(f.signals.every(s => s === f.signals[0] && s.aborted)).toBe(true)
+    expect(f.calls.some(c => /attempts:|responses:|availability:/.test(c.select))).toBe(false)
+    expect(f.calls.length + f.rpc.mock.calls.length).toBeLessThan(old.calls.length)
+  })
+  it('batches each pass independently, including partial final batches', async () => {
+    const tests = Array.from({ length: TEST_LIST_BATCH_SIZE + 1 }, (_, i) => test(10 + i))
+    const f = fixture({ tests, rpcReply: (_, batch) => envelope(batch.map(t => summary(test(), t))) })
+    expect((await f.read()).tests).toHaveLength(TEST_LIST_BATCH_SIZE + 1)
+    expect(f.rpc.mock.calls.map(([, args]) => args.p_tests.length)).toEqual([TEST_LIST_BATCH_SIZE, 1, TEST_LIST_BATCH_SIZE, 1])
+  })
+  it.each([
+    { classroom_id: uuid(9) }, { teacher_id: uuid(9) }, { student_id: uuid(9) }, { feature_visibility: { tests: false } },
+    { tests: [] }, { tests: [summary(), summary()] }, { extra: true },
+  ])('rejects wrong summary scope or cardinality %#', async patch => {
+    await expect(fixture({ rpcReply: () => envelope(undefined, patch) }).read()).rejects.toMatchObject({ statusCode: 503 })
+  })
+  it.each([
+    { id: uuid(9) }, { classroom_id: uuid(9) }, { status: 'closed' }, { updated_at: '2026-10-08T12:00:00.000001Z' },
+    { response_text: 'private' }, { attempt: { ...attempt(), student_id: uuid(9) } }, { availability: availability(60, 11) },
+    { response_count: 1 }, { response_count: 10001, response_digest: 'a'.repeat(64) }, { has_response: true },
+    { response_digest: 'a'.repeat(64) }, { response_count: 2, response_digest: 'bad' },
+  ])('rejects mismatched parent, child or malformed response summary %#', async patch => {
+    await expect(fixture({ rpcReply: () => envelope([summary(test(), patch)]) }).read()).rejects.toMatchObject({ statusCode: 503 })
+  })
+  it('counts represented child rows across both reads, including absence and singleton controls', async () => {
+    const tests = Array.from({ length: 5 }, (_, i) => test(10 + i))
+    const f = fixture({ tests, rpcReply: () => envelope(tests.map(t => summary(t, { response_count: 10000, response_digest: 'f'.repeat(64) }))) })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+    expect(f.rpc).toHaveBeenCalledTimes(2)
+  })
+  it.each([
+    { attempt: attempt() }, { availability: availability() }, { response_digest: 'b'.repeat(64) },
+    { response_count: 2 }, { has_response: true },
+  ])('rejects own-state insertion or drift on the second read %#', async patch => {
+    const f = fixture({ rpcReply: n => envelope([summary(test(), {
+      response_count: 1, response_digest: 'a'.repeat(64), ...(n === 2 ? patch : {}),
+    })]) })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+    expect(f.rpc).toHaveBeenCalledTimes(2)
+  })
+  it.each([1, 2])('denies revocation during summary read %i without falling back', async pass => {
+    const f = fixture({ rpcReply: n => n === pass ? { data: null, error: null } : envelope() })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 403, message: 'Forbidden' })
+    expect(f.rpc).toHaveBeenCalledTimes(pass)
+    expect(f.calls.some(c => /attempts:|responses:|availability:/.test(c.select))).toBe(false)
+  })
+  it('never switches paths after success or in response to an outage or unrelated error', async () => {
+    for (const reply of [
+      () => ({ ...missing, status: 503 }),
+      () => ({ ...missing, error: { ...missing.error, message: 'Missing public.some_other_rpc()' } }),
+      () => ({ ...missing, error: { ...missing.error, code: '42501' } }),
+      () => Promise.reject(new ApiError(418, 'private transport')),
+      (n: number) => n === 1 ? envelope() : missing,
+    ]) {
+      const f = fixture({ rpcReply: reply })
+      await expect(f.read()).rejects.toMatchObject({ statusCode: 503, message: 'Unable to verify classroom tests' })
+      expect(f.calls.some(c => /attempts:|responses:|availability:/.test(c.select))).toBe(false)
+    }
+  })
+  it('skips all child reads on the calendar and preserves sort and narrow projection', async () => {
+    const f = fixture({ tests: [{ ...test(12), status: 'closed' }, test(10), test(11), { ...test(13), status: 'draft' }] })
+    expect(await f.calendar()).toEqual({ tests: [11, 10, 12].map(id => ({
+      id: uuid(id), title: 'Canonical', test_date: null, status: id === 12 ? 'closed' : 'active',
+    })) })
+    expect(f.rpc).not.toHaveBeenCalled()
+    expect(f.calls.every(c => !/attempts:|responses:|availability:|documents|gradebook_weight/.test(c.select))).toBe(true)
+    expect(f.calls.filter(c => c.select.includes('test_date'))).toHaveLength(4)
+    expect(f.calls.at(-2)?.select).toContain('tests_classroom_id_fkey!inner')
+    expect(f.calls.at(-1)?.select).not.toContain('tests:')
+  })
+  it('rejects calendar rediscovery drift, incomplete final parent and late membership loss', async () => {
+    for (const [index, code] of [[5, 503], [7, 503], [8, 403]]) {
+      const f = fixture({ intercept: (row, _, n) => n !== index ? row : index === 8 ? null : { ...row, tests: [] } })
+      await expect(f.calendar()).rejects.toMatchObject({ statusCode: code })
+      expect(f.rpc).not.toHaveBeenCalled()
+    }
   })
 })

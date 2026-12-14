@@ -207,7 +207,7 @@ describe('finite owner Test list transport', () => {
     const transport = createTestOwnerListProofTransport(x.f, x.target, x.projectId, fetcher, x.guard)
     const client = createClient<Database>(x.target.API_URL, x.target.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: transport.fetch } })
     transport.readContext(item.classroomId, item.actorId)
-    const read = readContextualTestList({ supabase: client, actorId: item.actorId, classroomId: item.classroomId })
+    const read = readContextualTestList({ statistics: 'paged', supabase: client, actorId: item.actorId, classroomId: item.classroomId })
     if (item.status === 403) { await expect(read).rejects.toMatchObject({ statusCode: 403 }); expect(fetcher).toHaveBeenCalledOnce() }
     else {
       const body = await read; const expected = x.f.tests.filter(t => t.classroom_id === item.classroomId).sort((a, b) => b.position - a.position || Date.parse(b.created_at) - Date.parse(a.created_at))
@@ -239,7 +239,7 @@ describe('finite owner Test list transport', () => {
     const source: typeof fetch = async (resource, init) => { observed.push(String(resource)); return real(resource, init) }
     const transport = createTestOwnerListProofTransport(x.f, x.target, x.projectId, source, x.guard)
     const client = createClient<Database>(x.target.API_URL, x.target.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: transport.fetch } })
-    transport.readContext(x.f.classes[0].id, x.f.actors[0].id); await readContextualTestList({ supabase: client, actorId: x.f.actors[0].id, classroomId: x.f.classes[0].id })
+    transport.readContext(x.f.classes[0].id, x.f.actors[0].id); await readContextualTestList({ statistics: 'paged', supabase: client, actorId: x.f.actors[0].id, classroomId: x.f.classes[0].id })
     const urls = observed.map(u => new URL(u)); const attempt = urls.find(u => u.searchParams.get('select') === TEST_OWNER_LIST_PROJECTIONS.attempts)!
     for (const [key, value] of [['tests.classroom_id', `eq.${x.f.classes[1].id}`], ['teacher_id', `eq.${x.f.actors[1].id}`], ['tests.or', '(id.eq.substituted)'],
       ['tests.attempts.student_id', `eq.${x.f.actors[0].id}`], ['tests.attempts.participant.enrollment.classroom_id', `eq.${x.f.classes[1].id}`], ['tests.attempts.limit', '101']]) {
@@ -314,7 +314,7 @@ describe('finite owner Test list transport', () => {
     const x = fixture(); const requests: string[] = []; const real = sourceFetch(x.f)
     const transport = createTestOwnerListProofTransport(x.f, x.target, x.projectId, async (resource, init) => { requests.push(String(resource)); return real(resource, init) }, x.guard)
     const client = createClient<Database>(x.target.API_URL, x.target.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: transport.fetch } })
-    transport.readContext(x.f.classes[0].id, x.f.actors[0].id); await readContextualTestList({ supabase: client, actorId: x.f.actors[0].id, classroomId: x.f.classes[0].id })
+    transport.readContext(x.f.classes[0].id, x.f.actors[0].id); await readContextualTestList({ statistics: 'paged', supabase: client, actorId: x.f.actors[0].id, classroomId: x.f.classes[0].id })
     for (const [projection, key] of [[TEST_OWNER_LIST_PROJECTIONS.tests, 'tests.id'], [TEST_OWNER_LIST_PROJECTIONS.drafts, 'drafts.id'], [TEST_OWNER_LIST_PROJECTIONS.questions, 'tests.questions.id']]) {
       const url = new URL(requests.find(r => new URL(r).searchParams.get('select') === projection)!); url.searchParams.set(key, `gt.${x.f.actors[0].id}`)
       const guards = x.guard.mock.calls.length; await expect(transport.fetch(url.toString(), { headers: x.headers })).rejects.toThrow(); expect(x.guard.mock.calls.length).toBe(guards)

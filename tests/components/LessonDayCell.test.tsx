@@ -5,9 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { LessonDayCell } from '@/components/LessonDayCell'
 import { MarkdownPreferenceProvider } from '@/contexts/MarkdownPreferenceContext'
-import { createMockTest } from '../helpers/mocks'
 import { TooltipProvider } from '@/ui'
-import type { Announcement, Assignment, ClassworkMaterial, LessonPlan, TiptapContent } from '@/types'
+import type { Announcement, Assignment, CalendarTest, ClassworkMaterial, LessonPlan, TiptapContent } from '@/types'
 
 const content: TiptapContent = {
   type: 'doc',
@@ -120,7 +119,7 @@ describe('LessonDayCell', () => {
     { layout: 'grid' as const, isWeekend: false },
     { layout: 'grid' as const, isWeekend: true },
   ])('opens a named Test link without editing the lesson in $layout, weekend=$isWeekend', ({ layout, isWeekend }) => {
-    const test = createMockTest({ title: 'Ecosystems test', status: 'active', test_date: lessonPlan.date })
+    const test: CalendarTest = { id: 'test-1', title: 'Ecosystems test', status: 'active', test_date: lessonPlan.date }
     const onTestClick = vi.fn()
     const onContentChange = vi.fn()
     renderWithTooltip(<LessonDayCell date={lessonPlan.date} day={new Date(`${lessonPlan.date}T12:00:00`)}

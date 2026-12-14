@@ -10,7 +10,7 @@ import { useRightSidebar } from '@/components/layout'
 import { applyPendingLessonPlanChanges, lessonPlansToMarkdown, markdownToLessonPlans } from '@/lib/lesson-plan-markdown'
 import { useClassDaysContext } from '@/hooks/useClassDays'
 import { useMarkdownPreference } from '@/contexts/MarkdownPreferenceContext'
-import type { Classroom, LessonPlan, Assignment, Announcement, ClassworkMaterial, TestAssessment } from '@/types'
+import type { Classroom, LessonPlan, Assignment, Announcement, ClassworkMaterial, CalendarTest } from '@/types'
 import { readCookie, writeCookie } from '@/lib/cookies'
 import { CLASSROOM_ANNOUNCEMENTS_UPDATED_EVENT, CLASSWORK_MATERIALS_UPDATED_EVENT, TEACHER_TESTS_UPDATED_EVENT, TEACHER_ASSIGNMENTS_SELECTION_EVENT, TEACHER_ASSIGNMENTS_UPDATED_EVENT } from '@/lib/events'
 import { normalizeLessonPlanMarkdown } from '@/lib/lesson-plan-content'
@@ -140,7 +140,7 @@ export function TeacherLessonCalendarTab({
   const [lessonPlansClassroomId, setLessonPlansClassroomId] = useState(classroom.id)
   // Track last-seen markdown per date to suppress duplicate autosave emissions.
   const lastSeenContentRef = useRef<Map<string, string>>(new Map())
-  const [tests, setTests] = useState<TestAssessment[]>([])
+  const [tests, setTests] = useState<CalendarTest[]>([])
   const [materials, setMaterials] = useState<ClassworkMaterial[]>([])
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [materialsClassroomId, setMaterialsClassroomId] = useState(classroom.id)
@@ -539,9 +539,9 @@ export function TeacherLessonCalendarTab({
         },
       }))
       try {
-        const data = await fetchCachedJSON<{ tests?: TestAssessment[] }>(
-          `teacher-tests:${requestedClassroomId}`,
-          `/api/teacher/tests?classroom_id=${requestedClassroomId}`,
+        const data = await fetchCachedJSON<{ tests?: CalendarTest[] }>(
+          `teacher-calendar-tests:${requestedClassroomId}`,
+          `/api/teacher/tests?classroom_id=${requestedClassroomId}&calendar=1`,
           { errorMessage: 'Failed to load tests', ttlMs: 0 },
         )
         if (!isCurrentLoad()) return
@@ -564,7 +564,7 @@ export function TeacherLessonCalendarTab({
     const handleTestsUpdated = (event: Event) => {
       const detail = (event as CustomEvent<{ classroomId?: string }>).detail
       if (!detail?.classroomId || detail.classroomId === requestedClassroomId) {
-        invalidateCachedJSON(`teacher-tests:${requestedClassroomId}`)
+        invalidateCachedJSON(`teacher-calendar-tests:${requestedClassroomId}`)
         void loadTests()
       }
     }
@@ -1135,7 +1135,7 @@ export function TeacherLessonCalendarTab({
 
   const retryTests = useCallback(() => {
     retryingSourcesRef.current.add('tests')
-    invalidateCachedJSON(`teacher-tests:${classroom.id}`)
+    invalidateCachedJSON(`teacher-calendar-tests:${classroom.id}`)
     setTestsRefreshKey((key) => key + 1)
   }, [classroom.id])
 

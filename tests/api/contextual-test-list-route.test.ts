@@ -32,6 +32,14 @@ describe('owner Test list GET shared admission', () => {
     })
   })
   afterEach(() => vi.unstubAllEnvs())
+  it('opts into the calendar projection only for calendar reads', async () => {
+    admitted()
+    expect((await GET(request(classroomId + '&calendar=1'))).status).toBe(200)
+    expect(readContextualTestList).toHaveBeenCalledWith({ supabase: mocks, actorId, classroomId, calendarOnly: true })
+    expect((await GET(request(classroomId + '&calendar=invalid'))).status).toBe(400)
+    expect(readContextualTestList).toHaveBeenCalledTimes(1)
+    expect(requireRole).not.toHaveBeenCalled()
+  })
   it.each(['teacher', 'student'] as const)('uses current-owner reader for admitted global %s labels', async role => {
     admitted(); vi.mocked(requireAuth).mockResolvedValue({ id: actorId, role, email: 'owner@example.test' })
     expect((await GET(request())).status).toBe(200)
