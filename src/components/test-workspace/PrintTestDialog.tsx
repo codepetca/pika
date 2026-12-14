@@ -1,11 +1,47 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { Printer } from 'lucide-react'
 import { unzipSync } from 'fflate'
+import { printPaperPdf } from '@/lib/print-paper-pdf'
 import { Button, ContentDialog, FormField, Input } from '@/ui'
 
 type Props = { testId: string; title: string; initialCopies?: number; onClose: () => void }
 type Downloads = { questions: string; answers: string; form: string }
+
+function PdfActions({ label, url, filename, instructions }: {
+  label: string; url: string; filename: string; instructions: string
+}) {
+  const [opening, setOpening] = useState(false)
+  const [error, setError] = useState('')
+  const cancel = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => cancel.current?.(), [])
+
+  function print() {
+    setOpening(true)
+    setError('')
+    cancel.current = printPaperPdf(url, message => {
+      setOpening(false)
+      setError(message ?? '')
+    })
+  }
+
+  return (
+    <div className="space-y-1 border-t border-border pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <Button variant="secondary" size="sm" onClick={print} loading={opening}>
+          {!opening && <Printer className="h-4 w-4" aria-hidden="true" />}
+          Print {label}
+        </Button>
+        <a className="inline-flex min-h-11 items-center text-primary underline hover:text-primary-hover" href={url} download={filename}>
+          Download<span className="sr-only"> {label}</span>
+        </a>
+      </div>
+      <p className="text-text-muted">{instructions}</p>
+      {error && <p role="alert" className="text-danger">{error}</p>}
+    </div>
+  )
+}
 
 export function PrintTestDialog({ testId, title, initialCopies = 1, onClose }: Props) {
   const [copies, setCopies] = useState(String(initialCopies))
@@ -64,10 +100,14 @@ export function PrintTestDialog({ testId, title, initialCopies = 1, onClose }: P
   }
 
   const filename = title.trim().replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'test'
+  const prefix = downloads?.form ? `${filename}-${downloads.form}` : filename
+  const count = Number(copies)
   return (
     <ContentDialog isOpen onClose={onClose} title="Print test" subtitle={title} maxWidth="max-w-md" showFooterClose={false}>
       <div className="space-y-4">
-        <p className="text-sm text-text-muted">Print on Letter paper at actual size. Print one question booklet per student. Print the answer-sheet PDF once, single-sided. Each set has its own code. Text references are included in the question booklet.</p>
+        <p className="text-sm text-text-muted">Print on Letter paper at actual size. {downloads
+          ? 'Print the answer sheets single-sided.'
+          : 'Print one question booklet per student. Print the answer-sheet PDF once, single-sided. Each set has its own code. Text references are included in the question booklet.'}</p>
         <FormField label="Number of student booklets" error={copiesError || undefined}>
           <Input type="number" min={1} max={100} step={1} value={copies} disabled={busy}
             onChange={event => {
@@ -76,10 +116,17 @@ export function PrintTestDialog({ testId, title, initialCopies = 1, onClose }: P
             }} />
         </FormField>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        <Button onClick={generate} loading={busy} disabled={busy}>{busy ? 'Generating…' : 'Generate PDFs'}</Button>
-        {downloads && <div className="flex flex-col items-start gap-2 text-sm">
-          <a className="inline-flex min-h-11 items-center text-primary underline hover:text-primary-hover" href={downloads.questions} download={`${filename}${downloads.form ? `-${downloads.form}` : ''}-question-booklet.pdf`}>Download question booklet</a>
-          <a className="inline-flex min-h-11 items-center text-primary underline hover:text-primary-hover" href={downloads.answers} download={`${filename}${downloads.form ? `-${downloads.form}` : ''}-answer-sheets.pdf`}>Download answer sheets</a>
+        <Button onClick={generate} loading={busy} variant={downloads ? 'secondary' : 'primary'} size={downloads ? 'sm' : 'md'}>
+          {busy ? 'Generating…' : downloads ? 'Generate new PDFs' : 'Generate PDFs'}
+        </Button>
+        {downloads && <div className="space-y-3 text-sm">
+          <PdfActions key={downloads.questions} label="question booklet" url={downloads.questions}
+            filename={`${prefix}-question-booklet.pdf`}
+            instructions={count === 1 ? 'Print 1 copy.' : `Print ${count} copies, one per student.`} />
+          <PdfActions key={downloads.answers} label="answer sheets" url={downloads.answers}
+            filename={`${prefix}-answer-sheets.pdf`}
+            instructions={count === 1 ? 'Print 1 copy of the coded set.' : `Print 1 copy. It includes all ${count} coded sets.`} />
+          <p className="text-text-muted">Each PDF opens in a new tab. If needed, choose Print there.</p>
         </div>}
       </div>
     </ContentDialog>
