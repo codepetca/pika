@@ -210,6 +210,7 @@ function hashRestoreRequest(args: {
   classroomId: string
   targetSchemaMigration: string
   storageObjects: Array<Record<string, unknown>>
+  origins?: { source: string; destination: string }
 }): string {
   return createHash('sha256').update(canonicalJsonStringify({
     operation: 'classroom_archive_restore',
@@ -217,6 +218,7 @@ function hashRestoreRequest(args: {
     classroom_id: args.classroomId,
     target_schema_migration: args.targetSchemaMigration,
     storage_objects: args.storageObjects,
+    ...(args.origins && { origins: args.origins }),
   })).digest('hex')
 }
 
@@ -501,6 +503,8 @@ export async function restoreClassroomArchive(args: {
   classroomId: string
   databaseBudgetBytes: number
   supabaseUrl: string
+  /** Server-only, pinned independently of the bundle. All I/O uses supabase. */
+  sourceSupabaseUrl?: string
 }, actorVerification: 'legacy-role' | 'cold-actor-id' = 'legacy-role'): Promise<ClassroomArchiveRestoreResult> {
   const startedAt = Date.now()
   let operationStarted = false
@@ -584,6 +588,7 @@ export async function restoreClassroomArchive(args: {
       operationId: args.operationId,
       ...actorEvidence,
       supabaseUrl: args.supabaseUrl,
+      sourceSupabaseUrl: args.sourceSupabaseUrl,
     })
     const targetResources = await readDeployedClassroomArchiveResources(args.supabase)
     if (!targetResources.some((resource) => resource.table === 'gradebook_score_overrides')
@@ -673,6 +678,8 @@ export async function restoreClassroomArchive(args: {
         classroomId: args.classroomId,
         targetSchemaMigration: plan.targetSchemaMigration,
         storageObjects,
+        // Preserve existing same-server idempotency keys.
+        origins: plan.recoveryOrigins,
       }),
       p_target_schema_migration: plan.targetSchemaMigration,
       p_adapter_chain: plan.adapterChain,

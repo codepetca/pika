@@ -75,6 +75,7 @@ export type ClassroomArchiveRestorePlan = {
   classroomId: string
   teacherId: string
   sourceSchemaMigration: string
+  recoveryOrigins?: { source: string; destination: string }
   sourceContractVersion: 1 | 2
   restoreContractVersion: typeof CLASSROOM_ARCHIVE_V2_VERSION
   targetSchemaMigration: typeof CLASSROOM_ARCHIVE_V2_RESTORE_TARGET_MIGRATION
@@ -461,16 +462,17 @@ function rewriteClassroomArchiveAuthoringImageUrls(
 
 function rewriteManagedUrls(
   value: string,
-  supabaseOrigin: string,
+  sourceOrigin: string,
+  destinationOrigin: string,
   restoredPaths: Map<string, string>,
   restoredManagedIdsBySourceId: Map<string, string>,
 ): string {
   const rewritten = value.replace(managedUrlPattern, (candidate) => {
-    const parsed = parseManagedUrl(candidate, supabaseOrigin)
+    const parsed = parseManagedUrl(candidate, sourceOrigin)
     if (!parsed) return candidate
     const restoredPath = restoredPaths.get(`${parsed.bucket}\0${parsed.path}`)
     if (!restoredPath) return candidate
-    return `${supabaseOrigin}/storage/v1/object/public/${encodeURIComponent(parsed.bucket)}/${encodeStoragePath(restoredPath)}${parsed.suffix}`
+    return `${destinationOrigin}/storage/v1/object/public/${encodeURIComponent(parsed.bucket)}/${encodeStoragePath(restoredPath)}${parsed.suffix}`
   })
   return rewriteClassroomArchiveAuthoringImageUrls(rewritten, restoredManagedIdsBySourceId)
 }
@@ -481,13 +483,15 @@ function rewriteResourceValue(args: {
   key?: string
   inTestDocuments?: boolean
   preserveSourceIdentities: boolean
-  supabaseOrigin: string
+  sourceOrigin: string
+  destinationOrigin: string
   restoredPaths: Map<string, string>
   restoredManagedIds: Map<string, string>
+  submissionIds: ReadonlyMap<string, string>
   restoredManagedIdsBySourceId: Map<string, string>
 }): unknown {
   const {
-    value, table, key, inTestDocuments, supabaseOrigin, restoredPaths,
+    value, table, key, inTestDocuments, sourceOrigin, restoredPaths,
     restoredManagedIds, restoredManagedIdsBySourceId,
   } = args
   if (isImmutableRepoLightArchiveResource(table)) return value
@@ -501,7 +505,7 @@ function rewriteResourceValue(args: {
     if (table === 'tests' && inTestDocuments && key === 'snapshot_path') {
       return restoredPaths.get(`test-documents\0${value}`) || value
     }
-    return rewriteManagedUrls(value, supabaseOrigin, restoredPaths, restoredManagedIdsBySourceId)
+    return rewriteManagedUrls(value, sourceOrigin, args.destinationOrigin, restoredPaths, restoredManagedIdsBySourceId)
   }
   if (Array.isArray(value)) {
     return value.map((item) => rewriteResourceValue({
@@ -537,7 +541,7 @@ function rewriteResourceValue(args: {
   const embeddedIdentities = new Set<string>()
   for (const candidate of Object.values(value)) {
     if (typeof candidate !== 'string') continue
-    const parsed = parseManagedUrl(candidate, supabaseOrigin)
+    const parsed = parseManagedUrl(candidate, sourceOrigin)
     if (!parsed) continue
     const identity = restoredManagedIds.get(`${parsed.bucket}\0${parsed.path}`)
     if (identity) embeddedIdentities.add(identity)
@@ -547,11 +551,39 @@ function rewriteResourceValue(args: {
   if (rawPath) {
     rewritten.storage_path = restoredPaths.get(rawPath) || value.storage_path
   }
+  // A raw key can pass inventory discovery even when src points at a
+  // different project or object. Reject that split before reserving files.
+  if (explicitStorageBucket === 'submission-images' && rawPath && typeof value.src === 'string'
+    && /^https?:/i.test(value.src) && value.src.includes('/storage/v1/object/')) {
+    const parsed = parseManagedUrl(value.src, sourceOrigin)
+    if (!parsed || parsed.bucket !== explicitStorageBucket || parsed.path !== value.storage_path) {
+      throw new Error('Archive submission image URL does not match its source')
+    }
+  }
+  // Newer uploads persist the authenticated route. A history patch may
+  // contain only the URL, so resolve it by the verified submission ID.
+  if (typeof value.src === 'string' && value.src.startsWith('/api/storage/submission-images?')) {
+    const params = new URLSearchParams(value.src.slice(value.src.indexOf('?') + 1))
+    const objectId = params.get('object_id')
+    const path = params.get('path')
+    const validId = objectId && uuidSchema.safeParse(objectId).success
+    const mapped = validId ? args.submissionIds.get(objectId.toLowerCase()) : undefined
+    if ((validId && !mapped)
+      || (directIdentity && mapped && directIdentity !== mapped)
+      || (path && rawPath && path !== value.storage_path)) {
+      throw new Error('Archive protected submission image does not match its source')
+    }
+    const imageId = mapped ?? (explicitStorageBucket === 'submission-images' ? directIdentity : undefined)
+    if (imageId && !args.preserveSourceIdentities) {
+      rewritten.src = `/api/storage/submission-images?object_id=${imageId}`
+      embeddedIdentities.add(imageId)
+    }
+  }
   if (directIdentity) embeddedIdentities.add(directIdentity)
   if (embeddedIdentities.size === 1) {
     const [identity] = embeddedIdentities
-    if (args.preserveSourceIdentities && value.managed_object_id != null
-      && value.managed_object_id !== identity) {
+    if ((args.preserveSourceIdentities || sourceOrigin !== args.destinationOrigin)
+      && value.managed_object_id != null && rewritten.managed_object_id !== identity) {
       throw new Error('Archive managed identity does not match its source path')
     }
     rewritten.managed_object_id = identity
@@ -579,6 +611,8 @@ type BuildClassroomArchiveRestorePlanArgs = {
   artifactChecksumVerified: boolean
   operationId: string
   supabaseUrl: string
+  /** Trusted recovery metadata, never inferred from archived content. */
+  sourceSupabaseUrl?: string
 } & (
   | { currentActors: CurrentActor[]; coldActorIds?: ReadonlySet<string> }
   | { coldActorIds: ReadonlySet<string>; currentActors?: never }
@@ -599,7 +633,13 @@ function buildClassroomArchiveRestorePlanForVersion(
       `Classroom archive version ${manifest.version} is verified but not enabled for restore`,
     )
   }
-  const origin = new URL(args.supabaseUrl).origin
+  const destinationOrigin = new URL(args.supabaseUrl).origin
+  const source = new URL(args.sourceSupabaseUrl ?? args.supabaseUrl)
+  if (!['https:', 'http:'].includes(source.protocol) || source.username || source.password
+    || source.pathname !== '/' || source.search || source.hash) {
+    throw new Error('Invalid classroom archive source origin')
+  }
+  const origin = source.origin
   const decoded = decodeClassroomArchiveData(args.verified)
   const targetSchemaMigration = CLASSROOM_ARCHIVE_V2_RESTORE_TARGET_MIGRATION
   const adapters = resolveAdapterChain(
@@ -641,7 +681,7 @@ function buildClassroomArchiveRestorePlanForVersion(
     })
   }
 
-  const referencedStorage = discoverClassroomStorageReferences(decoded.resources, args.supabaseUrl)
+  const referencedStorage = discoverClassroomStorageReferences(decoded.resources, origin)
     .map((reference) => `${reference.bucket}\0${reference.path}`)
     .sort()
   const classOwnedImagePaths = manifest.storage_objects
@@ -673,7 +713,7 @@ function buildClassroomArchiveRestorePlanForVersion(
     CLASSROOM_ARCHIVE_V2_RESOURCES,
   )
   const retainedStorageReferences = new Set(
-    discoverClassroomStorageReferences(retainedSourceResources, args.supabaseUrl)
+    discoverClassroomStorageReferences(retainedSourceResources, origin)
       .map((reference) => `${reference.bucket}\0${reference.path}`),
   )
   const storageObjects = manifest.storage_objects
@@ -758,13 +798,19 @@ function buildClassroomArchiveRestorePlanForVersion(
   const restoredPaths = new Map<string, string>()
   const restoredManagedIds = new Map<string, string>()
   const restoredManagedIdsBySourceId = new Map<string, string>()
+  const submissionIds = new Map<string, string>()
   for (const object of storageObjects) {
     const key = `${object.bucket}\0${object.sourcePath}`
     if (!rehearsal) restoredPaths.set(key, object.restorePath)
     const id = rehearsal ? object.sourceManagedObjectId : object.managedObjectId
     if (!id) continue
     restoredManagedIds.set(key, id)
-    if (object.sourceManagedObjectId) restoredManagedIdsBySourceId.set(object.sourceManagedObjectId.toLowerCase(), id)
+    if (object.sourceManagedObjectId) {
+      const sourceId = object.sourceManagedObjectId.toLowerCase()
+      if (restoredManagedIdsBySourceId.has(sourceId)) throw new Error('Duplicate archived managed owner')
+      restoredManagedIdsBySourceId.set(sourceId, id)
+      if (object.purpose === 'student_inline_image') submissionIds.set(sourceId, id)
+    }
   }
   const rewrittenResources = Object.fromEntries(
     Object.entries(retainedSourceResources).map(([table, rows]) => [
@@ -773,10 +819,12 @@ function buildClassroomArchiveRestorePlanForVersion(
         const projected = rewriteResourceValue({
           value: row,
           table,
-          supabaseOrigin: origin,
+          sourceOrigin: origin,
+          destinationOrigin,
           restoredPaths,
           restoredManagedIds,
           restoredManagedIdsBySourceId,
+          submissionIds,
           preserveSourceIdentities: rehearsal,
         }) as JsonObject
         // Artifacts archived before managed ownership lack this relational column.
@@ -869,6 +917,7 @@ function buildClassroomArchiveRestorePlanForVersion(
     classroomId: manifest.classroom_id,
     teacherId: manifest.teacher_id,
     sourceSchemaMigration: manifest.source.schema_migration,
+    ...(origin !== destinationOrigin && { recoveryOrigins: { source: origin, destination: destinationOrigin } }),
     sourceContractVersion: manifest.version,
     adapterChain,
     sourceResourceCounts,

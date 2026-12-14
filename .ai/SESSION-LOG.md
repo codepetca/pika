@@ -170,6 +170,10 @@ Branch `codex/paper-printed-version`. Migration 352 reads the issued questions a
 
 Branch `codex/trace-paper-handwriting`, runtime-platform. In a production build the booklet import trace carried Sharp and its native dependencies, while the writing trace omitted them. An isolated synthetic PNG crop from only the traced files worked for import and failed to load Sharp for writing. Include the existing platform-specific files on the writing route too. Regression coverage checks both routes. No change to marking criteria, scan boundaries, provider input or database schema.
 
+## 2026-12-14 — Recover private submission images across servers
+
+PR #1907 uses migration 354 after main’s session admission migration. Compaction rehearses with locked source owners. Restore binds private images to verified document students and rekeys current and historical images for an independently pinned destination. The synthetic two-server drill with the source offline covers 118 images, 239 references, history reconstruction, access decisions and replay. Risk profiles are workspace-state and runtime-platform. Retain the Supabase copy pending verified offsite recovery.
+
 ## 2026-12-14 — Distinguish copied writing guides and code examples
 
 Branch `codex/paper-reading-recovery`. Paper handwriting review checks dark rule endpoints without widening the issued crop or relaxing QR, alignment or horizontal cuts. Rephrase two teacher code examples before sanitization and version only affected drafts. Synthetic regressions cover boundary ink, privacy, provider payloads and draft reuse. No change to student text, online grading, import, Return or schema.
@@ -181,4 +185,3 @@ Migration 353 and eleven eligible readers use one fresh lookup, retaining separa
 ## 2026-12-14 — Recover missing page codes during handwriting review
 
 Branch `codex/paper-scan-registration`. Retry a missing compact QR against the already selected writing page using shifted full-page decoder origins, then validate the original raster. Require clean margins and stronger evidence for uneven high-resolution writing rules at expected baselines. Recheck for contrary codes before manual import. Regression coverage includes faint duplicates, conflicting codes, unchanged crop coordinates, missing stroke segments and pencil marks. No schema, dependency, grade-write, intake or student-view changes.
-Cold compaction stages source storage keys and managed identities for its rollback rehearsal. Migration 339 allows only locked, previously ready source owners queued by the simulated host deletion to be checked again during reinsert. Durable restore still allocates new objects. The compaction unit fixture covers current and historical images, legacy URL-only nodes, and conflicting identities. Risk profile workspace-state. The 118-image drill exposed an additional restore error: the teacher had replaced the document student as the managed creator. Restore now proves the unique student/document binding from verified current and history rows before reserving an inline image. Other purposes retain the restoring teacher. Targeted compaction and restore tests passed (73).

@@ -256,6 +256,26 @@ maximum configurable timeout for Supabase client/API queries and does not widen 
 ordinary user-query timeouts. A timeout rolls back the transition and remains retryable under the
 same operation id.
 
+### Restoring private images on a different server
+
+The server-only restore coordinator accepts an optional `sourceSupabaseUrl` from
+trusted recovery metadata. Pin this origin independently of the archive. Omit it
+for same-server restores. Keep `supabaseUrl` and the client bound to the destination.
+Never pass a source credential or a browser-supplied origin. The source origin is
+used only to recognize verified Storage references. Staged documents, snapshots
+and patches use destination paths and new managed identities. Protected image
+routes use the restored object ID. Cross-server requests bind both origins in
+the begin-operation digest.
+
+A bundle alone cannot start a restore on an empty database. The target needs
+compatible migrations, reconciled users, a verified archive and its export
+operation, managed ownership, a matching cold tombstone and the cold actor ledger.
+For an isolated test, transfer only synthetic metadata and the verified bundle,
+disconnect the source and verify the target starts without hot rows or original
+images. Compare restored bytes, ownership, references and access decisions.
+Keep the archive through same-key replay. This procedure adds no hosted import
+endpoint or permission to move real records.
+
 ### Named Production Round-Trip Canary
 
 `pnpm canary:classroom-archive-production` is the only supported operator runner for the first named
