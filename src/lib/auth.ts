@@ -10,6 +10,9 @@ import {
 } from '@/lib/auth-session-policy'
 import { recordPalAuthenticatedSession } from '@/lib/server/pal-signals'
 import { isWorkOSMagicAuthPilotEnabled } from '@/lib/server/workos-pilot'
+import { ApiError } from '@/lib/api-error'
+import { rememberSessionAdmission } from '@/lib/server/classroom-admission-registry'
+import { readSessionAdmission, sessionAdmissionManifest } from '@/lib/server/session-admission'
 import { getServiceRoleClient } from '@/lib/supabase'
 
 const AUTH_SESSION_TOKEN_BYTES = 32
@@ -164,14 +167,18 @@ export async function destroySession() {
  * Gets the current user from session (or null if not authenticated)
  */
 export async function getCurrentUser(
-  options: { throwOnSessionLookupError?: boolean } = {},
+  options: { throwOnSessionLookupError?: boolean; lookupSignal?: AbortSignal } = {},
 ): Promise<AuthenticatedUser | null> {
   const session = await getSession()
   if (session.auth?.version !== AUTH_SESSION_VERSION || !session.auth.token) {
     return null
   }
 
-  const supabase = getServiceRoleClient()
+  const supabase = options.lookupSignal
+    ? getServiceRoleClient({ fetch: (request, init) => fetch(request, {
+      ...init, cache: 'no-store', signal: options.lookupSignal,
+    }) })
+    : getServiceRoleClient()
   const { data: resolvedSession, error, status } = await supabase
     .from('auth_sessions')
     .select(`
@@ -200,6 +207,22 @@ export async function getCurrentUser(
   }
   if (!resolvedSession) return null
 
+  return validateSessionUser(resolvedSession)
+}
+
+async function validateSessionUser(resolvedSession: {
+  user_id: string
+  auth_source: string
+  workos_user_id: string | null
+  credential_version: number
+  users: {
+    id: string
+    email: string
+    role: string
+    workos_user_id: string | null
+    auth_credential_version: number
+  }
+}): Promise<AuthenticatedUser | null> {
   const currentUser = resolvedSession.users
   if (
     currentUser.id !== resolvedSession.user_id
@@ -254,10 +277,50 @@ export async function getCurrentUser(
   return pikaEmail === workOSEmail ? pikaUser : null
 }
 
+// Classify a failed combined read without granting access. Bound the entire
+// probe, including provider verification, and cancel the database request.
+async function denyAfterFailedLookup(): Promise<never> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 1_500)
+  try {
+    const user = await Promise.race([
+      getCurrentUser({ throwOnSessionLookupError: true, lookupSignal: controller.signal }),
+      new Promise<never>((_, reject) => {
+        controller.signal.addEventListener('abort', () => reject(new SessionLookupError()), { once: true })
+      }),
+    ])
+    if (!user) throw new AuthenticationError('Not authenticated')
+  } catch (error) {
+    if (!(error instanceof SessionLookupError)) throw error
+  } finally {
+    clearTimeout(timer)
+  }
+  throw new ApiError(503, 'Session lookup unavailable')
+}
+
 /**
  * Requires authentication - throws AuthenticationError if not authenticated
  */
-export async function requireAuth(): Promise<AuthenticatedUser> {
+export async function requireAuth(
+  options: { classroomAdmission?: boolean } = {},
+): Promise<AuthenticatedUser> {
+  const manifest = options.classroomAdmission && sessionAdmissionManifest()
+  if (manifest) {
+    const { auth } = await getSession()
+    if (auth?.version !== AUTH_SESSION_VERSION || !auth.token) {
+      throw new AuthenticationError('Not authenticated')
+    }
+    const result = await readSessionAdmission(hashSessionToken(auth.token))
+    if (result.kind === 'found') {
+      const user = await validateSessionUser(result.session)
+      if (!user) throw new AuthenticationError('Not authenticated')
+      await rememberSessionAdmission(result.admission, user.id, manifest)
+      return user
+    }
+    if (result.kind === 'invalid') throw new AuthenticationError('Not authenticated')
+    if (result.kind === 'failure') return denyAfterFailedLookup()
+    // Only an absent migration may retry through the complete original path.
+  }
   const user = await getCurrentUser()
 
   if (!user) {

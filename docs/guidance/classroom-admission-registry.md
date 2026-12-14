@@ -37,6 +37,34 @@ the same registry decision. Its old 100-ID list is retained as bootstrap/recover
 evidence, rather than another active authority. In version 1 its existing list
 and intersection behavior are unchanged. Independent page/pair flags are unchanged.
 
+## Combined session and admission reads
+
+Migration 353 adds a service-role-only, security-invoker function,
+`read_session_admission_v1`. Selected classroom API readers opt in when
+they already need authentication and registry admission. Each invocation
+resolves the cookie's token hash against a live session and its account.
+The database derives the actor and uses the existing version 2 registry
+reader. The compact response carries separate session, user and admission
+evidence. Keep both ID and credential-version comparisons, provider checks,
+and the registry actor and manifest checks. Only the validated registry
+decision enters the API invocation's existing cache. Admission alone grants
+no classroom permission. Attendance still uses the bootstrap member bit.
+
+Apply 353 before enabling the new code. If PostgREST explicitly reports this
+function missing, run the existing session and registry reads. Other failed
+calls can recheck authentication for up to 1.5 seconds. Only a confirmed
+invalid or absent session yields 401. An inconclusive check yields 503.
+The probe cannot authorize the request. Schema or manifest mismatches fail
+closed. The client never caches the combined response. Outside an API
+request context, for legacy selectors and for session-only callers, the
+existing reads continue unchanged.
+
+To roll back, set `PIKA_SEPARATE_SESSION_READS=1` in the application runtime
+or restore the prior application version. Leave the additive function installed.
+Verify a fresh session lookup and a separate registry lookup on the next
+eligible request. No changes to the registry, session data, or database
+logging settings are required.
+
 ## Database contract and offline manifest tooling
 
 Candidate migration `294_classroom_experience_admission_registry.sql` creates

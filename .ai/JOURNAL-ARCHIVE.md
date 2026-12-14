@@ -54944,3 +54944,8 @@ Sign-in, signup, and resend share a rolling limit of ten code requests per email
 ## 2026-12-01 — Diagnose attendance refresh failures
 
 The teacher attendance-hours read classifies failed HTTP requests, transport errors, malformed JSON, and invalid policy responses. The next successful authorized read in the same tab sends one short-lived, allowlisted diagnostic to Vercel. No new requests or data writes are needed for Pika. Compare its observed timestamp with Bara Display’s connection recovery and QR-open observations. Risk profile runtime-platform.
+
+<!-- pika-session-log-archive-batch:e7b01c684cc41254af82468fb4a395ad3b0f02214e3db0b8f39f343557d79c80 -->
+## 2026-12-01 — Student Today Materials prefetch pilot
+
+The student classroom page reads the default-off server setting `PIKA_DEFER_TODAY_MATERIALS`. Its exact value `true` defers the idle Materials read on Today until navigation intent or demand. The existing Classwork and Calendar owners, 20-second cache, and update invalidation still serve the read. The development fixture can exercise treatment with `deferTodayMaterials=true`. Four synthetic cache traces cover Today control and treatment, a non-Today entry, and leaving Today before the idle callback fires. In one local Playwright pair per input with 180 ms of injected Materials delay, Today starts fell from one to zero and both profiles made one request after opening Classwork. Content appeared in 35/205 ms on desktop and 52/215 ms on emulated touch (control/treatment). Keep the pilot off pending five comparable teaching days of consumption and content-ready latency evidence. Risk profile runtime-platform.

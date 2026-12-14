@@ -118,6 +118,7 @@ docker exec "$DB_CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=
           end loop;
 
           foreach v_function in array array[
+            'public.read_session_admission_v1(text,timestamptz)',
             'public.issue_auth_session(uuid,bigint,text,text,text,timestamptz,text)',
             'public.consume_auth_global_rate_limit(text,integer,integer)',
             'public.consume_auth_rate_limit(text,text,integer,integer)',
@@ -136,6 +137,9 @@ docker exec "$DB_CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=
           end loop;
         end loop;
 
+        if not has_function_privilege('service_role', 'public.read_session_admission_v1(text,timestamptz)', 'execute') then
+          raise exception 'service role cannot execute the session admission lookup';
+        end if;
         if not has_table_privilege('service_role', 'public.auth_sessions', 'select')
           or not has_table_privilege('service_role', 'public.auth_sessions', 'delete') then
           raise exception 'service role lacks required auth session privileges';

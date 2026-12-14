@@ -30,7 +30,7 @@ const unavailable = () => new ApiError(503, 'Unable to verify classroom roster')
 /** Authentication precedes parsing present admission and all request parameters. */
 export async function authorizeSharedClassroomRosterReadActor(): Promise<{ mode: 'existing' } | { mode: 'shared'; user: AuthenticatedUser }> {
   if (!isClassroomExperienceAdmissionConfigured()) return { mode: 'existing' }
-  const user = await requireAuth()
+  const user = await requireAuth({ classroomAdmission: true })
   if ((await resolveClassroomExperienceAdmission(user)).status !== 'admitted') return { mode: 'existing' }
   return { mode: 'shared', user }
 }
