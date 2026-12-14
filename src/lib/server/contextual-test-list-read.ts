@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
 import { requireAuth } from '@/lib/auth'
@@ -13,13 +14,19 @@ import {
   TEST_LIST_STATEMENT_LIMIT, TEST_LIST_DEADLINE_MS, TEST_LIST_DTO_BYTES, TEST_LIST_TOTAL_BYTES,
   contextualTestListIdentitySchema, contextualTestListClassroomSchema, contextualTestListRootSchema, contextualTestListEnvelopeSchema,
   contextualTestListTestSchema, contextualTestListQuestionSchema, contextualTestListAttemptSchema, contextualTestListResponseSchema,
-  contextualTestListAvailabilitySchema, contextualTestListDraftSchema,
+  contextualTestListAvailabilitySchema, contextualTestListDraftSchema, contextualTestListCalendarSchema,
+  testListOwnerSummaryEnvelopeSchema, missingTestListOwnerSummarySchema,
 } from '@/lib/validations/contextual-test-list-read'
 import type { AuthenticatedUser } from '@/types'
 import type { Database } from '@/types/database.generated'
 
 type Client = ReturnType<typeof getServiceRoleClient>
 type Test = z.infer<typeof contextualTestListTestSchema>
+type CalendarTest = z.infer<typeof contextualTestListCalendarSchema>
+type CalendarResult = { tests: Pick<CalendarTest, 'id' | 'title' | 'test_date' | 'status'>[] }
+type Stats = { total_students: number; responded: number; submitted: number; open_access: number; closed_access: number; questions_count: number }
+type ListResult = { tests: (Omit<Test, 'documents'> & { assessment_type: 'test'; documents: ReturnType<typeof normalizeTestDocuments>; stats: Stats })[] }
+type ListInput = { supabase: Client; actorId: string; classroomId: string; calendarOnly?: boolean; statistics?: 'paged' }
 type Root = z.infer<typeof contextualTestListRootSchema>
 type ChildKind = 'questions' | 'attempts' | 'responses' | 'availability'
 const unavailable = () => new ApiError(503, 'Unable to verify classroom tests')
@@ -41,7 +48,10 @@ export async function authorizeSharedTestListReadActor(): Promise<{ mode: 'exist
 }
 
 /** Each statement proves current owner authority; the read does not promise a transaction snapshot. */
-export async function readContextualTestList(input: { supabase: Client; actorId: string; classroomId: string }) {
+export function readContextualTestList(input: ListInput & { calendarOnly: true }): Promise<CalendarResult>
+export function readContextualTestList(input: ListInput & { calendarOnly?: false }): Promise<ListResult>
+export function readContextualTestList(input: ListInput): Promise<ListResult | CalendarResult>
+export async function readContextualTestList(input: ListInput): Promise<ListResult | CalendarResult> {
   const identity = contextualTestListIdentitySchema.safeParse({ actorId: input.actorId, classroomId: input.classroomId })
   if (!identity.success) throw new ApiError(400, 'Invalid test list query')
   const { actorId, classroomId } = identity.data
@@ -49,7 +59,10 @@ export async function readContextualTestList(input: { supabase: Client; actorId:
   const timer = setTimeout(() => controller.abort(), TEST_LIST_DEADLINE_MS)
   let statements = 0; let bytes = 0; let aggregate = 0
   function checkDeadline() { if (controller.signal.aborted || Date.now() >= deadline) throw unavailable() }
-  function collect() { if (++aggregate > TEST_LIST_AGGREGATE_LIMIT) throw unavailable() }
+  function collect(rows = 1) {
+    aggregate += rows
+    if (aggregate > TEST_LIST_AGGREGATE_LIMIT) throw unavailable()
+  }
   async function execute(query: PromiseLike<unknown>) {
     checkDeadline()
     if (++statements > TEST_LIST_STATEMENT_LIMIT) throw unavailable()
@@ -83,20 +96,21 @@ export async function readContextualTestList(input: { supabase: Client; actorId:
       if (row.id !== classroomId || row.teacher_id !== actorId || !sameKeys(row, ['id', 'teacher_id', 'archived_at', ...selected])) throw unavailable()
       return row
     }
-    const tests: Test[] = []; const testSeen = new Set<string>(); let testCursor: string | undefined
-    for (;;) {
-      let query = queryFor(`${testRelation}(${testFields})`).eq('tests.classroom_id', classroomId)
-      if (testCursor) query = query.gt('tests.id', testCursor)
-      const root = await decode(query.order('id', { ascending: true, referencedTable: 'tests' }).limit(TEST_LIST_PAGE_SIZE, { referencedTable: 'tests' }).maybeSingle(), ['tests'])
-      if (!root.tests) throw unavailable()
-      if (!root.tests.length) break
-      for (const raw of root.tests) {
-        const parsed = contextualTestListTestSchema.safeParse(raw)
-        if (!parsed.success) throw unavailable()
-        const row = parsed.data
-        if (row.classroom_id !== classroomId || testSeen.has(row.id) || (testCursor && row.id <= testCursor) || tests.length >= TEST_LIST_COLLECTION_LIMIT) throw unavailable()
-        // Generated persisted contract and feature validator stay separate defenses.
-        tests.push(row satisfies Database['public']['Tables']['tests']['Row']); testSeen.add(row.id); testCursor = row.id; collect()
+    async function discover<T extends CalendarTest>(fields: string, schema: z.ZodType<T>) {
+      const tests: T[] = []; const testSeen = new Set<string>(); let testCursor: string | undefined
+      for (;;) {
+        let query = queryFor(`${testRelation}(${fields})`).eq('tests.classroom_id', classroomId)
+        if (testCursor) query = query.gt('tests.id', testCursor)
+        const root = await decode(query.order('id', { ascending: true, referencedTable: 'tests' }).limit(TEST_LIST_PAGE_SIZE, { referencedTable: 'tests' }).maybeSingle(), ['tests'])
+        if (!root.tests) throw unavailable()
+        if (!root.tests.length) return tests
+        for (const raw of root.tests) {
+          const parsed = schema.safeParse(raw)
+          if (!parsed.success) throw unavailable()
+          const row = parsed.data
+          if (row.classroom_id !== classroomId || testSeen.has(row.id) || (testCursor && row.id <= testCursor) || tests.length >= TEST_LIST_COLLECTION_LIMIT) throw unavailable()
+          tests.push(row); testSeen.add(row.id); testCursor = row.id; collect()
+        }
       }
     }
     async function roster() {
@@ -113,15 +127,14 @@ export async function readContextualTestList(input: { supabase: Client; actorId:
         }
       }
     }
-    const students = await roster()
-    function batchQuery(batch: Test[], extra = '', sibling = '') {
+    function batchQuery(batch: CalendarTest[], extra = '', sibling = '') {
       return queryFor(`${testRelation}!inner(${controlFields}${extra ? `,${extra}` : ''})${sibling ? `,${sibling}` : ''}`)
         .eq('tests.classroom_id', classroomId)
         .in('tests.id', batch.map(t => t.id))
         .or(batch.map(t => `and(id.eq.${t.id},status.eq.${t.status},updated_at.eq.${t.updated_at})`).join(','), { referencedTable: 'tests' })
         .order('id', { ascending: true, referencedTable: 'tests' }).limit(TEST_LIST_BATCH_SIZE, { referencedTable: 'tests' })
     }
-    function checkParents(root: Root, batch: Test[], kind?: ChildKind) {
+    function checkParents(root: Root, batch: CalendarTest[], kind?: ChildKind) {
       if (!root.tests || root.tests.length !== batch.length) throw unavailable()
       const expected = new Map(batch.map(t => [t.id, t])); const seen = new Set<string>()
       for (const parent of root.tests) {
@@ -174,7 +187,7 @@ export async function readContextualTestList(input: { supabase: Client; actorId:
         cursor = next
       }
     }
-    async function drafts(batch: Test[]) {
+    async function drafts(batch: CalendarTest[]) {
       const output = new Map<string, z.infer<typeof contextualTestListDraftSchema>>(); const seen = new Set<string>(); let cursor: string | undefined
       for (;;) {
         let query = batchQuery(batch, '', draftRelation).eq('drafts.assessment_type', 'test').eq('drafts.classroom_id', classroomId).in('drafts.assessment_id', batch.map(t => t.id))
@@ -189,14 +202,48 @@ export async function readContextualTestList(input: { supabase: Client; actorId:
         }
       }
     }
-    const result = []
-    for (let index = 0; index < tests.length; index += TEST_LIST_BATCH_SIZE) {
-      const batch = tests.slice(index, index + TEST_LIST_BATCH_SIZE)
+    function overlayFor(test: CalendarTest, overlays: Awaited<ReturnType<typeof drafts>>) {
+      const draft = overlays.get(test.id)
+      if (!draft || test.status !== 'draft') return
+      const parsed = validateTestDraftContent(draft.content, { allowEmptyQuestionText: true })
+      return parsed.valid ? parsed.value : undefined
+    }
+    async function verifyParents(tests: CalendarTest[]) {
+      if (!tests.length) await decode(queryFor().maybeSingle(), [])
+      for (let index = 0; index < tests.length; index += TEST_LIST_BATCH_SIZE) {
+        const batch = tests.slice(index, index + TEST_LIST_BATCH_SIZE)
+        checkParents(await decode(batchQuery(batch).maybeSingle(), ['tests']), batch)
+      }
+    }
+    function compare(a: CalendarTest, b: CalendarTest) {
+      return b.position - a.position || Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id)
+    }
+    function finish<T extends ListResult | CalendarResult>(response: T) {
+      if (!boundedAssignmentListJson(response, TEST_LIST_DTO_BYTES)) throw unavailable()
+      checkDeadline()
+      return response
+    }
+    if (input.calendarOnly) {
+      const tests = await discover(`${controlFields},title,test_date,position,created_at`, contextualTestListCalendarSchema)
+      for (let index = 0; index < tests.length; index += TEST_LIST_BATCH_SIZE) {
+        const batch = tests.slice(index, index + TEST_LIST_BATCH_SIZE).filter(t => t.status === 'draft')
+        if (!batch.length) continue
+        const overlays = await drafts(batch)
+        for (const test of batch) test.title = overlayFor(test, overlays)?.title ?? test.title
+      }
+      await verifyParents(tests)
+      return finish({ tests: tests.sort(compare).map(({ id, title, test_date, status }) => ({ id, title, test_date, status })) })
+    }
+
+    const tests = await discover(testFields, contextualTestListTestSchema) satisfies Database['public']['Tables']['tests']['Row'][]
+    const students = await roster()
+    const rosterHash = createHash('sha256').update([...students].sort().join(',')).digest('hex')
+    async function pagedStats(batch: Test[]) {
       const questions = await collection(batch, 'questions', 'id,test_id', contextualTestListQuestionSchema, 'test_questions')
       const attempts = await collection(batch, 'attempts', `id,test_id,student_id,is_submitted,${participantFields('test_attempts')}`, contextualTestListAttemptSchema, 'test_attempts')
       const responses = await collection(batch, 'responses', `id,test_id,student_id,selected_option,response_text,${participantFields('test_responses')}`, contextualTestListResponseSchema, 'test_responses')
       const availability = await collection(batch, 'availability', `id,test_id,student_id,state,${participantFields('test_student_availability')}`, contextualTestListAvailabilitySchema, 'test_student_availability')
-      const overlays = await drafts(batch)
+      const stats: Stats[] = []
       for (const test of batch) {
         const responded = new Set<string>(); const submitted = new Set<string>(); const states = new Map<string, 'open' | 'closed'>()
         for (const attempt of attempts.get(test.id) ?? []) if (attempt.is_submitted) { submitted.add(attempt.student_id); responded.add(attempt.student_id) }
@@ -207,26 +254,58 @@ export async function readContextualTestList(input: { supabase: Client; actorId:
         }
         let open = 0
         for (const studentId of students) if (getEffectiveStudentTestAccess({ testStatus: test.status, accessState: states.get(studentId) ?? null }).effective_access === 'open') open++
-        const draft = overlays.get(test.id)
-        const parsed = draft && test.status === 'draft' ? validateTestDraftContent(draft.content, { allowEmptyQuestionText: true }) : undefined
-        const overlay = parsed?.valid ? parsed.value : undefined
+        stats.push({ total_students: students.size, responded: responded.size, submitted: submitted.size,
+          open_access: open, closed_access: students.size - open, questions_count: questions.get(test.id)?.length ?? 0 })
+      }
+      return stats
+    }
+    // Remove the paged compatibility path after migration 351 reaches every
+    // environment. The pinned historical SDK rehearsal explicitly uses paging.
+    let paged = input.statistics === 'paged'
+    async function batchStats(batch: Test[], first: boolean): Promise<Stats[]> {
+      if (paged) return pagedStats(batch)
+      const response = await execute(input.supabase.rpc('get_test_list_summary_for_owner_v1', {
+        p_actor_id: actorId, p_classroom_id: classroomId, p_test_ids: batch.map(t => t.id),
+      }).abortSignal(controller.signal))
+      if (first && missingTestListOwnerSummarySchema.safeParse(response).success) {
+        paged = true
+        return pagedStats(batch)
+      }
+      const parsed = testListOwnerSummaryEnvelopeSchema.safeParse(response)
+      if (!parsed.success) throw unavailable()
+      const row = parsed.data.data
+      if (row === null) throw new ApiError(403, 'Forbidden')
+      if (row.classroom_id !== classroomId || row.teacher_id !== actorId || row.tests.length !== batch.length
+        || row.total_students !== students.size || row.roster_hash !== rosterHash) throw unavailable()
+      return row.tests.map((summary, index) => {
+        const test = batch[index]
+        const { questions_count, attempt_count, response_count, availability_count, responded, submitted, open_access } = summary
+        if (summary.id !== test.id || summary.status !== test.status || summary.updated_at !== test.updated_at
+          || attempt_count > students.size || availability_count > students.size || submitted > attempt_count
+          || responded < submitted || responded > students.size || responded > submitted + response_count
+          || open_access > students.size || (test.status === 'draft' && open_access !== 0)
+          || (test.status === 'active' && students.size - open_access > availability_count)
+          || (test.status === 'closed' && open_access > availability_count)) throw unavailable()
+        collect(questions_count + attempt_count + response_count + availability_count)
+        return { total_students: students.size, responded, submitted, open_access, closed_access: students.size - open_access, questions_count }
+      })
+    }
+    const result: ListResult['tests'] = []
+    for (let index = 0; index < tests.length; index += TEST_LIST_BATCH_SIZE) {
+      const batch = tests.slice(index, index + TEST_LIST_BATCH_SIZE)
+      const stats = await batchStats(batch, index === 0)
+      const overlays = await drafts(batch)
+      for (const [i, test] of batch.entries()) {
+        const overlay = overlayFor(test, overlays)
         result.push({ ...test, title: overlay?.title ?? test.title, show_results: overlay?.show_results ?? test.show_results,
-          assessment_type: 'test' as const, documents: normalizeTestDocuments(test.documents),
-          stats: { total_students: students.size, responded: responded.size, submitted: submitted.size, open_access: open, closed_access: students.size - open, questions_count: overlay?.questions.length ?? questions.get(test.id)?.length ?? 0 } })
+          assessment_type: 'test', documents: normalizeTestDocuments(test.documents),
+          stats: { ...stats[i], questions_count: overlay?.questions.length ?? stats[i].questions_count } })
       }
     }
     const currentStudents = await roster()
     if (currentStudents.size !== students.size || [...currentStudents].some(id => !students.has(id))) throw unavailable()
-    if (!tests.length) await decode(queryFor().maybeSingle(), [])
-    for (let index = 0; index < tests.length; index += TEST_LIST_BATCH_SIZE) {
-      const batch = tests.slice(index, index + TEST_LIST_BATCH_SIZE)
-      checkParents(await decode(batchQuery(batch).maybeSingle(), ['tests']), batch)
-    }
-    result.sort((a, b) => b.position - a.position || Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id))
-    const response = { tests: result }
-    if (!boundedAssignmentListJson(response, TEST_LIST_DTO_BYTES)) throw unavailable()
-    checkDeadline()
-    return response
+    await verifyParents(tests)
+    return finish({ tests: result.sort(compare) })
   } catch (error) {
     if (error instanceof ApiError) throw error
     throw unavailable()

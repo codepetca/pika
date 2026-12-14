@@ -1015,6 +1015,8 @@ export interface SurveyQuestionResult {
   total_responses: number
 }
 
+export type CalendarTest = Pick<TestAssessment, 'id' | 'title' | 'status' | 'test_date'>
+
 export interface TestAssessment {
   /** Optional classroom calendar date; has no effect on learner access. */
   test_date?: string | null

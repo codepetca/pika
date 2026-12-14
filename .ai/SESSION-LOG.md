@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-11-29 — Fence delayed Test autosaves
-
-An unchanged revision after a lost save response leaves the original write unresolved. Recover that exact write with its original revision before writing the latest answers or reporting Saved. Regression cases exercise a late earlier commit, reverting an answer during recovery, flushing on unmount, and a separate revision conflict.
-
 ## 2026-11-30 — GPT-6.2 Sol across Pika
 
 Use GPT-6.2 Sol with high reasoning for assignment and test grading, repository reviews, daily summaries, developer feedback, curriculum imports, and guided drafting. Existing alternate model overrides and DeepSeek behavior remain available. Grading provenance policy versions distinguish the new defaults. A synthetic developer-feedback request hit the nightly five-second deadline. Its optional budget is now up to 15 seconds inside the existing 50-second cron budget, after required summaries. Live synthetic checks passed for the grading and authoring paths and all 13 daily-summary cases.
@@ -186,3 +182,10 @@ The opt-in Java and Python pilot in scripts/paper-scan-sim/practice compares two
 ## 2026-12-14 — Paper Tests release verification
 
 [Production record](../docs/guidance/paper-tests-rollout.md) consolidates the checks for migrations 339–346, 348 and 349 and confirms deployment of the direct print controls in #1928. The Java and Python benchmark from #1922 is on main. Physical copier validation with a synthetic booklet remains pending.
+
+## 2026-12-14 — Reduce Tests list and calendar reads
+
+- Branch `codex/test-read-volume-dec14` from 74cb6c7f9. Migrations 350 and 351 summarize member and owner state for authenticated server reads. Calendar requests use separate keys and only return date, title, ID and status. Outbound parent batches are 30 because 50 exceeded the isolated gateway URI limit.
+- Local SQL contracts passed. Twenty Tests took 134 → 10 student requests and 94 → 10 teacher requests, with identical results. Both roles loaded 51 Tests. No hosted DB changes or restart. Retain separate session expiry checks.
+- Astra high owned both reader slices, Terra high assessed session freshness. Coordinator integrated calendar, migration inventories, replay and measurements. Started 08:31 Toronto at 57% weekly remaining. Per-task usage unavailable.
+- PR #1927 passed the initial gate after the browser fixture correction. Synced with the three paper Test PRs through d3bb41444, preserving both session histories. Migrations 350 and 351 remain unapplied on production. Archiving continues separately.

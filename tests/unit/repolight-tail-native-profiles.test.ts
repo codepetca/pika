@@ -53,7 +53,7 @@ describe('sealed 300 native source profiles (offline only)', () => {
   })
 
   it('checks exact reviewed member-list tails and the paper table fingerprints', () => {
-    expect(actual).toHaveLength(349)
+    expect(actual).toHaveLength(351)
     const expected = testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current)
     for (const count of [333, 334, 335, 336, 337, 338]) {
       const inventory = actual.slice(0, count)
@@ -70,7 +70,7 @@ describe('sealed 300 native source profiles (offline only)', () => {
       expect(() => validateTestMemberListReviewedMigrations(changed)).toThrow()
       expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, changed)).toThrow()
     }
-    const future = [...actual, { name: '350_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
+    const future = [...actual, { name: '352_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
     expect(() => validateTestMemberListReviewedMigrations(future)).toThrow()
     expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, future)).toThrow()
   }, 30_000)

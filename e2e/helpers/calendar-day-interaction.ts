@@ -262,6 +262,7 @@ export async function verifyEmptyCalendarLessonTargets(page: Page, testInfo: Tes
   const classroomId = '30000000-0000-4000-8000-000000000011'
   const writes: string[] = []
   const unknown: string[] = []
+  const testReads: string[] = []
   const errors: string[] = []
   await page.clock.setFixedTime(new Date('2026-10-05T16:00:00Z'))
   await page.addInitScript(theme => localStorage.setItem('theme', theme), testInfo.project.metadata.theme)
@@ -273,6 +274,10 @@ export async function verifyEmptyCalendarLessonTargets(page: Page, testInfo: Tes
     if (request.method() !== 'GET') {
       writes.push(`${request.method()} ${path}`)
       return route.abort()
+    }
+    if (path === '/api/teacher/tests') {
+      testReads.push(url.search)
+      return route.fulfill({ json: { tests: [] } })
     }
     if ([...url.searchParams.keys()].some(key => !['start', 'end', 'classroom_id'].includes(key))) {
       unknown.push(request.url())
@@ -294,7 +299,6 @@ export async function verifyEmptyCalendarLessonTargets(page: Page, testInfo: Tes
     }] }
     else if (path === `/api/teacher/classrooms/${classroomId}/materials`) body = { materials: [] }
     else if (path === '/api/teacher/assignments') body = { assignments: [] }
-    else if (path === '/api/teacher/tests') body = { tests: [] }
     else if (path === '/api/teacher/classrooms') body = { classrooms: [] }
     else {
       unknown.push(request.url())
@@ -341,6 +345,7 @@ export async function verifyEmptyCalendarLessonTargets(page: Page, testInfo: Tes
   await expect(page.getByRole('region', { name: 'Calendar workspace' })).toBeHidden()
   await expect(page.getByRole('textbox', { name: 'Lesson plan for October 6, 2026' })).toHaveCount(0)
   expect(writes).toEqual([])
+  expect(testReads).toEqual([`?classroom_id=${classroomId}&calendar=1`])
   expect(unknown).toEqual([])
   expect(errors).toEqual([])
 }

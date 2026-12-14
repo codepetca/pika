@@ -54924,3 +54924,8 @@ All three warm 40-learner runs on application head 84b7b4018 passed. Autosave p9
 ## 2026-11-29 Full-screen iPhone attendance pilot
 
 Expanded the single-student attendance pilot to mobile WebKit with the approved lazy-loaded jsQR decoder. The camera fills the available viewport, and existing QR routes and server admission handle check-in. A simulated video stream with real QR pixels verified local decoding and route handoff. Physical phone verification is pending.
+
+<!-- pika-session-log-archive-batch:7c344c953685914b2979a1454957e283d775f717c91f4a4e6a271cb74c266f3d -->
+## 2026-11-29 — Fence delayed Test autosaves
+
+An unchanged revision after a lost save response leaves the original write unresolved. Recover that exact write with its original revision before writing the latest answers or reporting Saved. Regression cases exercise a late earlier commit, reverting an answer during recovery, flushing on unmount, and a separate revision conflict.

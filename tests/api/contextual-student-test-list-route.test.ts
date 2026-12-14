@@ -32,6 +32,14 @@ describe('member Test list GET shared admission', () => {
     })
   })
   afterEach(() => vi.unstubAllEnvs())
+  it('opts into the calendar projection only for calendar reads', async () => {
+    admitted()
+    expect((await GET(request(classroomId + '&calendar=1'))).status).toBe(200)
+    expect(readContextualStudentTestList).toHaveBeenCalledWith({ supabase: mocks, actorId, classroomId, calendarOnly: true })
+    expect((await GET(request(classroomId + '&calendar=invalid'))).status).toBe(400)
+    expect(readContextualStudentTestList).toHaveBeenCalledTimes(1)
+    expect(requireRole).not.toHaveBeenCalled()
+  })
   it.each(['teacher', 'student'] as const)('dispatches admitted global %s members without global-role checks', async role => {
     admitted(); vi.mocked(requireAuth).mockResolvedValue({ id: actorId, role, email: 'member@example.test' })
     const result = await GET(request())
