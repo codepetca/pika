@@ -1,3 +1,4 @@
+import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 import { NextResponse } from 'next/server'
 import { withErrorHandler } from '@/lib/api-handler'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -12,7 +13,8 @@ const privateResponse = { cacheControl: 'private, no-store' }
 export const GET = withErrorHandler('ReadPaperBookletQuestions', async (_request, context) => {
   const actor = await authorizePaperTestActor()
   const { id: testId, batchId, booklet } = paperBookletParamsSchema.parse(await context.params)
-  return NextResponse.json(await readPaperBookletQuestions({ supabase: getServiceRoleClient(), testId, batchId, ...booklet, ...actor }))
+  const result = await readPaperBookletQuestions({ supabase: getServiceRoleClient(), testId, batchId, ...booklet, ...actor })
+  return NextResponse.json(isPaperWritingAiEnabled() ? { ...result, handwritingEnabled: true } : result)
 }, privateResponse)
 
 export const POST = withErrorHandler('ImportPaperBooklet', async (request, context) => {

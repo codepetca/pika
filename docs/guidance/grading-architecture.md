@@ -478,3 +478,14 @@ calibration snapshots.
 - [Schema rollout checklist](./schema-rollout-checklist.md)
 - [Core architecture](../core/architecture.md)
 - [Testing strategy](../core/tests.md)
+
+### Paper Tests before submission
+
+The optional [handwriting pilot](./ai-grading-egress.md#paper-tests-handwriting-pilot)
+uses the Test manual grading profile in a teacher-only scan review. The lease
+in migration 349 coordinates one question at a time without a browser attempt.
+The source of truth after approval is the normal Test response and its paper
+submission receipt. Rehearse with the opt-in local Playwright scenario in
+`e2e/paper-handwriting.spec.ts` and the hash-pinned synthetic practice fixture
+directory from the handwriting benchmark. A real copier check is still required
+before enabling the reader for classroom use.
