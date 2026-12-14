@@ -17,7 +17,7 @@ const question = {
 
 function testRoster(error?: string) {
   const enrolled = vi.fn(async () => ({ data: [{ student_id: 'private-student-id' }], error: null }))
-  const roster = vi.fn(async () => ({ data: [{ first_name: 'Ada', last_name: 'Lovelace' }], error }))
+  const roster = vi.fn(async () => ({ data: [{ first_name: 'Ada', last_name: 'Lovelace' }, { first_name: 'Max', last_name: 'Example' }], error }))
   const profiles = vi.fn(async () => ({ data: [{ first_name: 'Grace', last_name: 'Hopper' }], error: null }))
   const supabase = {
     from: vi.fn((table: string) => ({
@@ -188,6 +188,48 @@ describe('paper writing grader', () => {
     request.mockResolvedValueOnce(read(privateAnswer)).mockResolvedValueOnce(read(privateAnswer))
     expect(await suggestPaperWriting(input)).toMatchObject({
       responseText: '', score: null, reason: 'Privacy filtering changes the transcription. Read the scan and enter a mark.',
+    })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  const javaKey = 'Accept equivalent approaches such as Math.max. Give partial credit.'
+  const pythonSample = 'for ch in text:\n    if ch in "0123456789":\n        count += 1'
+
+  it.each([
+    ['java', { answerKey: javaKey }, 'the standard maximum function', 'Math.max'],
+    ['python', { sampleSolution: pythonSample }, 'range(10)', '0123456789'],
+  ] as const)('keeps the %s teacher example useful without sending a roster token or digit run', async (language, fields, expected, blocked) => {
+    const original = Object.freeze({ ...question, ...fields })
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+      .mockResolvedValueOnce(grade(4)).mockResolvedValueOnce(grade(4))
+    expect(await suggestPaperWriting({ ...input, language, question: original })).toMatchObject({ score: 4 })
+    expect(request).toHaveBeenCalledTimes(4)
+    for (const [, init] of request.mock.calls.slice(2)) {
+      expect(init.body).toContain(expected)
+      expect(init.body).not.toContain(blocked)
+    }
+  })
+
+  it.each([
+    ['java', { answerKey: javaKey + ' Max submitted this.' }],
+    ['java', { answerKey: 'Email such as Math.max@example.org' }],
+    ['java', { answerKey: 'Use Math.max(x,y).' }],
+    ['other', { answerKey: javaKey }],
+    ['python', { sampleSolution: 'student_id = "0123456789"' }],
+    ['python', { sampleSolution: pythonSample.replace('0123456789', '0123456788') }],
+    ['python', { sampleSolution: pythonSample, referenceAnswers: ['Max'] as string[] }],
+    ['python', { sampleSolution: pythonSample, questionText: 'Ask Ada.' }],
+  ] as const)('holds unsafe or unsupported %s materials before text grading', async (language, fields) => {
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+    const result = await suggestPaperWriting({ ...input, language, question: { ...question, ...fields } })
+    expect(result).toMatchObject({ score: null, reason: expect.stringContaining('grading materials') })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([['java', javaKey], ['python', pythonSample]] as const)('never rewrites a %s student transcription', async (language, text) => {
+    request.mockResolvedValueOnce(read(text)).mockResolvedValueOnce(read(text))
+    expect(await suggestPaperWriting({ ...input, language })).toMatchObject({
+      responseText: '', score: null, reason: expect.stringContaining('transcription'),
     })
     expect(request).toHaveBeenCalledTimes(2)
   })

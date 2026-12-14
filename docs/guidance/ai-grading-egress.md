@@ -85,7 +85,17 @@ Only agreed text proceeds to the existing classroom-sanitized Test adapter.
 Without an authored key Pika checks the online grader’s validated question-level
 reference cache. A missing or invalid shared reference requires manual grading.
 The reader also checks line alignment across the page and holds detected ink at
-the crop boundary for manual inspection of the full scan.
+the crop boundary for manual inspection of the full scan. A dark side
+endpoint requires evidence of a thin printed rule across the page, local
+continuity and a clean margin. Top and bottom cuts remain strict. The crop
+never expands to include marginal writing.
+
+Before checking teacher materials, paper grading can describe a standalone
+Java Math.max rubric example as the standard maximum function and construct
+the ASCII digit alphabet in a Python membership sample. These substitutions
+apply only to the grading copy. They have their own cache version and leave
+the issued snapshot intact. The full privacy check still runs on that copy
+and on each original transcription. No roster token or number is exempt.
 The usual text grading provider and fallback rules apply. An altered response,
 ambiguous read, possible blank, mark disagreement or potential zero needs review.
 Teachers can inspect the crop, correct the transcript, enter marks and comments,
