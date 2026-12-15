@@ -7,7 +7,7 @@ import type { ScanBooklet } from '@/lib/paper-scan'
 import { suggestedChoice, paperReadingLabel } from '@/lib/paper-bubble-review'
 import { parsePaperReviewDraft } from '@/lib/paper-review-draft'
 import { summarizeTestQuestionScores } from '@/lib/test-result-summary'
-import { MarkedScanViewer } from '@/components/MarkedScanViewer'
+import { GradingScanPage, MarkedScanViewer } from '@/components/MarkedScanViewer'
 import { paperGradingPreview, type PaperReviewQuestion as Question, type PaperAnswerEdit as Draft } from '@/lib/paper-grading-preview'
 
 type Writing = { reason: string | null; images: string[]; resolved: boolean; failed?: boolean; uncached?: boolean; manualScore?: boolean; manualFeedback?: boolean }
@@ -19,6 +19,8 @@ type Props = {
   version: number
   studentName: string
   onImported?: (studentId: string) => void
+  onReload?: () => void
+  overlapping?: boolean
   onReadinessChange?: () => void
 } & ({
   inline: true
@@ -55,12 +57,20 @@ async function fetchWriting(url: string, version: number, studentId: string, que
   }
 }
 
-export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(function PaperBookletReview({ inline = false, edits, base, batchId, version, booklet, studentName, studentOptions = [], resolving = false, onChangeStudent, onImported, onReadinessChange }, ref) {
+export function PaperWritingDisclosure() {
+  return <p className="text-sm text-text-muted">Only written answer crops are sent to AI for reading. Anything written there, including names, will be visible to OpenAI. Pika sends filtered text and grading materials to the configured AI grader (OpenAI or DeepSeek). You approve the marks.</p>
+}
+
+export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(function PaperBookletReview({ inline = false, edits, overlapping = false, onReload, base, batchId, version, booklet, studentName, studentOptions = [], resolving = false, onChangeStudent, onImported, onReadinessChange }, ref) {
   const url = `${base}/${encodeURIComponent(batchId)}/booklets/${encodeURIComponent(`${booklet.form}.${booklet.booklet}`)}/import`
   const [questions, setQuestions] = useState<Question[] | null>(null)
   const [writing, setWriting] = useState<Record<string, Writing>>({})
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [showAll, setShowAll] = useState(false)
+  const [overlap, setOverlap] = useState(false)
+  const [page, setPage] = useState<number | null>(null)
+  const [stale, setStale] = useState(false)
+  const chooseCopy = overlap || overlapping
   const [retry, setRetry] = useState(0)
   const [justImported, setImported] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -81,7 +91,9 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
   const previewResults = useMemo(() => paperGradingPreview(questions ?? [], drafts), [questions, drafts])
   const summary = summarizeTestQuestionScores(previewResults)
   const match = new URLSearchParams({ studentId: booklet.studentId ?? '', version: String(version) }).toString()
-  const preview = { url: url.replace(/\/import$/, '/preview') + '?' + match, page_count: booklet.pages.filter(page => page.selected !== null).length }
+  const availablePages = booklet.pages.filter(sheet => sheet.selected !== null)
+  const selectedIndex = availablePages.findIndex(sheet => sheet.selected === page)
+  const preview = { url: url.replace(/\/import$/, '/preview') + '?' + match, page_count: availablePages.length }
 
   // The grading inspector is keyed by test, student, batch, copy and version.
   // Restore only explicit local edits after rechecking that binding on the server.
@@ -95,6 +107,7 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
       try {
         const response = await fetch(url + '?' + match, { signal, cache: 'no-store' })
         const body = await response.json()
+        if (response.status === 409 || response.status === 404) setStale(true)
         if (!response.ok || body.imported) throw new Error(body.error || 'Reload the grading roster to see this submission.')
         const items: Question[] = body.questions
         const initial: Record<string, Draft> = {}
@@ -153,6 +166,7 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
       const response = await fetch(url)
       const body = await response.json()
       if (!response.ok) throw new Error(body.error || 'Could not load this booklet.')
+      setOverlap(!!body.overlap)
       setImported(Boolean(body.imported))
       setQuestions(body.questions)
       setShowAll(false)
@@ -191,7 +205,7 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
   }
 
   function isClean() {
-    return !imported && !changingStudent && !!questions && questions.every(question => {
+    return !chooseCopy && !imported && !changingStudent && !!questions && questions.every(question => {
       const draft = drafts[question.id]
       if (!draft) return false
       if (question.question_type === 'multiple_choice') return draft.selectedOption !== ''
@@ -202,7 +216,7 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
   useImperativeHandle(ref, () => ({ readWriting, save, isClean, isBusy: () => busy || changingStudent }))
 
   async function save() {
-    if (!questions) return
+    if (!questions || stale || (chooseCopy && inline)) return
     for (const question of questions) {
       const draft = drafts[question.id]
       if (question.question_type === 'open_response' && writing[question.id] && !writing[question.id].resolved) {
@@ -227,8 +241,12 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
           : { questionId: question.id, responseText: draft.responseText,
             ...(draft.score.trim() ? { score: Number(draft.score), feedback: draft.feedback } : {}) }
       })
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, studentId: booklet.studentId, answers }) })
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, studentId: booklet.studentId, answers, ...(!inline && chooseCopy ? { confirmOverlap: true } : {}) }) })
       const body = await response.json()
+      if (!response.ok && (response.status === 409 || response.status === 404)) {
+        if (inline) setStale(true)
+        else if (body.error?.includes('Another batch')) setOverlap(true)
+      }
       if (!response.ok) throw new Error(body.error || 'Could not import this booklet.')
       edits?.clear()
       setImported(true)
@@ -297,20 +315,34 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
         {summary.earned_points === null ? 'Pending grading' : `${summary.earned_points} / ${summary.possible_points}`}
       </span>}
     </div>
-    {inline && !questions && (busy ? <p role="status">Loading scanned answers…</p> : error && <Button variant="secondary" onClick={() => setRetry(n => n + 1)}>Retry</Button>)}
+    {inline && !stale && !questions && (busy ? <p role="status">Loading scanned answers…</p> : error && <Button variant="secondary" onClick={() => onReload ? onReload() : setRetry(n => n + 1)}>Retry</Button>)}
     {inline && questions && !imported && <>
       <div className="flex flex-wrap items-center gap-2">
         {preview.page_count > 0 && <div className="hidden lg:block"><MarkedScanViewer scan={preview} results={previewResults} preview /></div>}
-        <Button disabled={controlsDisabled} onClick={() => void save()}>Save grades</Button>
+        <Button disabled={controlsDisabled || stale} onClick={() => void save()}>Save grades</Button>
         {!!edits?.size && <span className="text-xs text-text-muted">{busy ? 'Saving…' : 'Unsaved changes'}</span>}
       </div>
       <p className="text-sm text-text-muted">Save to record this submission. Return separately to share marks.</p>
       {Object.entries(writing).some(([id, w]) => (w.uncached || w.failed) && !w.resolved && !teacherEdits.current.has(id)) &&
-        <Button variant="secondary" disabled={controlsDisabled} onClick={() => void readWriting()}>Read and grade writing</Button>}
+        <div className="space-y-2">
+          <PaperWritingDisclosure />
+          <Button variant="secondary" disabled={controlsDisabled || stale} onClick={() => void readWriting()}>Read and grade writing</Button>
+        </div>}
     </>}
-    <div className="flex flex-wrap gap-x-3">
+    {!imported && chooseCopy && <p role="status" className="text-sm">Another batch contains this student or booklet. Compare the scans and approve only the intended copy here.</p>}
+    {inline && stale && <div className="space-y-2">
+      <p className="text-sm">Reload to check the latest match. Corrections stay with the same student and scanned pages only.</p>
+      <Button variant="secondary" onClick={onReload}>Reload paper drafts</Button>
+    </div>}
+    {inline && <div className="flex flex-wrap gap-2">
+      {availablePages.map(sheet =>
+        <Button key={sheet.page} variant={sheet.selected === page ? 'primary' : 'secondary'} size="sm" aria-pressed={sheet.selected === page}
+          onClick={() => setPage(sheet.selected === page ? null : sheet.selected)}>View page {sheet.page}</Button>)}
+      {page && <a className="inline-flex items-center text-sm text-primary underline" href={`${base}/${encodeURIComponent(batchId)}/file?page=${page}`} target="_blank" rel="noreferrer">Open in new tab</a>}
+    </div>}
+    {!inline && <div className="flex flex-wrap gap-x-3">
       {booklet.pages.filter(page => page.selected !== null).map(page => <a key={page.page} className="inline-flex min-h-11 items-center text-sm text-primary underline" href={`${base}/${encodeURIComponent(batchId)}/file?page=${page.selected}`} target="_blank" rel="noreferrer">View page {page.page}</a>)}
-    </div>
+    </div>}
     {!inline && !imported && <div className="flex flex-wrap gap-2">
       {!questions && !changingStudent && <Button variant="secondary" disabled={controlsDisabled} onClick={() => void open()}>{busy ? 'Reading answers…' : 'Review answers'}</Button>}
       <Button ref={changeButton} variant="secondary" disabled={controlsDisabled} aria-expanded={changingStudent}
@@ -331,7 +363,11 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
     </div>}
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     {imported && <p role="status" className="text-sm">Imported. Continue grading in Tests.</p>}
-    {questions && !imported && !changingStudent && <div className="space-y-4">
+    <div className="flex flex-wrap items-start gap-3">
+    {inline && selectedIndex >= 0 && !stale && <div className="min-w-0 flex-[1_1_270px]">
+      <GradingScanPage url={preview.url + '&page=' + (selectedIndex + 1)} number={availablePages[selectedIndex].page} results={previewResults} />
+    </div>}
+    {questions && !imported && !changingStudent && <div className="min-w-0 flex-[1_1_270px] space-y-4">
       {(choices.length > 0 || readings.length > 0) && <div className="flex flex-wrap items-center justify-between gap-2">
         <p role="status" className="text-sm font-medium">
           {choices.length > 0 && <span className="block">{suggested} of {choices.length} bubbles read · {pending} to review</span>}
@@ -369,7 +405,8 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
           {writing[question.id] && !writing[question.id].resolved && <Button variant="secondary" disabled={controlsDisabled} onClick={() => confirmWriting(question.id)}>Confirm written answer</Button>}
         </>}
       </div>)}
-      {!inline && <Button disabled={controlsDisabled} loading={busy} onClick={() => void save()}>Approve and import answers</Button>}
+      {!inline && <Button disabled={controlsDisabled} loading={busy} onClick={() => void save()}>{chooseCopy ? 'Approve this copy and import answers' : 'Approve and import answers'}</Button>}
     </div>}
+    </div>
   </section>
 })

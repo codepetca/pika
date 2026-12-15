@@ -84,12 +84,13 @@ async function checkedIndexedPage(
   let observed: PaperQrObservation | undefined
   // Contrary or ambiguous evidence throws before we ever retry a missing QR.
   const pixels = await indexedPagePixels(page, readRange, true, value => { observed = value }, expectedCode)
+  const direct = observed
   if (!observed && retryMissingQr) {
     const recovered = await recoverSelectedPageQr(pixels, expectedCode)
     if (recovered === 'conflict') throw codeConflict()
     observed = recovered
   }
-  return { pixels, observed }
+  return { pixels, observed, direct }
 }
 
 /** Reconstruct a single approved page, then burn its label into fresh raster pixels. */
@@ -104,7 +105,9 @@ export async function buildStudentScanImage(
   } else if (source.expectedCode) {
     const checked = await checkedIndexedPage(source.page, source.readRange, source.expectedCode, true)
     pixels = checked.pixels
-    if (checked.observed) observeQr?.(checked.observed)
+    // A recovered code can reject a conflicting page, but only the primary read
+    // drives overlays, as in the returned student's viewer.
+    if (checked.direct) observeQr?.(checked.direct)
   } else {
     pixels = await indexedPagePixels(source.page, source.readRange, true, observeQr)
   }

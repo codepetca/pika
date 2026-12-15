@@ -74,6 +74,7 @@ async function gridHeader(access: Access, observation: PaperQrObservation) {
 }
 
 export async function servePaperDraftPreview(access: Access, query: Query) {
+  access = { ...access, gradingRead: true }
   const original = await binding(access, query)
   const { supabase, testId, batchId, form, booklet } = access
   const { storagePath, sha256, ordinal, code } = original

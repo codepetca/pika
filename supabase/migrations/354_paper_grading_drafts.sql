@@ -84,4 +84,75 @@ revoke all on function public.paper_writing_review_v1(uuid,text,uuid,uuid,text,i
 grant execute on function public.paper_writing_review_v1(uuid,text,uuid,uuid,text,integer,uuid,uuid,integer,text,jsonb)
   to service_role;
 
+create or replace function public.paper_scan_intake_v1(p_actor_id uuid,p_actor_mode text,p_test_id uuid,p_operation text,p_input jsonb default '{}')
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+ t public.tests; c public.classrooms; b private.paper_scan_batches;
+ binding jsonb; questions jsonb;
+begin
+ -- Explicit grading reads must not advance the managed storage writer
+ -- revision or take the intake writer locks. Legacy operations fall through.
+ if p_operation='teacher_labels' then
+   binding:=public.paper_test_submission_scan_v1(p_test_id,(p_input->>'studentId')::uuid,p_actor_id,p_actor_mode,'teacher');
+   if binding is null or binding->>'attemptId' is distinct from p_input->>'attemptId' then
+     raise exception using errcode='PT409',message='paper_review_stale';
+   end if;
+  select jsonb_agg(jsonb_build_object('question_id',f.question_rows->>(q.value->>'id'),
+      'question_text',q.value->'text','options',q.value->'options') order by q.n)
+    into questions from private.test_paper_submissions s
+    join private.paper_test_forms f on f.test_id=s.test_id and f.form_code=s.form_code
+    cross join lateral jsonb_array_elements(f.source->'questions') with ordinality q(value,n)
+    where s.student_id=(p_input->>'studentId')::uuid and s.test_id=p_test_id and s.attempt_id=(p_input->>'attemptId')::uuid;
+  if questions is null then raise exception using errcode='PT409',message='paper_review_stale'; end if;
+  return questions;
+ end if;
+ if p_operation in ('grading_index','grading_context','grading_batch') then
+   if p_actor_id is null or p_actor_mode is null or p_actor_mode not in ('existing','shared') or p_test_id is null then
+     raise exception using errcode='PT400',message='Invalid scan request';
+   end if;
+   select x.* into t from public.tests x where x.id=p_test_id for share;
+   select x.* into c from public.classrooms x where x.id=t.classroom_id for share;
+   if t.id is null or c.teacher_id is distinct from p_actor_id or c.archived_at is not null or t.blueprint_archived_at is not null then
+     raise exception using errcode='PT403',message='Test unavailable'; end if;
+   perform 1 from public.users where id=p_actor_id and (p_actor_mode='shared' or role='teacher') for share;
+   if not found then raise exception using errcode='PT403',message='Test unavailable'; end if;
+   if exists(select 1 from public.student_purge_fences where classroom_id=c.id)
+     or exists(select 1 from public.classroom_purge_fences where classroom_id=c.id)
+     or coalesce(public.is_classroom_archive_maintenance_mode('restore'),false)
+     or coalesce(public.is_classroom_archive_maintenance_mode('compaction'),false) then
+     raise exception using errcode='PT409',message='Classroom maintenance in progress'; end if;
+   if p_operation='grading_batch' then
+     select * into b from private.paper_scan_batches where test_id=t.id and id=(p_input->>'batchId')::uuid;
+     if not found then raise exception using errcode='PT404',message='Scan batch unavailable'; end if;
+     return private.paper_scan_batch_json_v1(b);
+   end if;
+   return jsonb_build_object('forms',coalesce((select jsonb_agg(jsonb_build_object('code',form_code,'copies',copies,'pageCount',jsonb_array_length(answer_pages)) order by issued_at,form_code) from private.paper_test_forms where test_id=t.id),'[]'::jsonb),
+     'roster',coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',r.student_id,'name',r.name,
+       'label',case when r.name='' or r.same_name_count>1 then coalesce(nullif(r.name,''),'Unnamed student')||' ('||r.email||')' else null end)) order by r.student_id)
+       from (select e.student_id,u.email,btrim(regexp_replace(concat_ws(' ',p.first_name,p.last_name),'\s+',' ','g')) as name,
+         count(*) over(partition by lower(regexp_replace(btrim(concat_ws(' ',p.first_name,p.last_name)),'\s+',' ','g'))) as same_name_count
+         from public.classroom_enrollments e join public.users u on u.id=e.student_id
+         left join public.student_profiles p on p.user_id=e.student_id where e.classroom_id=c.id) r),'[]'::jsonb),
+     'batches',case when p_operation='grading_index' then coalesce((
+       select jsonb_agg(private.paper_scan_batch_json_v1(x) - 'storagePath' - 'sha256' - 'createdAt' - 'updatedAt' - 'pageCount'
+         order by x.created_at,x.id) from private.paper_scan_batches x where x.test_id=t.id
+     ),'[]'::jsonb) else coalesce((
+       select jsonb_agg(jsonb_build_object('id',x.id,'sha256',x.sha256,'pageCount',jsonb_array_length(x.pages),
+         'version',x.version,'createdAt',x.created_at,'updatedAt',x.updated_at) order by x.created_at,x.id)
+       from private.paper_scan_batches x where x.test_id=t.id
+     ),'[]'::jsonb) end);
+ end if;
+  if p_operation='delete' and p_input->'retireImported'='true'::jsonb then
+    -- Verify current ownership and acquire the existing Test and batch locks
+    -- before touching the binding. The subsequent delete holds those locks.
+    perform private.paper_scan_intake_before_retirement_341(p_actor_id,p_actor_mode,p_test_id,'batch',p_input);
+    update private.test_paper_submissions set batch_id=null,page_ordinals=null
+      where test_id=p_test_id and batch_id=(p_input->>'batchId')::uuid;
+  end if;
+  return private.paper_scan_intake_before_retirement_341(p_actor_id,p_actor_mode,p_test_id,p_operation,p_input);
+end;
+$$;
+revoke all on function public.paper_scan_intake_v1(uuid,text,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.paper_scan_intake_v1(uuid,text,uuid,text,jsonb) to service_role;
+
 commit;

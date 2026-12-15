@@ -27,6 +27,7 @@ const answer = z.object({
 }).strict()
 
 export const paperBookletImportSchema = z.object({
+  confirmOverlap: z.literal(true).optional(),
   studentId: uuid,
   version: z.number().int().positive().max(2147483647),
   answers: z.array(answer).min(1).max(200).refine(

@@ -12,7 +12,7 @@ import { buildIndexedPaperSubmissionPdf, buildPaperSubmissionPdf, buildStudentSc
 import { returnedGridHeader } from '@/lib/server/paper-grid-read'
 import type { PaperQrObservation } from '@/lib/paper-scan-read'
 import { getServiceRoleClient } from '@/lib/supabase'
-import { paperSubmissionBindingSchema, paperSubmissionQuerySchema, reviewedStudentScanBindingSchema } from '@/lib/validations/paper-submission-scan'
+import { printedQuestions, paperSubmissionBindingSchema, paperSubmissionQuerySchema, reviewedStudentScanBindingSchema } from '@/lib/validations/paper-submission-scan'
 
 type ScanAudience = 'student' | 'teacher'
 
@@ -58,6 +58,17 @@ export async function servePaperSubmissionScan(input: {
     const url = audience === 'teacher'
       ? `/api/teacher/tests/${testId}/students/${studentId}/paper`
       : `/api/student/tests/${testId}/paper?studentId=${studentId}`
+    if (original && audience === 'teacher' && input.viewer) {
+      const { data, error } = await db.rpc('paper_scan_intake_v1', {
+        p_actor_id: actorId, p_actor_mode: actorMode, p_test_id: testId, p_operation: 'teacher_labels',
+        p_input: { studentId, attemptId: original.attemptId },
+      })
+      if (error?.code === 'PT403') throw new ApiError(403, 'Scan unavailable')
+      if (error?.code === 'PT409') throw new ApiError(409, 'Reload this scan.')
+      const labels = printedQuestions.safeParse(data)
+      if (error || !labels.success) throw new ApiError(503, 'Printed questions unavailable.')
+      return NextResponse.json({ paper_scan: { url, page_count: original.pageOrdinals.length, questions: labels.data } })
+    }
     return NextResponse.json({ paper_scan: original ? { url, page_count: original.pageOrdinals.length } : null })
   }
   if (!original || (query.page && query.page > original.pageOrdinals.length)) {

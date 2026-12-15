@@ -11,6 +11,7 @@ export interface PaperScanAccess {
   testId: string
   actorId: string
   actorMode: 'existing' | 'shared'
+  gradingRead?: boolean
 }
 const metadataSchema = z.object({
   id: z.string().uuid(), sha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -29,7 +30,7 @@ const contextSchema = z.object({
 export type PaperScanBatch = z.infer<typeof batchSchema>
 export type PaperScanContext = z.infer<typeof contextSchema>
 
-async function command(access:PaperScanAccess, operation:'context'|'batch'|'prepare'|'save'|'update'|'delete', input:Json = {}) {
+async function command(access:PaperScanAccess, operation:'context'|'batch'|'grading_index'|'grading_batch'|'grading_context'|'prepare'|'save'|'update'|'delete', input:Json = {}) {
   const {data,error} = await access.supabase.rpc('paper_scan_intake_v1', {
     p_actor_id:access.actorId,p_actor_mode:access.actorMode,p_test_id:access.testId,p_operation:operation,p_input:input,
   })
@@ -69,11 +70,18 @@ function decodedBatch(access:PaperScanAccess & {batchId?:string;sha256?:string},
   return batch
 }
 
+const gradingIndexSchema = contextSchema.extend({
+  batches: z.array(batchSchema.pick({ id: true, version: true, pages: true, resolutions: true, importedBooklets: true })),
+})
+export async function getPaperGradingIndex(access: PaperScanAccess) {
+  return decoded(gradingIndexSchema, await command(access, 'grading_index'))
+}
+
 export async function getPaperScanContext(access:PaperScanAccess):Promise<PaperScanContext> {
-  return decoded(contextSchema,await command(access,'context'))
+  return decoded(contextSchema,await command(access,access.gradingRead ? 'grading_context' : 'context'))
 }
 export async function getPaperScanBatch(access:PaperScanAccess & {batchId:string}):Promise<PaperScanBatch> {
-  return decodedBatch(access,await command(access,'batch',{batchId:access.batchId}))
+  return decodedBatch(access,await command(access,access.gradingRead ? 'grading_batch' : 'batch',{batchId:access.batchId}))
 }
 /** Reserve immutable bytes before issuing a signed upload. Existing uploads may
  * be finished again; a committed hash always returns its original batch. */

@@ -46,6 +46,7 @@ declare
  input jsonb;
  result jsonb;
  lookup_key jsonb;
+ writer_revision bigint;
  printed_policy constant boolean:=to_regprocedure('public.paper_returned_questions_v1(uuid,text,uuid,uuid)') is not null;
  review_policy constant boolean:=to_regprocedure('public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)') is not null;
 begin
@@ -172,6 +173,15 @@ begin
      -- Older migration replay targets predate read-only draft grading.
      if pg_get_functiondef('public.paper_writing_review_v1(uuid,text,uuid,uuid,text,integer,uuid,uuid,integer,text,jsonb)'::regprocedure)
          like '%choice_keys%' then
+       select last_value into writer_revision from public.managed_storage_writer_revision_seq;
+       assert public.paper_scan_intake_v1(owner_id,'existing',tid,'grading_index')->'batches'->0->>'id'=batch::text;
+       assert public.paper_scan_intake_v1(owner_id,'existing',tid,'grading_context')->'batches'->0->>'id'=batch::text;
+       assert public.paper_scan_intake_v1(owner_id,'existing',tid,'grading_batch',jsonb_build_object('batchId',batch))->>'id'=batch::text;
+       assert (select last_value from public.managed_storage_writer_revision_seq)=writer_revision;
+       begin
+         perform public.paper_scan_intake_v1(peer_id,'existing',tid,'grading_index');
+         raise exception 'Other owner read grading roster';
+       exception when sqlstate 'PT403' then null; end;
        lookup_key:=jsonb_build_object('fingerprint',repeat('a',64),'lease',gen_random_uuid(),'snapshot',result);
        update public.test_questions set correct_option=0 where test_id=tid and position=0;
        assert public.paper_writing_review_v1(owner_id,'existing',tid,batch,form,1,
@@ -244,6 +254,15 @@ begin
 
  result:=public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
  attempt:=(result->>'attemptId')::uuid;
+ if writer_revision is not null then
+   assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
+     jsonb_build_object('studentId',learner,'attemptId',attempt))->0->>'question_text'='Choose an answer';
+   begin
+     perform public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
+       jsonb_build_object('studentId',learner,'attemptId',gen_random_uuid()));
+     raise exception 'Wrong receipt supplied preview labels';
+   exception when sqlstate 'PT409' then null; end;
+ end if;
  assert result->>'studentId'=learner::text and result->>'alreadyImported'='false',result::text;
  assert (select is_submitted and submitted_at is not null and returned_at is null from public.test_attempts where id=attempt);
  assert (select questions_locked_at is not null from public.tests where id=tid);

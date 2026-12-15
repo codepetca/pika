@@ -2,6 +2,7 @@ import type { BubbleSuggestion } from '@/lib/paper-bubble-review'
 
 export type PaperGradingDraftIndex = {
   needsReview: boolean
+  overlaps: string[]
   drafts: {
     batchId: string
     version: number

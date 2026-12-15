@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { expectedPageCode, readBookletSuggestions } from '@/lib/server/paper-grid-read'
+import { listPaperGradingDrafts } from '@/lib/server/paper-grading-drafts'
 import { ApiError } from '@/lib/api-error'
 import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
 import { buildPaperScanReview } from '@/lib/paper-scan'
@@ -72,7 +73,8 @@ async function printedKeys(access: BookletAccess, match: DraftMatch, firstChoice
 }
 
 export async function readPaperBookletQuestions(access: BookletAccess, match?: DraftMatch) {
-  const { booklet, batch } = await loadBooklet(access)
+  if (match) access = { ...access, gradingRead: true }
+  const { booklet, batch, context } = await loadBooklet(access)
   if (!booklet) throw new ApiError(404, 'Booklet unavailable.')
   if (match && (!booklet.ready || booklet.imported || booklet.studentId !== match.studentId || match.version !== batch.version)) {
     throw new ApiError(409, importConflicts.get('paper_review_stale')!)
@@ -80,6 +82,8 @@ export async function readPaperBookletQuestions(access: BookletAccess, match?: D
   const result = paperBookletQuestionsSchema.safeParse(await command(access, 'review'))
   if (!result.success) throw new ApiError(503, 'The printed questions are unavailable. Please try again.')
   if (match && result.data.imported) throw new ApiError(409, importConflicts.get('paper_booklet_already_imported')!)
+  const overlap = !result.data.imported && context.batches.length > 1 && await hasOverlap(access)
+  if (overlap && match) throw new ApiError(409, 'Another batch also contains this booklet or student. Choose the intended copy in Review scans.')
   const choices = result.data.questions.filter(q => q.question_type === 'multiple_choice')
   const keys = match && choices.length ? await printedKeys(access, match, choices[0].id) : null
   if (keys && choices.some(q => keys[q.id] === undefined || keys[q.id] >= q.options.length)) {
@@ -103,6 +107,7 @@ export async function readPaperBookletQuestions(access: BookletAccess, match?: D
   const ordinals = new Map(booklet.pages.map(page => [page.page, page.selected]))
   return {
     imported: result.data.imported,
+    ...(overlap ? { overlap: true } : {}),
     questions: result.data.questions.map(({ pages, ...question }) => ({
       ...question,
       ...(keys && question.question_type === 'multiple_choice' ? { correctOption: keys[question.id] } : {}),
@@ -113,6 +118,11 @@ export async function readPaperBookletQuestions(access: BookletAccess, match?: D
       }),
     })),
   }
+}
+
+async function hasOverlap(access: BookletAccess) {
+  const index = await listPaperGradingDrafts(access)
+  return index.overlaps.includes([access.batchId, access.form, access.booklet].join(':'))
 }
 
 export async function importPaperBooklet(access: BookletAccess, request: PaperBookletImport) {
@@ -137,6 +147,9 @@ export async function importPaperBooklet(access: BookletAccess, request: PaperBo
     // the shared original. The save RPC rejects a concurrent review change.
     const { pages, readRange } = await loadPaperPageRanges({ ...access, storagePath: batch.storagePath, sha256: batch.sha256 }, pageOrdinals)
     await validateIndexedPaperPages(pages, readRange, chosen.map(page => page.code))
+    if (!request.confirmOverlap && (await getPaperScanContext(access)).batches.length > 1 && await hasOverlap(access)) {
+      throw new ApiError(409, 'Another batch also contains this student or booklet. Open Review scans and approve the intended copy individually.')
+    }
     witness = { studentId: booklet.studentId, pageOrdinals, roster: context.roster.map(({ id, name }) => ({ id, name })) }
   }
 

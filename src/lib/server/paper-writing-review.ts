@@ -37,6 +37,7 @@ function stale() {
 }
 
 async function resolveWriting(access: Access, input: PaperWritingRequest) {
+  if (input.cacheOnly) access = { ...access, gradingRead: true }
   const [context, batch] = await Promise.all([getPaperScanContext(access), getPaperScanBatch(access)])
   const booklet = buildPaperScanReview(batch, context).booklets.find(
     b => b.form === access.form && b.booklet === access.booklet,

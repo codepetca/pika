@@ -59,7 +59,7 @@ beforeEach(() => {
   state.review = { data: { imported: false, questions: [] } }
   state.pages = [index.pages[1]]
   rpc.mockImplementation(async (name, args) => {
-    if (name === 'paper_scan_intake_v1') return { data: args.p_operation === 'context' ? state.context : state.batch }
+    if (name === 'paper_scan_intake_v1') return { data: args.p_operation === 'grading_context' ? state.context : state.batch }
     if (name === 'paper_test_booklet_import_v1') return state.review
     if (name === 'paper_scan_page_index_v1') return { data: { size: pdf.length, pages: state.pages } }
     if (name === 'paper_test_grid_v1') return { data: { pageCount: 3, pages: [{ page: 1, grid }] } }
@@ -99,7 +99,7 @@ describe('teacher draft marked scan preview', () => {
     expect(rpc).toHaveBeenCalledWith('paper_test_grid_v1', { p_test_id: id, p_form_code: form, p_booklet: 1 })
     expect(rpc.mock.calls.filter(([, args]) => args.p_operation === 'review')).toHaveLength(2)
     expect(rpc).toHaveBeenCalledWith('paper_scan_intake_v1', expect.objectContaining({
-      p_actor_id: actorId, p_actor_mode: 'shared', p_test_id: id, p_operation: 'batch', p_input: { batchId },
+      p_actor_id: actorId, p_actor_mode: 'shared', p_test_id: id, p_operation: 'grading_batch', p_input: { batchId },
     }))
   })
 

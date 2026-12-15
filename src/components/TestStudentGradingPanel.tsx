@@ -1,10 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MarkedScanViewer } from '@/components/MarkedScanViewer'
+import { GradingScanPage, MarkedScanViewer } from '@/components/MarkedScanViewer'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/ui'
-import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
+import { loadPaperScanMetadata, type PaperScanMetadata } from '@/lib/paper-scan-metadata'
 import { QuestionMarkdown } from '@/components/QuestionMarkdown'
 import {
   MultipleChoiceOptionReview,
@@ -278,7 +278,7 @@ export function TestStudentGradingPanel({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [results, setResults] = useState<TestResultsPayload | null>(null)
-  const [paperScan, setPaperScan] = useState<{ url: string; page_count: number } | null>(null)
+  const [paperScan, setPaperScan] = useState<PaperScanMetadata | null>(null)
   const [showPaper, setShowPaper] = useState(false)
   const [paperPage, setPaperPage] = useState(1)
 
@@ -288,7 +288,7 @@ export function TestStudentGradingPanel({
     setPaperPage(1)
     if (!selectedStudentId || apiBasePath !== '/api/teacher/tests') return
     let active = true
-    void loadPaperScanMetadata(`${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1`)
+    void loadPaperScanMetadata(`${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1`, true)
       .then(scan => { if (active) setPaperScan(scan) })
     return () => { active = false }
   }, [apiBasePath, testId, selectedStudentId, refreshToken])
@@ -387,10 +387,14 @@ export function TestStudentGradingPanel({
 
   const scanResults = useMemo(() => {
     if (!paperScan || !selectedStudent || !results) return []
-    return results.questions.map(question => {
+    const labels = paperScan.questions
+    if (!labels || labels.length !== results.questions.length ||
+      results.questions.some((q, i) => labels[i]?.question_id !== q.id)) return []
+    return results.questions.map((question, i) => {
       const saved = selectedStudent.answers[question.id]
       return {
         ...question,
+        ...labels[i],
         question_id: question.id,
         selected_option: saved?.selected_option ?? null,
         feedback: saved?.feedback ?? null,
@@ -864,10 +868,10 @@ export function TestStudentGradingPanel({
         <div className="space-y-4">
           {paperScan && <div className="flex flex-wrap gap-2">
             <Button variant="secondary" aria-expanded={showPaper} aria-controls="paper-scan-preview" onClick={() => setShowPaper(open => !open)}>{showPaper ? 'Hide scanned answer sheets' : 'View scanned answer sheets'}</Button>
-            <div className="hidden flex-wrap gap-2 lg:flex">
+            {scanResults.length > 0 && <div className="hidden flex-wrap gap-2 lg:flex">
               <MarkedScanViewer key={paperScan.url} scan={paperScan} results={scanResults} teacher />
               <MarkedScanViewer key={paperScan.url + '-preview'} scan={paperScan} results={scanResults} preview />
-            </div>
+            </div>}
           </div>}
           <div className="flex flex-wrap items-start gap-4">
           {paperScan && showPaper && <section id="paper-scan-preview" aria-label="Scanned answer sheets" className="min-w-0 flex-[1_1_270px] space-y-2 rounded-control border border-border p-3">
@@ -878,7 +882,11 @@ export function TestStudentGradingPanel({
             </div>
             <div className="flex flex-wrap gap-1">{Array.from({ length: paperScan.page_count }, (_, index) => <Button key={index} variant={paperPage === index + 1 ? 'primary' : 'ghost'} aria-pressed={paperPage === index + 1} onClick={() => setPaperPage(index + 1)}>Page {index + 1}</Button>)}</div>
             <a className="inline-flex min-h-11 items-center text-sm text-primary underline" href={`${paperScan.url}${paperScan.url.includes('?') ? '&' : '?'}page=${paperPage}`} target="_blank" rel="noreferrer">Open page {paperPage} in a new tab</a>
-            <iframe title={`Scanned answer sheet, page ${paperPage}`} src={`${paperScan.url}${paperScan.url.includes('?') ? '&' : '?'}page=${paperPage}#toolbar=0&navpanes=0&view=FitH`} className="aspect-[17/22] h-auto w-full rounded-control border border-border" />
+            {scanResults.length > 0 ? (
+              <GradingScanPage url={`${paperScan.url}${paperScan.url.includes('?') ? '&' : '?'}page=${paperPage}`} number={paperPage} results={scanResults} />
+            ) : (
+              <iframe title={`Scanned answer sheet, page ${paperPage}`} src={`${paperScan.url}${paperScan.url.includes('?') ? '&' : '?'}page=${paperPage}#toolbar=0&navpanes=0&view=FitH`} className="aspect-[17/22] h-auto w-full rounded-control border border-border" />
+            )}
           </section>}
           <div className="min-w-0 flex-[1_1_300px] space-y-4">
           {results.questions.map((question, index) => {

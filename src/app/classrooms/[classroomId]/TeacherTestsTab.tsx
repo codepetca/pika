@@ -699,6 +699,12 @@ export function TeacherTestsTab({
     !isReadOnly && !isDraftSelectedTest && selectedWorkspaceTab === 'grading' ? selectedTest?.id ?? null : null,
     gradingStudents, testGradingPanelRefreshToken,
   )
+  const [discardForScan, setDiscardForScan] = useState<string | null>(null)
+  function openScans() {
+    if (!selectedTest || isReadOnly) return
+    if (paper.hasEdits()) setDiscardForScan(selectedTest.id)
+    else setScanTest({ id: selectedTest.id, title: selectedTest.title })
+  }
   const paperDraft = selectedStudentId ? paper.drafts.get(selectedStudentId) : undefined
   const draftSelectionTooltip = 'Publish the test first to select students.'
   const draftStudentActionsTooltip = 'Publish the test first to use student actions.'
@@ -2791,7 +2797,7 @@ export function TeacherTestsTab({
       id: 'scan-test',
       label: 'Scan answer sheets',
       icon: <ScanLine className="h-4 w-4" aria-hidden="true" />,
-      onSelect: () => setScanTest({ id: selectedTestWorkspace.id, title: selectedTestWorkspace.title }),
+      onSelect: openScans,
       disabled: isReadOnly,
     },
     deleteTestAction,
@@ -3202,24 +3208,31 @@ export function TeacherTestsTab({
   )
 
   const gradingInspector = selectedTest && selectedStudentId && !isDraftSelectedTest ? (
-    paperDraft ? <PaperBookletReview
-      key={paperDraft.key}
-      inline
-      edits={paperDraft.edits}
-      base={`${apiBasePath}/${selectedTest.id}/paper/scans`}
-      batchId={paperDraft.batchId}
-      version={paperDraft.version}
-      booklet={{ ...paperDraft, imported: false }}
-      studentName={gradingStudents.find(row => row.student_id === selectedStudentId)?.name || 'Student'}
-      onImported={() => refreshPaperGrades(selectedTest.id)}
-    /> : <TestStudentGradingPanel
-      testId={selectedTest.id}
-      selectedStudentId={selectedStudentId}
-      apiBasePath={apiBasePath}
-      refreshToken={testGradingPanelRefreshToken}
-      resultsReader={resultsReader}
-      onSaveStateChange={handleTestGradingSaveStateChange}
-    />
+    <>
+      {/* Keep pending online edits and in-flight saves alive across paper selections. */}
+      <div hidden={!!paperDraft}>
+        <TestStudentGradingPanel
+          testId={selectedTest.id}
+          selectedStudentId={paperDraft ? null : selectedStudentId}
+          apiBasePath={apiBasePath}
+          refreshToken={testGradingPanelRefreshToken}
+          resultsReader={resultsReader}
+          onSaveStateChange={handleTestGradingSaveStateChange}
+        />
+      </div>
+      {paperDraft && <PaperBookletReview
+        key={paperDraft.key}
+        inline
+        edits={paperDraft.edits}
+        base={`${apiBasePath}/${selectedTest.id}/paper/scans`}
+        batchId={paperDraft.batchId}
+        version={paperDraft.version}
+        booklet={{ ...paperDraft, imported: false }}
+        studentName={gradingStudents.find(row => row.student_id === selectedStudentId)?.name || 'Student'}
+        onReload={() => refreshPaperGrades(selectedTest.id)}
+        onImported={() => refreshPaperGrades(selectedTest.id)}
+      />}
+    </>
   ) : null
   const isTestEditorOpen = !!selectedTestWorkspace && (showEditModal || selectedWorkspaceTab === 'authoring')
   const handleCloseTestEditor = useCallback(() => {
@@ -3318,7 +3331,7 @@ export function TeacherTestsTab({
           )}
           {(paper.failed || paper.needsReview) && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 text-sm text-text-default">
             {paper.failed ? <>Couldn’t load paper drafts.<Button size="sm" variant="ghost" onClick={paper.reload}>Retry</Button></>
-              : <>Some scans need review.<Button size="sm" variant="ghost" onClick={() => setScanTest({ id: selectedTest.id, title: selectedTest.title })}>Review scans</Button></>}
+              : <>Some scans need review.<Button size="sm" variant="ghost" onClick={openScans}>Review scans</Button></>}
           </div>}
           {gradingTable}
         </div>
@@ -3412,8 +3425,22 @@ export function TeacherTestsTab({
         <PrintTestDialog key={`${classroom.id}:${printTest.id}`} testId={printTest.id} title={printTest.title} initialCopies={Math.max(1, Math.min(100, selectedTestWorkspace?.stats.total_students || 1))} onClose={() => setPrintTest(null)} />
       )}
 
+      <ConfirmDialog
+        isOpen={!!discardForScan && discardForScan === selectedTest?.id}
+        title="Discard unsaved paper grades?"
+        description="Opening scan review discards unsaved paper corrections in this Test. Cancel to save them first."
+        confirmLabel="Discard and open scans"
+        confirmVariant="danger"
+        onCancel={() => setDiscardForScan(null)}
+        onConfirm={() => {
+          setDiscardForScan(null)
+          if (!selectedTest || selectedTest.id !== discardForScan || isReadOnly) return
+          paper.discardEdits()
+          setScanTest({ id: selectedTest.id, title: selectedTest.title })
+        }}
+      />
       {scanTest && selectedTestId === scanTest.id && !isReadOnly && (
-        <PaperScanDialog key={`${classroom.id}:${scanTest.id}`} testId={scanTest.id} title={scanTest.title} onClose={() => { setScanTest(null); paper.reload() }}
+        <PaperScanDialog key={`${classroom.id}:${scanTest.id}`} testId={scanTest.id} overlaps={paper.overlaps} title={scanTest.title} onClose={() => { setScanTest(null); paper.reload() }}
           onBatchImported={() => refreshPaperGrades(scanTest.id)}
           onImported={(studentId) => {
             refreshPaperGrades(scanTest.id)

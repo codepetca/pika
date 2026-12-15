@@ -277,6 +277,13 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       await expect(draftAnswer).toHaveValue('', { timeout: requestTimeout })
       await row.getByText('Paper draft').click()
       await expect(draftAnswer).toHaveValue(writerAnswer, { timeout: requestTimeout })
+      const originalPageButton = editor.getByRole('button', { name: 'View page 2', exact: true })
+      const originalPage = teacher.waitForResponse(response => response.url().includes('/preview?') && response.url().includes('page=2'))
+      await originalPageButton.click()
+      expect((await originalPage).ok()).toBe(true)
+      await expect(editor.getByAltText('Scanned answer sheet 2')).toBeVisible()
+      if (capture) await snapshot('teacher-draft-original')
+      await originalPageButton.click()
       if (capture) {
         for (const colorScheme of ['light', 'dark'] as const) {
           await teacher.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), colorScheme)
@@ -287,6 +294,12 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
         }
         await teacher.evaluate(() => document.documentElement.classList.remove('dark'))
       }
+      const firstSheet = editor.getByRole('button', { name: 'View page 1', exact: true })
+      await firstSheet.click()
+      await expect(editor.getByAltText('Scanned answer sheet 1')).toBeVisible()
+      await expect(editor.getByRole('list', { name: 'Scan markings', includeHidden: true })).toBeAttached()
+      if (capture) await snapshot('teacher-draft-marked')
+      await firstSheet.click()
       const previewImage = teacher.waitForResponse(response => response.url().includes('/preview?') && response.url().includes('page=1'))
       await editor.getByRole('button', { name: 'Preview student scan' }).click()
       const draftViewer = teacher.getByRole('dialog', { name: 'Scanned answer sheets' })
@@ -312,6 +325,14 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       expect(accepted.answers[45]).toMatchObject({ responseText: writerAnswer, score: 3, feedback: 'Draft feedback' })
       await expect(editor.getByLabel('Q46 score', { exact: true })).toHaveValue('3', { timeout: requestTimeout })
       await expect(editor.getByPlaceholder('Leave a comment...')).toHaveValue('Draft feedback')
+      // An invalid, unsaved mark must survive a trip to an unimported paper draft.
+      const unsaved = editor.getByLabel('Q46 score', { exact: true })
+      await unsaved.fill('99')
+      await teacher.getByTestId(`test-grading-student-row-${classmate.id}`).getByText('Paper draft').click()
+      await expect(editor.getByRole('heading', { name: /Booklet 2/ })).toBeVisible()
+      await row.getByText('Writer', { exact: true }).click()
+      await expect(unsaved).toHaveValue('99')
+      await unsaved.fill('3')
       expect((await api.get(draftImage.url(), { headers: { 'X-Pika-Scan-Viewer': '1' } })).status()).toBe(409)
       const replay = await json(api, 'POST', imported.url(), accepted)
       expect(replay).toMatchObject({ studentId, attemptId: receipt.attemptId, alreadyImported: true })
@@ -377,7 +398,7 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       await expect(teacherViewer.getByRole('complementary')).toContainText('46 / 54')
       await teacherViewer.getByRole('button', { name: /close/i }).click()
       await teacher.getByRole('button', { name: 'View scanned answer sheets', exact: true }).click()
-      await expect(teacher.getByTitle('Scanned answer sheet, page 1')).toBeVisible()
+      await expect(teacher.getByAltText('Scanned answer sheet 1')).toBeVisible()
       if (capture) {
         for (const colorScheme of ['light', 'dark'] as const) {
           await teacher.emulateMedia({ colorScheme })
@@ -391,7 +412,7 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
         await teacher.evaluate(() => document.documentElement.classList.remove('dark'))
       }
       await teacher.getByRole('button', { name: /^Next(?: page)?$/i }).click()
-      await expect(teacher.getByTitle('Scanned answer sheet, page 2')).toBeVisible()
+      await expect(teacher.getByAltText('Scanned answer sheet 2')).toBeVisible()
       const gradebook = await json<{ students: Array<{ student_id: string; assessment_scores: Array<{ assessment_id: string; earned: number; possible: number }> }> }>(api, 'GET', `/api/teacher/gradebook?classroom_id=${classroomId}`)
       expect(gradebook.students.find(row => row.student_id === studentId)?.assessment_scores).toContainEqual(expect.objectContaining({ assessment_id: created.id, earned: 46, possible: 54 }))
 
@@ -489,10 +510,10 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       await expect(mistakes.getByText('T · True', { exact: false })).toBeVisible()
       await expect(mistakes.getByText('F · False', { exact: false })).toBeVisible()
       await expect(mistakes.getByRole('button', { name: /^Question 2:/ })).toHaveAttribute('aria-pressed', 'true')
-      await expect(viewer.getByRole('list', { name: 'Scan markings' })).toContainText('Question 2: Incorrect')
+      await expect(viewer.getByRole('list', { name: 'Scan markings', includeHidden: true })).toContainText('Question 2: Incorrect')
       await original.click()
       await expect(original).toHaveAttribute('aria-pressed', 'true')
-      await expect(viewer.getByRole('list', { name: 'Scan markings' })).toHaveCount(0)
+      await expect(viewer.getByRole('list', { name: 'Scan markings', includeHidden: true })).toHaveCount(0)
       await marked.click()
       if (capture) {
         for (const colorScheme of ['light', 'dark'] as const) {

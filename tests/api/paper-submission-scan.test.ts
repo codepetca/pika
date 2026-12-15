@@ -163,3 +163,14 @@ describe('paper submission scan delivery', () => {
     expect(renderImage).toHaveBeenCalledTimes(1)
   })
 })
+
+it('binds teacher preview labels to the receipt and leaves student metadata unchanged', async () => {
+  const labels = [{ question_id: self, question_text: 'As printed', options: ['A', 'B'] }]
+  rpc.mockResolvedValueOnce({ data: binding }).mockResolvedValueOnce({ data: labels })
+  const res = await teacher(new NextRequest(path + '?metadata=1', { headers: viewer }), { params: Promise.resolve({ id: testId, studentId: self }) })
+  expect((await res.json()).paper_scan.questions).toEqual(labels)
+  expect(rpc).toHaveBeenLastCalledWith('paper_scan_intake_v1', expect.objectContaining({
+    p_actor_id: owner, p_operation: 'teacher_labels', p_input: { studentId: self, attemptId: binding.attemptId },
+  }))
+  expect((await (await view('?metadata=1')).json()).paper_scan.questions).toBeUndefined()
+})
