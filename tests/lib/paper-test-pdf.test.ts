@@ -21,14 +21,19 @@ function choices(count: number, makeOptions: (index: number) => string[]) {
   }))
 }
 
-function rasterQrRectangles(pdf: PDFDocument, pageIndex: number) {
+function pageOperators(pdf: PDFDocument, pageIndex: number) {
   const page = pdf.getPage(pageIndex)
   const contents = page.node.Contents()
   const streams = contents instanceof PDFArray ? contents.asArray().map(ref => pdf.context.lookup(ref)) : [contents]
-  const operators = streams.map(stream => {
+  return streams.map(stream => {
     if (!(stream instanceof PDFRawStream)) throw new Error('Expected a printed content stream')
     return new TextDecoder().decode(decodePDFRawStream(stream).decode())
   }).join('\n')
+}
+
+function rasterQrRectangles(pdf: PDFDocument, pageIndex: number) {
+  const page = pdf.getPage(pageIndex)
+  const operators = pageOperators(pdf, pageIndex)
   const scale = 2
   const width = scale * page.getWidth(), height = scale * page.getHeight()
   const data = new Uint8Array(width * height).fill(255)
@@ -48,6 +53,18 @@ function rasterQrRectangles(pdf: PDFDocument, pageIndex: number) {
 }
 
 describe('paper test printing', () => {
+  it('insets written rules inside unchanged scan regions without losing lines or registration', async () => {
+    const result = await generatePaperTestPdfs({ ...adaptiveInput, bookletIds: ['001'] })
+    const pdf = await PDFDocument.load(result.answerBookletsPdf)
+    for (const [index, count] of [[1, 20], [2, 1]]) {
+      const region = result.answerPageMap[index].regions[0]
+      expect(region).toMatchObject({ x: 45, width: 522, y: 622 - count * 26, height: count * 26, lineCount: count })
+      const rules = [...pageOperators(pdf, index).matchAll(/57 (\d+) m\n555 \1 l/g)]
+      expect(rules.map(match => Number(match[1]))).toEqual(Array.from({ length: count }, (_, i) =>
+        596 - 26 * i + (count > 1 && i === count - 1 ? 7 : 0)))
+    }
+  })
+
   it('creates Letter PDFs and maps each response region for every booklet', async () => {
     const result = await generatePaperTestPdfs(input)
     const questions = await PDFDocument.load(result.questionsPdf)

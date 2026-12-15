@@ -180,4 +180,8 @@ Branch `codex/paper-writing-recovery` from 9231363da. Risk profile async-grading
 
 ## 2026-12-15 — Narrow assignment reads for Calendar and Today
 
-Branch `codex/calendar-assignment-reads` from 02c469536. Risk profile workspace-state. Calendar and student Today request only assignment identity, title, due date and draft state. Reuse full Classwork reads in one direction, invalidate both variants and defer the idle full list until Classwork intent on these views. Offline synthetic owner/member comparison preserved order and fields and reduced assignment-reader JSON by 88.5%/91.6%. Calendar followed immediately by Classwork can cost an additional small request. No schema, production or UI changes.
+Branch `codex/calendar-assignment-reads` from 02c469536. Risk profile workspace-state. Calendar and student Today request only assignment identity, title, due date and draft state. Reuse full Classwork reads in one direction, invalidate both variants and defer the idle full list until Classwork intent on these views. Offline synthetic owner/member comparison preserved order and fields and reduced assignment-reader JSON by 88.5%/91.6%. Immediate Classwork navigation can cost more, including a teacher summary and calendar refresh. No schema, production or UI changes.
+
+## 2026-12-15 Paper writing continuity
+
+Paper writing v4 independently marks bounded variations in code and prose for teacher confirmation. Carry forward matching scored v3 drafts with their review status and retry unscored holds on request. New writing rules leave clearance inside unchanged scan regions. Synthetic provider tests and 18 digital crop checks at 150–300 dpi passed. Physical copier impact and live grading yield remain unmeasured. No migration or online grader change.
