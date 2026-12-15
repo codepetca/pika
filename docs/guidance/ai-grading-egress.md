@@ -81,13 +81,16 @@ region, including personal information, can still leave Pika. Do not enable the
 feature on the assumption that cropping anonymizes handwriting. Both reading
 passes use the same model and can share a mistake.
 
-Two clear, agreeing readings can yield a ready suggestion through the existing
-classroom-sanitized Test adapter. For a **provisional** suggestion, Pika grades
-each literal reading once. Java and Python require a coding question and
-language evidence in the prompt or sample solution. At least one read must
-be clear. The reads can match, differ in spacing with equivalent tokens and
-nesting, or differ by one consistently repeated variable name. Two clear
-Java reads may also differ by a semicolon after a simple final return.
+When a pair qualifies, Pika grades each literal reading once through the
+existing classroom-sanitized Test adapter. Two clear, agreeing readings can
+yield a ready suggestion. Code spacing may vary when token boundaries and
+Python block nesting agree.
+
+**Provisional** code suggestions require Java or Python evidence in the
+coding prompt or sample solution and at least one clear read. A single
+uncertain read may match the clear one. The reads may also differ by one
+consistently repeated variable name. Two clear Java reads may differ by
+a semicolon after a simple final return.
 For non-code questions with no detected programming language, two clear
 readings of simple prose may vary by a word in six or more words, with
 checks for numbers, symbols and common negations. These heuristics select

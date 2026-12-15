@@ -223,7 +223,7 @@ function consistentVariable(a: CodeLine[], b: CodeLine[]): boolean {
 // Only simple prose with at most one different word. Leave numbers,
 // symbols, negation and short answers to the teacher.
 function similarProse(first: string, second: string): boolean {
-  if (![first, second].every(text => /^[a-zA-Z ,.!?\r\n]+$/.test(text))) return false
+  if (![first, second].every(text => /^[a-zA-Z ,.\r\n]+$/.test(text))) return false
   const words = (text: string) => text.toLowerCase().match(/[a-z]+/g) ?? []
   const a = words(first), b = words(second)
   if (a.length < 6 || a.length !== b.length) return false
@@ -231,7 +231,7 @@ function similarProse(first: string, second: string): boolean {
   if (!changed.length) return true
   const index = a.findIndex((word, i) => word !== b[i])
   return changed.length === 1 && ![a[index], b[index]].some(word =>
-    /^(?:no|not|none|never|always|without|nothing|neither|nor|cannot|false|true|all|any|some|only|except|unless|every)$/.test(word))
+    /^(?:and|or|xor|nand|nor|xnor|is|in|no|not|none|never|always|without|nothing|neither|cannot|false|true|all|any|some|only|except|unless|every)$/.test(word))
 }
 
 // Accept only a trailing terminator on a simple, standalone Java return.
@@ -337,14 +337,15 @@ export async function suggestPaperWriting(input: {
   const different = !isDeepStrictEqual(signature, secondSignature)
   if (signature === null || secondSignature === null) return held('The two reads differ. Check the transcription.', draft)
   if (different) {
-    const code = canCheckDraft && !/\/\/|\/\*|#|\\/.test(first.text + '\n' + second.text) &&
+    // Python uses // for floor division. Reject comments by language.
+    const unsupported = language === 'python' ? /#|\\/ : /\/[/*]|\\/
+    const code = canCheckDraft && !unsupported.test(first.text) && !unsupported.test(second.text) &&
       Array.isArray(signature) && Array.isArray(secondSignature) && consistentVariable(signature, secondSignature)
     const semicolon = !uncertain && canCheckDraft && language === 'java' && differsByReturnSemicolon(first.text, second.text)
     const prose = language === 'other' && question.responseMonospace === false && similarProse(first.text, second.text)
     if (!code && !semicolon && !prose) return held('The two reads differ. Check the transcription.', draft)
   }
   const provisional = uncertain || different
-  const secondText = provisional ? second.text : responseText
   if (Math.max(first.text.length, second.text.length) > (question.responseMaxChars ?? MAX_READING_CHARS)) {
     return held('The transcription exceeds the question’s answer limit. Check it against the scan.', draft)
   }
@@ -377,7 +378,7 @@ export async function suggestPaperWriting(input: {
 
     const deadline = performance.now() + GRADE_TIMEOUT_MS
     const mark = (text: string) => suggestTestOpenResponseGradeWithContext(prepared, text, undefined, GRADE_TIMEOUT_MS, undefined, deadline)
-    const [firstResult, secondResult] = await Promise.allSettled([mark(responseText), mark(secondText)])
+    const [firstResult, secondResult] = await Promise.allSettled([mark(first.text), mark(second.text)])
     if (firstResult.status === 'rejected') throw firstResult.reason
     if (secondResult.status === 'rejected') throw secondResult.reason
     const [firstGrade, secondGrade] = [firstResult.value, secondResult.value]
