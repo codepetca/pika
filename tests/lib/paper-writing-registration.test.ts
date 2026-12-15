@@ -123,6 +123,55 @@ describe('side registration at 144 dpi', () => {
     if (side === 'right') page.pixels.data.subarray(392 * width, 393 * width).reverse()
     await expect(cropPaperWriting(page, region)).rejects.toThrow()
   })
+  it.each(['left', 'right'])('checks repeated, closer guides before allowing a faded %s endpoint', async side => {
+    const page = scan(470, faded)
+    const { data } = page.pixels
+    const addLine = (y: number) => data.fill(156, y * width + 90, y * width + 1134)
+    addLine(431)
+    await expect(cropPaperWriting(page, region)).rejects.toThrow()
+    addLine(509)
+    if (side === 'right') data.subarray(470 * width, 471 * width).reverse()
+    await expect(cropPaperWriting(page, region)).resolves.toBeInstanceOf(Buffer)
+    data[470 * width + (side === 'right' ? 1134 : 89)] = 138
+    await expect(cropPaperWriting(page, region)).rejects.toThrow()
+  })
+
+  it.each([341, 806])('keeps writing just inside row %i only with a clean cut', async row => {
+    const page = scan(392, faded)
+    const { data } = page.pixels
+    // The denser practice layout ends seven points above the bottom cut.
+    data.fill(255, 808 * width, 809 * width)
+    data.fill(166, 794 * width + 90, 794 * width + 1134)
+    data[row * width + 253] = 25
+    const png = await cropPaperWriting(page, region)
+    const raw = await scanImageProcessor()(png).greyscale().raw().toBuffer()
+    expect(raw[(row - 340) * 1044 + 163]).toBe(25)
+    data[(row === 341 ? 340 : 807) * width + 253] = 145
+    await expect(cropPaperWriting(page, region)).rejects.toThrow()
+  })
+
+  it('distinguishes an inset stroke from ink crossing the left cut or running into a corner', async () => {
+    const page = scan(392, faded)
+    const { data } = page.pixels
+    for (let row = 450; row <= 460; row++) data[row * width + 91] = 42
+    const png = await cropPaperWriting(page, region)
+    const raw = await scanImageProcessor()(png).greyscale().raw().toBuffer()
+    expect(raw[(450 - 340) * 1044 + 1]).toBe(42)
+    for (const [x, y] of [[90, 450], [88, 459], [90, 341], [1133, 341]]) {
+      const at = y * width + x
+      data[at] = 62
+      await expect(cropPaperWriting(page, region)).rejects.toThrow()
+      data[at] = 255
+    }
+  })
+
+  it('rejects a faint pencil extension outside an inset stroke', async () => {
+    const page = scan(392, faded)
+    page.pixels.data[450 * width + 91] = 64
+    page.pixels.data[449 * width + 89] = 148
+    await expect(cropPaperWriting(page, region)).rejects.toThrow()
+  })
+
   it('holds a gap, dark pencil tip, misplaced rule, faint background or cut stroke', async () => {
     const outside = scan(392, faded)
     outside.pixels.data[392 * width + 89] = 95

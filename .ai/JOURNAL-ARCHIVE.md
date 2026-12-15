@@ -54962,3 +54962,8 @@ The release preflight found a tooltip-provider dependency in the new Daily discl
 Updated the long-log Browser Experience Matrix contract to open mobile Past logs from its collapsed default and verify the expanded layout. Desktop still verifies the heading and initially visible log. The test passed on mobile and desktop in both themes.
 
 The classroom-opening matrix now checks the Daily Log editor and the collapsed mobile history control. Both Daily matrix contracts passed on desktop and mobile in light and dark themes. The separate read-recovery and journal-retry fixtures now open mobile history and scope assertions to the active history panel. The journal test classifies the exact controlled read error using its current API error type.
+
+<!-- pika-session-log-archive-batch:8c84f3f1b4b277d3cbc2e13d8698802b32b684f4d28162060b3c836b3c1cc92c -->
+## 2026-12-01 — Student Notifications session lookup
+
+Reused the session already verified in the Notifications request when classroom admission selects the fallback path. The request still checks the student's current role and classroom membership. Synthetic route tests reproduced two session reads before the fix and verified one afterward, plus fresh revocation checks on the next request. The Materials prefetch pilot stays off. Risk profile runtime-platform.

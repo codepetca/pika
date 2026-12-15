@@ -12,7 +12,8 @@ import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
 export { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
-export const PAPER_WRITING_GRADER_VERSION = 'paper-writing-v2'
+export const PAPER_WRITING_GRADER_VERSION = 'paper-writing-v3'
+export const PAPER_PROVISIONAL_REASON = 'Check the transcription, suggested mark and comment against the scan before confirming.'
 
 const MAX_READING_CHARS = 5_000
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -184,6 +185,17 @@ function writingSignature(language: Language, text: string): string | null {
   return JSON.stringify(lines)
 }
 
+// Accept only a trailing terminator on a simple, standalone Java return.
+// Never strip a loop body, a semicolon inside a literal, or a comment.
+function differsByReturnSemicolon(a: string, b: string) {
+  const [short, long] = a.length < b.length ? [a, b] : [b, a]
+  if (long.length !== short.length + 1 || /\/\*|\\|"{3}/.test(short)) return false
+  const statement = short.replace(/[ }\r\n]+$/, '')
+  const line = statement.slice(statement.lastIndexOf('\n') + 1).trimStart()
+  return /^return [\w$()[\]. +*%-]*[\w$)\]]$/.test(line) &&
+    long === statement + ';' + short.slice(statement.length)
+}
+
 function isUsableDraft(text: string): boolean {
   return !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(text)
 }
@@ -260,14 +272,22 @@ export async function suggestPaperWriting(input: {
   }
   if (first.model !== second.model) return held('The handwriting reads used different models. Retry the suggestion.', { ...draft, retryable: true })
   if (first.status === 'blank' && second.status === 'blank') return held('Confirm whether the answer is blank.', draft)
-  if ([first, second].some(reading => reading.status !== 'clear' || !isUsableDraft(reading.text) || reading.text.includes('\t'))) {
+  const uncertain = first.status !== 'clear' || second.status !== 'clear'
+  const canCheckDraft = language !== 'other' && question.responseMonospace !== false
+  const sameDraft = first.text === second.text && (first.status === 'clear' || second.status === 'clear')
+  if ((uncertain && !(canCheckDraft && sameDraft)) ||
+      [first, second].some(reading => !isUsableDraft(reading.text) || reading.text.includes('\t'))) {
     return held('Some writing is unclear. Compare the draft with the scan.', draft)
   }
   const signature = writingSignature(language, first.text)
-  if (signature === null || signature !== writingSignature(language, second.text)) {
+  const secondSignature = writingSignature(language, second.text)
+  const semicolon = canCheckDraft && language === 'java' && differsByReturnSemicolon(first.text, second.text)
+  if (signature === null || secondSignature === null || (signature !== secondSignature && !semicolon)) {
     return held('The two reads differ. Check the transcription.', draft)
   }
-  if (responseText.length > (question.responseMaxChars ?? MAX_READING_CHARS)) {
+  const provisional = uncertain || semicolon
+  const secondText = provisional ? second.text : responseText
+  if (Math.max(responseText.length, secondText.length) > (question.responseMaxChars ?? MAX_READING_CHARS)) {
     return held('The transcription exceeds the question’s answer limit. Check it against the scan.', draft)
   }
   // Never synthesize a fresh marking reference for every student.
@@ -298,8 +318,8 @@ export async function suggestPaperWriting(input: {
     if (!isPaperWritingAiEnabled()) return held('Handwriting suggestions are unavailable.', { ...draft, retryable: true })
 
     const deadline = performance.now() + GRADE_TIMEOUT_MS
-    const mark = () => suggestTestOpenResponseGradeWithContext(prepared, responseText, undefined, GRADE_TIMEOUT_MS, undefined, deadline)
-    const [firstResult, secondResult] = await Promise.allSettled([mark(), mark()])
+    const mark = (text: string) => suggestTestOpenResponseGradeWithContext(prepared, text, undefined, GRADE_TIMEOUT_MS, undefined, deadline)
+    const [firstResult, secondResult] = await Promise.allSettled([mark(responseText), mark(secondText)])
     if (firstResult.status === 'rejected') throw firstResult.reason
     if (secondResult.status === 'rejected') throw secondResult.reason
     const [firstGrade, secondGrade] = [firstResult.value, secondResult.value]
@@ -315,7 +335,7 @@ export async function suggestPaperWriting(input: {
       return held('Could not verify grading feedback. Retry or mark in review.', { ...draft, retryable: true })
     }
     return {
-      responseText, score: firstGrade.score, feedback, reason: null,
+      responseText, score: firstGrade.score, feedback, reason: provisional ? PAPER_PROVISIONAL_REASON : null,
       provenance: { readerModel: first.model, gradingModel: model.data },
     }
   } catch {

@@ -11,7 +11,7 @@ import { buildPaperScanReview } from '@/lib/paper-scan'
 import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess } from '@/lib/server/paper-scan-store'
 import { readWritingCrops, writingRegions } from '@/lib/server/paper-writing-crops'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
-import { PAPER_WRITING_GRADER_VERSION, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
+import { PAPER_PROVISIONAL_REASON, PAPER_WRITING_GRADER_VERSION, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
 import { paperWritingExamples } from '@/lib/server/paper-writing-materials'
 import type { PaperWritingRequest } from '@/lib/validations/paper-test-import'
 import type { Json } from '@/types/database.generated'
@@ -115,7 +115,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
       await suggestPaperWriting({ images, language, question: { ...question, referenceAnswers }, classroomId, supabase })
     const draft = draftSchema.safeParse(result)
     if (!draft.success || (result.score !== null && (result.score > question.maxPoints ||
-        result.reason || result.retryable || !result.responseText.trim() || !result.feedback.trim()))) {
+        (result.reason !== null && result.reason !== PAPER_PROVISIONAL_REASON) || result.retryable || !result.responseText.trim() || !result.feedback.trim()))) {
       throw new ApiError(503,'Review this answer manually. Its suggested mark could not be verified.')
     }
     // Reauthorize after the long-running reads, including on cache hits.
