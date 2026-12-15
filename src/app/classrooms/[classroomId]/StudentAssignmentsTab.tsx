@@ -1,5 +1,6 @@
 'use client'
 
+import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, ContentDialog, EmptyState, PageState, RefreshingIndicator } from '@/ui'
@@ -168,7 +169,7 @@ export function StudentAssignmentsTab({
 
   const retryLoadAssignments = useCallback(() => {
     classworkRegionRef.current?.focus({ preventScroll: true })
-    invalidateCachedJSON(`student-assignments:${classroom.id}`)
+    invalidateAssignmentLists('student', classroom.id)
     invalidateCachedJSON(`student-materials:${classroom.id}`)
     invalidateCachedJSON(`student-surveys:${classroom.id}`)
     void loadAssignments({ preserveContent: hasCurrentClassroomSnapshot })

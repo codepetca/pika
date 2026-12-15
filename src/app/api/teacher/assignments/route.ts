@@ -1,5 +1,5 @@
 import { projectAssignmentReleaseStates } from '@/lib/server/billing/assignment-release-state'
-import { classworkListModeQuerySchema } from '@/lib/validations/classwork-list-mode'
+import { assignmentListMode } from '@/lib/validations/classwork-list-mode'
 import { NextRequest, NextResponse } from 'next/server'
 import { logServerError } from '@/lib/server/diagnostics'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -29,7 +29,7 @@ import { authorizeContextualClassworkCreationRequest } from '@/lib/server/contex
 import { createAssignmentForOwner } from '@/lib/server/contextual-assignment-creation'
 import { teacherAssignmentCreateSchema } from '@/lib/validations/assignment-authoring'
 import type { Json } from '@/types/database.generated'
-import { authorizeSharedAssignmentListReadActor, readContextualAssignmentList } from '@/lib/server/contextual-assignment-list-read'
+import { authorizeSharedAssignmentListReadActor, readContextualAssignmentList, toCalendarAssignment } from '@/lib/server/contextual-assignment-list-read'
 import { contextualAssignmentListQuerySchema } from '@/lib/validations/contextual-assignment-list-read'
 
 export const dynamic = 'force-dynamic'
@@ -124,11 +124,12 @@ export const GET = withErrorHandler('GetTeacherAssignments', async (request, con
   const resolveClassroomId = () => new URL(request.url).searchParams.get('classroom_id')
   const readOwnerList = async (actorId: string, classroomId: string | null) => {
     const input = contextualAssignmentListQuerySchema.parse({ classroomId })
-    const mode = classworkListModeQuerySchema.safeParse({ summary: new URL(request.url).searchParams.getAll('summary') })
+    const mode = assignmentListMode(new URL(request.url).searchParams)
     const summaryOnly = mode.success && mode.data.summary.length === 1
     const result = await readContextualAssignmentList({
       supabase: getServiceRoleClient(), actorId, classroomId: input.classroomId,
       permission: 'owner', includeReleaseSchedule: true, ...(summaryOnly ? { ownerSummary: true } : {}),
+      ...(mode.success && mode.data.calendar.length && { calendarOnly: true }),
     })
     if (!mode.success) throw mode.error
     return NextResponse.json(summaryOnly ? { ...result, summary_only: true } : result)
@@ -159,13 +160,16 @@ export const GET = withErrorHandler('GetTeacherAssignments', async (request, con
     }
   }
 
-  const { summary } = classworkListModeQuerySchema.parse({ summary: new URL(request.url).searchParams.getAll('summary') })
+  const mode = assignmentListMode(new URL(request.url).searchParams)
+  if (!mode.success) throw mode.error
+  const { summary, calendar } = mode.data
+  const fields = calendar.length ? 'id,title,due_at,is_draft,released_at,updated_at' : '*'
   const supabase = getServiceRoleClient()
 
   let assignments: any[] | null = null
   const withPosition = await supabase
     .from('assignments')
-    .select('*')
+    .select(fields)
     .eq('classroom_id', classroomId)
     .order('position', { ascending: true })
     .order('due_at', { ascending: true })
@@ -173,7 +177,7 @@ export const GET = withErrorHandler('GetTeacherAssignments', async (request, con
   if (withPosition.error) {
     const fallback = await supabase
       .from('assignments')
-      .select('*')
+      .select(fields)
       .eq('classroom_id', classroomId)
       .order('due_at', { ascending: true })
 
@@ -188,6 +192,8 @@ export const GET = withErrorHandler('GetTeacherAssignments', async (request, con
   }
 
   assignments = await projectAssignmentReleaseStates(supabase, assignmentAccess.user.id, classroomId, assignments || [])
+
+  if (calendar.length) return NextResponse.json({ assignments: assignments.map(toCalendarAssignment) })
 
   // Summary reads are owner-authorized above and intentionally omit roster and statistics.
   if (summary.length === 1) {

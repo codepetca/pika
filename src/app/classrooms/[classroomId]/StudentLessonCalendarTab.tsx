@@ -1,5 +1,6 @@
 'use client'
 
+import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { addMonths, addWeeks, endOfMonth, format, startOfMonth, subMonths, subWeeks } from 'date-fns'
 import { CalendarActionBar } from '@/components/CalendarActionBar'
@@ -13,7 +14,7 @@ import { CLASSWORK_MATERIALS_UPDATED_EVENT } from '@/lib/events'
 import { getCalendarTestDate } from '@/lib/calendar-items'
 import { filterCalendarAnnouncements, filterCalendarMaterials } from '@/lib/calendar-post-visibility'
 import { nowInToronto } from '@/lib/timezone'
-import type { Classroom, LessonPlan, Assignment, Announcement, ClassworkMaterial, CalendarTest } from '@/types'
+import type { Classroom, LessonPlan, CalendarAssignment, Announcement, ClassworkMaterial, CalendarTest } from '@/types'
 import { Button, PageState, RefreshingIndicator } from '@/ui'
 
 interface Props {
@@ -29,7 +30,6 @@ interface Props {
 
 type StudentLessonPlansResponse = { lesson_plans?: LessonPlan[]; max_date?: string | null }
 type StudentMaterialsResponse = { materials?: ClassworkMaterial[] }
-type StudentAssignmentsResponse = { assignments?: Assignment[] }
 type StudentAnnouncementsResponse = { announcements?: Announcement[] }
 
 type CalendarSource = 'lessonPlans' | 'materials' | 'assignments' | 'announcements' | 'tests'
@@ -62,7 +62,7 @@ export function StudentLessonCalendarTab({
   const [lessonPlans, setLessonPlans] = useState<LessonPlan[]>([])
   const [tests, setTests] = useState<CalendarTest[]>([])
   const [materials, setMaterials] = useState<ClassworkMaterial[]>([])
-  const [assignments, setAssignments] = useState<Assignment[]>([])
+  const [assignments, setAssignments] = useState<CalendarAssignment[]>([])
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [sourceStatus, setSourceStatus] = useState(initialSourceStatus)
   const loadRequestIdsRef = useRef<Record<CalendarSource, number>>({
@@ -264,8 +264,7 @@ export function StudentLessonCalendarTab({
       }))
       return
     }
-    const cacheKey = `student-assignments:${requestedClassroomId}`
-    if (force) invalidateCachedJSON(cacheKey)
+    if (force) invalidateAssignmentLists('student', requestedClassroomId)
     setSourceStatus((current) => ({
       ...current,
       [source]: {
@@ -276,11 +275,7 @@ export function StudentLessonCalendarTab({
       },
     }))
     try {
-      const data = await fetchCachedJSON<StudentAssignmentsResponse>(
-        cacheKey,
-        `/api/student/assignments?classroom_id=${requestedClassroomId}`,
-        { ttlMs: 20_000, errorMessage: 'Failed to load assignments' },
-      )
+      const data = await fetchCalendarAssignments('student', requestedClassroomId)
       if (loadRequestIdsRef.current[source] !== requestId || currentClassroomIdRef.current !== requestedClassroomId) return
       setAssignments(data.assignments || [])
       setSourceStatus((current) => ({
@@ -453,7 +448,7 @@ export function StudentLessonCalendarTab({
 
   // Handle assignment click - navigate to assignments tab with the assignment selected
   const handleAssignmentClick = useCallback(
-    (assignment: Assignment) => {
+    (assignment: CalendarAssignment) => {
       onNavigateToAssignments(assignment.id)
     },
     [onNavigateToAssignments]

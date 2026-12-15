@@ -40,6 +40,9 @@ export const contextualAssignmentListAssignmentSchema = z.object({
   points_possible: z.number().finite(), gradebook_category_id: uuid.nullable(), gradebook_maximum_override: z.number().finite().nullable(),
   gradebook_score_scale: z.number().finite(), gradebook_weight: z.number().finite(), include_in_final: z.boolean(), track_authenticity: z.boolean(),
 }).strict()
+export const calendarAssignmentRowSchema = contextualAssignmentListAssignmentSchema.pick({
+  id: true, classroom_id: true, title: true, due_at: true, is_draft: true, released_at: true, position: true, updated_at: true,
+})
 export const contextualAssignmentListRequirementSchema = z.object({
   id: uuid, assignment_id: uuid, artifact_id: uuid, type: z.enum(['repo_link', 'link', 'image']), label: z.string(), instructions: z.string(),
   required: z.boolean(), position: z.number().int(), created_at: timestamp, updated_at: timestamp,
@@ -70,6 +73,7 @@ export const contextualAssignmentListPayloadSchema = contextualAssignmentListCla
   enrollments: z.array(enrollment).max(ASSIGNMENT_LIST_PAGE_SIZE).optional(),
   assignments: z.array(z.union([
     contextualAssignmentListAssignmentSchema,
+    calendarAssignmentRowSchema,
     parent.extend({ requirements: z.array(contextualAssignmentListRequirementSchema).max(ASSIGNMENT_LIST_PAGE_SIZE) }).strict(),
     parent.extend({ docs: z.array(contextualAssignmentListStatsDocSchema).max(ASSIGNMENT_LIST_PAGE_SIZE) }).strict(),
     parent.extend({ docs: z.array(contextualAssignmentListMemberDocSchema).max(ASSIGNMENT_LIST_PAGE_SIZE) }).strict(),

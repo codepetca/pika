@@ -270,7 +270,7 @@ vi.mock('@/ui', async (importOriginal) => {
 vi.mock('@/lib/request-cache', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/request-cache')>()
   return {
-    fetchCachedJSON: actual.fetchCachedJSON,
+    ...actual,
     fetchJSONWithCache: (...args: Parameters<typeof actual.fetchJSONWithCache>) => realGradesOwner.enabled && args[0].startsWith('student-grades:')
       ? actual.fetchJSONWithCache(...args) : mockFetchJSONWithCache(...args),
     invalidateCachedJSON: (key: string) => (realGradesOwner.enabled && key.startsWith('student-grades:')) || (realTestsCache.enabled && key.startsWith('teacher-tests'))
@@ -700,7 +700,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       if (key.startsWith('student-today:last-class-plan:')) {
         return Promise.resolve({ lesson_plans: [] })
       }
-      if (key === 'student-assignments:classroom-1') {
+      if (key === 'student-assignments:classroom-1:calendar') {
         return Promise.resolve({
           assignments: [
             { id: 'assignment-today', title: 'Today assignment', due_at: '2026-05-12T16:00:00.000Z' },
@@ -751,7 +751,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     let announcementRequests = 0
     mockFetchJSONWithCache.mockImplementation((key: string) => {
       if (key.startsWith('student-today:last-class-plan:')) return Promise.resolve({ lesson_plans: [] })
-      if (key === 'student-assignments:classroom-1') {
+      if (key === 'student-assignments:classroom-1:calendar') {
         return Promise.resolve({
           assignments: [
             { id: 'assignment-today', title: 'Available assignment', due_at: '2026-05-12T16:00:00.000Z' },
@@ -834,7 +834,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
             }],
           })
       }
-      if (key === 'student-assignments:classroom-1') return Promise.resolve({ assignments: [] })
+      if (key === 'student-assignments:classroom-1:calendar') return Promise.resolve({ assignments: [] })
       if (key === 'student-announcements:classroom-1') return Promise.resolve({ announcements: [] })
       return Promise.resolve({ assignments: [] })
     })
@@ -884,7 +884,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
         if (lastClassRequests === 2) return refreshRequest
         return retryRequest
       }
-      if (key === 'student-assignments:classroom-1') return Promise.resolve({ assignments: [] })
+      if (key === 'student-assignments:classroom-1:calendar') return Promise.resolve({ assignments: [] })
       if (key === 'student-announcements:classroom-1') return Promise.resolve({ announcements: [] })
       return Promise.resolve({ assignments: [] })
     })
@@ -929,9 +929,9 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       resolveOldAnnouncements = resolve
     })
     mockFetchJSONWithCache.mockImplementation((key: string) => {
-      if (key === 'student-assignments:classroom-1') return oldAssignments
+      if (key === 'student-assignments:classroom-1:calendar') return oldAssignments
       if (key === 'student-announcements:classroom-1') return oldAnnouncements
-      if (key === 'student-assignments:classroom-2') {
+      if (key === 'student-assignments:classroom-2:calendar') {
         return Promise.resolve({
           assignments: [
             { id: 'new-assignment', title: 'New classroom assignment', due_at: '2026-05-12T16:00:00.000Z' },
@@ -1509,6 +1509,23 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     }
   })
 
+  it.each(['student', 'teacher'])('defers full %s assignments on Calendar until Classwork intent', async role => {
+    const idle = vi.fn((_callback: () => void) => 1)
+    vi.stubGlobal('requestIdleCallback', idle)
+    window.history.replaceState({}, '', '/classrooms/classroom-1?tab=calendar')
+    const view = (role === 'teacher' ? renderClient : renderStudentClient)({ initialTab: 'calendar' })
+    try {
+      await act(async () => idle.mock.calls[0][0]())
+      const fullReads = () => mockPrefetchJSON.mock.calls.filter(([key]) => key === role + '-assignments:classroom-1')
+      expect(fullReads()).toHaveLength(0)
+      fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
+      expect(fullReads()).toHaveLength(1)
+    } finally {
+      view.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('lets the teacher Classwork loader start Survey reads in its summary and count phases', () => {
     renderClient({ initialTab: 'daily' })
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
@@ -1569,10 +1586,11 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       }
       await act(async () => idle.mock.calls[0][0]())
       expect(networkStarts()).toBe(idleStarts)
-      expect(mockPrefetchJSON.mock.calls.map(([cacheKey]) => cacheKey)).toEqual(expect.arrayContaining([
-        'student-assignments:classroom-1', 'student-announcements:classroom-1',
-      ]))
+      const idleKeys = mockPrefetchJSON.mock.calls.map(([key]) => key)
+      expect(idleKeys).toContain('student-announcements:classroom-1')
+      expect(idleKeys.includes('student-assignments:classroom-1')).toBe(initialTab !== 'today' || !!switchToTests)
       fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
+      expect(mockPrefetchJSON.mock.calls.map(([key]) => key)).toContain('student-assignments:classroom-1')
       expect(networkStarts()).toBe(1)
 
       // The Classwork and Calendar owners read with this same key, URL, and TTL.
