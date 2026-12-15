@@ -5,7 +5,7 @@ import { POST } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/booklet
 import { authorizePaperTestActor } from '@/lib/server/paper-test-source'
 import { getPaperScanBatch, getPaperScanContext } from '@/lib/server/paper-scan-store'
 import { readWritingCrops } from '@/lib/server/paper-writing-crops'
-import { suggestPaperWriting } from '@/lib/server/paper-writing-grader'
+import { PAPER_PROVISIONAL_REASON, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
 import { ApiError } from '@/lib/api-error'
 
 const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }))
@@ -15,7 +15,10 @@ vi.mock('@/lib/server/paper-scan-store')
 vi.mock('@/lib/server/paper-writing-crops', async original => ({
   ...await original<typeof import('@/lib/server/paper-writing-crops')>(), readWritingCrops: vi.fn(),
 }))
-vi.mock('@/lib/server/paper-writing-grader', () => ({ PAPER_WRITING_GRADER_VERSION: 'test', suggestPaperWriting: vi.fn() }))
+vi.mock('@/lib/server/paper-writing-grader', async original => ({
+  ...await original<typeof import('@/lib/server/paper-writing-grader')>(),
+  PAPER_WRITING_GRADER_VERSION: 'test', suggestPaperWriting: vi.fn(),
+}))
 vi.mock('@/lib/ai-test-grading', async original => ({
   ...await original<typeof import('@/lib/ai-test-grading')>(),
   getTestOpenResponseGradingModel: () => 'test',
@@ -87,6 +90,26 @@ describe('teacher paper writing review', () => {
     const saved = rpc.mock.calls.find(([,args]) => args.p_operation === 'finish')?.[1].p_input.suggestion
     expect(saved).toEqual(mark)
   })
+  it('keeps a provisional mark unresolved on fresh review and cache hits', async () => {
+    const suggestion = { ...mark, reason: PAPER_PROVISIONAL_REASON }
+    vi.mocked(suggestPaperWriting).mockResolvedValueOnce(suggestion)
+    expect(await (await post()).json()).toMatchObject({ reason: PAPER_PROVISIONAL_REASON, score: 3 })
+    const saved = rpc.mock.calls.find(([,args]) => args.p_operation === 'finish')?.[1].p_input.suggestion
+    expect(saved).toEqual(suggestion)
+    rpc.mockResolvedValueOnce({data:snapshot}).mockResolvedValueOnce({data:{suggestion:saved}})
+    expect(await (await post()).json()).toMatchObject({ reason: PAPER_PROVISIONAL_REASON, score: 3 })
+    expect(suggestPaperWriting).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([{reason: 'Check for partial credit'}, {reason: ''}, {reason: PAPER_PROVISIONAL_REASON, retryable: true},
+    {reason: PAPER_PROVISIONAL_REASON, score: 5}, {reason: PAPER_PROVISIONAL_REASON, feedback: ' '}])(
+    'rejects invalid scored holds (%o)', async change => {
+      vi.mocked(suggestPaperWriting).mockResolvedValueOnce({ ...mark, ...change })
+      expect((await post()).status).toBe(503)
+      expect(rpc.mock.calls.some(([,args]) => args.p_operation === 'finish')).toBe(false)
+    },
+  )
+
   it('rejects an imported booklet, unreadable page, or missing mapping', async () => {
     vi.mocked(getPaperScanBatch).mockResolvedValueOnce({...batch,importedBooklets:[{form,booklet:1,studentId}]})
     expect((await post()).status).toBe(409)

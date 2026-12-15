@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-01 — Student Notifications session lookup
-
-Reused the session already verified in the Notifications request when classroom admission selects the fallback path. The request still checks the student's current role and classroom membership. Synthetic route tests reproduced two session reads before the fix and verified one afterward, plus fresh revocation checks on the next request. The Materials prefetch pilot stays off. Risk profile runtime-platform.
-
 ## 2026-12-01 — Draft individual RepoLight comments
 
 The teacher’s individual Analyze repository action now appends the matching assignment summary to the existing private comment draft. It reuses the Repository section, the report viewer shown in Pattern Lab, and the guarded comment append used by batch analysis. The report remains readable if the summary is unavailable or the source changes. The work stays private until the teacher sends it. Focused tests cover a single append, draft preservation, stale reports, and collapsing Repository before admission finishes. All 115 focused tests and four browser cases passed. The real teacher workspace used synthetic responses on desktop and mobile in both themes. Student UI is outside the change. Risk profile workspace-state.
@@ -181,3 +177,7 @@ Migration 353 and eleven eligible readers use one fresh lookup, retaining separa
 ## 2026-12-14 — Recover missing page codes during handwriting review
 
 Branch `codex/paper-scan-registration`. Retry a missing compact QR against the already selected writing page using shifted full-page decoder origins, then validate the original raster. Require clean margins and stronger evidence for uneven high-resolution writing rules at expected baselines. Recheck for contrary codes before manual import. Regression coverage includes faint duplicates, conflicting codes, unchanged crop coordinates, missing stroke segments and pencil marks. No schema, dependency, grade-write, intake or student-view changes.
+
+## 2026-12-14 — Provisional paper coding marks and inset strokes
+
+Branch `codex/paper-writing-recovery` from 9231363da. Risk profile async-grading. Reuse teacher confirmation for identical low-confidence code with a clear second read and for a final Java return semicolon difference. Preserve both privacy checks and literal grading inputs. The v3 cache can repeat prior work on an explicit reread. Check clean inset cuts and closely spaced guides at high resolution without widening crops. Local comparison kept earlier accepted images byte-identical and recovered two more regions. Synthetic grading, review and registration tests passed. No live grading, schema, online scoring or Return changes.

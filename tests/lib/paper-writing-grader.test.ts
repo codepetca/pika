@@ -15,6 +15,11 @@ const question = {
   responseMaxChars: null,
 }
 
+const javaQuestion = {
+  ...question, questionText: 'Write a Java method that doubles its input.',
+  sampleSolution: 'public int twice(int value) { return value * 2; }',
+}
+
 function testRoster(error?: string) {
   const enrolled = vi.fn(async () => ({ data: [{ student_id: 'private-student-id' }], error: null }))
   const roster = vi.fn(async () => ({ data: [{ first_name: 'Ada', last_name: 'Lovelace' }, { first_name: 'Max', last_name: 'Example' }], error }))
@@ -158,12 +163,76 @@ describe('paper writing grader', () => {
     expect(request).toHaveBeenCalledTimes(2)
   })
 
-  it('holds Java punctuation disagreements without repairing the draft', async () => {
+  it.each([true, false])('grades both literal Java return variants for confirmation (semicolon first %s)', async ending => {
     input.language = 'java'
-    request.mockResolvedValueOnce(read('return n * 2')).mockResolvedValueOnce(read('return n * 2;'))
+    input.question = javaQuestion
+    const first = 'return n * 2' + (ending ? ';' : '')
+    const second = 'return n * 2' + (ending ? '' : ';')
+    request.mockResolvedValueOnce(read(first)).mockResolvedValueOnce(read(second))
+      .mockResolvedValueOnce(grade(4)).mockResolvedValueOnce(grade(4))
     expect(await suggestPaperWriting(input)).toMatchObject({
-      responseText: 'return n * 2', reason: 'The two reads differ. Check the transcription.', score: null,
+      responseText: first, score: 4, reason: expect.stringMatching(/scan/), feedback: 'The function doubles its input.',
     })
+    for (const [i, text] of [first, second].entries()) {
+      const prompt = JSON.parse(request.mock.calls[i + 2][1].body)
+      expect(JSON.stringify(prompt)).toContain(text)
+      if (!text.endsWith(';')) expect(JSON.stringify(prompt)).not.toContain(text + ';')
+    }
+  })
+
+  it('checks the final Java return before closing braces and checks both lengths', async () => {
+    const code = 'int twice(int n) {\n  return n * 2\n}'
+    const other = code.replace('2', '2;')
+    input.language = 'java'
+    input.question = javaQuestion
+    request.mockResolvedValueOnce(read(code)).mockResolvedValueOnce(read(other))
+    expect(await suggestPaperWriting({ ...input, question: { ...javaQuestion, responseMaxChars: code.length } }))
+      .toMatchObject({ score: null, reason: expect.stringMatching(/limit/) })
+    expect(request).toHaveBeenCalledTimes(2)
+    request.mockResolvedValueOnce(read(code)).mockResolvedValueOnce(read(other))
+      .mockResolvedValueOnce(grade(4)).mockResolvedValueOnce(grade(4))
+    expect(await suggestPaperWriting(input)).toMatchObject({ score: 4, responseText: code, reason: expect.stringMatching(/scan/) })
+  })
+
+  it('allows division in a simple Java return without treating a comment as code', async () => {
+    for (const [text, eligible] of [['return total / count', true], ['return total // count', false]] as const) {
+      request.mockResolvedValueOnce(read(text)).mockResolvedValueOnce(read(text + ';'))
+      if (eligible) request.mockResolvedValueOnce(grade(4)).mockResolvedValueOnce(grade(4))
+      expect(await suggestPaperWriting({ ...input, language: 'java', question: javaQuestion }))
+        .toMatchObject({ score: eligible ? 4 : null, reason: expect.any(String) })
+    }
+    expect(request).toHaveBeenCalledTimes(6)
+  })
+
+  it.each(['Write in JavaScript.', 'Double the input.', 'Use Java or Python.', 'Convert Java to JavaScript.'])(
+    'does not use the test title to extend provisional grading to %s', async questionText => {
+      const mixed = { ...question, testTitle: 'Java and JavaScript', questionText, sampleSolution: null }
+      request.mockResolvedValueOnce(read('return n * 2')).mockResolvedValueOnce(read('return n * 2;'))
+      expect(await suggestPaperWriting({ ...input, language: 'java', question: mixed }))
+        .toMatchObject({ score: null, reason: expect.stringMatching(/differ/) })
+      expect(request).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it('requires two clear readings for non-code questions', async () => {
+    request.mockResolvedValueOnce(read(answer, 'uncertain')).mockResolvedValueOnce(read(answer))
+    expect(await suggestPaperWriting({ ...input, question: { ...question, responseMonospace: false } }))
+      .toMatchObject({ score: null, feedback: '' })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['while (n > 0)', 'while (n > 0);'],
+    ['return n + 2;', 'return n - 2'],
+    ['return n; // note', 'return n; // note;'],
+    ['return n;\nmore()', 'return n\nmore()'],
+    ['return n', 'return n;;'],
+    ['return n > 0 ? 1 : 0;', 'return n >= 0 ? 1 : 0'],
+  ])('does not guess at Java control flow or changed expressions (%s)', async (first, second) => {
+    input.language = 'java'
+    input.question = javaQuestion
+    request.mockResolvedValueOnce(read(first)).mockResolvedValueOnce(read(second))
+    expect(await suggestPaperWriting(input)).toMatchObject({ score: null, feedback: '' })
     expect(request).toHaveBeenCalledTimes(2)
   })
 
@@ -175,12 +244,29 @@ describe('paper writing grader', () => {
     expect(request).toHaveBeenCalledTimes(2)
   })
 
-  it('holds obscured writing with a draft', async () => {
-    request.mockResolvedValueOnce(read(answer, 'uncertain')).mockResolvedValueOnce(read(answer))
-    expect(await suggestPaperWriting(input)).toMatchObject({
-      responseText: answer, score: null, reason: 'Some writing is unclear. Compare the draft with the scan.',
+  it.each(['python', 'java'] as const)('offers a provisional %s mark only with a scan check', async language => {
+    const text = language === 'java' ? 'return n * 2;' : answer
+    request.mockResolvedValueOnce(read(text, 'uncertain')).mockResolvedValueOnce(read(text))
+      .mockResolvedValueOnce(grade(4)).mockResolvedValueOnce(grade(4))
+    expect(await suggestPaperWriting({ ...input, language, question: language === 'java' ? javaQuestion : question })).toMatchObject({
+      responseText: text, score: 4, feedback: 'The function doubles its input.', reason: expect.stringMatching(/scan/),
     })
+    expect(request).toHaveBeenCalledTimes(4)
+  })
+
+  it.each([
+    ['uncertain', answer], ['clear', 'def double(n):\n  return n * 3'], ['blank', ''],
+  ] as const)('holds an uncertain read without a matching clear one (%s)', async (status, text) => {
+    request.mockResolvedValueOnce(read(answer, 'uncertain')).mockResolvedValueOnce(read(text, status))
+    expect(await suggestPaperWriting(input)).toMatchObject({ responseText: answer, score: null, feedback: '' })
     expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([[4, 3], [0, 0]])('does not offer a provisional mark on %s and %s', async (a, b) => {
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer, 'uncertain'))
+      .mockResolvedValueOnce(grade(a)).mockResolvedValueOnce(grade(b))
+    expect(await suggestPaperWriting(input)).toMatchObject({ score: null, feedback: '', reason: expect.any(String) })
+    expect(request).toHaveBeenCalledTimes(4)
   })
 
   it.each(['Ada', 'Hopper', '4165551234'])('withholds drafts changed by the classroom privacy filter (%s)', async identifier => {
