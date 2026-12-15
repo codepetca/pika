@@ -45,6 +45,7 @@ declare
  decisions jsonb;
  input jsonb;
  result jsonb;
+ lookup_key jsonb;
  printed_policy constant boolean:=to_regprocedure('public.paper_returned_questions_v1(uuid,text,uuid,uuid)') is not null;
  review_policy constant boolean:=to_regprocedure('public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)') is not null;
 begin
@@ -168,6 +169,26 @@ begin
      assert result->>'questionText'='Write an answer' and result->>'answerKey'='Original rubric'
        and result->>'testTitle'='Paper import contract' and (result->>'maxPoints')::numeric=4
        and jsonb_array_length(result->'regions')=1;
+     -- Older migration replay targets predate read-only draft grading.
+     if pg_get_functiondef('public.paper_writing_review_v1(uuid,text,uuid,uuid,text,integer,uuid,uuid,integer,text,jsonb)'::regprocedure)
+         like '%choice_keys%' then
+       lookup_key:=jsonb_build_object('fingerprint',repeat('a',64),'lease',gen_random_uuid(),'snapshot',result);
+       update public.test_questions set correct_option=0 where test_id=tid and position=0;
+       assert public.paper_writing_review_v1(owner_id,'existing',tid,batch,form,1,
+         'ab341000-0000-4000-8000-000000000031',learner,2,'choice_keys')
+         ='{"ab341000-0000-4000-8000-000000000031":1,"ab341000-0000-4000-8000-000000000032":0}'::jsonb;
+       assert public.paper_writing_review_v1(owner_id,'existing',tid,batch,form,1,
+         'ab341000-0000-4000-8000-000000000033',learner,2,'lookup',lookup_key)='{"missing":true}'::jsonb;
+       assert not exists(select 1 from private.paper_writing_drafts where batch_id=batch);
+       perform public.paper_writing_review_v1(owner_id,'existing',tid,batch,form,1,
+         'ab341000-0000-4000-8000-000000000033',learner,2,'claim',lookup_key);
+       assert public.paper_writing_review_v1(owner_id,'existing',tid,batch,form,1,
+         'ab341000-0000-4000-8000-000000000033',learner,2,'lookup',lookup_key)='{"missing":true}'::jsonb;
+       perform public.paper_writing_review_v1(owner_id,'existing',tid,batch,form,1,
+         'ab341000-0000-4000-8000-000000000033',learner,2,'finish',lookup_key||'{"suggestion":{"score":3}}'::jsonb);
+       assert public.paper_writing_review_v1(owner_id,'existing',tid,batch,form,1,
+         'ab341000-0000-4000-8000-000000000033',learner,2,'lookup',lookup_key)='{"suggestion":{"score":3}}'::jsonb;
+     end if;
      perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
      raise exception 'Incompatible grading change accepted';
    exception when sqlstate 'PT409' then assert sqlerrm='paper_form_stale'; end;

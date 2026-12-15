@@ -39,6 +39,8 @@ import { AssessmentStatusIcon, type AssessmentStatusIconState } from '@/componen
 import { TestStudentGradingPanel } from '@/components/TestStudentGradingPanel'
 import { TeacherTestAuthoringDialog } from '@/components/test-workspace/TeacherTestAuthoringDialog'
 import { PrintTestDialog } from '@/components/test-workspace/PrintTestDialog'
+import { PaperBookletReview } from '@/components/test-workspace/PaperBookletReview'
+import { usePaperGradingDrafts } from '@/components/test-workspace/usePaperGradingDrafts'
 import { PaperReviewSetting } from '@/components/test-workspace/PaperReviewSetting'
 import { PaperScanDialog } from '@/components/test-workspace/PaperScanDialog'
 import {
@@ -693,6 +695,11 @@ export function TeacherTestsTab({
     }
   }, [selectedTest, selectedTestDraftSummary])
   const isDraftSelectedTest = selectedTestWorkspace?.status === 'draft'
+  const paper = usePaperGradingDrafts(
+    !isReadOnly && !isDraftSelectedTest && selectedWorkspaceTab === 'grading' ? selectedTest?.id ?? null : null,
+    gradingStudents, testGradingPanelRefreshToken,
+  )
+  const paperDraft = selectedStudentId ? paper.drafts.get(selectedStudentId) : undefined
   const draftSelectionTooltip = 'Publish the test first to select students.'
   const draftStudentActionsTooltip = 'Publish the test first to use student actions.'
 
@@ -2619,6 +2626,12 @@ export function TeacherTestsTab({
                       <span className="block truncate font-medium text-text-default" title={studentNameParts.firstName || undefined}>
                         {studentNameParts.firstName || '—'}
                       </span>
+                      {paper.drafts.has(student.student_id) && (
+                        <span className="block text-xs font-medium text-primary" title="Paper draft">
+                          <ScanLine aria-hidden="true" className="h-4 w-4 sm:hidden" />
+                          <span className="sr-only sm:not-sr-only sm:block sm:truncate">Paper draft</span>
+                        </span>
+                      )}
                     </DataTableCell>
                     <DataTableCell className="min-w-0 max-w-0 px-2 py-2 sm:px-3 lg:max-w-none">
                       <span className="block truncate font-medium text-text-default" title={studentNameParts.lastName || undefined}>
@@ -3189,7 +3202,17 @@ export function TeacherTestsTab({
   )
 
   const gradingInspector = selectedTest && selectedStudentId && !isDraftSelectedTest ? (
-    <TestStudentGradingPanel
+    paperDraft ? <PaperBookletReview
+      key={paperDraft.key}
+      inline
+      edits={paperDraft.edits}
+      base={`${apiBasePath}/${selectedTest.id}/paper/scans`}
+      batchId={paperDraft.batchId}
+      version={paperDraft.version}
+      booklet={{ ...paperDraft, imported: false }}
+      studentName={gradingStudents.find(row => row.student_id === selectedStudentId)?.name || 'Student'}
+      onImported={() => refreshPaperGrades(selectedTest.id)}
+    /> : <TestStudentGradingPanel
       testId={selectedTest.id}
       selectedStudentId={selectedStudentId}
       apiBasePath={apiBasePath}
@@ -3291,8 +3314,12 @@ export function TeacherTestsTab({
       primary={
         <div className="flex min-h-0 flex-1 flex-col">
           {!isReadOnly && !isDraftSelectedTest && !scanTest && !printTest && (
-            <PaperReviewSetting key={selectedTest.id} testId={selectedTest.id} />
+            <PaperReviewSetting key={selectedTest.id} testId={selectedTest.id} onAvailability={paper.onPaperAvailable} />
           )}
+          {(paper.failed || paper.needsReview) && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 text-sm text-text-default">
+            {paper.failed ? <>Couldn’t load paper drafts.<Button size="sm" variant="ghost" onClick={paper.reload}>Retry</Button></>
+              : <>Some scans need review.<Button size="sm" variant="ghost" onClick={() => setScanTest({ id: selectedTest.id, title: selectedTest.title })}>Review scans</Button></>}
+          </div>}
           {gradingTable}
         </div>
       }
@@ -3386,7 +3413,7 @@ export function TeacherTestsTab({
       )}
 
       {scanTest && selectedTestId === scanTest.id && !isReadOnly && (
-        <PaperScanDialog key={`${classroom.id}:${scanTest.id}`} testId={scanTest.id} title={scanTest.title} onClose={() => setScanTest(null)}
+        <PaperScanDialog key={`${classroom.id}:${scanTest.id}`} testId={scanTest.id} title={scanTest.title} onClose={() => { setScanTest(null); paper.reload() }}
           onBatchImported={() => refreshPaperGrades(scanTest.id)}
           onImported={(studentId) => {
             refreshPaperGrades(scanTest.id)

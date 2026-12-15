@@ -18,23 +18,24 @@ function formatPoints(points: number) {
   return points.toFixed(2).replace(/\.00$/, '')
 }
 
-export function MarkedScanViewer({ scan, results, teacher = false }: {
+export function MarkedScanViewer({ scan, results, preview = false, teacher = false }: {
   scan: PaperScanMetadata
   results: ScanResult[]
   teacher?: boolean
+  preview?: boolean
 }) {
   const [page, setPage] = useState<number | null>(null)
   return (
     <>
       <Button type="button" variant="secondary" onClick={() => setPage(1)} aria-haspopup="dialog" className="print:hidden">
         <ScanLine aria-hidden="true" className="h-4 w-4" />
-        {teacher ? 'Review marked scan' : 'View your scanned answer sheets'}
+        {preview ? 'Preview student scan' : teacher ? 'Review marked scan' : 'View your scanned answer sheets'}
       </Button>
       <ContentDialog
         isOpen={page !== null}
         onClose={() => setPage(null)}
         title="Scanned answer sheets"
-        subtitle={teacher ? "Markings reflect saved answers. Use the original scan to check corrections." : "These pages are watermarked for you. Please keep them private."}
+        subtitle={preview ? "Student preview · Students need a returned test and detailed paper review enabled to see this sheet." : teacher ? "Markings reflect saved answers. Use the original scan to check corrections." : "These pages are watermarked for you. Please keep them private."}
         showFooterClose={false}
         maxWidth="sm:max-w-6xl"
         panelClassName="h-full print:hidden"

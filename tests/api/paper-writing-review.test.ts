@@ -206,6 +206,94 @@ describe('teacher paper writing review', () => {
   })
 })
 
+describe('teacher cached paper writing review', () => {
+  const cacheRequest = { ...request, cacheOnly: true }
+  const images = ['data:image/png;base64,Y3JvcA==']
+  const operations = () => rpc.mock.calls.map(([,args]) => args.p_operation)
+
+  it.each([false, 'true', null])('only accepts literal true for cache-only requests (%s)', async cacheOnly => {
+    expect((await post({ ...request, cacheOnly })).status).toBe(400)
+    expect(rpc).not.toHaveBeenCalled()
+    expect(readWritingCrops).not.toHaveBeenCalled()
+  })
+
+  it.each(['PIKA_PAPER_HANDWRITING_ENABLED', 'PIKA_AI_API_ENABLED'])('honors the %s gate', async flag => {
+    vi.stubEnv(flag, 'false')
+    expect((await post(cacheRequest)).status).toBe(403)
+    expect(rpc).not.toHaveBeenCalled()
+    expect(readWritingCrops).not.toHaveBeenCalled()
+  })
+
+  it('rejects a different student match before reading the crop or cache', async () => {
+    expect((await post({ ...cacheRequest, studentId: actorId })).status).toBe(409)
+    expect(rpc).not.toHaveBeenCalled()
+    expect(readWritingCrops).not.toHaveBeenCalled()
+  })
+
+  it('loads a current draft with its crop using only one lookup', async () => {
+    rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { suggestion: mark } })
+    const response = await post(cacheRequest)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(await response.json()).toEqual({
+      responseText: mark.responseText, score: 3, feedback: 'Partial', reason: null, images,
+    })
+    expect(operations()).toEqual(['source','lookup'])
+    expect(rpc.mock.calls[1][1].p_input).toEqual({
+      fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/), lease: expect.any(String), snapshot,
+    })
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it('reads a compatible scored v3 draft without promoting it', async () => {
+    rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { missing: true } })
+      .mockResolvedValueOnce({ data: { suggestion: { ...mark, reason: PAPER_PROVISIONAL_REASON } } })
+    const response = await post(cacheRequest)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ score: 3, reason: PAPER_PROVISIONAL_REASON, images })
+    expect(operations()).toEqual(['source','lookup','lookup'])
+    expect(rpc.mock.calls[2][1].p_input.fingerprint).not.toBe(rpc.mock.calls[1][1].p_input.fingerprint)
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it.each([{ missing: true }, { suggestion: { ...mark, score: null, reason: 'Check' } }])(
+    'returns only the crop when there is no reusable draft (%o)', async prior => {
+      rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { missing: true } })
+        .mockResolvedValueOnce({ data: prior })
+      const response = await post(cacheRequest)
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ uncached: true, images })
+      expect(operations()).toEqual(['source','lookup','lookup'])
+      expect(suggestPaperWriting).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([{ suggestion: mark }, { missing: true }])('rechecks the roster before exposing a draft or crop (%o)', async lookup => {
+    rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: lookup })
+      .mockResolvedValueOnce({ data: { missing: true } })
+    vi.mocked(getPaperScanContext).mockResolvedValueOnce(context).mockResolvedValueOnce({ ...context, roster: [] })
+    const response = await post(cacheRequest)
+    expect(response.status).toBe(409)
+    const body = await response.text()
+    expect(body).not.toContain(mark.responseText)
+    expect(body).not.toContain(images[0])
+    expect(operations()).toEqual('suggestion' in lookup ? ['source','lookup'] : ['source','lookup','lookup'])
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it('refuses an invalid cached mark and changed ownership without falling through to grading', async () => {
+    rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { suggestion: { ...mark, score: 5 } } })
+    expect((await post(cacheRequest)).status).toBe(503)
+    expect(operations()).toEqual(['source','lookup'])
+
+    rpc.mockClear()
+    rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ error: { code: 'PT403' } })
+    expect((await post(cacheRequest)).status).toBe(403)
+    expect(operations()).toEqual(['source','lookup'])
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+})
+
 it('releases transient failures so retry can grade while keeping the useful reading', async () => {
   vi.mocked(suggestPaperWriting).mockResolvedValueOnce({
     responseText: 'return 7;', feedback: '', score: null, reason: 'Retry', retryable: true,

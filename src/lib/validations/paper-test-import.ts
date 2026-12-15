@@ -11,6 +11,13 @@ export const paperBookletParamsSchema = paperScanBatchParamsSchema.extend({
   })),
 })
 
+export const paperDraftQuerySchema = z.object({
+  studentId: uuid,
+  version: z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.number().max(2147483647)),
+}).strict()
+
+export const paperChoiceKeysSchema = z.record(z.string().uuid(), z.number().int().min(0).max(5))
+
 const answer = z.object({
   questionId: uuid,
   responseText: z.string().max(20000).refine(value => !value.includes('\0'), 'Writing cannot contain a NUL character.').optional(),
@@ -48,5 +55,5 @@ export const paperBookletImportedSchema = z.object({
 export type PaperBookletImport = z.infer<typeof paperBookletImportSchema>
 
 export const paperWritingRequestSchema = paperBookletImportSchema.pick({ studentId: true, version: true })
-  .extend({ questionId: uuid }).strict()
+  .extend({ questionId: uuid, cacheOnly: z.literal(true).optional() }).strict()
 export type PaperWritingRequest = z.infer<typeof paperWritingRequestSchema>

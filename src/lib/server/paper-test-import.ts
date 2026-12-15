@@ -5,7 +5,7 @@ import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
 import { buildPaperScanReview } from '@/lib/paper-scan'
 import { validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
 import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess } from '@/lib/server/paper-scan-store'
-import { paperBookletImportedSchema, paperBookletQuestionsSchema, type PaperBookletImport } from '@/lib/validations/paper-test-import'
+import { paperBookletImportedSchema, paperBookletQuestionsSchema, paperChoiceKeysSchema, type PaperBookletImport } from '@/lib/validations/paper-test-import'
 import type { Json } from '@/types/database.generated'
 
 type BookletAccess = PaperScanAccess & { batchId: string; form: string; booklet: number }
@@ -55,19 +55,44 @@ async function loadBooklet(access: BookletAccess) {
   return { context, batch, booklet }
 }
 
-export async function readPaperBookletQuestions(access: BookletAccess) {
+type DraftMatch = { studentId: string; version: number }
+
+async function printedKeys(access: BookletAccess, match: DraftMatch, firstChoiceId: string) {
+  const { data, error } = await access.supabase.rpc('paper_writing_review_v1', {
+    p_actor_id: access.actorId, p_actor_mode: access.actorMode, p_test_id: access.testId,
+    p_batch_id: access.batchId, p_form_code: access.form, p_booklet: access.booklet,
+    p_student_id: match.studentId, p_version: match.version, p_question_id: firstChoiceId,
+    p_operation: 'choice_keys', p_input: {},
+  })
+  if (error?.code === 'PT403') throw new ApiError(403, 'You no longer have access to this Test.')
+  if (error?.code === 'PT409') throw new ApiError(409, importConflicts.get('paper_review_stale')!)
+  const parsed = paperChoiceKeysSchema.safeParse(data)
+  if (error || !parsed.success) throw new ApiError(503, 'The printed answer key is unavailable.')
+  return parsed.data
+}
+
+export async function readPaperBookletQuestions(access: BookletAccess, match?: DraftMatch) {
   const { booklet, batch } = await loadBooklet(access)
   if (!booklet) throw new ApiError(404, 'Booklet unavailable.')
+  if (match && (!booklet.ready || booklet.imported || booklet.studentId !== match.studentId || match.version !== batch.version)) {
+    throw new ApiError(409, importConflicts.get('paper_review_stale')!)
+  }
   const result = paperBookletQuestionsSchema.safeParse(await command(access, 'review'))
   if (!result.success) throw new ApiError(503, 'The printed questions are unavailable. Please try again.')
+  if (match && result.data.imported) throw new ApiError(409, importConflicts.get('paper_booklet_already_imported')!)
+  const choices = result.data.questions.filter(q => q.question_type === 'multiple_choice')
+  const keys = match && choices.length ? await printedKeys(access, match, choices[0].id) : null
+  if (keys && choices.some(q => keys[q.id] === undefined || keys[q.id] >= q.options.length)) {
+    throw new ApiError(503, 'The printed answer key is incomplete.')
+  }
   // Recognition is advisory. Missing geometry or unreadable scans retain
   // the existing manual review path. Import revalidates the batch version.
   const readings = result.data.imported ? null
-    : await readBookletSuggestions(access, batch, booklet, result.data.questions).catch(error => {
+    : await readBookletSuggestions(access, batch, booklet, result.data.questions, { indexedOnly: !!match }).catch(error => {
       if (error instanceof ApiError && [403, 404, 409].includes(error.statusCode)) throw error
       return null
     })
-  if (readings?.size) {
+  if (match || readings?.size) {
     // Optical work can outlive the requesting teacher's access or page selection.
     const current = await loadBooklet(access)
     if (current.batch.version !== batch.version || current.batch.storagePath !== batch.storagePath ||
@@ -80,6 +105,7 @@ export async function readPaperBookletQuestions(access: BookletAccess) {
     imported: result.data.imported,
     questions: result.data.questions.map(({ pages, ...question }) => ({
       ...question,
+      ...(keys && question.question_type === 'multiple_choice' ? { correctOption: keys[question.id] } : {}),
       ...(readings?.has(question.id) ? { reading: readings.get(question.id) } : {}),
       pageOrdinals: pages.flatMap(page => {
         const ordinal = ordinals.get(page)

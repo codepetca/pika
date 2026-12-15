@@ -1,0 +1,62 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { fetchJSON } from '@/lib/request-cache'
+import type { TeacherTestGradingStudentRow } from '@/lib/test-api-contract'
+import type { PaperGradingDraftIndex as DraftIndex } from '@/lib/paper-grading-preview'
+import type { PaperEdits } from './PaperBookletReview'
+
+type Draft = DraftIndex['drafts'][number]
+
+export function usePaperGradingDrafts(testId: string | null, students: TeacherTestGradingStudentRow[], refresh: number) {
+  const [paperTest, setPaperTest] = useState<string | null>(null)
+  const [index, setIndex] = useState<{ key: string; data?: DraftIndex } | null>(null)
+  const [retry, setRetry] = useState(0)
+  const onPaperAvailable = useCallback((id: string, available: boolean) => setPaperTest(available ? id : null), [])
+  const key = testId && paperTest === testId ? testId + ':' + refresh + ':' + retry : null
+  // Retain only explicit edits while switching students in this Test. Never persist
+  // scan images, or apply an edit to a changed match, revision or different copy.
+  const session = useMemo(() => ({ testId, localEdits: new Map<string, PaperEdits>() }), [testId])
+  const { localEdits } = session
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (![...localEdits.values()].some(edits => edits.size)) return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [localEdits])
+
+  useEffect(() => {
+    if (!key || !testId) {
+      setIndex(null)
+      return
+    }
+    const controller = new AbortController()
+    const { signal } = controller
+    void fetchJSON<DraftIndex>(`/api/teacher/tests/${encodeURIComponent(testId)}/paper/drafts`, {
+      init: { cache: 'no-store', signal },
+    }).then(data => {
+      if (!signal.aborted) setIndex({ key, data })
+    }).catch(() => {
+      if (!signal.aborted) setIndex({ key })
+    })
+    return () => controller.abort()
+  }, [key, testId])
+
+  const current = key && index?.key === key ? index : null
+  const drafts = new Map<string, Draft & { key: string; edits: PaperEdits }>()
+  let needsReview = current?.data?.needsReview
+  for (const draft of current?.data?.drafts ?? []) {
+    const student = students.find(row => row.student_id === draft.studentId)
+    if (!student) continue
+    if (student.status !== 'not_started' || student.last_activity_at || student.submitted_at) {
+      needsReview = true
+      continue
+    }
+    const scope = [session.testId, draft.studentId, draft.batchId, draft.version, draft.form, draft.booklet].join(':')
+    const edits = localEdits.get(scope) ?? new Map()
+    localEdits.set(scope, edits)
+    drafts.set(draft.studentId, { ...draft, key: scope, edits })
+  }
+  return { drafts, onPaperAvailable, needsReview, failed: !!current && !current.data, reload: () => setRetry(n => n + 1) }
+}

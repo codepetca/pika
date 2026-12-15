@@ -49,7 +49,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
   if (!isPaperWritingAiEnabled()) throw new ApiError(403, 'Handwriting suggestions are disabled.')
   const { supabase, testId, batchId, actorId, actorMode, form, booklet } = access
   const { studentId, version, questionId } = input
-  async function command(operation: 'source'|'claim'|'release'|'finish', payload: Json = {}) {
+  async function command(operation: 'source'|'lookup'|'claim'|'release'|'finish', payload: Json = {}) {
     const {data, error} = await supabase.rpc('paper_writing_review_v1', {
       p_actor_id: actorId, p_actor_mode: actorMode, p_test_id: testId, p_batch_id: batchId,
       p_form_code: form, p_booklet: booklet, p_student_id: studentId, p_version: version,
@@ -68,7 +68,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
   if (!source.success) throw new ApiError(422, 'Check this answer on the scanned page and enter it manually.')
   const snapshot = source.data
   const { classroomId, regions, ...question } = snapshot
-  const images = await readWritingCrops(access, current.batch, current.booklet, regions)
+  const images = await readWritingCrops(access, current.batch, current.booklet, regions, { indexedOnly: !!input.cacheOnly })
   const language = writingLanguage([question.questionText,question.sampleSolution,question.testTitle].join('\n'))
   const model = getTestOpenResponseGradingModel()
   let referenceAnswers: string[] | null = null
@@ -99,6 +99,48 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     return { fingerprint: hash.digest('hex'), lease: randomUUID(), snapshot }
   }
   type Key = ReturnType<typeof cacheKey>
+
+  function verifyDraft(result: unknown) {
+    const parsed = draftSchema.safeParse(result)
+    if (!parsed.success) throw new ApiError(503,'Review this answer manually. Its suggested mark could not be verified.')
+    const { responseText, score, feedback, reason, retryable } = parsed.data
+    if (score !== null && (score > question.maxPoints || (reason !== null && reason !== PAPER_PROVISIONAL_REASON) ||
+        retryable || !responseText.trim() || responseText.length > (question.responseMaxChars ?? 5000) || !feedback.trim())) {
+      throw new ApiError(503,'Review this answer manually. Its suggested mark could not be verified.')
+    }
+    return parsed.data
+  }
+
+  async function reauthorize() {
+    const latest = await resolveWriting(access,input)
+    if (latest.batch.sha256 !== current.batch.sha256 || latest.batch.storagePath !== current.batch.storagePath ||
+        !isDeepStrictEqual(latest.booklet, current.booklet) || !isDeepStrictEqual(latest.roster, current.roster)) throw stale()
+  }
+
+  const cropImages = () => images.map(image => 'data:image/png;base64,' + image.toString('base64'))
+  function renderDraft({ responseText, score, feedback, reason, retryable }: z.infer<typeof draftSchema>) {
+    return { responseText, score, feedback, reason, retryable, images: cropImages() }
+  }
+
+  const key = cacheKey(PAPER_WRITING_GRADER_VERSION)
+  if (input.cacheOnly) {
+    async function lookup(key: Key) {
+      const result = z.union([
+        z.object({ missing:z.literal(true) }).strict(), z.object({suggestion:draftSchema}).strict(),
+      ]).safeParse(await command('lookup', key))
+      if (!result.success) throw stale()
+      return 'suggestion' in result.data ? result.data.suggestion : null
+    }
+
+    let draft = await lookup(key)
+    if (!draft && PAPER_WRITING_GRADER_VERSION === 'paper-writing-v4') {
+      const prior = await lookup(cacheKey('paper-writing-v3'))
+      if (prior && prior.score !== null) draft = prior
+    }
+    await reauthorize()
+    return draft ? renderDraft(verifyDraft(draft)) : { uncached: true as const, images: cropImages() }
+  }
+
   async function claim(key: Key) {
     const result = z.union([
       z.object({ claimed:z.literal(true) }).strict(), z.object({suggestion:draftSchema}).strict(),
@@ -107,7 +149,6 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     return 'suggestion' in result.data ? result.data.suggestion : null
   }
 
-  const key = cacheKey(PAPER_WRITING_GRADER_VERSION)
   const cached = await claim(key)
   let release = !cached
   let priorLease: Key | undefined
@@ -124,24 +165,15 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     }
     const result = reusable ??
       await suggestPaperWriting({ images, language, question: { ...question, referenceAnswers }, classroomId, supabase })
-    const draft = draftSchema.safeParse(result)
-    if (!draft.success || (result.score !== null && (result.score > question.maxPoints ||
-        (result.reason !== null && result.reason !== PAPER_PROVISIONAL_REASON) || result.retryable || !result.responseText.trim() ||
-        result.responseText.length > (question.responseMaxChars ?? 5000) || !result.feedback.trim()))) {
-      throw new ApiError(503,'Review this answer manually. Its suggested mark could not be verified.')
-    }
+    const draft = verifyDraft(result)
     // Reauthorize after the long-running reads, including on cache hits.
-    const latest = await resolveWriting(access,input)
-    if (latest.batch.sha256 !== current.batch.sha256 || latest.batch.storagePath !== current.batch.storagePath ||
-        !isDeepStrictEqual(latest.booklet, current.booklet) || !isDeepStrictEqual(latest.roster, current.roster)) throw stale()
-    if (!cached && !result.retryable) {
-      const saved = await command('finish',{...key,suggestion:draft.data})
+    await reauthorize()
+    if (!cached && !draft.retryable) {
+      const saved = await command('finish',{...key,suggestion:draft})
       if (!z.object({ saved:z.literal(true) }).safeParse(saved).success) throw stale()
       release = false
     }
-    const { responseText, score, feedback, reason, retryable } = draft.data
-    return { responseText, score, feedback, reason, retryable,
-      images: images.map(image => 'data:image/png;base64,' + image.toString('base64')) }
+    return renderDraft(draft)
   } finally {
     // A lost worker's lease also expires at the DB. Never discard a newer claim.
     if (priorLease) await command('release',priorLease).catch(() => undefined)

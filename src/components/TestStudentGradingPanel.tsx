@@ -864,8 +864,9 @@ export function TestStudentGradingPanel({
         <div className="space-y-4">
           {paperScan && <div className="flex flex-wrap gap-2">
             <Button variant="secondary" aria-expanded={showPaper} aria-controls="paper-scan-preview" onClick={() => setShowPaper(open => !open)}>{showPaper ? 'Hide scanned answer sheets' : 'View scanned answer sheets'}</Button>
-            <div className="hidden lg:block">
+            <div className="hidden flex-wrap gap-2 lg:flex">
               <MarkedScanViewer key={paperScan.url} scan={paperScan} results={scanResults} teacher />
+              <MarkedScanViewer key={paperScan.url + '-preview'} scan={paperScan} results={scanResults} preview />
             </div>
           </div>}
           <div className="flex flex-wrap items-start gap-4">
