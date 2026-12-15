@@ -5,6 +5,7 @@ import { ApiError } from '@/lib/api-error'
 import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
 import { openIndexedPaperImage } from '@/lib/server/paper-page-range'
 import { paperPageRangeSchema, type PaperPageRange } from '@/lib/validations/paper-page-index'
+import { recoverSelectedPageQr } from '@/lib/server/paper-selected-page-qr'
 import type { PaperScanPixels } from '@/lib/paper-scan-qr'
 import { PaperCodeConflict, readVisiblePaperPage, type PaperQrObservation } from '@/lib/paper-scan-read'
 
@@ -21,6 +22,10 @@ export function scanImageProcessor(): ReturnType<typeof getSharp> {
 
 type ObserveQr = (page: PaperQrObservation) => void
 
+function codeConflict() {
+  return new ApiError(409, 'The printed code conflicts with the selected page. Check the booklet and page number before importing.')
+}
+
 function confirmedPageReader(bytes: Uint8Array, ordinals: number[]) {
   const { reader, pageCount } = openPaperScanPdf(bytes)
   if (!ordinals.length || new Set(ordinals).size !== ordinals.length ||
@@ -34,7 +39,7 @@ function confirmedPageReader(bytes: Uint8Array, ordinals: number[]) {
         .greyscale().raw().toBuffer(),
       orientByCode, observeQr, expectedCode,
     ).catch(error => {
-      if (error instanceof PaperCodeConflict) throw new ApiError(409, 'The printed code conflicts with the selected page. Check the booklet and page number before importing.')
+      if (error instanceof PaperCodeConflict) throw codeConflict()
       return null
     })
     if (!pixels) throw new ApiError(422, 'This page needs a flattened image scan before it can be shared.')
@@ -66,10 +71,17 @@ async function indexedPagePixels(
   return confirmedPageReader(source, [1])(1, orientByCode, observeQr, expectedCode)
 }
 
-export async function observeIndexedPaperPage(page: PaperPageRange | null, readRange: ReadImageRange, expectedCode: string) {
+export async function observeIndexedPaperPage(
+  page: PaperPageRange | null, readRange: ReadImageRange, expectedCode: string, options?: { retryMissingQr: boolean },
+) {
+  if (!page) return
   let observed: PaperQrObservation | undefined
-  if (page) await indexedPagePixels(page, readRange, true, value => { observed = value }, expectedCode)
-  return observed
+  // Contrary or ambiguous evidence throws before we ever retry a missing QR.
+  const pixels = await indexedPagePixels(page, readRange, true, value => { observed = value }, expectedCode)
+  if (observed || !options?.retryMissingQr) return observed
+  const recovered = await recoverSelectedPageQr(pixels, expectedCode)
+  if (recovered === 'conflict') throw codeConflict()
+  return recovered
 }
 
 /** Reconstruct a single approved page, then burn its label into fresh raster pixels. */
@@ -106,7 +118,12 @@ export async function validateIndexedPaperPages(
   pages: readonly (PaperPageRange | null)[], readRange: ReadImageRange, expectedCodes: readonly string[],
 ) {
   if (!pages.length || expectedCodes.length !== pages.length) throw new ApiError(409, 'The confirmed pages do not match this scan.')
-  for (const [index, page] of pages.entries()) await indexedPagePixels(page, readRange, true, undefined, expectedCodes[index])
+  for (const [index, page] of pages.entries()) {
+    if (!page) throw new ApiError(422, 'This page needs a flattened image scan before it can be shared.')
+    // A genuinely missing code still allows manual placement. Recheck the
+    // same evidence as writing review even if the teacher marked by hand.
+    await observeIndexedPaperPage(page, readRange, expectedCodes[index], { retryMissingQr: true })
+  }
 }
 
 export async function buildIndexedPaperSubmissionPdf(pages: readonly (PaperPageRange | null)[], readRange: ReadImageRange) {
