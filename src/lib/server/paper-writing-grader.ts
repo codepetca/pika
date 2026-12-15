@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { sanitizeAiText } from '@/lib/ai-sanitization'
 import {
@@ -12,7 +13,7 @@ import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
 export { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
-export const PAPER_WRITING_GRADER_VERSION = 'paper-writing-v3'
+export const PAPER_WRITING_GRADER_VERSION = 'paper-writing-v4'
 export const PAPER_PROVISIONAL_REASON = 'Check the transcription, suggested mark and comment against the scan before confirming.'
 
 const MAX_READING_CHARS = 5_000
@@ -161,7 +162,9 @@ async function readWriting(
   return { ...reading, model: result.model }
 }
 
-function writingSignature(language: Language, text: string): string | null {
+type CodeLine = { depth: number; tokens: string[] }
+
+function writingSignature(language: Language, text: string): string | CodeLine[] | null {
   const normalized = text.replace(/\r\n?/g, '\n')
   if (language === 'other' || /"""|'''|\/\*|\\\s*(?:\n|$)/.test(normalized)) return normalized
   const levels = [0]
@@ -180,9 +183,55 @@ function writingSignature(language: Language, text: string): string | null {
     // boundaries intact. Only spacing between tokens may differ.
     const tokens = trimmed.match(/(?:[rRuUbBfF]{1,2})?(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[\p{L}\p{N}_]*|[\p{L}\p{M}\p{N}\p{Pc}$]+|[+*/%<>!=&|^:~-]+|\S/gu)
     if (!tokens || tokens.includes('"') || tokens.includes("'")) return null
-    lines.push([levels.length, tokens])
+    lines.push({ depth: levels.length, tokens })
   }
-  return JSON.stringify(lines)
+  return lines
+}
+
+// A single consistently misread variable is plausible. Require repeated
+// evidence, unchanged scope/structure and no collision with another name.
+// This only selects candidates for two grades, never rewrites either read.
+const reserved = new Set((
+  'and as assert async await break case class continue def del elif else except False finally for from global if import in is ' +
+  'lambda match None nonlocal not or pass raise return True try while with yield abstract boolean byte catch char const ' +
+  'default do double enum extends false final float goto implements instanceof int interface long native new null ' +
+  'package private protected public short static strictfp super switch synchronized this throw throws transient true void volatile'
+).split(' '))
+
+function consistentVariable(a: CodeLine[], b: CodeLine[]): boolean {
+  if (a.length !== b.length || a.some((line, i) =>
+    line.depth !== b[i].depth || line.tokens.length !== b[i].tokens.length)) return false
+  const left = a.flatMap(line => line.tokens)
+  const right = b.flatMap(line => line.tokens)
+  const first = left.findIndex((word, i) => word !== right[i])
+  if (first === -1) return false
+  const before = left[first], after = right[first]
+  if ([before, after].some(word => !/^[a-zA-Z_]+$/.test(word) || reserved.has(word)) ||
+      left.includes(after) || right.includes(before)) return false
+  let occurrences = 0
+  for (const [i, word] of left.entries()) {
+    if (word !== before) {
+      if (word !== right[i]) return false
+    } else {
+      if (right[i] !== after || left[i - 1] === '.' || left[i + 1] === '(') return false
+      occurrences++
+    }
+  }
+  return occurrences >= 2
+}
+
+// Only simple prose with at most one different word. Leave numbers,
+// symbols, negation and short answers to the teacher.
+function similarProse(first: string, second: string): boolean {
+  if (![first, second].every(text => /^[a-zA-Z ,.\r\n]+$/.test(text))) return false
+  const words = (text: string) => text.toLowerCase().match(/[a-z]+/g) ?? []
+  const a = words(first), b = words(second)
+  if (a.length < 6 || a.length !== b.length) return false
+  const changed = a.filter((word, i) => word !== b[i])
+  if (!changed.length) return true
+  const index = a.findIndex((word, i) => word !== b[i])
+  return changed.length === 1 && ![a[index], b[index]].some(word =>
+    /^(?:and|or|xor|nand|nor|xnor|is|in|no|not|none|never|always|without|nothing|neither|cannot|false|true|all|any|some|only|except|unless|every)$/.test(word))
 }
 
 // Accept only a trailing terminator on a simple, standalone Java return.
@@ -279,20 +328,25 @@ export async function suggestPaperWriting(input: {
   const canCheckDraft = question.responseMonospace === true && language !== 'other' &&
     writingLanguage(evidence) === language &&
     !/\b(?:javascript|typescript|js|ts|ruby|php|kotlin|swift|rust|pseudocode)\b|\bC(?:\+\+|#)/i.test(evidence)
-  const sameDraft = first.text === second.text && (first.status === 'clear' || second.status === 'clear')
-  if ((uncertain && !(canCheckDraft && sameDraft)) ||
-      [first, second].some(reading => !isUsableDraft(reading.text) || reading.text.includes('\t'))) {
+  if ((uncertain && (!canCheckDraft || (first.status !== 'clear' && second.status !== 'clear'))) ||
+      [first, second].some(reading => !reading.text.trim() || !isUsableDraft(reading.text) || reading.text.includes('\t'))) {
     return held('Some writing is unclear. Compare the draft with the scan.', draft)
   }
   const signature = writingSignature(language, first.text)
   const secondSignature = writingSignature(language, second.text)
-  const semicolon = canCheckDraft && language === 'java' && differsByReturnSemicolon(first.text, second.text)
-  if (signature === null || secondSignature === null || (signature !== secondSignature && !semicolon)) {
-    return held('The two reads differ. Check the transcription.', draft)
+  const different = !isDeepStrictEqual(signature, secondSignature)
+  if (signature === null || secondSignature === null) return held('The two reads differ. Check the transcription.', draft)
+  if (different) {
+    // Python uses // for floor division. Reject comments by language.
+    const unsupported = language === 'python' ? /#|\\/ : /\/[/*]|\\/
+    const code = canCheckDraft && !unsupported.test(first.text) && !unsupported.test(second.text) &&
+      Array.isArray(signature) && Array.isArray(secondSignature) && consistentVariable(signature, secondSignature)
+    const semicolon = !uncertain && canCheckDraft && language === 'java' && differsByReturnSemicolon(first.text, second.text)
+    const prose = language === 'other' && question.responseMonospace === false && similarProse(first.text, second.text)
+    if (!code && !semicolon && !prose) return held('The two reads differ. Check the transcription.', draft)
   }
-  const provisional = uncertain || semicolon
-  const secondText = provisional ? second.text : responseText
-  if (Math.max(responseText.length, secondText.length) > (question.responseMaxChars ?? MAX_READING_CHARS)) {
+  const provisional = uncertain || different
+  if (Math.max(first.text.length, second.text.length) > (question.responseMaxChars ?? MAX_READING_CHARS)) {
     return held('The transcription exceeds the question’s answer limit. Check it against the scan.', draft)
   }
   // Never synthesize a fresh marking reference for every student.
@@ -324,7 +378,7 @@ export async function suggestPaperWriting(input: {
 
     const deadline = performance.now() + GRADE_TIMEOUT_MS
     const mark = (text: string) => suggestTestOpenResponseGradeWithContext(prepared, text, undefined, GRADE_TIMEOUT_MS, undefined, deadline)
-    const [firstResult, secondResult] = await Promise.allSettled([mark(responseText), mark(secondText)])
+    const [firstResult, secondResult] = await Promise.allSettled([mark(first.text), mark(second.text)])
     if (firstResult.status === 'rejected') throw firstResult.reason
     if (secondResult.status === 'rejected') throw secondResult.reason
     const [firstGrade, secondGrade] = [firstResult.value, secondResult.value]
