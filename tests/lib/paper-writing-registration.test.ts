@@ -5,26 +5,32 @@ import { buildPaperPageIndex, observeIndexedPaperPage, scanImageProcessor, valid
 import { recoverSelectedPageQr } from '@/lib/server/paper-selected-page-qr'
 import { cropPaperWriting } from '@/lib/server/paper-writing-crops'
 
-const width = 1224, height = 1584
+// One Letter point per pixel keeps the repeated real decoder passes small
+// under coverage. The guide cases below still use 144 dpi.
+const width = 612, height = 792
 const code = '13675425157064608595156001001003'
 const expected = 'P1|xz7FOxz6SjzU|001|1|3'
 const region = { page: 1, x: 45, y: 388, width: 522, height: 234, firstLine: 1, lineCount: 9 }
-function ruled() {
+function ruled(scale = 1) {
+  const width = 612 * scale, height = 792 * scale
   const data = new Uint8Array(width * height).fill(255)
-  for (let y = 392; y <= 808; y += 52) data.fill(166, y * width + 90, y * width + 1134)
+  for (let y = 196 * scale; y <= 404 * scale; y += 26 * scale) data.fill(166, y * width + 45 * scale, y * width + 567 * scale)
   return data
 }
 
 // A low-contrast first-generation QR softened by a 3x3 box blur. At this
 // alignment the standard decoder misses it entirely.
-function faintQr(data: Uint8Array, x = 1060, y = 64) {
+function faintQr(data: Uint8Array, x = 530, y = 32, large = false) {
   const qr = qrcode(1, 'M')
   qr.addData(code, 'Numeric')
   qr.make()
-  for (let j = -2; j < 63; j++) for (let i = -2; i < 63; i++) {
+  const pitch = large ? 2.9 : 1.5
+  const blur = large ? 1 : 0.25
+  const end = Math.ceil(21 * pitch) + 2
+  for (let j = -2; j < end; j++) for (let i = -2; i < end; i++) {
     let dark = 0
     for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) {
-      const col = Math.floor((i + u) / 2.9), row = Math.floor((j + v) / 2.9)
+      const col = Math.floor((i + u * blur) / pitch), row = Math.floor((j + v * blur) / pitch)
       if (row >= 0 && row < 21 && col >= 0 && col < 21 && qr.isDark(row, col)) dark++
     }
     data[(y + j) * width + x + i] = 255 - Math.round(115 * dark / 9)
@@ -51,21 +57,26 @@ describe('selected page QR recovery', () => {
   it('recovers the expected QR and keeps all answer pixels in original coordinates', { timeout: 15000 }, async () => {
     const data = ruled()
     faintQr(data)
-    data[421 * width + 131] = 12
+    data[210 * width + 131] = 12
     const { read, validate } = await indexed(data)
     expect(await read(false)).toBeUndefined()
     const observed = await read(true)
     expect(observed?.barcode).toBe(expected)
-    expect(observed?.corners.topLeft.x).toBeCloseTo(1060, -1)
+    expect(observed?.corners.topLeft.x).toBeCloseTo(530, 0)
     const png = await cropPaperWriting(observed!, region)
     const crop = await scanImageProcessor()(png).greyscale().raw().toBuffer()
-    expect(crop[(421 - 340) * 1044 + 131 - 90]).toBe(12)
+    expect(crop[(210 - 170) * 522 + 131 - 45]).toBe(12)
+    await expect(validate()).resolves.toBeUndefined()
+  })
+  it('rejects a recovered contrary code in both review and import', { timeout: 15000 }, async () => {
+    const data = ruled()
+    faintQr(data)
+    const { read, validate } = await indexed(data)
     const wrong = expected.replace('001', '002')
     await expect(read(true, wrong)).rejects.toMatchObject({ statusCode: 409 })
     await expect(validate(wrong)).rejects.toMatchObject({ statusCode: 409 })
-    await expect(validate()).resolves.toBeUndefined()
   })
-  it('does not infer a missing code from the selected booklet or process oversized retries', async () => {
+  it('does not infer a missing code from the selected booklet or process oversized retries', { timeout: 15000 }, async () => {
     const data = ruled()
     const { validate } = await indexed(data)
     await expect(validate()).resolves.toBeUndefined()
@@ -74,7 +85,7 @@ describe('selected page QR recovery', () => {
   })
   it('keeps a visible code conflict terminal even with the retry enabled', async () => {
     const data = ruled()
-    faintQr(data, 1063)
+    faintQr(data, 530, 31)
     const { read, validate } = await indexed(data)
     await expect(validate(expected.replace('001', '002'))).rejects.toMatchObject({ statusCode: 409 })
     await expect(read(true, expected.replace('001', '002'))).rejects.toMatchObject({ statusCode: 409 })
@@ -82,7 +93,7 @@ describe('selected page QR recovery', () => {
   it('holds a second faint symbol even if it needs a different sampling origin', { timeout: 15000 }, async () => {
     const data = ruled()
     faintQr(data)
-    faintQr(data, 301, 512)
+    faintQr(data, 301, 512, true)
     const { read, validate } = await indexed(data)
     expect(await read(false)).toBeUndefined()
     await expect(read(true)).rejects.toMatchObject({ statusCode: 409 })
@@ -91,10 +102,11 @@ describe('selected page QR recovery', () => {
 })
 
 describe('side registration at 144 dpi', () => {
+  const width = 1224, height = 1584
   const corners = { topLeft: { x: 1062, y: 63 }, topRight: { x: 1123, y: 63 },
     bottomLeft: { x: 1062, y: 124 }, bottomRight: { x: 1123, y: 124 } }
   function scan(y: number, near: number[], tone = 130) {
-    const data = ruled()
+    const data = ruled(2)
     data.fill(tone, y * width + 90, y * width + 1134)
     data.set(near, y * width + 90)
     return { barcode: expected, corners, pixels: { data, width, height } }
