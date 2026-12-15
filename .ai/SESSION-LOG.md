@@ -11,18 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-01 Mobile attendance scanner and Daily
-
-Classrooms opens the allowlisted student's scanner for a new eligible check-in when camera permission is granted. Eligible classroom cards have a separate scan action. Mobile Daily has a manual scan action above Daily Log, independent disclosures for past logs and class dates, and up to five previous class days. The expanded date cards touch.
-
-Manual camera sessions follow the selected check-in. Canonical student QR result documents preserve camera access and the in-memory confirmation on return while the pilot is configured. Desktop past logs recalculate when the editor grows. Independent review and targeted re-review found no remaining blockers. TypeScript and 140 focused tests passed. All 26 browser cases passed across the initial run and a warmed rerun of four Daily timeouts in Chromium and WebKit.
-
-The release preflight found a tooltip-provider dependency in the new Daily disclosures. Both now use shared ghost buttons with the same touch target and accessible labels. The classroom component tests exercise the mobile default and expanded states, including retry through a stale lesson snapshot. All 176 tests in the two affected suites passed.
-
-Updated the long-log Browser Experience Matrix contract to open mobile Past logs from its collapsed default and verify the expanded layout. Desktop still verifies the heading and initially visible log. The test passed on mobile and desktop in both themes.
-
-The classroom-opening matrix now checks the Daily Log editor and the collapsed mobile history control. Both Daily matrix contracts passed on desktop and mobile in light and dark themes. The separate read-recovery and journal-retry fixtures now open mobile history and scope assertions to the active history panel. The journal test classifies the exact controlled read error using its current API error type.
-
 ## 2026-12-01 — Student Notifications session lookup
 
 Reused the session already verified in the Notifications request when classroom admission selects the fallback path. The request still checks the student's current role and classroom membership. Synthetic route tests reproduced two session reads before the fix and verified one afterward, plus fresh revocation checks on the next request. The Materials prefetch pilot stays off. Risk profile runtime-platform.
@@ -189,3 +177,7 @@ Branch `codex/paper-reading-recovery`. Paper handwriting review checks dark rule
 ## 2026-12-14 — Combine session and registry reads for classroom APIs
 
 Migration 353 and eleven eligible readers use one fresh lookup, retaining separate provider, resource and bootstrap checks. Verified all 353 migrations, generated types, revocation, permissions, missing-function fallback and rollback on disposable local Supabase. Local gateway logs dropped from 522 to 121 bytes per lookup across 96 pairs. No hosted changes.
+
+## 2026-12-14 — Recover missing page codes during handwriting review
+
+Branch `codex/paper-scan-registration`. Retry a missing compact QR against the already selected writing page using shifted full-page decoder origins, then validate the original raster. Require clean margins and stronger evidence for uneven high-resolution writing rules at expected baselines. Recheck for contrary codes before manual import. Regression coverage includes faint duplicates, conflicting codes, unchanged crop coordinates, missing stroke segments and pencil marks. No schema, dependency, grade-write, intake or student-view changes.
