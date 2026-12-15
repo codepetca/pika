@@ -88,8 +88,20 @@ create or replace function public.paper_scan_intake_v1(p_actor_id uuid,p_actor_m
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  t public.tests; c public.classrooms; b private.paper_scan_batches;
- binding jsonb; questions jsonb;
+ binding jsonb; questions jsonb; receipt jsonb;
 begin
+ -- The existing importer locks the Test FOR NO KEY UPDATE through commit.
+ -- Scan writes take FOR SHARE on the same Test. While still holding the lock,
+ -- reject any change to the reviewed batch set and roll back the entire write.
+ -- Exact retries already have a receipt and must not require a new review.
+ if p_operation='grading_import' then
+   receipt:=public.paper_test_booklet_import_v1(p_actor_id,p_actor_mode,p_test_id,
+     (p_input->>'batchId')::uuid,p_input->>'form',(p_input->>'booklet')::integer,'import',p_input->'submission');
+   if receipt->>'alreadyImported' is distinct from 'true' and p_input->'batchVersions' is distinct from
+     (select jsonb_object_agg(x.id::text,x.version) from private.paper_scan_batches x where x.test_id=p_test_id)
+   then raise exception using errcode='PT409',message='paper_review_stale'; end if;
+   return receipt;
+ end if;
  -- Explicit grading reads must not advance the managed storage writer
  -- revision or take the intake writer locks. Legacy operations fall through.
  if p_operation='teacher_labels' then

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TestStudentGradingPanel } from '@/components/TestStudentGradingPanel'
 import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
 import { TEACHER_TEST_GRADING_ROW_UPDATED_EVENT } from '@/lib/events'
-import { StrictMode } from 'react'
+import { Profiler, StrictMode } from 'react'
 import { createTestResultsReader } from '@/lib/test-results-reader'
 
 vi.mock('@/components/Spinner', () => ({
@@ -157,6 +157,28 @@ describe('TestStudentGradingPanel save-all grading', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it('uses the issued prompt and drops the previous scan on the first commit selecting an online student', async () => {
+    const data = makeResultsPayload(3, null)
+    data.students.push({ ...data.students[0], student_id: 'student-2', name: 'Student Two' })
+    vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce({ url: '/private-scan', page_count: 1,
+      questions: [{ question_id: 'q-open-1', question_text: 'Original printed question', options: [] }] })
+    vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(data))
+    const commits: string[] = []
+    const panel = (studentId: string) => (
+      <Profiler id="grading" onRender={() => { commits.push(document.body.textContent ?? '') }}>
+        <TestStudentGradingPanel testId="test-1" selectedStudentId={studentId} />
+      </Profiler>
+    )
+    const { rerender } = render(panel('student-1'))
+    expect(await screen.findByText('Original printed question')).toBeVisible()
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    commits.length = 0
+    rerender(panel('student-2'))
+    expect(commits[0]).not.toContain('Original printed question')
+    expect(commits[0]).not.toContain('View scanned answer sheets')
+    expect(await screen.findByText('Explain osmosis.')).toBeVisible()
   })
 
   it('switches the inline scan page while keeping grading available', async () => {

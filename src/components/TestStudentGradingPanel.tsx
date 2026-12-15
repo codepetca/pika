@@ -278,20 +278,24 @@ export function TestStudentGradingPanel({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [results, setResults] = useState<TestResultsPayload | null>(null)
-  const [paperScan, setPaperScan] = useState<PaperScanMetadata | null>(null)
+  const scanKey = selectedStudentId && apiBasePath === '/api/teacher/tests'
+    ? `${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1` : null
+  const [loadedScan, setLoadedScan] = useState<{ key: string; scan: PaperScanMetadata } | null>(null)
+  // Do not render the previous student's image during the commit before effect cleanup.
+  const paperScan = loadedScan?.key === scanKey ? loadedScan.scan : null
   const [showPaper, setShowPaper] = useState(false)
   const [paperPage, setPaperPage] = useState(1)
 
   useEffect(() => {
-    setPaperScan(null)
+    setLoadedScan(null)
     setShowPaper(false)
     setPaperPage(1)
-    if (!selectedStudentId || apiBasePath !== '/api/teacher/tests') return
+    if (!scanKey) return
     let active = true
-    void loadPaperScanMetadata(`${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1`, true)
-      .then(scan => { if (active) setPaperScan(scan) })
+    void loadPaperScanMetadata(scanKey, true)
+      .then(scan => { if (active && scan) setLoadedScan({ key: scanKey, scan }) })
     return () => { active = false }
-  }, [apiBasePath, testId, selectedStudentId, refreshToken])
+  }, [scanKey, refreshToken])
 
   const [gradeDrafts, setGradeDrafts] = useState<Record<string, GradeDraft>>({})
   const [persistedDrafts, setPersistedDrafts] = useState<Record<string, GradeDraft>>({})
@@ -889,7 +893,8 @@ export function TestStudentGradingPanel({
             )}
           </section>}
           <div className="min-w-0 flex-[1_1_300px] space-y-4">
-          {results.questions.map((question, index) => {
+          {results.questions.map((liveQuestion, index) => {
+            const question = scanResults[index] ?? liveQuestion
             const answer = selectedStudent.answers[question.id]
             const points = Number(question.points || 0)
 

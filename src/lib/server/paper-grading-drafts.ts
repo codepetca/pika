@@ -5,7 +5,10 @@ import { getPaperGradingIndex, type PaperScanAccess } from '@/lib/server/paper-s
 /** Only the server resolves OCR names. The roster receives no names, scans or answers.
  * Never guess which copy to grade when a student or code spans batches. */
 export async function listPaperGradingDrafts(access: PaperScanAccess): Promise<PaperGradingDraftIndex> {
-  const context = await getPaperGradingIndex(access)
+  return projectPaperGradingDrafts(await getPaperGradingIndex(access))
+}
+
+export function projectPaperGradingDrafts(context: Awaited<ReturnType<typeof getPaperGradingIndex>>): PaperGradingDraftIndex {
   const groups = []
   let needsReview = false
   for (const batch of context.batches) {

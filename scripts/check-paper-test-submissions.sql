@@ -47,6 +47,7 @@ declare
  result jsonb;
  lookup_key jsonb;
  writer_revision bigint;
+ guarded_input jsonb;
  printed_policy constant boolean:=to_regprocedure('public.paper_returned_questions_v1(uuid,text,uuid,uuid)') is not null;
  review_policy constant boolean:=to_regprocedure('public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)') is not null;
 begin
@@ -252,7 +253,27 @@ begin
  assert not exists(select 1 from public.test_attempts where test_id=tid);
  assert not exists(select 1 from public.test_responses where test_id=tid);
 
- result:=public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+ if writer_revision is not null then
+   guarded_input:=jsonb_build_object('batchId',batch,'form',form,'booklet',1,'submission',input,
+     'batchVersions',jsonb_build_object(batch::text,2));
+   -- Simulate another tab uploading this same booklet after server-side review.
+   begin
+     result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'prepare',jsonb_build_object('sha256',repeat('8',64),'byteSize',100));
+     path:=result->>'path';
+     insert into storage.objects(bucket_id,name,metadata) values('paper-test-scans',path,'{"mimetype":"application/pdf","size":100}');
+     result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'save',jsonb_build_object('sha256',repeat('8',64),'storagePath',path,'pages',sheet_pages));
+     begin
+       perform public.paper_scan_intake_v1(owner_id,'existing',tid,'grading_import',guarded_input);
+       raise exception 'Second upload was silently accepted';
+     exception when sqlstate 'PT409' then assert sqlerrm='paper_review_stale'; end;
+     assert not exists(select 1 from public.test_attempts where test_id=tid);
+     assert not exists(select 1 from public.test_responses where test_id=tid);
+     raise exception using errcode='PT000',message='discard competing upload';
+   exception when sqlstate 'PT000' then null; end;
+   result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'grading_import',guarded_input);
+ else
+   result:=public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
+ end if;
  attempt:=(result->>'attemptId')::uuid;
  if writer_revision is not null then
    assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
@@ -303,6 +324,9 @@ begin
  insert into storage.objects(bucket_id,name,metadata) values('paper-test-scans',path,'{"mimetype":"application/pdf","size":100}');
  result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'save',jsonb_build_object('sha256',repeat('8',64),'storagePath',path,'pages',sheet_pages));
  other_batch:=(result->>'id')::uuid;
+ if guarded_input is not null then
+   assert public.paper_scan_intake_v1(owner_id,'existing',tid,'grading_import',guarded_input)->>'alreadyImported'='true';
+ end if;
  begin
    perform public.paper_test_booklet_import_v1(owner_id,'existing',tid,other_batch,form,1,'import',input);
    raise exception 'Duplicate printed booklet was accepted';

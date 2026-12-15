@@ -54,7 +54,9 @@ beforeEach(() => {
   vi.mocked(readBookletSuggestions).mockResolvedValue(new Map())
   vi.mocked(authorizePaperTestActor).mockResolvedValue({ actorId, actorMode: 'existing' })
   vi.mocked(getPaperScanBatch).mockResolvedValue(batch)
-  vi.mocked(getPaperScanContext).mockResolvedValue({ roster, forms: [{ code: form, copies: 2, pageCount: 2 }], batches: [] })
+  vi.mocked(getPaperScanContext).mockResolvedValue({ roster, forms: [{ code: form, copies: 2, pageCount: 2 }], batches: [
+    { id: batchId, version: 1, sha256: batch.sha256, createdAt: '', updatedAt: '', pageCount: 3 },
+  ] })
   rpc.mockResolvedValue({ data: outcome, error: null })
   vi.mocked(loadPaperPageRanges).mockResolvedValue({ pages: [], readRange: vi.fn(), readVerifiedSource: vi.fn() })
 })
@@ -90,13 +92,15 @@ describe('paper booklet import API', () => {
     expect(validateIndexedPaperPages).toHaveBeenCalledWith([], expect.any(Function), [
       `P1|${form}|001|1|2`, `P1|${form}|001|2|2`,
     ])
-    expect(rpc).toHaveBeenCalledWith('paper_test_booklet_import_v1', {
-      p_actor_id: actorId, p_actor_mode: 'existing', p_test_id: id, p_batch_id: batchId, p_form_code: form,
-      p_booklet: 1, p_operation: 'import',
+    expect(rpc).toHaveBeenCalledWith('paper_scan_intake_v1', {
+      p_actor_id: actorId, p_actor_mode: 'existing', p_test_id: id, p_operation: 'grading_import',
       p_input: {
-        studentId, version: 1,
-        answers: [{ ...answer, score: null, feedback: null, responseText: null }],
-        witness: { studentId, pageOrdinals: [3, 1], roster },
+        batchId, form, booklet: 1, batchVersions: { [batchId]: 1 },
+        submission: {
+          studentId, version: 1,
+          answers: [{ ...answer, score: null, feedback: null, responseText: null }],
+          witness: { studentId, pageOrdinals: [3, 1], roster },
+        },
       },
     })
   })
@@ -117,7 +121,7 @@ describe('paper booklet import API', () => {
     const response = await POST(request({ version: 1, answers: [answer], studentId }), context)
     expect(await response.json()).toEqual({ ...outcome, alreadyImported: true })
     expect(loadPaperPageRanges).not.toHaveBeenCalled()
-    expect(rpc.mock.calls[0][1].p_input.witness).toBeNull()
+    expect(rpc.mock.calls[0][1].p_input.submission.witness).toBeNull()
   })
 
   it('never constructs a new binding from an unresolved booklet', async () => {
@@ -126,7 +130,7 @@ describe('paper booklet import API', () => {
     const response = await POST(request({ version: 1, answers: [answer], studentId }), context)
     expect(response.status).toBe(409)
     expect(loadPaperPageRanges).not.toHaveBeenCalled()
-    expect(rpc.mock.calls[0][1].p_input.witness).toBeNull()
+    expect(rpc.mock.calls[0][1].p_input.submission.witness).toBeNull()
   })
 
   it('rejects a roster name remap even if the scan-review version did not change', async () => {
@@ -146,7 +150,7 @@ describe('paper booklet import API', () => {
     rpc.mockResolvedValue({ data: null, error: { code: 'PT400', message: 'paper_invalid_answers' } })
     const response = await POST(request({ version: 1, answers: [{ questionId }], studentId }), context)
     expect(response.status).toBe(400)
-    expect(rpc.mock.calls[0][1].p_input.answers[0]).not.toHaveProperty('selectedOption')
+    expect(rpc.mock.calls[0][1].p_input.submission.answers[0]).not.toHaveProperty('selectedOption')
   })
 
   it('verifies actual printed page numbers even when a missing page was accepted', async () => {
@@ -267,8 +271,7 @@ describe('teacher paper grading roster', () => {
 it('requires explicit approval of an overlapping copy even when the second batch arrived after opening', async () => {
   const metadata = { id: batch.id, version: 1, sha256: batch.sha256, createdAt: '', updatedAt: '', pageCount: 3 }
   const index = { roster, forms: [{ code: form, copies: 2, pageCount: 2 }] }
-  vi.mocked(getPaperScanContext).mockResolvedValueOnce({ ...index, batches: [metadata] })
-    .mockResolvedValue({ ...index, batches: [metadata, { ...metadata, id: otherStudentId }] })
+  vi.mocked(getPaperScanContext).mockResolvedValue({ ...index, batches: [metadata, { ...metadata, id: otherStudentId }] })
   vi.mocked(getPaperGradingIndex).mockResolvedValue({ ...index, batches: [batch, { ...batch, id: otherStudentId }] })
   const payload = { version: 1, studentId, answers: [answer] }
   expect((await POST(request(payload), context)).status).toBe(409)
