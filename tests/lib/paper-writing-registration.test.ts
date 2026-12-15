@@ -100,12 +100,15 @@ describe('side registration at 144 dpi', () => {
     return { barcode: expected, corners, pixels: { data, width, height } }
   }
   const faded = [95, 100, 110, 125, 130, 124, 135, 140, 190, 145, 123, 129, 128]
-  it('accepts a continuous registered rule with local copier fading', async () => {
-    await expect(cropPaperWriting(scan(392, faded), region)).resolves.toBeInstanceOf(Buffer)
+  it.each(['left', 'right'])('accepts a continuous registered rule with fading on the %s', async side => {
+    const page = scan(392, faded)
+    if (side === 'right') page.pixels.data.subarray(392 * width, 393 * width).reverse()
+    await expect(cropPaperWriting(page, region)).resolves.toBeInstanceOf(Buffer)
   })
-  it('holds light pencil extending past a darker tip blended into the rule', async () => {
+  it.each(['left', 'right'])('holds light pencil extending past the %s end of a guide', async side => {
     const page = scan(392, [90, 120, 120, 120, 120, 120, 120], 145)
     page.pixels.data[392 * width + 89] = 125
+    if (side === 'right') page.pixels.data.subarray(392 * width, 393 * width).reverse()
     await expect(cropPaperWriting(page, region)).rejects.toThrow()
   })
   it('holds a gap, dark pencil tip, misplaced rule, faint background or cut stroke', async () => {

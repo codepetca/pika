@@ -36,14 +36,12 @@ function isCopiedGuide(
   const sx = width / 612, sy = height / 792
   const radius = Math.floor(sy / 2)
   const tone = (x: number, dy: number) => data[(y + dy) * width + edge + direction * x]
-  // Sharp includes the left column and excludes the right column.
-  const firstInside = direction === 1 ? 0 : 1
   let darkest = 255, margin = 255
   for (let x = -Math.ceil(3 * sx); x <= Math.ceil(2 * sx); x++) {
     for (let dy = -Math.ceil(2 * sy); dy <= Math.ceil(2 * sy); dy++) {
       const value = tone(x, dy)
-      if (x < firstInside) margin = Math.min(margin, value)
-      if (x < firstInside || Math.abs(dy) > radius) {
+      if (x < 0) margin = Math.min(margin, value)
+      if (x < 0 || Math.abs(dy) > radius) {
         if (value < 120) return false
       } else darkest = Math.min(darkest, value)
     }
@@ -131,7 +129,9 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
     const line = Math.round((y / sy - top) / 26)
     const registered = line >= 1 && line < space.lineCount && Math.abs(y / sy - top - line * 26) <= 1
     if (hasInk(left - 1, left + 1) && !isCopiedGuide(pixels, y, left, 1, right - left, registered)) throw manual()
-    if (hasInk(right - 1, right + 1) && !isCopiedGuide(pixels, y, right, -1, right - left, registered)) throw manual()
+    // Sharp excludes the right column. Measure both tips from the first
+    // pixel inside the crop, keeping the outside ink check conservative.
+    if (hasInk(right - 1, right + 1) && !isCopiedGuide(pixels, y, right - 1, -1, right - left, registered)) throw manual()
   }
 }
 
