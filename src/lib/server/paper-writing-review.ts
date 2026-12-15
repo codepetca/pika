@@ -87,36 +87,54 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
       cacheModel: data?.ai_reference_cache_model,
     }).referenceAnswers
   }
-  const hash = createHash('sha256').update(JSON.stringify([
-    PAPER_WRITING_GRADER_VERSION, model, referenceAnswers, language,
-    actorId, actorMode, testId, batchId, form, booklet, studentId, version, questionId,
-    current.batch.sha256, current.booklet.pages, current.roster, snapshot,
-  ]))
-  // Fork only the affected cache entries, including old privacy holds.
-  // Keep the original snapshot for every database authorization check.
   const examples = paperWritingExamples(language, question)
-  if (examples) hash.update(JSON.stringify(['paper-examples-v1', examples]))
-  for (const image of images) hash.update(image)
-  const key = { fingerprint: hash.digest('hex'), lease: randomUUID(), snapshot }
-  const claim = z.union([
-    z.object({ claimed:z.literal(true) }).strict(), z.object({suggestion:draftSchema}).strict(),
-  ]).safeParse(await command('claim', key))
-  if (!claim.success) throw stale()
-  const claimed = 'claimed' in claim.data
-  let release = claimed
+  function cacheKey(graderVersion: string) {
+    const hash = createHash('sha256').update(JSON.stringify([
+      graderVersion, model, referenceAnswers, language,
+      actorId, actorMode, testId, batchId, form, booklet, studentId, version, questionId,
+      current.batch.sha256, current.booklet.pages, current.roster, snapshot,
+    ]))
+    if (examples) hash.update(JSON.stringify(['paper-examples-v1', examples]))
+    for (const image of images) hash.update(image)
+    return { fingerprint: hash.digest('hex'), lease: randomUUID(), snapshot }
+  }
+  type Key = ReturnType<typeof cacheKey>
+  async function claim(key: Key) {
+    const result = z.union([
+      z.object({ claimed:z.literal(true) }).strict(), z.object({suggestion:draftSchema}).strict(),
+    ]).safeParse(await command('claim', key))
+    if (!result.success) throw stale()
+    return 'suggestion' in result.data ? result.data.suggestion : null
+  }
+
+  const key = cacheKey(PAPER_WRITING_GRADER_VERSION)
+  const cached = await claim(key)
+  let release = !cached
+  let priorLease: Key | undefined
   try {
-    const result = 'suggestion' in claim.data ? claim.data.suggestion :
+    // v4 adds candidates for confirmation. It does not invalidate v3 marks.
+    // Opt in per upgrade. Keep every other fingerprint input identical, and
+    // never clear an old review reason or write a result into an older slot.
+    let reusable = cached
+    if (!cached && PAPER_WRITING_GRADER_VERSION === 'paper-writing-v4') {
+      const priorKey = cacheKey('paper-writing-v3')
+      const prior = await claim(priorKey)
+      if (!prior) priorLease = priorKey
+      else if (prior.score !== null) reusable = prior
+    }
+    const result = reusable ??
       await suggestPaperWriting({ images, language, question: { ...question, referenceAnswers }, classroomId, supabase })
     const draft = draftSchema.safeParse(result)
     if (!draft.success || (result.score !== null && (result.score > question.maxPoints ||
-        (result.reason !== null && result.reason !== PAPER_PROVISIONAL_REASON) || result.retryable || !result.responseText.trim() || !result.feedback.trim()))) {
+        (result.reason !== null && result.reason !== PAPER_PROVISIONAL_REASON) || result.retryable || !result.responseText.trim() ||
+        result.responseText.length > (question.responseMaxChars ?? 5000) || !result.feedback.trim()))) {
       throw new ApiError(503,'Review this answer manually. Its suggested mark could not be verified.')
     }
     // Reauthorize after the long-running reads, including on cache hits.
     const latest = await resolveWriting(access,input)
     if (latest.batch.sha256 !== current.batch.sha256 || latest.batch.storagePath !== current.batch.storagePath ||
         !isDeepStrictEqual(latest.booklet, current.booklet) || !isDeepStrictEqual(latest.roster, current.roster)) throw stale()
-    if (claimed && !result.retryable) {
+    if (!cached && !result.retryable) {
       const saved = await command('finish',{...key,suggestion:draft.data})
       if (!z.object({ saved:z.literal(true) }).safeParse(saved).success) throw stale()
       release = false
@@ -126,6 +144,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
       images: images.map(image => 'data:image/png;base64,' + image.toString('base64')) }
   } finally {
     // A lost worker's lease also expires at the DB. Never discard a newer claim.
+    if (priorLease) await command('release',priorLease).catch(() => undefined)
     if (release) await command('release',key).catch(() => undefined)
   }
 }

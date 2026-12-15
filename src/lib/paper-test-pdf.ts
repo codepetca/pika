@@ -504,8 +504,11 @@ function drawWrittenSpaces(page: PDFPage, spaces: WrittenSpace[], fonts: Fonts) 
     const top = 625 - open.offset * 26
     text(page, `Question ${open.index + 1} - written answer${open.start ? ' (continued)' : ''}`, LEFT, top, fonts.bold, 11)
     for (let line = 0; line < open.count; line++) {
-      const lineY = 596 - (open.offset + line) * 26
-      page.drawLine({ start: { x: LEFT, y: lineY }, end: { x: RIGHT, y: lineY }, thickness: 0.5, color: GREY })
+      // Keep the issued crop and every registration anchor fixed. Only a
+      // multi-line answer has a final rule that isn't itself an anchor.
+      const lift = open.count > 1 && line === open.count - 1 ? 7 : 0
+      const lineY = 596 - (open.offset + line) * 26 + lift
+      page.drawLine({ start: { x: LEFT + 12, y: lineY }, end: { x: RIGHT - 12, y: lineY }, thickness: 0.5, color: GREY })
     }
   }
 }
