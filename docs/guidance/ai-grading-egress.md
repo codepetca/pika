@@ -81,25 +81,41 @@ region, including personal information, can still leave Pika. Do not enable the
 feature on the assumption that cropping anonymizes handwriting. Both reading
 passes use the same model and can share a mistake.
 
-Two clear, agreeing readings can yield a ready suggestion through the existing
-classroom-sanitized Test adapter. Provisional grading requires a coding
-question with a matching language hint in the prompt or sample solution.
-The title alone is insufficient. Java and Python code can also receive a
-**provisional** mark and comment when one read is uncertain and the other
-clear with exactly the same text. For two clear Java reads differing only by
-a semicolon after a simple final return, each literal version is graded once.
-Both readings must pass the privacy and length checks. Keep the first literal
-transcription and its feedback only with matching positive marks. The existing
-review reason keeps the answer out of individual and bulk approval until
+When a pair qualifies, Pika grades each literal reading once through the
+existing classroom-sanitized Test adapter. Two clear, agreeing readings can
+yield a ready suggestion. Code spacing may vary when token boundaries and
+Python block nesting agree.
+
+**Provisional** code suggestions require Java or Python evidence in the
+coding prompt or sample solution and at least one clear read. A single
+uncertain read may match the clear one. The reads may also differ by one
+consistently repeated variable name. Two clear Java reads may differ by
+a semicolon after a simple final return.
+For non-code questions with no detected programming language, two clear
+readings of simple prose may vary by a word in six or more words, with
+checks for numbers, symbols and common negations. These heuristics select
+candidates for review. They cannot establish equivalent meaning.
+
+Both readings must pass privacy and length checks. Keep the first literal
+transcription and its feedback only with matching positive marks. The review
+reason keeps a provisional answer out of individual and bulk approval until
 the teacher confirms it. Different operators, two uncertain reads or disputed
 marks still require manual grading. Both reads can share a transcription error.
 
-The paper-writing-v3 fingerprint separates these suggestions from older
-drafts. Reopening an old batch and explicitly running the reader can repeat
-provider work for previously scored answers. Replays within v3 reuse the cache.
+On a paper-writing-v4 cache miss, check the same fingerprint under v3 before
+calling providers. This upgrade explicitly preserves compatible positive
+suggestions, including any confirmation requirement. Validate and reauthorize
+before copying a draft. A busy v3 claim blocks duplicate work. A v3 miss
+takes a temporary lease which is released without writing any v3 result.
+Unscored v3 holds can incur new provider work on a teacher-requested replay.
+Other versions need a separate compatibility decision.
 
 Without an authored key Pika checks the online grader’s validated question-level
 reference cache. A missing or invalid shared reference requires manual grading.
+New sheets inset the writing rules 12 points on each side and lift the last
+rule 7 points on multi-line spaces. The sole rule of a one-line space remains
+a registration anchor. The issued regions, line counts and scan checks stay
+the same for earlier printouts.
 The reader also checks line alignment across the page and holds detected ink at
 the crop boundary for manual inspection of the full scan. A dark side
 endpoint requires evidence of a thin printed rule across the page, local

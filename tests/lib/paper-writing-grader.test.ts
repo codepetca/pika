@@ -122,11 +122,11 @@ describe('paper writing grader', () => {
         expect(JSON.stringify(reading)).not.toContain(privateValue)
       }
     }
-    for (const mark of [gradeOne, gradeTwo]) {
+    for (const [index, mark] of [gradeOne, gradeTwo].entries()) {
       const payload = JSON.stringify(mark)
       expect(payload).toContain('Practice Test for A.L.')
       expect(payload).toContain('award partial credit')
-      expect(payload).toContain('return n * 2')
+      expect(payload).toContain(index === 0 ? 'return n * 2' : 'return n*2')
       for (const privateValue of ['Ada', 'Grace', 'input_image', 'private-student-id', classroomId]) {
         expect(payload).not.toContain(privateValue)
       }
@@ -214,6 +214,69 @@ describe('paper writing grader', () => {
     },
   )
 
+  it.each([
+    ['python', 'def twice(num):\n  return num * 2', 'def twice(nurn):\n  return nurn * 2', 'uncertain'],
+    ['python', 'def halve(n):\n  return n // 2', 'def halve(m):\n  return m // 2', 'clear'],
+    ['java', 'int ans = n * 2;\nreturn ans;', 'int res = n * 2;\nreturn res;', 'clear'],
+    ['other', 'The loop visits every item in order.', 'The loop checks every item in order.', 'clear'],
+  ] as const)('grades each plausible %s reading once and keeps the first for review', async (language, first, second, status) => {
+    const prose = { ...question, responseMonospace: false, questionText: 'Explain the loop.', sampleSolution: null }
+    input.question = language === 'java' ? javaQuestion : language === 'other' ? prose : question
+    request.mockResolvedValueOnce(read(first, status)).mockResolvedValueOnce(read(second))
+      .mockResolvedValueOnce(grade(4, 'First comment')).mockResolvedValueOnce(grade(4, 'Second comment'))
+    expect(await suggestPaperWriting({ ...input, language })).toMatchObject({
+      responseText: first, score: 4, reason: expect.stringMatching(/scan/), feedback: 'First comment',
+    })
+    expect(request).toHaveBeenCalledTimes(4)
+    for (const [i, text] of [first, second].entries()) {
+      const body = request.mock.calls[i + 2][1].body
+      expect(body).toContain(JSON.stringify(text).slice(1, -1))
+      expect(body).not.toContain('input_image')
+    }
+  })
+
+  it.each([
+    ['def twice(n):\n  return n * 2', 'def twice(m):\n  return n * 2'],
+    ['total = a + b\nreturn total + c', 'c = a + b\nreturn c + c'],
+    ['if a:\n  return a', 'if not a:\n  return a'],
+    ['return abs(x)', 'return sum(x)'],
+    ['return n1 + n1', 'return n2 + n2'],
+    ['if test:\n  return True', 'if test:\n  return False'],
+  ])('refuses inconsistent substitutions and changes to code semantics (%s)', async (first, second) => {
+    request.mockResolvedValueOnce(read(first)).mockResolvedValueOnce(read(second))
+    expect(await suggestPaperWriting(input)).toMatchObject({ score: null, feedback: '' })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['The condition !ready exits the loop early.', 'The condition ready exits the loop early.'],
+    ['Loop while a and b are true.', 'Loop while a or b are true.'],
+    ['The loop uses XoR to combine flags.', 'The loop uses OR to combine flags.'],
+  ])('holds logical operators in prose before grading (%s)', async (first, second) => {
+    request.mockResolvedValueOnce(read(first)).mockResolvedValueOnce(read(second))
+    expect(await suggestPaperWriting({ ...input, language: 'other',
+      question: { ...question, questionText: 'Explain the loop.', sampleSolution: null, responseMonospace: false },
+    })).toMatchObject({ responseText: first, score: null, feedback: '' })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['The loop never visits each item.', 'The loop visits 9 items.', 'A completely different response.'])(
+    'does not grade conflicting prose (%s)', async text => {
+      request.mockResolvedValueOnce(read('The loop always visits each item.')).mockResolvedValueOnce(read(text))
+      expect(await suggestPaperWriting({ ...input, language: 'other',
+        question: { ...question, questionText: 'Explain the loop.', sampleSolution: null, responseMonospace: false },
+      })).toMatchObject({ score: null })
+      expect(request).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it.each([[3, 4], [0, 0]])('holds distinct readings when marks are %s and %s', async (a,b) => {
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read('def double(m):\n  return m * 2'))
+      .mockResolvedValueOnce(grade(a)).mockResolvedValueOnce(grade(b))
+    expect(await suggestPaperWriting(input)).toMatchObject({ score: null, feedback: '', responseText: answer })
+    expect(request).toHaveBeenCalledTimes(4)
+  })
+
   it('requires two clear readings for non-code questions', async () => {
     request.mockResolvedValueOnce(read(answer, 'uncertain')).mockResolvedValueOnce(read(answer))
     expect(await suggestPaperWriting({ ...input, question: { ...question, responseMonospace: false } }))
@@ -224,6 +287,7 @@ describe('paper writing grader', () => {
   it.each([
     ['while (n > 0)', 'while (n > 0);'],
     ['return n + 2;', 'return n - 2'],
+    ['int a = n; // comment\nreturn a;', 'int b = n; // comment\nreturn b;'],
     ['return n; // note', 'return n; // note;'],
     ['return n;\nmore()', 'return n\nmore()'],
     ['return n', 'return n;;'],
