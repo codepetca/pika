@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+import qrcode from 'qrcode-generator'
+import { PDFDocument } from 'pdf-lib'
+import { buildPaperPageIndex, observeIndexedPaperPage, scanImageProcessor } from '@/lib/server/paper-submission-pdf'
+import { recoverWritingQr } from '@/lib/server/paper-writing-qr'
+import { cropPaperWriting } from '@/lib/server/paper-writing-crops'
+
+const width = 1224, height = 1584
+const code = '13675425157064608595156001001003'
+const expected = 'P1|xz7FOxz6SjzU|001|1|3'
+const region = { page: 1, x: 45, y: 388, width: 522, height: 234, firstLine: 1, lineCount: 9 }
+function ruled() {
+  const data = new Uint8Array(width * height).fill(255)
+  for (let y = 392; y <= 808; y += 52) data.fill(166, y * width + 90, y * width + 1134)
+  return data
+}
+
+// A low-contrast first-generation QR softened by a 3x3 box blur. At this
+// alignment the standard decoder misses it entirely.
+function faintQr(data: Uint8Array, x = 1060, y = 64) {
+  const qr = qrcode(1, 'M')
+  qr.addData(code, 'Numeric')
+  qr.make()
+  for (let j = -2; j < 63; j++) for (let i = -2; i < 63; i++) {
+    let dark = 0
+    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) {
+      const col = Math.floor((i + u) / 2.9), row = Math.floor((j + v) / 2.9)
+      if (row >= 0 && row < 21 && col >= 0 && col < 21 && qr.isDark(row, col)) dark++
+    }
+    data[(y + j) * width + x + i] = 255 - Math.round(115 * dark / 9)
+  }
+}
+
+async function indexed(data: Uint8Array) {
+  const doc = await PDFDocument.create()
+  const png = await scanImageProcessor()(data, { raw: { width, height, channels: 1 } }).greyscale().png().toBuffer()
+  const image = await doc.embedPng(png)
+  doc.addPage([612, 792]).drawImage(image, { width: 612, height: 792 })
+  const bytes = await doc.save()
+  const page = buildPaperPageIndex(bytes).pages[0]!
+  return (retryWritingQr: boolean, barcode = expected) => observeIndexedPaperPage(
+    page, p => Promise.resolve(bytes.subarray(p.offset, p.offset + p.length)), barcode, { retryWritingQr },
+  )
+}
+
+describe('writing-only QR recovery', () => {
+  it('recovers the expected QR and keeps all answer pixels in original coordinates', { timeout: 15000 }, async () => {
+    const data = ruled()
+    faintQr(data)
+    data[421 * width + 131] = 12
+    const read = await indexed(data)
+    expect(await read(false)).toBeUndefined()
+    const observed = await read(true)
+    expect(observed?.barcode).toBe(expected)
+    expect(observed?.corners.topLeft.x).toBeCloseTo(1060, -1)
+    const png = await cropPaperWriting(observed!, region)
+    const crop = await scanImageProcessor()(png).greyscale().raw().toBuffer()
+    expect(crop[(421 - 340) * 1044 + 131 - 90]).toBe(12)
+    await expect(read(true, expected.replace('001', '002'))).resolves.toBeUndefined()
+  })
+  it('does not infer a missing code from the selected booklet or process oversized retries', async () => {
+    const data = ruled()
+    expect(await recoverWritingQr({ width, height, data }, expected)).toBeUndefined()
+    expect(await recoverWritingQr({ width: 2550, height: 3300, data: new Uint8Array(0) }, expected)).toBeUndefined()
+  })
+  it('keeps a visible code conflict terminal even with the retry enabled', async () => {
+    const data = ruled()
+    faintQr(data, 1063)
+    const read = await indexed(data)
+    await expect(read(true, expected.replace('001', '002'))).rejects.toMatchObject({ statusCode: 409 })
+  })
+  it('holds a second faint symbol even if it needs a different sampling origin', { timeout: 15000 }, async () => {
+    const data = ruled()
+    faintQr(data)
+    faintQr(data, 301, 512)
+    const read = await indexed(data)
+    expect(await read(false)).toBeUndefined()
+    await expect(read(true)).resolves.toBeUndefined()
+  })
+})
+
+describe('side registration at 144 dpi', () => {
+  const corners = { topLeft: { x: 1062, y: 63 }, topRight: { x: 1123, y: 63 },
+    bottomLeft: { x: 1062, y: 124 }, bottomRight: { x: 1123, y: 124 } }
+  function scan(y: number, near: number[], tone = 130) {
+    const data = ruled()
+    data.fill(tone, y * width + 90, y * width + 1134)
+    data.set(near, y * width + 90)
+    return { barcode: expected, corners, pixels: { data, width, height } }
+  }
+  const faded = [95, 100, 110, 125, 130, 124, 135, 140, 190, 145, 123, 129, 128]
+  it('accepts a continuous registered rule with local copier fading', async () => {
+    await expect(cropPaperWriting(scan(392, faded), region)).resolves.toBeInstanceOf(Buffer)
+  })
+  it('holds a gap, dark pencil tip, misplaced rule, faint background or cut stroke', async () => {
+    const outside = scan(392, faded)
+    outside.pixels.data[392 * width + 89] = 95
+    for (const page of [scan(392, faded.map(x => x === 190 ? 255 : x)), scan(392, [60, ...faded.slice(1)]),
+      scan(405, faded), scan(392, faded, 175), outside]) {
+      await expect(cropPaperWriting(page, region)).rejects.toThrow()
+    }
+  })
+})

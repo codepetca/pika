@@ -88,7 +88,17 @@ The reader also checks line alignment across the page and holds detected ink at
 the crop boundary for manual inspection of the full scan. A dark side
 endpoint requires evidence of a thin printed rule across the page, local
 continuity and a clean margin. Top and bottom cuts remain strict. The crop
-never expands to include marginal writing.
+never expands to include marginal writing. Uneven side guides require a
+continuous endpoint on an expected interior baseline at 144 dpi or higher
+and stronger evidence along the full rule.
+
+For an already matched writing page with no decoded QR, the server can
+retry the existing decoder at seven shifted sampling origins on upright
+Letter rasters up to four megapixels. All decoded locations and codes must
+agree with each other and the selected page. A second symbol or contradictory
+read blocks recovery. Padding and masking stay local to QR detection. The
+original pixels still undergo all writing-area checks. Intake, bubble reading
+and student viewing do not run this retry.
 
 Before checking teacher materials, paper grading can describe a standalone
 Java Math.max rubric example as the standard maximum function and construct

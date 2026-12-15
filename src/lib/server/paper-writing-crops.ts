@@ -31,7 +31,7 @@ function manual() {
 // Use physical dimensions so the checks scale with scanner resolution.
 function isCopiedGuide(
   { data, width, height }: PaperQrObservation['pixels'],
-  y: number, edge: number, direction: 1 | -1, span: number,
+  y: number, edge: number, direction: 1 | -1, span: number, registered: boolean,
 ) {
   const sx = width / 612, sy = height / 792
   const radius = Math.floor(sy / 2)
@@ -60,18 +60,27 @@ function isCopiedGuide(
   // Check every adjacent column. A faded guide farther along cannot
   // justify a disconnected or substantially darker pencil mark here.
   const length = Math.ceil(6 * sx)
-  let total = 0
+  const tip = Math.ceil(3 * sx)
+  let total = 0, faded = 0, tipTotal = 0
   for (let x = 1; x <= length; x++) {
     const local = lineTone(x, radius)
-    if (local > darkest + 90) return false
+    if (local > darkest + 90) faded++
+    if (local === 255) return false
     total += local
+    if (x <= tip) tipTotal += local
   }
-  if (total / length > darkest + 40) return false
+  const uneven = faded > 0 || total / length > darkest + 40
+  // A high-resolution guide can fade as it crosses a copier halftone.
+  // Require an issued baseline, a continuous tip with comparable tone and
+  // stronger full-width evidence in a narrower band for that case.
+  if (uneven && (!registered || Math.min(sx, sy) < 2 || faded > 1 ||
+    tipTotal / tip > darkest + 40 || total / length > darkest + 45)) return false
   let matches = 0
   for (let i = 1; i <= 100; i++) {
-    if (lineTone(Math.round(span * i / 101), Math.floor(sy)) <= darkest + 85) matches++
+    const value = lineTone(Math.round(span * i / 101), uneven ? radius : Math.floor(sy))
+    if (value <= darkest + (uneven ? 70 : 85)) matches++
   }
-  return matches >= 85
+  return matches >= (uneven ? 90 : 85)
 }
 
 // A small rotation about the QR can move the far edge by a full line.
@@ -117,8 +126,10 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
       if (hasInk(left - 1, right + 1)) throw manual()
       continue
     }
-    if (hasInk(left - 1, left + 1) && !isCopiedGuide(pixels, y, left, 1, right - left)) throw manual()
-    if (hasInk(right - 1, right + 1) && !isCopiedGuide(pixels, y, right, -1, right - left)) throw manual()
+    const line = Math.round((y / sy - top) / 26)
+    const registered = line >= 1 && line < space.lineCount && Math.abs(y / sy - top - line * 26) <= 1
+    if (hasInk(left - 1, left + 1) && !isCopiedGuide(pixels, y, left, 1, right - left, registered)) throw manual()
+    if (hasInk(right - 1, right + 1) && !isCopiedGuide(pixels, y, right, -1, right - left, registered)) throw manual()
   }
 }
 
@@ -152,7 +163,7 @@ export async function readWritingCrops(access: PaperScanAccess, batch: PaperScan
   }, selected.map(page => page.ordinal))
   const images: Buffer[] = []
   for (const [index, { code, space }] of selected.entries()) {
-    const observation = await observeIndexedPaperPage(pages[index], readRange, code)
+    const observation = await observeIndexedPaperPage(pages[index], readRange, code, { retryWritingQr: true })
     if (!observation || observation.barcode !== code) throw manual()
     images.push(await cropPaperWriting(observation, space))
   }

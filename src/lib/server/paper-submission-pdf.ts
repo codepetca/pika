@@ -5,6 +5,7 @@ import { ApiError } from '@/lib/api-error'
 import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
 import { openIndexedPaperImage } from '@/lib/server/paper-page-range'
 import { paperPageRangeSchema, type PaperPageRange } from '@/lib/validations/paper-page-index'
+import { recoverWritingQr } from '@/lib/server/paper-writing-qr'
 import type { PaperScanPixels } from '@/lib/paper-scan-qr'
 import { PaperCodeConflict, readVisiblePaperPage, type PaperQrObservation } from '@/lib/paper-scan-read'
 
@@ -66,9 +67,14 @@ async function indexedPagePixels(
   return confirmedPageReader(source, [1])(1, orientByCode, observeQr, expectedCode)
 }
 
-export async function observeIndexedPaperPage(page: PaperPageRange | null, readRange: ReadImageRange, expectedCode: string) {
+export async function observeIndexedPaperPage(
+  page: PaperPageRange | null, readRange: ReadImageRange, expectedCode: string, options?: { retryWritingQr: boolean },
+) {
+  if (!page) return
   let observed: PaperQrObservation | undefined
-  if (page) await indexedPagePixels(page, readRange, true, value => { observed = value }, expectedCode)
+  // Contrary or ambiguous evidence throws before we ever retry a missing QR.
+  const pixels = await indexedPagePixels(page, readRange, true, value => { observed = value }, expectedCode)
+  if (!observed && options?.retryWritingQr) return recoverWritingQr(pixels, expectedCode)
   return observed
 }
 
