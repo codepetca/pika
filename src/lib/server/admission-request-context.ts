@@ -17,3 +17,7 @@ export function memoizeAdmissionRequestRead<T>(key: string, read: () => Promise<
   store.set(key, result)
   return result
 }
+
+export function hasAdmissionRequestContext(): boolean {
+  return requestReads.getStore() !== undefined
+}

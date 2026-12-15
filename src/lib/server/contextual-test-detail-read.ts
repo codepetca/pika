@@ -31,7 +31,7 @@ const referenceRelation = 'refs:managed_storage_json_references!managed_storage_
 
 export async function authorizeSharedTestDetailReadActor(): Promise<{ mode: 'existing' } | { mode: 'shared'; user: AuthenticatedUser }> {
   if (!isClassroomExperienceAdmissionConfigured()) return { mode: 'existing' }
-  const user = await requireAuth()
+  const user = await requireAuth({ classroomAdmission: true })
   return (await resolveClassroomExperienceAdmission(user)).status === 'admitted' ? { mode: 'shared', user } : { mode: 'existing' }
 }
 

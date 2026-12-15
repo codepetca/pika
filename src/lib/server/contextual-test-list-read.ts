@@ -43,7 +43,7 @@ function participantFields(table: 'test_attempts' | 'test_responses' | 'test_stu
 /** Present admission is authenticated and decoded before parameters or discovery. */
 export async function authorizeSharedTestListReadActor(): Promise<{ mode: 'existing' } | { mode: 'shared'; user: AuthenticatedUser }> {
   if (!isClassroomExperienceAdmissionConfigured()) return { mode: 'existing' }
-  const user = await requireAuth()
+  const user = await requireAuth({ classroomAdmission: true })
   return (await resolveClassroomExperienceAdmission(user)).status === 'admitted' ? { mode: 'shared', user } : { mode: 'existing' }
 }
 

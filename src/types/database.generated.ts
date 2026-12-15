@@ -13844,6 +13844,10 @@ export type Database = {
         Args: { p_actor_id: string; p_operation_id: string }
         Returns: Json
       }
+      read_session_admission_v1: {
+        Args: { p_after: string; p_token_hash: string }
+        Returns: Json
+      }
       read_student_notification_counts_v1: {
         Args: { p_actor_id: string; p_classroom_id: string }
         Returns: Json
