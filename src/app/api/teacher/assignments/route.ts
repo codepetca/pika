@@ -129,7 +129,7 @@ export const GET = withErrorHandler('GetTeacherAssignments', async (request, con
     const result = await readContextualAssignmentList({
       supabase: getServiceRoleClient(), actorId, classroomId: input.classroomId,
       permission: 'owner', includeReleaseSchedule: true, ...(summaryOnly ? { ownerSummary: true } : {}),
-      ...(mode.success && mode.data.calendar.length && { calendarOnly: true }),
+      ...(!mode.success ? { authorizeOnly: true } : mode.data.calendar.length ? { calendarOnly: true } : {}),
     })
     if (!mode.success) throw mode.error
     return NextResponse.json(summaryOnly ? { ...result, summary_only: true } : result)

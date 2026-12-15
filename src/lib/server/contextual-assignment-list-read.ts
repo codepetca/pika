@@ -45,7 +45,8 @@ export async function authorizeSharedAssignmentListReadActor(): Promise<{ mode: 
 
 /** Current statement authority, including terminal pages; this does not promise a transaction snapshot. */
 export async function readContextualAssignmentList(input: {
-  supabase: Client; actorId: string; classroomId: string; permission: 'owner' | 'member'; now?: Date; includeReleaseSchedule?: boolean; ownerSummary?: boolean; calendarOnly?: boolean
+  supabase: Client; actorId: string; classroomId: string; permission: 'owner' | 'member'; now?: Date
+  includeReleaseSchedule?: boolean; ownerSummary?: boolean; calendarOnly?: boolean; authorizeOnly?: boolean
 }) {
   const identity = contextualAssignmentListIdentitySchema.safeParse({ actorId: input.actorId, classroomId: input.classroomId })
   if (!identity.success) throw new ApiError(400, 'Invalid assignment list query')
@@ -103,6 +104,8 @@ export async function readContextualAssignmentList(input: {
       return row
     }
     const control = await decode(queryFor('').maybeSingle(), [])
+    // Let the route report malformed modes only after the bound access check.
+    if (input.authorizeOnly) return { assignments: [] }
     featureSnapshot = control.feature_visibility; featureFingerprint = courseGuideReadJsonFingerprint(featureSnapshot)
     function published<Q extends ReturnType<typeof queryFor>>(query: Q): Q {
       return (member ? query.eq('assignments.is_draft', false).or(`released_at.is.null,released_at.lt.${releaseExclusive}`, { referencedTable: 'assignments' }) : query) as Q

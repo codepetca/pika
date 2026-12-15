@@ -33,7 +33,7 @@ export const GET = withErrorHandler('GetStudentAssignments', async (request, con
     const mode = readMode()
     const result = await readContextualAssignmentList({
       supabase: getServiceRoleClient(), actorId, classroomId: input.classroomId, permission: 'member',
-      ...(mode.success && mode.data.calendar.length && { calendarOnly: true }),
+      ...(!mode.success ? { authorizeOnly: true } : mode.data.calendar.length ? { calendarOnly: true } : {}),
     })
     if (!mode.success) throw mode.error
     return NextResponse.json(result)

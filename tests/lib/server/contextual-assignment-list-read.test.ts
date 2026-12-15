@@ -378,6 +378,19 @@ describe('assignment calendar projection', () => {
     supabase: f.supabase, actorId, classroomId, permission: member ? 'member' : 'owner', now, calendarOnly: true,
   })
 
+  it.each([true, false])('authorizes malformed modes without fetching assignments (member=%s)', async member => {
+    const read = (f: ReturnType<typeof fixture>) => readContextualAssignmentList({
+      supabase: f.supabase, actorId, classroomId, permission: member ? 'member' : 'owner', authorizeOnly: true,
+    })
+    const f = fixture({ member })
+    expect(await read(f)).toEqual({ assignments: [] })
+    expect(f.urls).toHaveLength(2)
+    expect(f.urls[1].searchParams.get('select')).not.toContain('assignments:')
+    const denied = fixture({ member, intercept: (row, _url, i) => i === 1 ? null : row })
+    await expect(read(denied)).rejects.toMatchObject({ statusCode: 403 })
+    expect(denied.urls).toHaveLength(2)
+  })
+
   it.each([true, false])('keeps the bound read and sorting without fetching student work (member=%s)', async member => {
     const second = { ...item, id: id(2), title: 'First due', due_at: '2026-09-26T12:00:00Z', is_draft: !member, position: 2 }
     const f = fixture({ member, assignments: [item, second] })

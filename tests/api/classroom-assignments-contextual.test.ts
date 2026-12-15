@@ -42,7 +42,11 @@ describe('assignment list shared admission and existing exact-pair routing', () 
       expect((await get(calendar)).status).toBe(200)
       expect(readContextualAssignmentList).toHaveBeenLastCalledWith(expect.objectContaining({ actorId, classroomId, permission, calendarOnly: true }))
       for (const suffix of ['&calendar=0', '&calendar=1&calendar=1', '&calendar=1&summary=1']) {
-        expect((await get(new NextRequest(request().url + suffix))).status).toBe(400)
+        const malformed = new NextRequest(request().url + suffix)
+        expect((await get(malformed)).status).toBe(400)
+        expect(readContextualAssignmentList).toHaveBeenLastCalledWith(expect.objectContaining({ permission, authorizeOnly: true }))
+        vi.mocked(readContextualAssignmentList).mockRejectedValueOnce(new ApiError(403, 'Forbidden'))
+        expect((await get(malformed)).status).toBe(403)
       }
       vi.mocked(readContextualAssignmentList).mockRejectedValueOnce(new ApiError(403, 'Forbidden'))
       expect((await get(calendar)).status).toBe(403)
