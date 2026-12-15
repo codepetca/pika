@@ -38,10 +38,11 @@ function isCopiedGuide(
   const tone = (x: number, dy: number) => data[(y + dy) * width + edge + direction * x]
   // Sharp includes the left column and excludes the right column.
   const firstInside = direction === 1 ? 0 : 1
-  let darkest = 255
+  let darkest = 255, margin = 255
   for (let x = -Math.ceil(3 * sx); x <= Math.ceil(2 * sx); x++) {
     for (let dy = -Math.ceil(2 * sy); dy <= Math.ceil(2 * sy); dy++) {
       const value = tone(x, dy)
+      if (x < firstInside) margin = Math.min(margin, value)
       if (x < firstInside || Math.abs(dy) > radius) {
         if (value < 120) return false
       } else darkest = Math.min(darkest, value)
@@ -73,7 +74,8 @@ function isCopiedGuide(
   // A high-resolution guide can fade as it crosses a copier halftone.
   // Require an issued baseline, a continuous tip with comparable tone and
   // stronger full-width evidence in a narrower band for that case.
-  if (uneven && (!registered || Math.min(sx, sy) < 2 || faded > 1 ||
+  // For a faded line even light pencil beyond the endpoint is ambiguous.
+  if (uneven && (margin < 210 || !registered || Math.min(sx, sy) < 2 || faded > 1 ||
     tipTotal / tip > darkest + 40 || total / length > darkest + 45)) return false
   let matches = 0
   for (let i = 1; i <= 100; i++) {
@@ -163,7 +165,7 @@ export async function readWritingCrops(access: PaperScanAccess, batch: PaperScan
   }, selected.map(page => page.ordinal))
   const images: Buffer[] = []
   for (const [index, { code, space }] of selected.entries()) {
-    const observation = await observeIndexedPaperPage(pages[index], readRange, code, { retryWritingQr: true })
+    const observation = await observeIndexedPaperPage(pages[index], readRange, code, { retryMissingQr: true })
     if (!observation || observation.barcode !== code) throw manual()
     images.push(await cropPaperWriting(observation, space))
   }

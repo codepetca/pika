@@ -4,7 +4,7 @@ import type { PaperQrObservation } from '@/lib/paper-scan-read'
 // jsQR thresholds in 8-pixel blocks. Try the other horizontal origins on
 // upright, ordinary-resolution Letter scans only. Use full pages so every
 // pass retains the decoder's duplicate-symbol and geometry checks.
-export async function recoverWritingQr(pixels: PaperScanPixels, expected: string): Promise<PaperQrObservation | undefined> {
+export async function recoverSelectedPageQr(pixels: PaperScanPixels, expected: string): Promise<PaperQrObservation | 'conflict' | undefined> {
   const { width, height, data } = pixels
   if (width < 612 || height < 792 || width * height > 4_000_000 || Math.abs((width / 612) / (height / 792) - 1) > 0.013) return
   const stride = width + 8
@@ -24,12 +24,12 @@ export async function recoverWritingQr(pixels: PaperScanPixels, expected: string
       missed.push(shift)
       continue
     }
-    if (qr === 'unresolved' || qr.turns !== 0 || qr.barcode !== expected) return
+    if (qr === 'unresolved' || qr.turns !== 0 || qr.barcode !== expected) return 'conflict'
     // Never choose between different locations, even for the same payload.
     for (const key of Object.keys(qr.corners) as (keyof PaperScanQrCorners)[]) {
       const point = qr.corners[key]
       point.x -= shift
-      if (recovered && Math.hypot(point.x - recovered[key].x, point.y - recovered[key].y) > 2) return
+      if (recovered && Math.hypot(point.x - recovered[key].x, point.y - recovered[key].y) > 2) return 'conflict'
     }
     recovered ??= qr.corners
   }
@@ -44,7 +44,7 @@ export async function recoverWritingQr(pixels: PaperScanPixels, expected: string
   const bottom = Math.min(height, Math.ceil(Math.max(...ys)) + 3)
   const masked = new Uint8Array(data)
   for (let y = top; y < bottom; y++) masked.fill(255, y * width + left, y * width + right)
-  for (const shift of missed) if (await scan(masked, shift)) return
+  for (const shift of missed) if (await scan(masked, shift)) return 'conflict'
   // The cropper checks the unpadded corners against the issued layout.
   return { barcode: expected, corners: recovered, pixels }
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import qrcode from 'qrcode-generator'
 import { PDFDocument } from 'pdf-lib'
-import { buildPaperPageIndex, observeIndexedPaperPage, scanImageProcessor } from '@/lib/server/paper-submission-pdf'
-import { recoverWritingQr } from '@/lib/server/paper-writing-qr'
+import { buildPaperPageIndex, observeIndexedPaperPage, scanImageProcessor, validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
+import { recoverSelectedPageQr } from '@/lib/server/paper-selected-page-qr'
 import { cropPaperWriting } from '@/lib/server/paper-writing-crops'
 
 const width = 1224, height = 1584
@@ -38,17 +38,21 @@ async function indexed(data: Uint8Array) {
   doc.addPage([612, 792]).drawImage(image, { width: 612, height: 792 })
   const bytes = await doc.save()
   const page = buildPaperPageIndex(bytes).pages[0]!
-  return (retryWritingQr: boolean, barcode = expected) => observeIndexedPaperPage(
-    page, p => Promise.resolve(bytes.subarray(p.offset, p.offset + p.length)), barcode, { retryWritingQr },
+  const read = (retryMissingQr: boolean, barcode = expected) => observeIndexedPaperPage(
+    page, p => Promise.resolve(bytes.subarray(p.offset, p.offset + p.length)), barcode, { retryMissingQr },
   )
+  const validate = (barcode = expected) => validateIndexedPaperPages(
+    [page], p => Promise.resolve(bytes.subarray(p.offset, p.offset + p.length)), [barcode],
+  )
+  return { read, validate }
 }
 
-describe('writing-only QR recovery', () => {
+describe('selected page QR recovery', () => {
   it('recovers the expected QR and keeps all answer pixels in original coordinates', { timeout: 15000 }, async () => {
     const data = ruled()
     faintQr(data)
     data[421 * width + 131] = 12
-    const read = await indexed(data)
+    const { read, validate } = await indexed(data)
     expect(await read(false)).toBeUndefined()
     const observed = await read(true)
     expect(observed?.barcode).toBe(expected)
@@ -56,26 +60,33 @@ describe('writing-only QR recovery', () => {
     const png = await cropPaperWriting(observed!, region)
     const crop = await scanImageProcessor()(png).greyscale().raw().toBuffer()
     expect(crop[(421 - 340) * 1044 + 131 - 90]).toBe(12)
-    await expect(read(true, expected.replace('001', '002'))).resolves.toBeUndefined()
+    const wrong = expected.replace('001', '002')
+    await expect(read(true, wrong)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(validate(wrong)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(validate()).resolves.toBeUndefined()
   })
   it('does not infer a missing code from the selected booklet or process oversized retries', async () => {
     const data = ruled()
-    expect(await recoverWritingQr({ width, height, data }, expected)).toBeUndefined()
-    expect(await recoverWritingQr({ width: 2550, height: 3300, data: new Uint8Array(0) }, expected)).toBeUndefined()
+    const { validate } = await indexed(data)
+    await expect(validate()).resolves.toBeUndefined()
+    expect(await recoverSelectedPageQr({ width, height, data }, expected)).toBeUndefined()
+    expect(await recoverSelectedPageQr({ width: 2550, height: 3300, data: new Uint8Array(0) }, expected)).toBeUndefined()
   })
   it('keeps a visible code conflict terminal even with the retry enabled', async () => {
     const data = ruled()
     faintQr(data, 1063)
-    const read = await indexed(data)
+    const { read, validate } = await indexed(data)
+    await expect(validate(expected.replace('001', '002'))).rejects.toMatchObject({ statusCode: 409 })
     await expect(read(true, expected.replace('001', '002'))).rejects.toMatchObject({ statusCode: 409 })
   })
   it('holds a second faint symbol even if it needs a different sampling origin', { timeout: 15000 }, async () => {
     const data = ruled()
     faintQr(data)
     faintQr(data, 301, 512)
-    const read = await indexed(data)
+    const { read, validate } = await indexed(data)
     expect(await read(false)).toBeUndefined()
-    await expect(read(true)).resolves.toBeUndefined()
+    await expect(read(true)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(validate()).rejects.toMatchObject({ statusCode: 409 })
   })
 })
 
@@ -91,6 +102,11 @@ describe('side registration at 144 dpi', () => {
   const faded = [95, 100, 110, 125, 130, 124, 135, 140, 190, 145, 123, 129, 128]
   it('accepts a continuous registered rule with local copier fading', async () => {
     await expect(cropPaperWriting(scan(392, faded), region)).resolves.toBeInstanceOf(Buffer)
+  })
+  it('holds light pencil extending past a darker tip blended into the rule', async () => {
+    const page = scan(392, [90, 120, 120, 120, 120, 120, 120], 145)
+    page.pixels.data[392 * width + 89] = 125
+    await expect(cropPaperWriting(page, region)).rejects.toThrow()
   })
   it('holds a gap, dark pencil tip, misplaced rule, faint background or cut stroke', async () => {
     const outside = scan(392, faded)
