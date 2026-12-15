@@ -82,7 +82,9 @@ feature on the assumption that cropping anonymizes handwriting. Both reading
 passes use the same model and can share a mistake.
 
 Two clear, agreeing readings can yield a ready suggestion through the existing
-classroom-sanitized Test adapter. Java and Python code can also receive a
+classroom-sanitized Test adapter. Provisional grading requires a coding
+question with a matching language hint in the prompt or sample solution.
+The title alone is insufficient. Java and Python code can also receive a
 **provisional** mark and comment when one read is uncertain and the other
 clear with exactly the same text. For two clear Java reads differing only by
 a semicolon after a simple final return, each literal version is graded once.

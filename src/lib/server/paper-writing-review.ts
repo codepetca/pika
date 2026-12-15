@@ -12,7 +12,7 @@ import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess } from '@/
 import { readWritingCrops, writingRegions } from '@/lib/server/paper-writing-crops'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 import { PAPER_PROVISIONAL_REASON, PAPER_WRITING_GRADER_VERSION, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
-import { paperWritingExamples } from '@/lib/server/paper-writing-materials'
+import { paperWritingExamples, writingLanguage } from '@/lib/server/paper-writing-materials'
 import type { PaperWritingRequest } from '@/lib/validations/paper-test-import'
 import type { Json } from '@/types/database.generated'
 
@@ -43,12 +43,6 @@ async function resolveWriting(access: Access, input: PaperWritingRequest) {
   )
   if (!booklet?.ready || booklet.imported || booklet.studentId !== input.studentId || batch.version !== input.version) throw stale()
   return { batch, booklet, roster: context.roster }
-}
-
-function writingLanguage(text: string) {
-  const java = /\bjava\b|\bpublic\s+(?:static\s+)?(?:int|double|boolean|String)\b/i.test(text)
-  const python = /\bpython\b|\bdef\s+\w+\(/i.test(text)
-  return java === python ? 'other' : java ? 'java' : 'python'
 }
 
 export async function reviewPaperWriting(access: Access, input: PaperWritingRequest) {

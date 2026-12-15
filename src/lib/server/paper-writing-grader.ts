@@ -7,7 +7,7 @@ import {
 import { DEFAULT_OPENAI_MODEL } from '@/lib/openai-defaults'
 import { loadClassroomAiSanitizationContext } from '@/lib/server/ai-sanitization'
 import type { PaperScanAccess } from '@/lib/server/paper-scan-store'
-import { paperWritingExamples } from '@/lib/server/paper-writing-materials'
+import { paperWritingExamples, writingLanguage } from '@/lib/server/paper-writing-materials'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
 export { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
@@ -189,10 +189,10 @@ function writingSignature(language: Language, text: string): string | null {
 // Never strip a loop body, a semicolon inside a literal, or a comment.
 function differsByReturnSemicolon(a: string, b: string) {
   const [short, long] = a.length < b.length ? [a, b] : [b, a]
-  if (long.length !== short.length + 1 || /\/\*|\\|"{3}/.test(short)) return false
+  if (long.length !== short.length + 1 || /\/[/*]|\\|"{3}/.test(short)) return false
   const statement = short.replace(/[ }\r\n]+$/, '')
   const line = statement.slice(statement.lastIndexOf('\n') + 1).trimStart()
-  return /^return [\w$()[\]. +*%-]*[\w$)\]]$/.test(line) &&
+  return /^return [\w$()[\]. +*/%-]*[\w$)\]]$/.test(line) &&
     long === statement + ';' + short.slice(statement.length)
 }
 
@@ -273,7 +273,12 @@ export async function suggestPaperWriting(input: {
   if (first.model !== second.model) return held('The handwriting reads used different models. Retry the suggestion.', { ...draft, retryable: true })
   if (first.status === 'blank' && second.status === 'blank') return held('Confirm whether the answer is blank.', draft)
   const uncertain = first.status !== 'clear' || second.status !== 'clear'
-  const canCheckDraft = language !== 'other' && question.responseMonospace !== false
+  // The reader hint can include the test title. Require independent
+  // evidence in the issued coding question before grading a disputed read.
+  const evidence = [input.question.questionText, input.question.sampleSolution].join('\n')
+  const canCheckDraft = question.responseMonospace === true && language !== 'other' &&
+    writingLanguage(evidence) === language &&
+    !/\b(?:javascript|typescript|js|ts|ruby|php|kotlin|swift|rust|pseudocode)\b|\bC(?:\+\+|#)/i.test(evidence)
   const sameDraft = first.text === second.text && (first.status === 'clear' || second.status === 'clear')
   if ((uncertain && !(canCheckDraft && sameDraft)) ||
       [first, second].some(reading => !isUsableDraft(reading.text) || reading.text.includes('\t'))) {

@@ -150,6 +150,20 @@ describe('side registration at 144 dpi', () => {
     await expect(cropPaperWriting(page, region)).rejects.toThrow()
   })
 
+  it.each([[341, false], [341, true], [806, false], [806, true]] as const)(
+    'holds a faint corner overhang on a uniform line at row %i (mirrored %s)', async (row, mirror) => {
+      const page = scan(392, faded)
+      const { data } = page.pixels
+      data.fill(255, 808 * width, 809 * width)
+      const line = data.subarray(row * width, (row + 1) * width)
+      line.fill(130, 90, 1134)
+      line.fill(100, 90, 95)
+      line.fill(148, 80, 90)
+      if (mirror) line.reverse()
+      await expect(cropPaperWriting(page, region)).rejects.toThrow()
+    },
+  )
+
   it('distinguishes an inset stroke from ink crossing the left cut or running into a corner', async () => {
     const page = scan(392, faded)
     const { data } = page.pixels

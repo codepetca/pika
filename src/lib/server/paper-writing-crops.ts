@@ -158,7 +158,13 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
       if (y <= first || y >= end - 1) throw manual()
       const clear = y <= top * sy + 1 ? cleanCut(first, -1) : cleanCut(end - 1, 1)
       if (!clear) throw manual()
-      // Still test the side cuts, including in the corners.
+      // A horizontal guard is too close to the cut to infer a printed
+      // rule at either corner. Keep both sides clear, including faint ink.
+      const pad = Math.ceil(3 * sx)
+      for (const edge of [left, right - 1]) {
+        for (let x = edge - pad; x <= edge + pad; x++) if (data[y * width + x] < 210) throw manual()
+      }
+      continue
     }
     const registered = () => registeredGuide(y / sy)
     if (hasInk(left - 1, left + 1) && !clearLeftCut(y) && !isCopiedGuide(pixels, y, left, 1, right - left, registered)) throw manual()
