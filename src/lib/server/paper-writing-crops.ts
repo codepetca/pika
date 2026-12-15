@@ -31,7 +31,7 @@ function manual() {
 // Use physical dimensions so the checks scale with scanner resolution.
 function isCopiedGuide(
   { data, width, height }: PaperQrObservation['pixels'],
-  y: number, edge: number, direction: 1 | -1, span: number, registered: boolean,
+  y: number, edge: number, direction: 1 | -1, span: number, registered: () => boolean,
 ) {
   const sx = width / 612, sy = height / 792
   const radius = Math.floor(sy / 2)
@@ -70,11 +70,11 @@ function isCopiedGuide(
   }
   const uneven = faded > 0 || total / length > darkest + 40
   // A high-resolution guide can fade as it crosses a copier halftone.
-  // Require an issued baseline, a continuous tip with comparable tone and
+  // Require a verified baseline, a continuous tip with comparable tone and
   // stronger full-width evidence in a narrower band for that case.
   // For a faded line even light pencil beyond the endpoint is ambiguous.
-  if (uneven && (margin < 210 || !registered || Math.min(sx, sy) < 2 || faded > 1 ||
-    tipTotal / tip > darkest + 40 || total / length > darkest + 45)) return false
+  if (uneven && (margin < 210 || Math.min(sx, sy) < 2 || faded > 1 ||
+    tipTotal / tip > darkest + 40 || total / length > darkest + 45 || !registered())) return false
   let matches = 0
   for (let i = 1; i <= 100; i++) {
     const value = lineTone(Math.round(span * i / 101), uneven ? radius : Math.floor(sy))
@@ -113,22 +113,61 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
     for (const x of matches) seen.add(x)
   }
   if (seen.size !== columns.length) throw manual()
-  // Ink at a cut line can be a descender, symbol or overflow. Hold it
-  // locally instead of widening the provider crop into the next question.
+  // Some duplex sheets add more rules between the registration anchors.
+  // A faded tip off the standard grid must have a pair of equally spaced
+  // neighbours, visible in all four columns inside this same answer.
+  const registeredGuide = (y: number) => {
+    const line = Math.round((y - top) / 26)
+    if (line >= 1 && line < space.lineCount && Math.abs(y - top - line * 26) <= 1) return true
+    for (let spacing = 19; spacing <= 21; spacing++) {
+      if (y - spacing < top + 5 || y + spacing > bottom - 5) continue
+      if (columns.every(x => anchor(x, y - spacing) && anchor(x, y + spacing))) return true
+    }
+    return false
+  }
   const left = Math.round(space.x * sx), right = Math.round((space.x + space.width) * sx)
-  for (let y = Math.round(top * sy); y <= Math.round((bottom + 4) * sy); y++) {
-    const edge = y <= top * sy + 1 || y >= (bottom - 1) * sy
+  const first = Math.round(top * sy), end = Math.round(bottom * sy)
+  // A stroke in the inset guard band can be fully inside a high-resolution
+  // crop. Require a paper-white row on the inside of the actual cut and
+  // a clean outer strip. Never extend the image or excuse ink at the cut.
+  const cleanCut = (row: number, direction: -1 | 1) => {
+    if (Math.min(sx, sy) < 2) return false
+    for (let n = 0; n <= Math.ceil(4 * sy); n++) {
+      const offset = (row + n * direction) * width
+      for (let x = left - 1; x <= right + 1; x++) if (data[offset + x] < 210) return false
+    }
+    return true
+  }
+  // The left guard tests one extra column inside the crop. The right
+  // guard starts at the last included pixel, so it has no inset to recover.
+  const clearLeftCut = (y: number) => {
+    if (Math.min(sx, sy) < 2) return false
+    for (let dy = -Math.ceil(2 * sy); dy <= Math.ceil(2 * sy); dy++) {
+      const offset = (y + dy) * width + left
+      for (let n = 0; n <= Math.ceil(3 * sx); n++) if (data[offset - n] < 210) return false
+    }
+    return true
+  }
+  for (let y = first; y <= Math.round((bottom + 4) * sy); y++) {
     const hasInk = (start: number, end: number) => {
       for (let x = start; x <= end; x++) if (data[y * width + x] < 120) return true
       return false
     }
-    if (edge) {
-      if (hasInk(left - 1, right + 1)) throw manual()
+    if (y <= top * sy + 1 || y >= (bottom - 1) * sy) {
+      if (!hasInk(left - 1, right + 1)) continue
+      if (y <= first || y >= end - 1) throw manual()
+      const clear = y <= top * sy + 1 ? cleanCut(first, -1) : cleanCut(end - 1, 1)
+      if (!clear) throw manual()
+      // A horizontal guard is too close to the cut to infer a printed
+      // rule at either corner. Keep both sides clear, including faint ink.
+      const pad = Math.ceil(3 * sx)
+      for (const edge of [left, right - 1]) {
+        for (let x = edge - pad; x <= edge + pad; x++) if (data[y * width + x] < 210) throw manual()
+      }
       continue
     }
-    const line = Math.round((y / sy - top) / 26)
-    const registered = line >= 1 && line < space.lineCount && Math.abs(y / sy - top - line * 26) <= 1
-    if (hasInk(left - 1, left + 1) && !isCopiedGuide(pixels, y, left, 1, right - left, registered)) throw manual()
+    const registered = () => registeredGuide(y / sy)
+    if (hasInk(left - 1, left + 1) && !clearLeftCut(y) && !isCopiedGuide(pixels, y, left, 1, right - left, registered)) throw manual()
     // Sharp excludes the right column. Measure both tips from the first
     // pixel inside the crop, keeping the outside ink check conservative.
     if (hasInk(right - 1, right + 1) && !isCopiedGuide(pixels, y, right - 1, -1, right - left, registered)) throw manual()

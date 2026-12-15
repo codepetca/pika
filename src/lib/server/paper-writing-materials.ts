@@ -1,3 +1,9 @@
+export function writingLanguage(text: string) {
+  const java = /\bjava\b|\bpublic\s+(?:static\s+)?(?:int|double|boolean|String)\b/i.test(text)
+  const python = /\bpython\b|\bdef\s+\w+\(/i.test(text)
+  return java === python ? 'other' : java ? 'java' : 'python'
+}
+
 // Only teacher-authored examples. Never apply these substitutions to a
 // reading, question prompt, shared reference or any other student input.
 export function paperWritingExamples(
