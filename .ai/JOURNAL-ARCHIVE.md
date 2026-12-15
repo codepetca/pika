@@ -54968,7 +54968,7 @@ The classroom-opening matrix now checks the Daily Log editor and the collapsed m
 
 Reused the session already verified in the Notifications request when classroom admission selects the fallback path. The request still checks the student's current role and classroom membership. Synthetic route tests reproduced two session reads before the fix and verified one afterward, plus fresh revocation checks on the next request. The Materials prefetch pilot stays off. Risk profile runtime-platform.
 
-<!-- pika-session-log-archive-batch:91fc4d3017ad9b388c199d0e4f54e87d58b99f94378ad56ec2b1a37e352dff6b -->
+<!-- pika-session-log-archive-batch:1812e5b5f8d40482a39bb5e3a8b98a95728b5f3b775a948bf4bfceff1fb679d5 -->
 ## 2026-12-01 — Draft individual RepoLight comments
 
 The teacher’s individual Analyze repository action now appends the matching assignment summary to the existing private comment draft. It reuses the Repository section, the report viewer shown in Pattern Lab, and the guarded comment append used by batch analysis. The report remains readable if the summary is unavailable or the source changes. The work stays private until the teacher sends it. Focused tests cover a single append, draft preservation, stale reports, and collapsing Repository before admission finishes. All 115 focused tests and four browser cases passed. The real teacher workspace used synthetic responses on desktop and mobile in both themes. Student UI is outside the change. Risk profile workspace-state.
