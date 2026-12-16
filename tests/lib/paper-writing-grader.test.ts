@@ -564,5 +564,20 @@ describe('paper writing grader', () => {
     expect(await suggestPaperWriting(input)).toMatchObject({score:null,reason:expect.stringContaining('marks differ')})
     expect(request).toHaveBeenCalledTimes(4)
   })
+  it.each(['[unclear]', '(illegible)', '[unknown]', '[ unclear ]', '...', '?'])(
+    'blocks unreadable %s in otherwise matching Python loops', async marker => {
+      const text = loop.replace('+= 1', '+= ' + marker).replace('return n','return')
+      request.mockResolvedValueOnce(read(text,'uncertain')).mockResolvedValueOnce(read(text.replace('return','  return'),'uncertain'))
+      expect(await suggestPaperWriting(input)).toMatchObject({score:null})
+      expect(request).toHaveBeenCalledTimes(2)
+    })
+  it.each([true,false])('scopes Python loop instructions to the coding cache (coding %s)', async responseMonospace => {
+    request.mockResolvedValueOnce(read('', 'blank')).mockResolvedValueOnce(read('', 'blank'))
+    await suggestPaperWriting({...input, question:{...question,responseMonospace}})
+    for (const [,opts] of request.mock.calls) {
+      expect(JSON.parse(opts.body).input[0].content.includes('any missing return value')).toBe(responseMonospace)
+    }
+    expect(request).toHaveBeenCalledTimes(2)
+  })
 
 })
