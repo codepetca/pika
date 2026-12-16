@@ -50,6 +50,80 @@ describe('AssignmentModal', () => {
   describe('Classwork authoring', () => {
     const base = '/api/teacher/classrooms/classroom-1/classwork-authoring/assignment'
 
+    it('blocks due date and release actions through a pending and failed read until Retry succeeds', async () => {
+      let finish!: (response: Response) => void
+      vi.mocked(fetch).mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+        .mockResolvedValueOnce({ ok: true, json: async () => ({
+          item: { ...baseAssignment, title: 'Recovered' }, sourceRevision: 'a'.repeat(64), draft: null,
+        }) } as Response)
+      const onClose = vi.fn()
+      render(<AssignmentModal classworkAuthoring isOpen classroomId="classroom-1" assignment={baseAssignment} onClose={onClose} onSuccess={vi.fn()} />)
+      const date = document.querySelector('input[type=date]')!
+      const buttons = within(screen.getByTestId('assignment-editor-primary-actions')).getAllByRole('button')
+      expect(buttons).toHaveLength(3)
+      expect(date).toBeDisabled()
+      buttons.forEach(button => expect(button).toBeDisabled())
+      fireEvent.change(date, { target: { value: '2099-05-02' } })
+      await act(async () => finish({ ok: false, status: 503, json: async () => ({ error: 'Unavailable' }) } as Response))
+      buttons.forEach(button => expect(button).toBeDisabled())
+      expect(date).toBeDisabled()
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+      await waitFor(() => expect(screen.getByDisplayValue('Recovered')).toBeEnabled())
+      expect(date).toBeEnabled()
+      buttons.forEach(button => expect(button).toBeEnabled())
+      fireEvent.click(screen.getByRole('button', { name: 'Close assignment modal' }))
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not replay a conflicted assignment on X or discard the other editor’s work', async () => {
+      const onClose = vi.fn()
+      vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({
+        item: baseAssignment, sourceRevision: 'a'.repeat(64), draft: null,
+      }) } as Response).mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'Changed elsewhere' }) } as Response)
+      render(<AssignmentModal classworkAuthoring isOpen classroomId="classroom-1" assignment={baseAssignment} onClose={onClose} onSuccess={vi.fn()} />)
+      await waitFor(() => expect(screen.getByLabelText(/Title/)).toBeEnabled())
+      fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Mine' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Close assignment modal' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Go back' }))
+      expect(onClose).not.toHaveBeenCalled()
+      expect(screen.getByDisplayValue('Mine')).toBeInTheDocument()
+      fireEvent.click(await screen.findByRole('button', { name: 'Close assignment modal' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard and close' }))
+      expect(onClose).toHaveBeenCalledOnce()
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([false, true])('closes the editor after a schedule change (cancel=%s)', async (cancel) => {
+      const onClose = vi.fn()
+      const onSuccess = vi.fn()
+      const draft = { ...baseAssignment, due_at: toTorontoEndOfDayIso('2099-03-02') }
+      const scheduled = { ...draft, is_draft: false, released_at: '2099-03-01T14:00:00Z' }
+      const updated = cancel ? draft : scheduled
+      vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({
+        item: cancel ? scheduled : draft, sourceRevision: 'a'.repeat(64), draft: null,
+      }) } as Response).mockResolvedValueOnce({ ok: true, json: async () => ({ assignment: updated }) } as Response)
+      render(<AssignmentModal classworkAuthoring isOpen classroomId="classroom-1" assignment={cancel ? scheduled : undefined} onClose={onClose} onSuccess={onSuccess} />)
+      if (!cancel) {
+        fireEvent.change(document.querySelector('input[type=date]')!, { target: { value: '2099-03-02' } })
+        fireEvent.change(screen.getByLabelText(/Title/), { target: { value: draft.title } })
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Choose assignment action' })).toBeEnabled(), { timeout: 3000 })
+        fireEvent.click(screen.getByRole('button', { name: 'Choose assignment action' }))
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Schedule' }))
+      } else {
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule' })).toBeEnabled())
+        fireEvent.click(screen.getByRole('button', { name: 'Schedule' }))
+      }
+      const dialog = within(await screen.findByRole('dialog', { name: 'Schedule Release' }))
+      if (!cancel) {
+        fireEvent.change(dialog.getByLabelText('Date'), { target: { value: '2099-03-01' } })
+        fireEvent.change(dialog.getByLabelText('Time'), { target: { value: '09:00' } })
+      }
+      fireEvent.click(dialog.getByRole('button', { name: cancel ? 'Cancel schedule' : 'Schedule' }))
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      expect(onSuccess).toHaveBeenCalledWith(updated)
+    })
+
     it('opens and closes an untouched new assignment without a server draft', async () => {
       const onClose = vi.fn()
       render(<AssignmentModal classworkAuthoring isOpen classroomId="classroom-1" onClose={onClose} onSuccess={vi.fn()} />)

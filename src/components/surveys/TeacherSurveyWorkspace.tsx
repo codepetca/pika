@@ -1,5 +1,8 @@
 'use client'
 
+import { ClassworkConflictDialog, useClassworkSaveConflict } from '@/components/creation/ClassworkSaveConflict'
+import { isClassworkSaveConflict } from '@/lib/classwork-save-conflict'
+
 import { AuthoringModeControl } from '@/components/creation/AuthoringModeControl'
 import { CreationModalContextLabel, CreationModalTitleField } from '@/components/creation/CreationModalShell'
 
@@ -1226,6 +1229,7 @@ export function SurveySnapshotWorkspace({
   const [busy, setBusy] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [stale, setStale] = useState(false)
+  const { conflict, confirming, setConfirming, confirmIfConflicted } = useClassworkSaveConflict()
   const [discardOpen, setDiscardOpen] = useState(false)
   const [numberDraft, setNumberDraft] = useState('1')
   const titleRef = useRef<HTMLInputElement>(null)
@@ -1309,7 +1313,7 @@ export function SurveySnapshotWorkspace({
 
   const flush = useCallback(
     async (force = false): Promise<boolean> => {
-      if (deletingRef.current) return false
+      if (deletingRef.current || conflict.current) return false
       if (pendingRef.current) {
         if (!(await pendingRef.current)) return false
         if (
@@ -1356,6 +1360,7 @@ export function SurveySnapshotWorkspace({
             })
             const data = await response.json().catch(() => ({}))
             if (!response.ok) {
+              if (isClassworkSaveConflict(response.status, data.error)) conflict.current = true
               if (response.status === 400 || response.status === 413) requestRef.current = null
               throw new Error(data.error || 'Failed to save survey draft')
             }
@@ -1388,7 +1393,7 @@ export function SurveySnapshotWorkspace({
         pendingRef.current = null
       }
     },
-    [base],
+    [base, conflict],
   )
 
   useEffect(() => {
@@ -1401,10 +1406,12 @@ export function SurveySnapshotWorkspace({
   }, [content, flush, isReadOnly, loading, stale])
   useEffect(() => {
     onCloseReady(async () => {
-      if ((await flush()) && mountedRef.current) onBack()
+      if (await flush()) {
+        if (mountedRef.current) onBack()
+      } else if (mountedRef.current) confirmIfConflicted()
     })
     return () => onCloseReady(null)
-  }, [flush, onBack, onCloseReady])
+  }, [confirmIfConflicted, flush, onBack, onCloseReady])
   useEffect(() => {
     onCloseDisabledChange(busy)
   }, [busy, onCloseDisabledChange])
@@ -1528,9 +1535,13 @@ export function SurveySnapshotWorkspace({
   }
 
   async function discardSavedEdits() {
-    if (!idRef.current || !revisionRef.current) return
+    if (busy || !idRef.current || !revisionRef.current) return
     setBusy(true)
     try {
+      if (!stale && !(await flush())) {
+        setDiscardOpen(false)
+        return
+      }
       const response = await fetch(`${base}/${idRef.current}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1540,6 +1551,7 @@ export function SurveySnapshotWorkspace({
       if (!response.ok) throw new Error(data.error || 'Failed to discard saved edits')
       adoptCanonical(data.item, data.sourceRevision)
       setError('')
+      setStatus('saved')
       setDiscardOpen(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to discard saved edits')
@@ -1620,6 +1632,8 @@ export function SurveySnapshotWorkspace({
       </div>
     )
   const locked = isReadOnly || stale
+  // Markdown includes the title and visibility settings, so it must be their only editor.
+  const metadataDisabled = locked || busy || editor.mode === 'markdown'
   const displaySurvey = {
     ...(item || {}),
     title: content.title,
@@ -1697,7 +1711,7 @@ export function SurveySnapshotWorkspace({
                   onSelect: () => setDeleteOpen(true),
                 },
               ]}
-              disabled={locked || busy}
+              disabled={metadataDisabled}
             />
           }
         >
@@ -1706,14 +1720,14 @@ export function SurveySnapshotWorkspace({
             aria-label="Survey title"
             value={content.title}
             placeholder="Title"
-            disabled={locked || busy}
+            disabled={metadataDisabled}
             onChange={(event) => update({ ...content, title: event.target.value })}
           />
         </CreationModalTitleField>
         <p className="text-sm">Questions: {content.questions.length}</p>
-        {stale && (
-          <div className="space-y-2 text-sm text-warning" role="alert">
-            <p>These saved edits conflict with the current survey. Review them or discard them to continue editing.</p>
+        {(stale || (!isReadOnly && item && item.status !== 'draft' && revisionRef.current)) && (
+          <div className="space-y-2 text-sm text-warning">
+            {stale && <p role="alert">These saved edits conflict with the current survey. Review them or discard them to continue editing.</p>}
             <Button variant="secondary" size="sm" disabled={busy} onClick={() => setDiscardOpen(true)}>
               Discard saved edits
             </Button>
@@ -2003,6 +2017,7 @@ export function SurveySnapshotWorkspace({
           )}
         </div>
       </div>
+      <ClassworkConflictDialog open={confirming} onCancel={() => setConfirming(false)} onDiscard={onBack} />
       <ConfirmDialog
         isOpen={discardOpen}
         title="Discard saved edits?"

@@ -1,5 +1,8 @@
 'use client'
 
+import { ClassworkConflictDialog, useClassworkSaveConflict } from '@/components/creation/ClassworkSaveConflict'
+import { isClassworkSaveConflict } from '@/lib/classwork-save-conflict'
+
 import { Settings, Trash2 } from 'lucide-react'
 import { TeacherWorkSurfaceMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { createContext, useContext, useEffect, useInsertionEffect, useRef, useState, useCallback, type ComponentProps } from 'react'
@@ -275,6 +278,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   const [editRevision, setEditRevision] = useState<string | null>(null)
   const editRevisionRef = useRef<string | null>(null)
   const sourceRevisionRef = useRef<string | null>(null)
+  const { conflict, confirming, setConfirming, confirmIfConflicted, resetConflict } = useClassworkSaveConflict()
   const [loadingEditDraft, setLoadingEditDraft] = useState(false)
   const [editDraftUnavailable, setEditDraftUnavailable] = useState(false)
   const [staleEditDraft, setStaleEditDraft] = useState(false)
@@ -331,6 +335,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     creating,
     saving,
     flushPendingChanges,
+    closeOnScheduleChange: classworkAuthoring,
     onAssignmentChange: setCurrentAssignment,
     onSuccess,
     onClose,
@@ -354,6 +359,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     openScheduleModalWithSave, handleActionSelection, triggerPrimaryAction,
   } = scheduling
 
+  const editorDisabled = saving || releasing || creating || loadingEditDraft || editDraftUnavailable || staleEditDraft
   titleFocusAllowedRef.current = isOpen && !showInstructionsPreview
     && !showCreateScheduleModal && !showPostNowConfirm && !showRevertToDraftConfirm
 
@@ -372,6 +378,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     setEditRevision(null)
     publishedValues.current = null
     finishInProgress.current = false
+    resetConflict()
     setLoadingEditDraft(false)
     setEditDraftUnavailable(false)
     setStaleEditDraft(false)
@@ -508,6 +515,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     isOpen,
     ownsSession,
     resetForAssignment,
+    resetConflict,
     retryEditDraft,
     scheduleTitleFocus,
     setCurrentAssignment,
@@ -576,6 +584,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
       return data.assignment
     } catch (err: any) {
       if (ownsSession(session)) {
+        if (classworkAuthoring && err instanceof ApiError && isClassworkSaveConflict(err.statusCode, err.message)) conflict.current = true
         if (err instanceof ApiError && (err.statusCode === 400 || err.statusCode === 413)) {
           creationAttempt.current = null
         }
@@ -583,7 +592,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
       }
       return null
     }
-  }, [authoringUrl, classroomId, classworkAuthoring, ownsSession, setError])
+  }, [authoringUrl, classroomId, classworkAuthoring, conflict, ownsSession, setError])
 
   // Automatically create draft when modal opens in create mode
   useEffect(() => {
@@ -645,6 +654,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     options?: { closeAfter?: boolean },
     owner?: { session: number; savedValues: AssignmentEditorValues | null }
   ): Promise<Assignment | null> => {
+    if (conflict.current) return null
     const session = owner?.session ?? editorSessionRef.current
     const target = classworkAuthoring && ownsSession(session) ? currentAssignmentRef.current : currentAssignment
     const validationError = validateAssignmentEditorValues(values, target)
@@ -828,6 +838,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
       return savedAssignment
     } catch (err: any) {
       if (ownsSession(session)) {
+        if (classworkAuthoring && err instanceof ApiError && isClassworkSaveConflict(err.statusCode, err.message)) conflict.current = true
         if (err instanceof ApiError && (err.statusCode === 400 || err.statusCode === 413)) {
           editAttempt.current = null
         }
@@ -836,7 +847,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
       }
       return null
     }
-  }, [authoringUrl, classworkAuthoring, currentAssignment, createAssignment, getChangedFields, onClose, onSuccess, ownsSession, setCurrentAssignment, setError])
+  }, [authoringUrl, classworkAuthoring, conflict, currentAssignment, createAssignment, getChangedFields, onClose, onSuccess, ownsSession, setCurrentAssignment, setError])
 
   const startSaveChanges = useCallback((
     values: AssignmentEditorValues,
@@ -934,6 +945,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   }
 
   function handleDueAtChange(newDueAt: string) {
+    if (editorDisabled || finishInProgress.current) return
     updateDueDate(newDueAt)
     const validationError = validateAssignmentEditorValues(
       buildEditorValues({ dueAt: newDueAt }),
@@ -1082,6 +1094,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
 
   // Wrapper: hook handles post/schedule/revert; component handles 'draft' already-a-draft case
   async function handleTriggerPrimaryAction(action: CreateSubmitAction = effectivePrimaryAction) {
+    if (editorDisabled || finishInProgress.current) return
     if (action === 'draft' && currentAssignment?.is_draft) {
       await saveDraftAndClose()
       return
@@ -1095,6 +1108,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   }
 
   function handleSplitActionSelection(action: CreateSubmitAction) {
+    if (editorDisabled || finishInProgress.current) return
     if ((action === 'post' || action === 'schedule') && !ensureTitleBeforeRelease()) {
       return
     }
@@ -1102,6 +1116,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   }
 
   async function finishClassworkEditor(apply = false) {
+    if (!apply && confirmIfConflicted()) return
     if (finishInProgress.current || releasing || (apply && (staleEditDraft || !ensureTitleBeforeRelease()))) return
     const session = editorSessionRef.current
     finishInProgress.current = true
@@ -1129,7 +1144,9 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
       if (result) onSuccess(result)
       onClose()
     } catch (cause: unknown) {
-      if (ownsSession(session)) setError(cause instanceof Error ? cause.message : 'Unable to save assignment changes')
+      if (!ownsSession(session)) return
+      if (!apply && confirmIfConflicted()) return
+      setError(cause instanceof Error ? cause.message : 'Unable to save assignment changes')
     } finally {
       if (ownsSession(session)) {
         finishInProgress.current = false
@@ -1300,7 +1317,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
           sourceArtifactId={assignment?.id}
           requirements={submissionRequirements}
           onRequirementsChange={activeInput(handleSubmissionRequirementsChange)}
-          requirementsDisabled={loadingEditDraft || editDraftUnavailable || staleEditDraft || saving || releasing || creating}
+          requirementsDisabled={editorDisabled}
           fillHeight
           desktopSplit
           title={title}
@@ -1316,7 +1333,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
             <TeacherWorkSurfaceMenuButton
               label={<><Settings className="h-4 w-4" aria-hidden="true" /> Settings</>}
               variant="secondary" className="w-full" menuAriaLabel="Assignment settings" menuPlacement="up" menuAlign="end"
-              disabled={creating || saving || releasing || discarding}
+              disabled={editorDisabled || discarding}
               interactionActive={isOpen && !showInstructionsPreview && !showCreateScheduleModal && !showPostNowConfirm && !showRevertToDraftConfirm}
               items={[{ id: 'delete', label: 'Delete assignment', icon: <Trash2 className="h-4 w-4" aria-hidden="true" />, destructive: true, onSelect: activeInput(onRequestDelete) }]}
             />
@@ -1329,12 +1346,12 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
             <div className="flex items-center gap-1">
               <SaveStatus presentation="indicator" status={loadingEditDraft ? 'saving' : editDraftUnavailable ? 'error' : saveStatus} className={saveStatus === 'saved' ? 'text-text-muted' : undefined} />
               {editDraftUnavailable ? <Button variant="secondary" size="sm" onClick={() => setRetryEditDraft((value) => value + 1)}>Retry</Button> : null}
-              {classworkAuthoring && !editDraftUnavailable && error && saveStatus === 'unsaved' ? (
+              {classworkAuthoring && !editDraftUnavailable && !conflict.current && error && saveStatus === 'unsaved' ? (
                 <Button variant="secondary" size="sm" onClick={() => { setError(''); flushAutosave() }}>Retry</Button>
               ) : null}
             </div>
           )}
-          disabled={saving || releasing || creating || loadingEditDraft || editDraftUnavailable || staleEditDraft}
+          disabled={editorDisabled}
           error={error}
           titleInputRef={titleInputRef}
           onBlur={activeInput(flushAutosave)}
@@ -1368,7 +1385,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
                   }}
                   variant="primary"
                   size="md"
-                  disabled={creating || releasing || saving || !currentAssignment}
+                  disabled={editorDisabled || !currentAssignment}
                   className="w-full shadow-sm"
                   toggleAriaLabel="Choose assignment action"
                   menuPlacement="up"
@@ -1458,6 +1475,8 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
         onConfirm={discardSavedEdits}
       />
 
+      <ClassworkConflictDialog open={isOpen && confirming} onCancel={() => setConfirming(false)}
+        onDiscard={() => { setConfirming(false); onClose() }} />
       <ConfirmDialog
         isOpen={isOpen && closeConfirmOpen}
         title="Close assignment?"

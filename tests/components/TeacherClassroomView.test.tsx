@@ -2315,6 +2315,27 @@ describe('TeacherClassroomView', () => {
     })))
   })
 
+  it('keeps the material recovery copy until a conflicting edit is explicitly discarded', async () => {
+    const material = makeMaterialSummary('other-tab', 'Published')
+    const key = `pika:material-recovery:teacher-recovery:${classroom.id}:${material.id}`
+    mockFetchJSONWithCache.mockImplementation((key: string) => Promise.resolve(
+      key.includes('materials') ? { materials: [material] } : key.includes('surveys') ? { surveys: [] } : { assignments: [] }
+    ))
+    vi.mocked(fetch).mockImplementation(async (_input, init) => init?.method === 'PUT'
+      ? { ok: false, status: 409, json: async () => ({ error: 'Changed in another tab' }) } as Response
+      : { ok: true, json: async () => ({ item: material, draft: null, sourceRevision: 'a'.repeat(64) }) } as Response)
+    render(<TeacherClassroomView classroom={classroom} recoveryUserId="teacher-recovery" selectedMaterialId={material.id} />, { wrapper: TooltipProvider })
+    await waitFor(() => expect(screen.getByPlaceholderText('Title')).toBeEnabled(), { timeout: 10000 })
+    fireEvent.change(screen.getByPlaceholderText('Title'), { target: { value: 'My version' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Close material modal' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Go back' }))
+    expect(sessionStorage.getItem(key)).toContain('My version')
+    fireEvent.click(await screen.findByRole('button', { name: 'Close material modal' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard and close' }))
+    expect(sessionStorage.getItem(key)).toBeNull()
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
+  })
+
   it('saves an unposted material through the source-checked draft endpoint', async () => {
     const material = makeMaterialSummary('unposted-material', 'Draft', { is_draft: true, released_at: null })
     mockFetchJSONWithCache.mockImplementation((key: string) => Promise.resolve(

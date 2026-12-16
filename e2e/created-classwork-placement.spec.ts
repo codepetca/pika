@@ -19,6 +19,9 @@ for (const mobile of [false, true]) {
       const materials = [{ id: 'material', classroom_id: classroomId, title: 'Released material', content: '', is_draft: false, position: 1, created_by: teacherId, created_at: timestamp, updated_at: timestamp }]
       const survey = { id: 'new-survey', classroom_id: classroomId, title: 'New survey', status: 'draft', position: 3, show_results: true, dynamic_responses: false, created_by: teacherId, created_at: timestamp, updated_at: timestamp, stats: { total_students: 0, responded: 0, questions_count: 0 } }
       let created = false
+      let releaseRefresh!: () => void
+      const paused = new Promise<void>(resolve => { releaseRefresh = resolve })
+      let placementReads = 0
       let role = 'teacher'
       const reorderBodies: unknown[] = []
       await page.route('**/api/**', async (route) => {
@@ -31,7 +34,14 @@ for (const mobile of [false, true]) {
           const input = request.postDataJSON()
           created = true
           body = { item: survey, sourceRevision: 'a'.repeat(64), draft: { revision: input.requestId, content: input.content } }
-        } else if (path === '/api/teacher/surveys') body = { surveys: created ? [survey] : [] }
+        } else if (path.endsWith('/classwork-authoring/survey/new-survey') && request.method() === 'PUT') {
+          const input = request.postDataJSON()
+          survey.title = input.content.title
+          body = { item: survey, sourceRevision: 'b'.repeat(64), draft: { revision: input.requestId, content: input.content } }
+        } else if (path === '/api/teacher/surveys') {
+          body = { surveys: created ? [{ ...survey }] : [] }
+          if (reorderBodies.length && ++placementReads === 1) await paused
+        }
         else if (path === `/api/teacher/surveys/${survey.id}`) body = { survey, questions: [] }
         else if (path.endsWith('/classwork/reorder')) {
           const payload = request.postDataJSON()
@@ -62,9 +72,15 @@ for (const mobile of [false, true]) {
         { type: 'assignment', id: 'released' }, { type: 'material', id: 'material' },
         { type: 'survey', id: 'new-survey' }, { type: 'assignment', id: 'draft' },
       ] })
+      await expect.poll(() => placementReads).toBe(1)
+      await title.fill('Edited survey')
       await page.getByRole('button', { name: 'Close survey editor' }).click()
+      await expect(title).toBeHidden()
+      releaseRefresh()
+      await expect.poll(() => placementReads).toBeGreaterThan(1)
+      await expect(page.getByText(/Classwork could not be refreshed/)).toHaveCount(0)
       const assertTeacherOrder = async () => {
-        const titles = ['Released assignment', 'Released material', 'New survey', 'Existing draft']
+        const titles = ['Released assignment', 'Released material', 'Edited survey', 'Existing draft']
         let lastY = -1
         for (const title of titles) {
           const button = page.getByRole('button', { name: title === 'Released material' ? `Open ${title}` : title, exact: true })
@@ -84,7 +100,7 @@ for (const mobile of [false, true]) {
       await expect(page.getByText('Released assignment', { exact: true })).toBeVisible()
       await expect(page.getByText('Released material', { exact: true })).toBeVisible()
       await expect(page.getByText('Existing draft', { exact: true })).toHaveCount(0)
-      await expect(page.getByText('New survey', { exact: true })).toHaveCount(0)
+      await expect(page.getByText('Edited survey', { exact: true })).toHaveCount(0)
       expect(pageErrors).toEqual([])
       await page.screenshot({ path: testInfo.outputPath('student-released-placement.png'), animations: 'disabled' })
     })

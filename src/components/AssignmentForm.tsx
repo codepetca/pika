@@ -163,6 +163,7 @@ export function AssignmentForm({
                 : 'grid shrink-0 grid-cols-1 gap-2 lg:mt-auto'}
             >
               <DateActionBar
+                disabled={disabled}
                 value={dueAt}
                 onChange={onDueAtChange}
                 layout="compact"
@@ -214,6 +215,7 @@ export function AssignmentForm({
               />
             )}
             <DateActionBar
+              disabled={disabled}
               value={dueAt}
               onChange={onDueAtChange}
               layout="compact"

@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
 import { ApiError, withErrorHandler } from '@/lib/api-handler'
+import { requireRole } from '@/lib/auth'
+import { authorizeContextualAssignmentOwnerMutationRequest } from '@/lib/server/contextual-assignment-owner-mutation-access'
+import { authorizeSharedMaterialMutationActor } from '@/lib/server/contextual-material-mutation'
+import { authorizeSharedSurveyActor } from '@/lib/server/contextual-surveys'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { authorizeContextualClassworkCreationRequest } from '@/lib/server/contextual-classwork-creation-access'
 import { projectAssignmentReleaseStates } from '@/lib/server/billing/assignment-release-state'
@@ -42,12 +46,20 @@ const postSchema = z.union([applySchema, publicationSchema])
 
 async function getContext(rawParams: unknown) {
   const { id, kind, itemId } = paramsSchema.parse(rawParams)
-  const access = await authorizeContextualClassworkCreationRequest(id)
+  // Creating a new item and editing an existing item have separate admission gates.
+  const access = itemId === 'new'
+    ? await authorizeContextualClassworkCreationRequest(id)
+    : kind === 'assignment'
+      ? await authorizeContextualAssignmentOwnerMutationRequest(itemId)
+      : kind === 'material'
+        ? await authorizeSharedMaterialMutationActor()
+        : await authorizeSharedSurveyActor()
+  const user = access.mode === 'existing' ? await requireRole('teacher') : access.user
   return {
     db: getServiceRoleClient(),
     kind,
     itemId,
-    args: { p_actor_id: access.user.id, p_classroom_id: access.classroomId, p_kind: kind },
+    args: { p_actor_id: user.id, p_classroom_id: id, p_kind: kind },
   }
 }
 

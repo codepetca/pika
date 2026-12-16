@@ -1,5 +1,8 @@
 'use client'
 
+import { ClassworkConflictDialog, useClassworkSaveConflict } from '@/components/creation/ClassworkSaveConflict'
+import { isClassworkSaveConflict } from '@/lib/classwork-save-conflict'
+
 import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { useStudentTableGridlines } from '@/hooks/useStudentTableGridlines'
 import { usePersistentBoolean } from '@/hooks/usePersistentBoolean'
@@ -395,6 +398,7 @@ function TeacherMaterialEditor({ classroom, recoveryUserId, material, onClose, o
   const [item, setItem] = useState(material)
   const [loading, setLoading] = useState(!!material && !classroom.archived_at)
   const [loadFailed, setLoadFailed] = useState(false)
+  const { conflict, confirming, setConfirming, confirmIfConflicted } = useClassworkSaveConflict()
   const [draftStale, setDraftStale] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -544,6 +548,7 @@ function TeacherMaterialEditor({ classroom, recoveryUserId, material, onClose, o
   }, [base, isReadOnly, materialId, loadAttempt])
 
   async function flush(): Promise<void> {
+    if (conflict.current) throw new Error('Reopen this material to continue editing.')
     if (timer.current) { clearTimeout(timer.current); timer.current = null }
     if (inFlight.current) { await inFlight.current; return flush() }
     if (!pending.current && JSON.stringify(latest.current) === saved.current) return
@@ -575,6 +580,7 @@ function TeacherMaterialEditor({ classroom, recoveryUserId, material, onClose, o
           pending.current = null
           updateRecovery()
         }
+        if (isClassworkSaveConflict(response.status, data.error)) conflict.current = true
         throw new Error(data.error || 'Failed to save material')
       }
       if (!currentItem) { itemRef.current = data.item; sourceRevision.current = data.sourceRevision; if (mounted.current) setItem(data.item) }
@@ -601,14 +607,18 @@ function TeacherMaterialEditor({ classroom, recoveryUserId, material, onClose, o
   }
 
   async function close() {
-    if (loading) return
+    if (loading || confirmIfConflicted()) return
     setBusy(true)
     try {
       await flush()
       if (!mounted.current) return
       if (itemRef.current) onSaved(itemRef.current)
       else onClose()
-    } catch (err) { setStatus('error'); setError(err instanceof Error ? err.message : 'Failed to save material') }
+    } catch (err) {
+      setStatus('error')
+      setError(err instanceof Error ? err.message : 'Failed to save material')
+      confirmIfConflicted()
+    }
     finally { if (mounted.current) setBusy(false) }
   }
 
@@ -680,6 +690,14 @@ function TeacherMaterialEditor({ classroom, recoveryUserId, material, onClose, o
       onDiscardSavedEdits={draftStale && !isReadOnly ? () => setConfirmDiscard(true) : undefined}
       onDelete={item && !isReadOnly && !draftStale ? () => onRequestDelete(item) : undefined}
     />
+    <ClassworkConflictDialog open={confirming} onCancel={() => setConfirming(false)}
+      onDiscard={() => {
+        const record = recoveryRecord.current
+        try {
+          if (record && sessionStorage.getItem(record.key) === record.bytes) sessionStorage.removeItem(record.key)
+        } catch { /* Browser storage may be unavailable. */ }
+        onClose()
+      }} />
     <ConfirmDialog isOpen={confirmDiscard} title="Discard saved edits?"
       description="This removes the private draft."
       confirmLabel="Discard saved edits" confirmVariant="danger" isConfirmDisabled={busy} isCancelDisabled={busy}
@@ -975,6 +993,7 @@ export function TeacherClassroomView({
   const selectedAssignmentSnapshotRef = useRef(selectedAssignmentData)
   selectedAssignmentSnapshotRef.current = selectedAssignmentData
   const loadRequestIdRef = useRef(0)
+  const surveyEditDuringRead = useRef<number | null>(null)
   const currentClassroomIdRef = useRef(classroom.id)
   const wasActiveRef = useRef(isActive)
   const handledCompletedRunKeysRef = useRef<Set<string>>(new Set())
@@ -1122,6 +1141,11 @@ export function TeacherClassroomView({
       )
     } catch (err) {
       if (loadRequestIdRef.current !== requestId || currentClassroomIdRef.current !== classroom.id) return
+      // Coalesce edits that invalidated the placement refresh. Never retry revoked access.
+      if (completeClassworkRef.current && !surveyVersion.valid && surveyEditDuringRead.current === requestId) {
+        void loadAssignments()
+        return
+      }
       if (changed() && !completeClassworkRef.current) {
         setPreviewAssignments([]); setPreviewSurveys([]); setMaterials([])
         setLoadedClassroomId(null)
@@ -3621,6 +3645,7 @@ export function TeacherClassroomView({
             }}
             onSurveyUpdated={(updatedSurvey) => {
               if (currentClassroomIdRef.current !== classroom.id) return
+              surveyEditDuringRead.current = loadRequestIdRef.current
               setSurveys((current) =>
                 current.map((survey) =>
                   survey.id === updatedSurvey.id

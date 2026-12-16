@@ -1103,6 +1103,70 @@ describe('SurveySnapshotWorkspace', () => {
     expect(corrected.requestId).not.toBe(first.requestId)
   })
 
+  it('keeps title and privacy settings in sync with the only editable Markdown source', async () => {
+    const live = makeSurvey({ status: 'active', show_results: false, dynamic_responses: false })
+    const question = makeQuestion({ id: '9f16d74c-0a43-4de5-8c8a-e8137c144a45' })
+    let close: (() => Promise<void>) | null = null
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'PUT'
+      ? jsonResponse({ draft: { revision: 'private' }, sourceRevision: 'a'.repeat(64) })
+      : jsonResponse({ item: { ...live, questions: [question] }, draft: null, sourceRevision: 'a'.repeat(64) }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<SurveySnapshotWorkspace classroomId="classroom-1" surveyId="survey-1" onBack={() => {}} onCloseReady={value => { close = value }} onCloseDisabledChange={() => {}} onSurveyCreated={() => {}} onSurveyUpdated={() => {}} onSurveyDeleted={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Markdown' }))
+    const markdown = screen.getByLabelText('Survey markdown editor') as HTMLTextAreaElement
+    const title = screen.getByRole('textbox', { name: 'Title' })
+    const settings = screen.getByRole('button', { name: 'Settings' })
+    expect(title).toBeDisabled()
+    expect(settings).toBeDisabled()
+    fireEvent.change(markdown, { target: { value: markdown.value.replace('Choose a project', 'Pick one project') } })
+    expect(settings).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Markdown' }))
+    expect(settings).toBeEnabled()
+    expect(title).toBeEnabled()
+    await act(async () => { await close?.() })
+    const saved = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))
+    expect(saved.content).toMatchObject({ title: live.title, show_results: false, dynamic_responses: false, questions: [{ question_text: 'Pick one project' }] })
+  })
+
+  it('can discard a restored private deletion rejected because a question has responses', async () => {
+    const live = makeSurvey({ status: 'active' })
+    const question = makeQuestion({ id: '9f16d74c-0a43-4de5-8c8a-e8137c144a45' })
+    const kept = makeQuestion({ id: '9f16d74c-0a43-4de5-8c8a-e8137c144a46', question_text: 'Remaining question' })
+    const item = { ...live, questions: [question, kept] }
+    const content = { title: live.title, show_results: false, dynamic_responses: false, questions: [kept] }
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ item, draft: { revision: 'pending', stale: false, content }, sourceRevision: 'a'.repeat(64) }))
+      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'Cannot delete answered questions' }) })
+      .mockResolvedValueOnce(jsonResponse({ item, sourceRevision: 'a'.repeat(64) }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<SurveySnapshotWorkspace classroomId="classroom-1" surveyId="survey-1" onBack={() => {}} onCloseReady={() => {}} onCloseDisabledChange={() => {}} onSurveyCreated={() => {}} onSurveyUpdated={() => {}} onSurveyDeleted={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot delete answered questions')
+    fireEvent.click(screen.getByRole('button', { name: 'Discard saved edits' }))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Discard edits' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply changes' })).toBeDisabled())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard saved edits' })).toBeNull())
+    expect(screen.getByText('Questions: 2')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ method: 'POST', body: JSON.stringify({ revision: 'pending', discard: true }) }))
+  })
+
+  it('leaves a conflicting survey save only after confirming local discard', async () => {
+    let close: (() => Promise<void>) | null = null
+    const onBack = vi.fn()
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ item: makeSurvey(), draft: null, sourceRevision: 'a'.repeat(64) }))
+      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'Conflict' }) })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<SurveySnapshotWorkspace classroomId="classroom-1" surveyId="survey-1" onBack={onBack} onCloseReady={value => { close = value }} onCloseDisabledChange={() => {}} onSurveyCreated={() => {}} onSurveyUpdated={() => {}} onSurveyDeleted={() => {}} />)
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Title' }), { target: { value: 'My version' } })
+    await act(async () => { await close?.() })
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    expect(onBack).not.toHaveBeenCalled()
+    await act(async () => { await close?.() })
+    fireEvent.click(screen.getByRole('button', { name: 'Discard and close' }))
+    expect(onBack).toHaveBeenCalledOnce()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
   it('restores an active survey snapshot and applies it without changing live content first', async () => {
     const onSurveyUpdated = vi.fn()
     const live = makeSurvey({ status: 'active', title: 'Published title' })

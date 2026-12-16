@@ -25,6 +25,7 @@ interface UseAssignmentSchedulingOptions {
   editorSessionRef?: React.RefObject<number>
   currentAssignment: Assignment | null
   isCreateMode: boolean
+  closeOnScheduleChange?: boolean
   creating: boolean
   saving: boolean
   /** Flush any pending autosave before performing a release operation. */
@@ -97,6 +98,7 @@ export function useAssignmentScheduling({
   editorSessionRef,
   currentAssignment,
   isCreateMode,
+  closeOnScheduleChange = false,
   creating,
   saving,
   flushPendingChanges,
@@ -130,9 +132,12 @@ export function useAssignmentScheduling({
     const assignment = refreshed?.assignment
     if (assignment?.id !== assignmentId || !ownsSession(session, editorSession)) return
     onAssignmentChange(assignment)
-    if (!isCreateMode) onSuccess(assignment, { closeModal: false })
     setShowCreateScheduleModal(false)
-  }, [isCreateMode, onAssignmentChange, onSuccess, ownsSession])
+    if (closeOnScheduleChange) {
+      onSuccess(assignment)
+      onClose()
+    } else if (!isCreateMode) onSuccess(assignment, { closeModal: false })
+  }, [closeOnScheduleChange, isCreateMode, onAssignmentChange, onClose, onSuccess, ownsSession])
 
   // Derived status flags
   const isDraft = !currentAssignment || currentAssignment.is_draft
@@ -300,10 +305,10 @@ export function useAssignmentScheduling({
           return
         }
         onAssignmentChange(updated)
-        if (!isCreateMode) onSuccess(updated)
+        if (!isCreateMode || closeOnScheduleChange) onSuccess(updated)
         setShowCreateScheduleModal(false)
         setPrimaryAction('schedule')
-        if (options?.closeAfter) onClose()
+        if (closeOnScheduleChange || options?.closeAfter) onClose()
       } catch (err: unknown) {
         if (ownsSession(session, editorSession)) onError(err instanceof Error ? err.message : 'Failed to schedule assignment')
       } finally {
@@ -315,6 +320,7 @@ export function useAssignmentScheduling({
       editorSessionRef,
       flushPendingChanges,
       isCreateMode,
+      closeOnScheduleChange,
       onAssignmentChange,
       onClose,
       onError,
@@ -393,6 +399,12 @@ export function useAssignmentScheduling({
         return
       }
       onAssignmentChange(updated)
+      if (closeOnScheduleChange) {
+        setShowCreateScheduleModal(false)
+        onSuccess(updated)
+        onClose()
+        return
+      }
       if (!isCreateMode) onSuccess(updated, { closeModal: false })
       // Keep modal open after clearing so the user can immediately re-schedule.
       // Unlike revertAssignmentToDraft, primaryAction stays 'schedule' so the user
@@ -404,7 +416,7 @@ export function useAssignmentScheduling({
     } finally {
       if (ownsSession(session, editorSession)) setReleasing(false)
     }
-  }, [currentAssignment, editorSessionRef, flushPendingChanges, isCreateMode, isScheduled, onAssignmentChange, onError, onSuccess, ownsSession, refreshAfterScheduleConflict, releasing])
+  }, [closeOnScheduleChange, currentAssignment, editorSessionRef, flushPendingChanges, isCreateMode, isScheduled, onAssignmentChange, onClose, onError, onSuccess, ownsSession, refreshAfterScheduleConflict, releasing])
 
   const openScheduleModalWithSave = useCallback(async () => {
     if (!currentAssignment || saving || releasing || creating) return

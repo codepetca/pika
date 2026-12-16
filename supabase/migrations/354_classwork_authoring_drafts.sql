@@ -14,6 +14,7 @@ create table private.classwork_authoring_drafts (
   survey_id uuid generated always as (case when kind = 'survey' then item_id end) stored
     references public.surveys(id) on delete cascade,
   creation_request_id uuid,
+  write_fingerprint text,
   revision uuid,
   base_fingerprint text,
   content jsonb,
@@ -224,7 +225,14 @@ begin
   if found then
     v_item := private.lock_classwork_authoring_item(p_actor_id, p_classroom_id, p_kind, v_draft.item_id);
     select * into v_draft from private.classwork_authoring_drafts where id = v_draft.id;
-    return jsonb_build_object('item', v_item - 'questions',
+    -- Never lend a retry the revision of a later edit from another tab.
+    if v_draft.write_fingerprint is distinct from private.classwork_authoring_fingerprint(v_item)
+      or v_draft.revision is distinct from (case when p_kind = 'survey' then p_request_id end)
+      or v_draft.completed_action is not null
+      or (p_kind = 'survey' and v_draft.content is distinct from p_content) then
+      raise exception using errcode = 'PT409', message = 'This draft changed in another editor. Reopen it before saving.';
+    end if;
+    return jsonb_build_object('item', v_item,
       'sourceRevision', private.classwork_authoring_fingerprint(v_item),
       'draft', private.classwork_authoring_snapshot(v_draft));
   end if;
@@ -260,9 +268,9 @@ begin
     v_item := private.lock_classwork_authoring_item(p_actor_id, p_classroom_id, p_kind, v_item_id);
   end if;
   insert into private.classwork_authoring_drafts
-    (classroom_id, kind, item_id, creation_request_id, revision, content, base_fingerprint)
+    (classroom_id, kind, item_id, creation_request_id, write_fingerprint, revision, content, base_fingerprint)
   values (
-    p_classroom_id, p_kind, v_item_id, p_request_id,
+    p_classroom_id, p_kind, v_item_id, p_request_id, private.classwork_authoring_fingerprint(v_item),
     case when p_kind = 'survey' then p_request_id end,
     case when p_kind = 'survey' then p_content end,
     case when p_kind = 'survey' then
@@ -351,6 +359,9 @@ begin
       raise exception using errcode = 'PT409', message = 'This item was posted in another editor. Reopen it to save privately.';
     end if;
     if v_draft.revision = p_request_id and v_draft.content is null then
+      if v_draft.write_fingerprint is distinct from v_fingerprint then
+        raise exception using errcode = 'PT409', message = 'This draft changed in another editor. Reopen it before saving.';
+      end if;
       return jsonb_build_object('item', v_item, 'sourceRevision', v_fingerprint, 'draft', null);
     end if;
     if v_fingerprint is distinct from p_expected_source_revision or v_draft.content is not null then
@@ -364,13 +375,17 @@ begin
     if (v_item->>'id')::uuid is distinct from p_item_id or (v_item->>'is_draft')::boolean is distinct from true then
       raise exception using errcode = 'PT503', message = 'Unable to verify saved Classwork draft.';
     end if;
-    insert into private.classwork_authoring_drafts (classroom_id, kind, item_id, revision)
-      values (p_classroom_id, p_kind, p_item_id, p_request_id)
-    on conflict (kind, item_id) do update set revision = excluded.revision, completed_action = null;
     v_item := private.lock_classwork_authoring_item(p_actor_id, p_classroom_id, p_kind, p_item_id);
+    insert into private.classwork_authoring_drafts (classroom_id, kind, item_id, revision, write_fingerprint)
+      values (p_classroom_id, p_kind, p_item_id, p_request_id, private.classwork_authoring_fingerprint(v_item))
+    on conflict (kind, item_id) do update set revision = excluded.revision,
+      write_fingerprint = excluded.write_fingerprint, completed_action = null;
     return jsonb_build_object('item', v_item, 'sourceRevision', private.classwork_authoring_fingerprint(v_item), 'draft', null);
   end if;
   if v_draft.revision = p_request_id and v_draft.content = p_content then
+    if v_draft.base_fingerprint is distinct from v_edit_fingerprint then
+      raise exception using errcode = 'PT409', message = 'The Classwork item changed since this draft was saved.';
+    end if;
     return jsonb_build_object('item', v_item, 'sourceRevision', v_fingerprint,
       'draft', private.classwork_authoring_snapshot(v_draft, v_edit_fingerprint));
   end if;

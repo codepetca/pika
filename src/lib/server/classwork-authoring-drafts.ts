@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { classworkBusyMessage } from '@/lib/classwork-save-conflict'
 import { ApiError } from '@/lib/api-error'
 import { getFallbackAssessmentTitle } from '@/lib/assessment-titles'
 import { buildAssignmentInstructionFields } from '@/lib/assignment-instructions'
@@ -72,6 +73,6 @@ export function throwClassworkDraftError(error: { code?: string; message?: strin
   }
   if (error.code === 'PT404' || error.code === 'P0002') throw new ApiError(404, 'Classwork item not found.')
   if (error.code === 'PT409') throw new ApiError(409, error.message || 'This Classwork item changed. Reopen it and try again.')
-  if (isRetryableDatabaseContention(error)) throw new ApiError(409, 'Classwork is busy. Try again.')
+  if (isRetryableDatabaseContention(error)) throw new ApiError(409, classworkBusyMessage)
   throw new ApiError(503, 'Unable to save or load the Classwork draft.')
 }

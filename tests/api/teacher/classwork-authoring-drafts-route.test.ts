@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET, POST, PUT } from '@/app/api/teacher/classrooms/[id]/classwork-authoring/[kind]/[itemId]/route'
 import { ApiError } from '@/lib/api-error'
 
-const { rpc, authorize } = vi.hoisted(() => ({ rpc: vi.fn(), authorize: vi.fn() }))
+const { rpc, authorize, assignmentAccess, materialAccess, surveyAccess, teacher } = vi.hoisted(() => ({
+  rpc: vi.fn(), authorize: vi.fn(), assignmentAccess: vi.fn(), materialAccess: vi.fn(), surveyAccess: vi.fn(), teacher: vi.fn(),
+}))
+vi.mock('@/lib/auth', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/auth')>(), requireRole: teacher }))
+vi.mock('@/lib/server/contextual-assignment-owner-mutation-access', () => ({ authorizeContextualAssignmentOwnerMutationRequest: assignmentAccess }))
+vi.mock('@/lib/server/contextual-material-mutation', () => ({ authorizeSharedMaterialMutationActor: materialAccess }))
+vi.mock('@/lib/server/contextual-surveys', () => ({ authorizeSharedSurveyActor: surveyAccess }))
 vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc }) }))
 vi.mock('@/lib/server/contextual-classwork-creation-access', () => ({
   authorizeContextualClassworkCreationRequest: authorize,
@@ -27,12 +33,20 @@ function request(method: string, body?: unknown) {
 describe('teacher Classwork authoring draft route', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    authorize.mockResolvedValue({ user: { id: actor }, classroomId: classroom })
+    authorize.mockResolvedValue({ mode: 'contextual', user: { id: actor }, classroomId: classroom })
+    assignmentAccess.mockResolvedValue({ mode: 'contextual', user: { id: actor }, assignmentId: itemId })
+    materialAccess.mockResolvedValue({ mode: 'existing' })
+    surveyAccess.mockResolvedValue({ mode: 'existing' })
+    teacher.mockResolvedValue({ id: actor })
   })
 
-  it('authorizes before reading any private snapshot', async () => {
-    authorize.mockRejectedValue(new ApiError(403, 'Forbidden'))
-    expect((await GET(request('GET'), context)).status).toBe(403)
+  it.each(['assignment', 'material', 'survey'])('does not use creation access to read an existing %s snapshot', async (kind) => {
+    assignmentAccess.mockRejectedValue(new ApiError(403, 'Forbidden'))
+    teacher.mockRejectedValue(new ApiError(403, 'Forbidden'))
+    expect((await GET(request('GET'), { params: Promise.resolve({ id: classroom, itemId, kind }) })).status).toBe(403)
+    expect(authorize).not.toHaveBeenCalled()
+    if (kind === 'assignment') expect(assignmentAccess).toHaveBeenCalledWith(itemId)
+    else expect(teacher).toHaveBeenCalledWith('teacher')
     expect(rpc).not.toHaveBeenCalled()
   })
 

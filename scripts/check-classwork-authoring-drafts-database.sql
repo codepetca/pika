@@ -27,6 +27,9 @@ begin
  if k='assignment' then update public.assignments set title='Concurrent' where id=i;
  elsif k='material' then update public.classwork_materials set title='Concurrent' where id=i;
  else update public.surveys set title='Concurrent' where id=i; end if;
+ begin perform public.create_classwork_authoring_draft(a,c,k,req,content,projection);
+   raise exception 'create retry adopted an intervening edit %',k;
+ exception when sqlstate 'PT409' then null; end;
  begin perform public.save_classwork_authoring_draft(a,c,k,i,rev,content,source_revision,expected,false,projection); raise exception 'stale source accepted %',k; exception when sqlstate 'PT409' then null; end;
  if k='assignment' then update public.assignments set title='Original' where id=i;
  elsif k='material' then update public.classwork_materials set title='Original' where id=i;
