@@ -66,6 +66,11 @@ its ID to distinguish 404 (absent) from 403 (forbidden). That check can never
 grant access or trigger a retry. A missing classroom on any later page returns
 403 and discards all accumulated plans.
 
+The 503 guarantee applies to errors and malformed data visible in the SDK
+result. The installed `maybeSingle()` can normalize an empty HTTP 200 body,
+JSON `null`, `[null]` or an error with “0 rows” in its details to a successful
+null. This can produce 403 or 404. Access stays denied without a payload retry.
+
 Each member page includes current lesson_plan_visibility in that same statement.
 The existing Toronto Saturday ceilings govern the returned rows; null conservatively
 defaults to current_week. Missing/unknown visibility fails503. A tightened setting

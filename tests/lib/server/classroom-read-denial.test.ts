@@ -67,7 +67,29 @@ describe.each(readers)('$relation shared classroom reads', ({ relation, read }) 
     }
   })
 
-  it('discards failed or malformed roots without a second read', async () => {
+  it('denies access without retrying when maybeSingle normalizes a wire failure to an empty result', async () => {
+    // The installed SDK reports these as successful nulls, indistinguishable from no matching row.
+    for (const malformed of [
+      () => new Response(''),
+      () => Response.json(null),
+      () => Response.json([null]),
+      () => Response.json({ message: 'private', details: '0 rows' }, { status: 500 }),
+    ]) {
+      const first = database([malformed(), Response.json([{ id: classroomId }])])
+      await expect(read({ ...input, permission: 'member', supabase: first.supabase }))
+        .rejects.toMatchObject({ statusCode: 403, message: 'Forbidden' })
+      expect(first.requests).toHaveLength(2)
+      expect(first.requests[1].searchParams.get('select')).toBe('id')
+
+      const probe = database([Response.json([]), malformed()])
+      await expect(read({ ...input, permission: 'owner', supabase: probe.supabase }))
+        .rejects.toMatchObject({ statusCode: 404, message: 'Classroom not found' })
+      expect(probe.requests).toHaveLength(2)
+      expect(probe.requests[1].searchParams.get('select')).toBe('id')
+    }
+  })
+
+  it('discards SDK errors and malformed roots without a second read', async () => {
     for (const response of [new Response('', { status: 404 }), Response.json({ message: 'private' }, { status: 500 }), Response.json([{}])]) {
       const { supabase, requests } = database([response])
       await expect(read({ ...input, permission: 'member', supabase })).rejects.toMatchObject({ statusCode: 503 })

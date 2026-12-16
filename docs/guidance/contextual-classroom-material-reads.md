@@ -67,6 +67,11 @@ returns no classroom, the server checks only its ID to distinguish 404 (absent)
 from 403 (forbidden). That check can never grant access or trigger a retry.
 A missing classroom on any later page returns 403.
 
+The 503 guarantee applies to errors and malformed data visible in the SDK
+result. The installed `maybeSingle()` can normalize an empty HTTP 200 body,
+JSON `null`, `[null]` or an error with “0 rows” in its details to a successful
+null. This can produce 403 or 404. Access stays denied without a payload retry.
+
 The validated projection preserves all 14 database fields: `id`, `classroom_id`,
 `title`, `content`, `is_draft`, `released_at`, `created_by`, `created_at`, `updated_at`,
 `position`, `artifact_id`, `source_artifact_id`, `blueprint_archived_at` and
