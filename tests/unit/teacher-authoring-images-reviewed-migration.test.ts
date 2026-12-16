@@ -24,7 +24,7 @@ describe('additive291 source and exact catalog admission', () => {
   })
 
   it('binds the Classwork extension to the exact replacement source and a complete catalog', () => {
-    const extension = readFileSync('supabase/migrations/355_classwork_authoring_drafts.sql', 'utf8')
+    const extension = readFileSync('supabase/migrations/356_classwork_authoring_drafts.sql', 'utf8')
     const body = extension.match(/create or replace function public\.sync_teacher_authoring_image_references\(\)[\s\S]*?as \$\$([\s\S]*?)\$\$;/)?.[1]
     expect(body).toBeDefined()
     expect(createHash('md5').update(body!).digest('hex')).toBe(CLASSWORK_AUTHORING_IMAGE_SYNC_MD5)

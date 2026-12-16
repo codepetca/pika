@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-03 — Use medium reasoning with a longer assignment grading timeout
-
-Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. A synthetic comparison found medium effort faster, though a repeat on a complex example still exceeded 25 seconds. Assignment grading now uses medium OpenAI effort and allows up to 60 seconds per provider attempt, with a shared four-minute provider deadline inside each grading tick. Risk profiles async-grading and runtime-platform.
-
 ## 2026-12-04 — Put RepoLight start and due dates on histogram rows
 
 The existing draft and sent Comments surfaces display plain-text `. Start` and `. Due` markers after the boundary counts. An unreviewed template still qualifies the summary, while complete dated history supports a blank bar with zero. Individual and batch append recognize the previous intact summary from the same report. Focused coverage includes same-day and midnight deadlines, unknown history and legacy draft retries. Risk profile workspace-state.
@@ -191,6 +187,6 @@ New private drafts use the matched student in place of unrelated classmates in t
 [Migration 355 and production verification](../docs/guidance/student-classroom-removal.md#production-verification-on-2026-12-16) cover the database checks and release #1952 at `8c398163a`. The cleanup hold can delay attendance decommission even for ineligible students. No live student was restored.
 Student Classwork lists assignments, materials and surveys by newest posting or opening time. Student Tests follow newest publication day across statuses. Older undated records use creation dates, and ties keep their prior order. The student list tests cover mixed Classwork and Tests statuses. Teacher ordering, calendar placement and availability keep their existing contracts.
 
-## 2026-12-16 — Rebase Classwork autosave onto paper grading
+## 2026-12-16 — Integrate Classwork autosave with roster recovery
 
-Rebased #1782 onto d970118fd. Moved Classwork from 333 through 354 to 355, keeping paper grading at 354 and preserving historical database profiles. Bound delayed creates to saved versions, protected assignment release actions during load, guarded survey metadata during Markdown edits and kept temporary failures retryable. Verified private revisions and explicit publication as teacher and student for all three editors, including a two-tab conflict. Recheck the new migration tail before deployment.
+Rebased #1782 onto f81e14514. Kept 355 for student recovery and moved Classwork to 356 with unchanged SQL. Preserved both catalog entries, generated RPC types and historical migration checks. Classwork creates drafts on first edit, saves privately until explicit publication or Apply changes and protects against conflicting saves. Keep the migration ahead of application promotion.
