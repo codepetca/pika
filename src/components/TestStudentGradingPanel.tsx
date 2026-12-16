@@ -372,10 +372,11 @@ export function TestStudentGradingPanel({
 
   // Resolve the receipt only after its results arrive. A conflict refresh
   // can replace the responses without changing the selected roster row.
+  // Check every status. Even an empty result can have been replaced by
+  // a paper import since the roster was loaded.
   const responseIds = selectedStudent && Object.values(selectedStudent.answers)
     .flatMap(answer => answer.response_id ? [answer.response_id] : []).sort().join(',')
   const scanKey = selectedStudent && selectedStudentId && apiBasePath === '/api/teacher/tests'
-    && (selectedStudent.status === 'submitted' || selectedStudent.status === 'returned')
     ? `${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1` : null
   const [scanRetry, setScanRetry] = useState(0)
   const scanRequest = scanKey && selectedStudent && JSON.stringify([
