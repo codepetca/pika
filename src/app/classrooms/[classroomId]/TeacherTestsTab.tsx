@@ -3223,7 +3223,7 @@ export function TeacherTestsTab({
       {paperDraft && <PaperBookletReview
         key={paperDraft.key}
         inline
-        edits={paperDraft.edits}
+        draftSession={paperDraft.draftSession}
         base={`${apiBasePath}/${selectedTest.id}/paper/scans`}
         batchId={paperDraft.batchId}
         version={paperDraft.version}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchJSON } from '@/lib/request-cache'
 import type { TeacherTestGradingStudentRow } from '@/lib/test-api-contract'
 import type { PaperGradingDraftIndex as DraftIndex } from '@/lib/paper-grading-preview'
-import type { PaperEdits } from './PaperBookletReview'
+import { PaperDraftSession } from '@/lib/paper-draft-session'
 
 type Draft = DraftIndex['drafts'][number]
 
@@ -14,17 +14,17 @@ export function usePaperGradingDrafts(testId: string | null, students: TeacherTe
   const key = testId && paperTest === testId ? testId + ':' + refresh + ':' + retry : null
   // Retain only explicit edits while switching students in this Test. Never persist
   // scan images, or apply an edit to a different match, page selection or copy.
-  const session = useMemo(() => ({ testId, localEdits: new Map<string, PaperEdits>() }), [testId])
-  const { localEdits } = session
+  const session = useMemo(() => ({ testId, sessions: new Map<string, PaperDraftSession>() }), [testId])
+  const { sessions } = session
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (![...localEdits.values()].some(edits => edits.size)) return
+      if (![...sessions.values()].some(draft => draft.edits.size || draft.snapshot().status === 'pending')) return
       event.preventDefault()
       event.returnValue = true
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [localEdits])
+  }, [sessions])
 
   useEffect(() => {
     if (!key || !testId) {
@@ -44,7 +44,7 @@ export function usePaperGradingDrafts(testId: string | null, students: TeacherTe
   }, [key, testId])
 
   const current = key && index?.key === key ? index : null
-  const drafts = new Map<string, Draft & { key: string; edits: PaperEdits }>()
+  const drafts = new Map<string, Draft & { key: string; draftSession: PaperDraftSession }>()
   let needsReview = current?.data?.needsReview
   for (const draft of current?.data?.drafts ?? []) {
     const student = students.find(row => row.student_id === draft.studentId)
@@ -56,13 +56,13 @@ export function usePaperGradingDrafts(testId: string | null, students: TeacherTe
     // A decision on a different booklet can advance this batch's version.
     // Rebind only when the exact immutable pages and student are unchanged.
     const scope = JSON.stringify([session.testId, draft.studentId, draft.batchId, draft.form, draft.booklet, draft.pages])
-    const edits = localEdits.get(scope) ?? new Map()
-    localEdits.set(scope, edits)
-    drafts.set(draft.studentId, { ...draft, key: scope + draft.version, edits })
+    const draftSession = sessions.get(scope) ?? new PaperDraftSession()
+    sessions.set(scope, draftSession)
+    drafts.set(draft.studentId, { ...draft, key: scope + draft.version, draftSession })
   }
-  const hasEdits = () => [...localEdits.values()].some(edits => edits.size)
+  const hasEdits = () => [...sessions.values()].some(draft => draft.edits.size || draft.snapshot().status === 'pending')
   const discardEdits = () => {
-    for (const edits of localEdits.values()) edits.clear()
+    for (const draft of sessions.values()) draft.discard()
     setRetry(n => n + 1)
   }
   return { drafts, onPaperAvailable, needsReview, hasEdits, discardEdits, overlaps: current?.data?.overlaps, failed: !!current && !current.data, reload: () => setRetry(n => n + 1) }

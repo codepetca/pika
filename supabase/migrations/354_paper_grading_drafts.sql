@@ -110,8 +110,8 @@ begin
    end if;
    select x.* into t from public.tests x where x.id=p_test_id for share;
    select x.* into c from public.classrooms x where x.id=t.classroom_id for share;
-   if t.id is null or c.teacher_id is distinct from p_actor_id or c.archived_at is not null or
-      (t.blueprint_archived_at is not null and p_operation<>'teacher_labels') then
+   if t.id is null or c.teacher_id is distinct from p_actor_id or
+      ((c.archived_at is not null or t.blueprint_archived_at is not null) and p_operation<>'teacher_labels') then
      raise exception using errcode='PT403',message='Test unavailable'; end if;
    perform 1 from public.users where id=p_actor_id and (p_actor_mode='shared' or role='teacher') for share;
    if not found then raise exception using errcode='PT403',message='Test unavailable'; end if;
@@ -126,20 +126,22 @@ begin
      if not exists(select 1 from public.classroom_enrollments where classroom_id=c.id
        and student_id=(p_input->>'studentId')::uuid) then
        raise exception using errcode='PT403',message='Test unavailable'; end if;
+     select s.attempt_id into paper_attempt from private.test_paper_submissions s
+       join public.test_attempts a on a.id=s.attempt_id and a.test_id=s.test_id and a.student_id=s.student_id
+       where s.student_id=(p_input->>'studentId')::uuid and s.test_id=t.id;
+     -- A classroom owner can still review online results in an archive.
+     -- Never return a paper receipt, label or scan there.
+     if paper_attempt is not null and (c.archived_at is not null or t.blueprint_archived_at is not null) then
+       raise exception using errcode='PT403',message='Test unavailable'; end if;
      -- The Test lock serializes with deletion and paper import. Compare the
      -- response identity set before returning either online or paper metadata.
      if p_input ? 'responseSet' and p_input->>'responseSet' is distinct from (
        select encode(sha256(convert_to(coalesce(string_agg(r.id::text,',' order by r.id),''),'UTF8')),'hex')
        from public.test_responses r where r.test_id=t.id and r.student_id=(p_input->>'studentId')::uuid
      ) then raise exception using errcode='PT409',message='paper_results_changed'; end if;
-     select s.attempt_id into paper_attempt from private.test_paper_submissions s
-       join public.test_attempts a on a.id=s.attempt_id and a.test_id=s.test_id and a.student_id=s.student_id
-       where s.student_id=(p_input->>'studentId')::uuid and s.test_id=t.id;
      if p_input ? 'attemptId' and paper_attempt is distinct from (p_input->>'attemptId')::uuid then
        raise exception using errcode='PT409',message='paper_review_stale'; end if;
      if paper_attempt is null then return jsonb_build_object('paper',false); end if;
-     if t.blueprint_archived_at is not null then
-       raise exception using errcode='PT403',message='Test unavailable'; end if;
      binding:=public.paper_test_submission_scan_v1(t.id,(p_input->>'studentId')::uuid,p_actor_id,p_actor_mode,'teacher');
      if binding is not null and binding->>'attemptId' is distinct from paper_attempt::text then
        raise exception using errcode='PT409',message='paper_review_stale'; end if;

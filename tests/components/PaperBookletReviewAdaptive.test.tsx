@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { PaperDraftSession } from '@/lib/paper-draft-session'
 import { PaperBookletReview } from '@/components/test-workspace/PaperBookletReview'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -80,4 +81,56 @@ it('keeps cold and uncertain writing for teacher review, with AI only on explici
   fireEvent.click(screen.getByRole('button', { name: 'Confirm written answer' }))
   fireEvent.click(screen.getByRole('button', { name: 'Save grades' }))
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(4))
+})
+
+it.each([200, 503, 409])('keeps a delayed save scoped across student switches (HTTP %i)', async status => {
+  const questions = [{ id: 'written', question_text: 'Write', question_type: 'open_response', options: [], points: 5 }]
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  const post = vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce(Response.json({ studentId: 'a' }))
+  vi.stubGlobal('fetch', vi.fn((_url, init) => init.method === 'POST' ? post() : Promise.resolve(Response.json({ questions }))))
+  const sessions = { a: new PaperDraftSession(), b: new PaperDraftSession() }
+  const saved = vi.fn()
+  const panel = (id: 'a' | 'b') => <PaperBookletReview key={id} inline draftSession={sessions[id]}
+    base="/scans" batchId="batch" version={5} studentName={id} onImported={saved}
+    booklet={{ form: 'abc', booklet: id === 'a' ? 1 : 2, imported: false, studentId: id, pages: [] }} />
+  const mounted = render(panel('a'))
+  const score = () => screen.findByLabelText('Score for question 1')
+  const save = () => screen.getByRole('button', { name: 'Save grades' })
+  fireEvent.change(await score(), { target: { value: '4' } })
+  fireEvent.click(save())
+  mounted.rerender(panel('b'))
+  expect(await score()).toBeEnabled()
+  fireEvent.change(await score(), { target: { value: '2' } })
+  mounted.rerender(panel('a'))
+  expect(await score()).toHaveValue(4)
+  expect(await score()).toBeDisabled()
+  expect(screen.getByLabelText('Comment for question 1')).toBeDisabled()
+  expect(save()).toBeDisabled()
+  fireEvent.click(save())
+  expect(post).toHaveBeenCalledTimes(1)
+  if (status !== 200) mounted.rerender(panel('b'))
+  await act(async () => {
+    finish(Response.json(status === 200 ? { studentId: 'a' } : { error: 'Save interrupted' }, { status }))
+  })
+  if (status === 200) {
+    expect(saved).toHaveBeenCalledWith('a')
+    expect(screen.queryByLabelText('Score for question 1')).toBeNull()
+    expect(sessions.a.edits.size).toBe(0)
+  } else {
+    expect(screen.queryByText('Save interrupted')).toBeNull()
+    mounted.rerender(panel('a'))
+    expect(await score()).toHaveValue(4)
+    expect(screen.getByRole('alert')).toHaveTextContent('Save interrupted')
+    if (status === 409) {
+      expect(save()).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Reload paper drafts' })).toBeEnabled()
+    } else {
+      fireEvent.click(save())
+      await waitFor(() => expect(saved).toHaveBeenCalledWith('a'))
+      expect(screen.queryByText('Save interrupted')).toBeNull()
+    }
+  }
+  mounted.rerender(panel('b'))
+  expect(await score()).toHaveValue(2)
 })

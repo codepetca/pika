@@ -36,6 +36,7 @@ declare
  other_batch uuid;
  attempt uuid;
  online_attempt uuid;
+ online_response uuid;
  replacement_attempt uuid;
  purge_operation uuid;
  source jsonb;
@@ -293,6 +294,28 @@ begin
      from public.test_responses where test_id=tid and student_id=learner;
    assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
      jsonb_build_object('studentId',learner,'responseSet',response_set))->>'attempt_id'=attempt::text;
+   begin
+     insert into public.test_attempts(test_id,student_id,is_submitted,submitted_at)
+       values(tid,other_learner,true,clock_timestamp());
+     insert into public.test_responses(test_id,question_id,student_id,selected_option)
+       values(tid,'ab341000-0000-4000-8000-000000000031',other_learner,0) returning id into online_response;
+     update public.classrooms set archived_at=clock_timestamp() where id=classroom;
+     assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
+       jsonb_build_object('studentId',other_learner,'responseSet',encode(sha256(convert_to(online_response::text,'UTF8')),'hex')))='{"paper":false}'::jsonb;
+     begin
+       perform public.paper_scan_intake_v1(peer_id,'existing',tid,'teacher_labels',jsonb_build_object('studentId',other_learner));
+       raise exception 'Non-owner checked archived results';
+     exception when sqlstate 'PT403' then null; end;
+     begin
+       perform public.paper_scan_intake_v1(owner_id,'existing',tid,'grading_index');
+       raise exception 'Archived grading index exposed';
+     exception when sqlstate 'PT403' then null; end;
+     begin
+       perform public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',jsonb_build_object('studentId',learner));
+       raise exception 'Archived paper receipt exposed';
+     exception when sqlstate 'PT403' then null; end;
+     raise exception using errcode='PT000',message='restore active Classroom';
+   exception when sqlstate 'PT000' then null; end;
    begin
      perform public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
        jsonb_build_object('studentId',learner,'responseSet',encode(sha256(''::bytea),'hex')));

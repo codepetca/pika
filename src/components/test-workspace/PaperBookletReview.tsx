@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Button, FormField, Input, Select } from '@/ui'
 import { QuestionMarkdown } from '@/components/QuestionMarkdown'
 import type { ScanBooklet } from '@/lib/paper-scan'
@@ -9,10 +9,10 @@ import { parsePaperReviewDraft } from '@/lib/paper-review-draft'
 import { summarizeTestQuestionScores } from '@/lib/test-result-summary'
 import { GradingScanPage, MarkedScanViewer } from '@/components/MarkedScanViewer'
 import { paperGradingPreview, type PaperReviewQuestion as Question, type PaperAnswerEdit as Draft } from '@/lib/paper-grading-preview'
+import { PaperDraftSession, type WritingReview } from '@/lib/paper-draft-session'
 
-type Writing = { reason: string | null; images: string[]; resolved: boolean; failed?: boolean; uncached?: boolean; manualScore?: boolean; manualFeedback?: boolean }
+type Writing = WritingReview & { images: string[] }
 export type BookletReviewHandle = { readWriting: () => Promise<void>; save: () => Promise<void>; isClean: () => boolean; isBusy: () => boolean }
-export type PaperEdits = Map<string, { draft: Draft; reading?: Omit<Writing, 'images'> }>
 type Props = {
   base: string
   batchId: string
@@ -24,14 +24,14 @@ type Props = {
   onReadinessChange?: () => void
 } & ({
   inline: true
-  edits?: PaperEdits
+  draftSession?: PaperDraftSession
   booklet: Pick<ScanBooklet, 'form' | 'booklet' | 'studentId' | 'imported'> & { pages: Pick<ScanBooklet['pages'][number], 'page' | 'selected'>[] }
   studentOptions?: never
   resolving?: never
   onChangeStudent?: never
 } | {
   inline?: false
-  edits?: never
+  draftSession?: never
   booklet: ScanBooklet
   studentOptions: { value: string; label: string }[]
   resolving: boolean
@@ -61,7 +61,7 @@ export function PaperWritingDisclosure() {
   return <p className="text-sm text-text-muted">Only written answer crops are sent to AI for reading. Anything written there, including names, will be visible to OpenAI. Pika sends filtered text and grading materials to the configured AI grader (OpenAI or DeepSeek). You approve the marks.</p>
 }
 
-export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(function PaperBookletReview({ inline = false, edits, overlapping = false, onReload, base, batchId, version, booklet, studentName, studentOptions = [], resolving = false, onChangeStudent, onImported, onReadinessChange }, ref) {
+export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(function PaperBookletReview({ inline = false, draftSession, overlapping = false, onReload, base, batchId, version, booklet, studentName, studentOptions = [], resolving = false, onChangeStudent, onImported, onReadinessChange }, ref) {
   const url = `${base}/${encodeURIComponent(batchId)}/booklets/${encodeURIComponent(`${booklet.form}.${booklet.booklet}`)}/import`
   const [questions, setQuestions] = useState<Question[] | null>(null)
   const [writing, setWriting] = useState<Record<string, Writing>>({})
@@ -69,7 +69,12 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
   const [showAll, setShowAll] = useState(false)
   const [overlap, setOverlap] = useState(false)
   const [page, setPage] = useState<number | null>(null)
-  const [stale, setStale] = useState(false)
+  const [localSession] = useState(() => new PaperDraftSession())
+  const session = draftSession ?? localSession
+  const edits = draftSession?.edits
+  const saving = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
+  const [loadStale, setStale] = useState(false)
+  const stale = loadStale || (saving.status === 'failed' && saving.staleVersion === version)
   const chooseCopy = overlap || overlapping
   const [retry, setRetry] = useState(0)
   const [justImported, setImported] = useState(false)
@@ -80,8 +85,8 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
   const changeButton = useRef<HTMLButtonElement>(null)
   const studentPicker = useRef<HTMLSelectElement>(null)
   const studentEditorId = useId()
-  const imported = booklet.imported || justImported
-  const controlsDisabled = busy || resolving
+  const imported = booklet.imported || justImported || saving.status === 'saved'
+  const controlsDisabled = busy || resolving || saving.status === 'pending'
   const choices = questions?.filter(q => q.question_type === 'multiple_choice') ?? []
   const suggested = choices.filter(q => suggestedChoice(q) !== '').length
   const pending = choices.filter(q => !drafts[q.id]?.selectedOption).length
@@ -217,6 +222,7 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
 
   async function save() {
     if (!questions || stale || (chooseCopy && inline)) return
+    if (session.snapshot().status === 'pending' || session.snapshot().status === 'saved') return
     for (const question of questions) {
       const draft = drafts[question.id]
       if (question.question_type === 'open_response' && writing[question.id] && !writing[question.id].resolved) {
@@ -233,6 +239,8 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
       }
     }
     setBusy(true); setError('')
+    if (inline) session.setSave({ status: 'pending' })
+    let staleVersion: number | undefined
     try {
       const answers = questions.map(question => {
         const draft = drafts[question.id]
@@ -244,15 +252,18 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
       const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, studentId: booklet.studentId, answers, ...(!inline && chooseCopy ? { confirmOverlap: true } : {}) }) })
       const body = await response.json()
       if (!response.ok && (response.status === 409 || response.status === 404)) {
-        if (inline) setStale(true)
+        if (inline) staleVersion = version
         else if (body.error?.includes('Another batch')) setOverlap(true)
       }
       if (!response.ok) throw new Error(body.error || 'Could not import this booklet.')
-      edits?.clear()
+      if (inline) session.setSave({ status: 'saved' })
       setImported(true)
       if (typeof body.studentId === 'string') onImported?.(body.studentId)
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not import this booklet.') }
-    finally { setBusy(false) }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not import this booklet.'
+      if (inline) session.setSave({ status: 'failed', message, staleVersion })
+      else setError(message)
+    } finally { setBusy(false) }
   }
 
   function update(id: string, change: Partial<Draft>) {
@@ -320,7 +331,7 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
       <div className="flex flex-wrap items-center gap-2">
         {preview.page_count > 0 && <div className="hidden lg:block"><MarkedScanViewer scan={preview} results={previewResults} preview /></div>}
         <Button disabled={controlsDisabled || stale} onClick={() => void save()}>Save grades</Button>
-        {!!edits?.size && <span className="text-xs text-text-muted">{busy ? 'Saving…' : 'Unsaved changes'}</span>}
+        {(!!edits?.size || saving.status === 'pending') && <span className="text-xs text-text-muted">{saving.status === 'pending' ? 'Saving…' : 'Unsaved changes'}</span>}
       </div>
       <p className="text-sm text-text-muted">Save to record this submission. Return separately to share marks.</p>
       {Object.entries(writing).some(([id, w]) => (w.uncached || w.failed) && !w.resolved && !teacherEdits.current.has(id)) &&
@@ -332,7 +343,10 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
     {!imported && chooseCopy && <p role="status" className="text-sm">Another batch contains this student or booklet. Compare the scans and approve only the intended copy here.</p>}
     {inline && stale && <div className="space-y-2">
       <p className="text-sm">Reload to check the latest match. Corrections stay with the same student and scanned pages only.</p>
-      <Button variant="secondary" onClick={onReload}>Reload paper drafts</Button>
+      <Button variant="secondary" onClick={() => {
+        if (saving.status === 'failed') session.setSave({ status: 'idle' })
+        onReload?.()
+      }}>Reload paper drafts</Button>
     </div>}
     {inline && <div className="flex flex-wrap gap-2">
       {availablePages.map(sheet =>
@@ -361,6 +375,7 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
         <Button variant="secondary" disabled={controlsDisabled} onClick={stopChangingStudent}>Cancel</Button>
       </div>
     </div>}
+    {!error && saving.status === 'failed' && <p role="alert" className="text-sm text-danger">{saving.message}</p>}
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     {imported && <p role="status" className="text-sm">Imported. Continue grading in Tests.</p>}
     <div className="flex flex-wrap items-start gap-3">
