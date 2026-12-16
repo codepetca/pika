@@ -62,8 +62,10 @@ historical non-draft compatibility behavior. One cutoff is captured for the comp
 read, and every shared payload page independently rejects returned future releases.
 Owners retain scheduled materials in their projection.
 The material embedding is a left join so authorized empty or all-draft classrooms
-remain distinguishable from absent relationship evidence. Preflight reads establish
-404/403 distinctions only, not authorization for later payload statements.
+remain distinguishable from absent relationship evidence. If the first query
+returns no classroom, the server checks only its ID to distinguish 404 (absent)
+from 403 (forbidden). That check can never grant access or trigger a retry.
+A missing classroom on any later page returns 403.
 
 The validated projection preserves all 14 database fields: `id`, `classroom_id`,
 `title`, `content`, `is_draft`, `released_at`, `created_by`, `created_at`, `updated_at`,

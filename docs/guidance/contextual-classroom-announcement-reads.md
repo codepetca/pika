@@ -24,8 +24,11 @@ precedes route parameters and configuration validation. Missing configuration or
 a non-admitted actor retains the exact-pair/legacy path below; malformed configured
 admission fails closed. See [shared admission](classroom-experience-admission.md).
 
-Preflight retains existing 404/403 distinctions. Every payload statement then starts
-from `classrooms`, with current ownership or an inner, actor-bound enrollment join.
+Every payload statement starts from `classrooms` and checks current ownership
+or joins the authenticated actor’s enrollment. If the first query returns no
+classroom, the server checks only its ID to distinguish 404 (absent) from
+403 (forbidden). That check can never grant access or trigger a retry.
+A missing classroom on any later page returns 403.
 Announcements remain left joined so an authorized empty or all-hidden list returns
 `{ announcements: [] }`. Members must not be the current owner, even with historical
 self-enrollment, and cannot participate in archived classrooms. Owners may read

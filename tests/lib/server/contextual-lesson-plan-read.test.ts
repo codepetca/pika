@@ -16,12 +16,10 @@ const root = (plans: unknown, visibility: unknown = 'all', membership: unknown =
   id: classroomId, teacher_id: otherId, archived_at: null, lesson_plan_visibility: visibility,
   plans, membership,
 })
-function client(pages: unknown[], permission: 'owner' | 'member' = 'member', preflight?: { classroom?: unknown; enrollment?: unknown }) {
+function client(pages: unknown[]) {
   const queries: Array<{ methods: Array<[string, unknown[]]> }> = []
   let count = 0
-  let table = ''
-  const from = vi.fn((name: string) => {
-    table = name
+  const from = vi.fn((_table: string) => {
     const record = { methods: [] as Array<[string, unknown[]]> }
     const builder: Record<string, (...args: unknown[]) => unknown> = {}
     for (const method of ['select', 'eq', 'neq', 'is', 'gte', 'lte', 'gt', 'order', 'limit']) {
@@ -33,23 +31,21 @@ function client(pages: unknown[], permission: 'owner' | 'member' = 'member', pre
     }
     builder.maybeSingle = () => builder
     builder.then = (resolve: (value: unknown) => unknown) => {
-      const select = String(record.methods.find(([method]) => method === 'select')?.[1][0])
-      if (select.includes('plans:')) return resolve(pages[count++])
-      if (table === 'classroom_enrollments') return resolve(preflight && 'enrollment' in preflight ? preflight.enrollment : envelope({ classroom_id: classroomId, student_id: actorId }))
-      return resolve(preflight && 'classroom' in preflight ? preflight.classroom : envelope({ id: classroomId, teacher_id: permission === 'owner' ? actorId : otherId, archived_at: null }))
+      return resolve(pages[count++])
     }
     return builder
   })
   return { supabase: { from } as any, queries, from }
 }
 const input = { actorId, classroomId, start: '2026-09-01', end: '2026-09-30' }
-const envelope = (data: unknown) => ({ data, error: null })
+const envelope = (data: unknown) => ({ data, error: null, status: 200 })
 
 describe('actor-bound contextual lesson-plan read', () => {
   it('roots each page in current owner and returns the full projection with markdown', async () => {
-    const { supabase, queries, from } = client([envelope({ ...root([plan('2026-09-19')]), teacher_id: actorId, membership: undefined }), envelope({ ...root([]), teacher_id: actorId, membership: undefined })], 'owner')
+    const { supabase, queries, from } = client([envelope({ ...root([plan('2026-09-19')]), teacher_id: actorId, membership: undefined }), envelope({ ...root([]), teacher_id: actorId, membership: undefined })])
     const result = await readContextualLessonPlans({ ...input, permission: 'owner', supabase })
     expect(result.lesson_plans).toEqual([{ ...plan('2026-09-19') }])
+    expect(from).toHaveBeenCalledTimes(2)
     expect(from).toHaveBeenCalledWith('classrooms')
     expect(queries[0].methods).toContainEqual(['eq', ['teacher_id', actorId]])
     expect(queries[1].methods).toContainEqual(['gt', ['plans.date', '2026-09-19']])
@@ -58,9 +54,10 @@ describe('actor-bound contextual lesson-plan read', () => {
   })
 
   it('requires member identity, active class, and same-statement visibility', async () => {
-    const { supabase, queries } = client([envelope(root([plan('2026-09-19')], 'current_week')), envelope(root([], 'current_week'))])
+    const { supabase, queries, from } = client([envelope(root([plan('2026-09-19')], 'current_week')), envelope(root([], 'current_week'))])
     const result = await readContextualLessonPlans({ ...input, permission: 'member', supabase, now: new Date('2026-09-16T12:00:00') })
     expect(result).toMatchObject({ visibility: 'current_week', max_date: '2026-09-19' })
+    expect(from).toHaveBeenCalledTimes(2)
     expect(queries[0].methods).toContainEqual(['neq', ['teacher_id', actorId]])
     expect(queries[0].methods).toContainEqual(['is', ['archived_at', null]])
     expect(queries[0].methods).toContainEqual(['eq', ['membership.student_id', actorId]])
@@ -71,7 +68,7 @@ describe('actor-bound contextual lesson-plan read', () => {
   it('continues after a full 1000-row page and reads the terminal empty page', async () => {
     const many = Array.from({ length: 1001 }, (_, index) => plan(new Date(Date.UTC(2025, 0, index + 1)).toISOString().slice(0, 10), `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`))
     const pages = [envelope({ ...root(many.slice(0, 1000)), teacher_id: actorId, membership: undefined }), envelope({ ...root(many.slice(1000)), teacher_id: actorId, membership: undefined }), envelope({ ...root([]), teacher_id: actorId, membership: undefined })]
-    const { supabase, queries } = client(pages, 'owner')
+    const { supabase, queries } = client(pages)
     const result = await readContextualLessonPlans({ ...input, start: '2025-01-01', end: '2028-12-31', permission: 'owner', supabase })
     expect(result.lesson_plans).toHaveLength(1001)
     expect(queries).toHaveLength(3)
@@ -88,6 +85,9 @@ describe('actor-bound contextual lesson-plan read', () => {
 
   it.each([
     { data: undefined, error: null }, envelope(undefined), envelope({ ...root([]), id: otherId }),
+    envelope({ ...root([]), membership: [{ classroom_id: classroomId, student_id: actorId }, { classroom_id: classroomId, student_id: actorId }] }),
+    envelope({ ...root([]), membership: [{ classroom_id: classroomId, student_id: otherId }] }),
+    envelope({ ...root([]), teacher_id: actorId }), envelope({ ...root([]), archived_at: timestamp }),
     envelope({ ...root([]), membership: [] }), envelope({ ...root([]), lesson_plan_visibility: undefined }),
     envelope(root([plan('2026-09-31')])), envelope(root([{ ...plan('2026-09-19'), classroom_id: otherId }])),
   ])('fails closed on malformed envelope, relationship, visibility or row %#', async (bad) => {
@@ -117,29 +117,12 @@ describe('actor-bound contextual lesson-plan read', () => {
     await expect(readContextualLessonPlans({ ...input, permission: 'member', supabase })).rejects.toMatchObject({ statusCode: 503 })
   })
 
-  it('does not treat a malformed null preflight envelope as a missing classroom', async () => {
-    const { supabase } = client([], 'member', { classroom: { data: null } })
-    await expect(readContextualLessonPlans({ ...input, permission: 'member', supabase })).rejects.toMatchObject({ statusCode: 503 })
-  })
-
-  it.each([
-    { preflight: { classroom: envelope(null) }, statusCode: 404 },
-    { preflight: { classroom: envelope({ id: classroomId, teacher_id: actorId, archived_at: null }) }, statusCode: 403 },
-    { preflight: { classroom: envelope({ id: classroomId, teacher_id: otherId, archived_at: timestamp }) }, statusCode: 403 },
-    { preflight: { enrollment: envelope(null) }, statusCode: 403 },
-    { preflight: { enrollment: { data: null } }, statusCode: 503 },
-  ])('preserves strict member preflight status %#', async ({ preflight, statusCode }) => {
-    const { supabase, queries } = client([], 'member', preflight)
-    await expect(readContextualLessonPlans({ ...input, permission: 'member', supabase })).rejects.toMatchObject({ statusCode })
-    expect(queries).toHaveLength(0)
-  })
-
   it('allows an archived current owner and does not apply member visibility', async () => {
     const future = plan('2026-09-30')
     const { supabase } = client([
-      envelope({ ...root([future], 'current_week'), teacher_id: actorId, membership: undefined }),
-      envelope({ ...root([], 'current_week'), teacher_id: actorId, membership: undefined }),
-    ], 'owner', { classroom: envelope({ id: classroomId, teacher_id: actorId, archived_at: timestamp }) })
+      envelope({ ...root([future], 'current_week'), teacher_id: actorId, archived_at: timestamp, membership: undefined }),
+      envelope({ ...root([], 'current_week'), teacher_id: actorId, archived_at: timestamp, membership: undefined }),
+    ])
     const result = await readContextualLessonPlans({ ...input, permission: 'owner', supabase, now: new Date('2026-09-16T12:00:00') })
     expect(result.lesson_plans).toEqual([future])
   })
@@ -177,8 +160,8 @@ describe('actor-bound contextual lesson-plan read', () => {
     expect(Object.keys(result.lesson_plans[0])).toHaveLength(11)
   })
 
-  it.each(['construction', 'await'] as const)('maps preflight $0 failure to generic 503', async mode => {
-    const { supabase, from } = client([], 'member', mode === 'await' ? { classroom: Promise.reject(new Error('private')) } : undefined)
+  it.each(['construction', 'await'] as const)('maps payload $0 failure to generic 503', async mode => {
+    const { supabase, from } = client(mode === 'await' ? [Promise.reject(new Error('private'))] : [])
     if (mode === 'construction') from.mockImplementationOnce(() => { throw new Error('private') })
     await expect(readContextualLessonPlans({ ...input, permission: 'member', supabase })).rejects.toMatchObject({
       statusCode: 503, message: 'Unable to verify classroom lesson plans',

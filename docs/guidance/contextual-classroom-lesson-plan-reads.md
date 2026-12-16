@@ -55,14 +55,16 @@ actors retain the original helper. Present malformed configuration fails closed.
 Admission grants no ownership, enrollment, entitlement or visibility permission.
 
 Shared requests use a named canonical UUID/real-calendar date-range schema; a
-reversed range returns400. Initial relationship preflight retains404/403 behavior
-but is never authority for a later data statement. Every payload page roots the
-requested classroom and embeds its plans with a left join. Owner pages filter
+reversed range returns 400. Every payload page starts from the requested
+classroom and embeds its plans with a left join. Owner pages filter
 current teacher_id by session actor, allowing archived history. Member pages
 exclude current ownership, require an unarchived classroom and an inner enrollment
 join filtered by the same session actor. This keeps an authorized classroom root
 available even when its requested plan range is empty, while relationship loss
-eliminates it. A missing bound root denies403 and discards all accumulated plans.
+eliminates it. If the first query returns no classroom, the server checks only
+its ID to distinguish 404 (absent) from 403 (forbidden). That check can never
+grant access or trigger a retry. A missing classroom on any later page returns
+403 and discards all accumulated plans.
 
 Each member page includes current lesson_plan_visibility in that same statement.
 The existing Toronto Saturday ceilings govern the returned rows; null conservatively
