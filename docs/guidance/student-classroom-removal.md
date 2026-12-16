@@ -58,6 +58,29 @@ requests, identity changes and cleanup. Check the live-cleanup and scan-intake
 fixtures for post-window worker behavior. See the
 [recovery UI brief](ui/changes/student-recovery.md).
 
+### Production verification on 2026-12-16
+
+The [preview](https://github.com/codepetca/pika/actions/runs/49847606109)
+listed only `355_student_recovery.sql` from [the reviewed source](https://github.com/codepetca/pika/commit/f81e14514cdbef8d85cfc06aee0f3de0d865266d).
+The [rollout](https://github.com/codepetca/pika/actions/runs/49847909551)
+applied 355 and verified all 355 versions. Read-only checks matched all eight
+function bodies, confirmed service-only access to the two public functions,
+and verified the private table restrictions, both triggers and the Toronto
+deadline across a daylight saving transition. No queued job in scope was
+scheduled before its deadline.
+
+The hold includes untouched jobs for students who cannot be restored, including
+those with native attendance history. Pending jobs can delay decommissioning
+attendance for the whole classroom.
+
+[Release #1952](https://github.com/codepetca/pika/pull/1952) passed the
+[release checks](https://github.com/codepetca/pika/actions/runs/49848538227).
+Vercel marked [production commit 8c398163a](https://github.com/codepetca/pika/commit/8c398163a577be45ea45c821671dabb933269360)
+ready at `pika.codepet.ca`. The login page returned 200. An unauthenticated
+GET on the roster recovery route returned 401 with `private, no-store`.
+Restore testing used synthetic data in a disposable local database.
+No production restore was performed.
+
 ## History through migration 165
 
 Migration 165 retired the original restore RPC and prevented ordinary

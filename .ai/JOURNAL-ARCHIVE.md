@@ -55001,3 +55001,8 @@ Individual and batch analyses append their summary to the selected student's pri
 ## 2026-12-03 — Use medium reasoning with a longer assignment grading timeout
 
 Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. A synthetic comparison found medium effort faster, though a repeat on a complex example still exceeded 25 seconds. Assignment grading now uses medium OpenAI effort and allows up to 60 seconds per provider attempt, with a shared four-minute provider deadline inside each grading tick. Risk profiles async-grading and runtime-platform.
+
+<!-- pika-session-log-archive-batch:6b87d9fd7b287d1d65820f9cc13b26a16aa27965559d3a69c1d3b366b80d9d49 -->
+## 2026-12-04 — Put RepoLight start and due dates on histogram rows
+
+The existing draft and sent Comments surfaces display plain-text `. Start` and `. Due` markers after the boundary counts. An unreviewed template still qualifies the summary, while complete dated history supports a blank bar with zero. Individual and batch append recognize the previous intact summary from the same report. Focused coverage includes same-day and midnight deadlines, unknown history and legacy draft retries. Risk profile workspace-state.
