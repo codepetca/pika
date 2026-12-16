@@ -206,6 +206,24 @@ describe('TestStudentGradingPanel save-all grading', () => {
     expect(screen.queryByText('Explain osmosis.')).toBeNull()
   })
 
+  it('hides old work on receipt conflict and requests a fresh result before retrying', async () => {
+    const lookup = vi.mocked(loadPaperScanMetadata)
+    lookup.mockResolvedValueOnce({ changed: true }).mockResolvedValueOnce(null)
+    const replacement = makeResultsPayload(4, null)
+    replacement.students[0].answers['q-open-1'].response_id = 'replacement'
+    vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(makeResultsPayload(3, null)))
+      .mockResolvedValueOnce(Response.json(replacement))
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+    const reload = await screen.findByRole('button', { name: 'Reload results' })
+    expect(lookup).toHaveBeenLastCalledWith(expect.any(String), true, 'response-1')
+    expect(screen.queryByRole('spinbutton')).toBeNull()
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    fireEvent.click(reload)
+    expect(await screen.findByText('Explain osmosis.')).toBeVisible()
+    expect(screen.getByRole('spinbutton')).toHaveValue(4)
+    expect(lookup).toHaveBeenLastCalledWith(expect.any(String), true, 'replacement')
+  })
+
   it('keeps printed prompts after the PDF is removed without showing a scan link', async () => {
     vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce({ retired: true,
       questions: [{ question_id: 'q-open-1', question_text: 'Retained prompt', options: [] }] })

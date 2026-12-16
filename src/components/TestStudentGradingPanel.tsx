@@ -372,17 +372,21 @@ export function TestStudentGradingPanel({
 
   // Resolve the receipt only after its results arrive. A conflict refresh
   // can replace the responses without changing the selected roster row.
+  const responseIds = selectedStudent && Object.values(selectedStudent.answers)
+    .flatMap(answer => answer.response_id ? [answer.response_id] : []).sort().join(',')
   const scanKey = selectedStudent && selectedStudentId && apiBasePath === '/api/teacher/tests'
+    && (selectedStudent.status === 'submitted' || selectedStudent.status === 'returned')
     ? `${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1` : null
   const [scanRetry, setScanRetry] = useState(0)
   const scanRequest = scanKey && selectedStudent && JSON.stringify([
     scanKey, refreshToken, scanRetry, selectedStudent.submitted_at,
-    Object.values(selectedStudent.answers).map(answer => answer.response_id),
+    responseIds,
   ])
   const [loadedScan, setLoadedScan] = useState<{ key: string; scan: TeacherPaperMetadata | null; failed: boolean } | null>(null)
   // The first render after a student switch must not use the previous scan.
   const lookup = loadedScan?.key === scanRequest ? loadedScan : null
-  const metadata = lookup?.scan ?? null
+  const changedSubmission = lookup?.scan && 'changed' in lookup.scan
+  const metadata = lookup?.scan && !('changed' in lookup.scan) ? lookup.scan : null
   const paperScan = metadata && !('retired' in metadata) ? metadata : null
   const [showPaper, setShowPaper] = useState(false)
   const [paperPage, setPaperPage] = useState(1)
@@ -391,9 +395,9 @@ export function TestStudentGradingPanel({
     setLoadedScan(null)
     setShowPaper(false)
     setPaperPage(1)
-    if (!scanKey || !scanRequest) return
+    if (!scanKey || !scanRequest || responseIds === null) return
     let active = true
-    void loadPaperScanMetadata(scanKey, true)
+    void loadPaperScanMetadata(scanKey, true, responseIds)
       .then(scan => { if (active) setLoadedScan({ key: scanRequest, scan, failed: false }) })
       .catch(async () => {
         if (!active) return
@@ -401,7 +405,7 @@ export function TestStudentGradingPanel({
         if (active) setLoadedScan({ key: scanRequest, scan: null, failed: !onlineOnly })
       })
     return () => { active = false }
-  }, [scanKey, scanRequest, testId])
+  }, [scanKey, scanRequest, testId, responseIds])
 
   const scanResults = useMemo(() => {
     if (!metadata || !selectedStudent || !results) return []
@@ -429,7 +433,7 @@ export function TestStudentGradingPanel({
   const showWording = !checkingQuestions && !unverifiedQuestions
 
   const selectedGradableResponses = useMemo(() => {
-    if (!selectedStudent || !results) return [] as Array<{
+    if (changedSubmission || !selectedStudent || !results) return [] as Array<{
       responseId: string
       responseRevision: number
       questionId: string
@@ -457,7 +461,7 @@ export function TestStudentGradingPanel({
         questionType: question.question_type,
       }]
     })
-  }, [results, selectedStudent])
+  }, [changedSubmission, results, selectedStudent])
 
   const dirtyResponses = useMemo(() => {
     return selectedGradableResponses.filter((item) =>
@@ -860,6 +864,16 @@ export function TestStudentGradingPanel({
     selectedStudent,
     testId,
   ])
+
+  if (changedSubmission) {
+    return <div role="alert" className="space-y-2 p-4">
+      <p className="text-sm text-warning">This submission changed while the results were loading.</p>
+      <Button variant="secondary" onClick={() => {
+        reader.invalidate(`${apiBasePath}/${testId}/results`)
+        setMutationRefreshToken(n => n + 1)
+      }}>Reload results</Button>
+    </div>
+  }
 
   if (loading || loadingViewScopeRef.current !== viewScope) {
     return (

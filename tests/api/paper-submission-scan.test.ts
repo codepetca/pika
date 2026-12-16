@@ -166,7 +166,7 @@ describe('paper submission scan delivery', () => {
 
 it('binds teacher preview labels to the receipt and leaves student metadata unchanged', async () => {
   const labels = [{ question_id: self, question_text: 'As printed', options: ['A', 'B'] }]
-  rpc.mockResolvedValueOnce({ data: { paper: true, page_count: 2, questions: labels } })
+  rpc.mockResolvedValueOnce({ data: { paper: true, attempt_id: binding.attemptId, page_count: 2, questions: labels } })
   const res = await teacher(new NextRequest(path + '?metadata=1', { headers: viewer }), { params: Promise.resolve({ id: testId, studentId: self }) })
   expect((await res.json()).paper_scan.questions).toEqual(labels)
   expect(rpc).toHaveBeenLastCalledWith('paper_scan_intake_v1', expect.objectContaining({
@@ -178,7 +178,21 @@ it('binds teacher preview labels to the receipt and leaves student metadata unch
 it('distinguishes a retired paper with printed prompts from an online result', async () => {
   const questions = [{ question_id: self, question_text: 'As printed', options: ['A', 'B'] }]
   const metadata = () => teacher(new NextRequest(path + '?metadata=1', { headers: viewer }), { params: Promise.resolve({ id: testId, studentId: self }) })
-  rpc.mockResolvedValueOnce({ data: { paper: true, page_count: 0, questions } }).mockResolvedValueOnce({ data: { paper: false } })
+  rpc.mockResolvedValueOnce({ data: { paper: true, attempt_id: binding.attemptId, page_count: 0, questions } }).mockResolvedValueOnce({ data: { paper: false } })
   expect(await (await metadata()).json()).toEqual({ paper_scan: null, printed_questions: questions })
   expect(await (await metadata()).json()).toEqual({ paper_scan: null })
+})
+
+it('rejects a replaced submission before delivering a scan or unverified wording', async () => {
+  const params = Promise.resolve({ id: testId, studentId: self })
+  rpc.mockResolvedValueOnce({ error: { code: 'PT409', message: 'paper_results_changed' } })
+  const headers = { ...viewer, 'X-Pika-Response-Set': 'a'.repeat(64) }
+  const changed = await teacher(new NextRequest(path + '?metadata=1', { headers }), { params })
+  expect(changed.status).toBe(409)
+  expect(await changed.json()).toEqual({ changed: true })
+  expect(rpc).toHaveBeenLastCalledWith('paper_scan_intake_v1', expect.objectContaining({
+    p_input: { studentId: self, responseSet: 'a'.repeat(64) },
+  }))
+  rpc.mockResolvedValueOnce({ data: binding })
+  expect((await teacher(new NextRequest(path + '?attemptId=' + owner + '&page=1', { headers }), { params })).status).toBe(409)
 })

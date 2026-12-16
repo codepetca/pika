@@ -3,6 +3,10 @@ import { PAPER_SCAN_MAX_PAGES } from '@/lib/paper-scan'
 
 export const paperStudentParamsSchema = z.object({ id: z.string().uuid() }).strict()
 export const paperTeacherParamsSchema = paperStudentParamsSchema.extend({ studentId: z.string().uuid() })
+export const paperTeacherSnapshotSchema = z.object({
+  expectedAttempt: z.string().uuid().nullable(),
+  responseSet: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+}).strict()
 export const paperSubmissionQuerySchema = z.object({
   metadata: z.literal('1').optional(),
   studentId: z.string().uuid().optional(),

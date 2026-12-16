@@ -2,17 +2,23 @@ export type PaperScanMetadata = { url: string; page_count: number
   questions?: { question_id: string; question_text: string; options: string[] }[]
 }
 
-export type TeacherPaperMetadata = PaperScanMetadata | { retired: true; questions: NonNullable<PaperScanMetadata['questions']> }
+export type TeacherPaperMetadata = PaperScanMetadata | { changed: true } | { retired: true; questions: NonNullable<PaperScanMetadata['questions']> }
 
 /** Students can read ordinary results without a scan. Teachers must distinguish
  * a confirmed absence from a failure to check which wording was printed. */
 export function loadPaperScanMetadata(url: string): Promise<PaperScanMetadata | null>
-export function loadPaperScanMetadata(url: string, teacherPreview: true): Promise<TeacherPaperMetadata | null>
-export async function loadPaperScanMetadata(url: string, teacherPreview = false): Promise<TeacherPaperMetadata | null> {
+export function loadPaperScanMetadata(url: string, teacherPreview: true, responseIds?: string): Promise<TeacherPaperMetadata | null>
+export async function loadPaperScanMetadata(url: string, teacherPreview = false, responseIds?: string): Promise<TeacherPaperMetadata | null> {
   try {
+    const headers = new Headers({ 'X-Pika-Scan-Viewer': '1' })
+    if (teacherPreview && responseIds !== undefined) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(responseIds))
+      headers.set('X-Pika-Response-Set', Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join(''))
+    }
     const response = teacherPreview
-      ? await fetch(url, { headers: { 'X-Pika-Scan-Viewer': '1' }, cache: 'no-store' })
+      ? await fetch(url, { headers, cache: 'no-store' })
       : await fetch(url)
+    if (teacherPreview && response.status === 409 && (await response.json()).changed === true) return { changed: true }
     if (!response.ok) throw new Error('Scan lookup failed')
     const data = await response.json()
     const scan = data?.paper_scan

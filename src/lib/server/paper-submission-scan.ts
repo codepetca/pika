@@ -25,6 +25,8 @@ export async function authorizePaperScanActor(audience: ScanAudience) {
 export async function servePaperSubmissionScan(input: {
   audience: ScanAudience
   viewer?: boolean
+  expectedAttempt?: string | null
+  responseSet?: string | null
   actorMode: 'shared' | 'existing'
   actorId: string
   testId: string
@@ -55,22 +57,29 @@ export async function servePaperSubmissionScan(input: {
 
   if (query.metadata && audience === 'teacher' && input.viewer) {
     const { data, error } = await db.rpc('paper_scan_intake_v1', {
-      p_actor_id: actorId, p_actor_mode: actorMode, p_test_id: testId, p_operation: 'teacher_labels', p_input: { studentId },
+      p_actor_id: actorId, p_actor_mode: actorMode, p_test_id: testId, p_operation: 'teacher_labels',
+      p_input: { studentId, ...(input.responseSet != null ? { responseSet: input.responseSet } : {}) },
     })
     if (error?.code === 'PT403') throw new ApiError(403, 'Scan unavailable')
+    if (error?.code === 'PT409' && error.message === 'paper_results_changed') {
+      return NextResponse.json({ changed: true }, { status: 409, headers: { 'Cache-Control': 'private, no-store' } })
+    }
     if (error?.code === 'PT409') throw new ApiError(409, 'Reload this scan.')
     const result = z.discriminatedUnion('paper', [
       z.object({ paper: z.literal(false) }).strict(),
-      z.object({ paper: z.literal(true), page_count: z.number().int().min(0).max(600), questions: printedQuestions }).strict(),
+      z.object({ paper: z.literal(true), attempt_id: z.string().uuid(), page_count: z.number().int().min(0).max(600), questions: printedQuestions }).strict(),
     ]).safeParse(data)
     if (error || !result.success) throw new ApiError(503, 'Printed questions unavailable.')
     if (!result.data.paper) return NextResponse.json({ paper_scan: null })
     const { page_count, questions } = result.data
     if (!page_count) return NextResponse.json({ paper_scan: null, printed_questions: questions })
-    const url = `/api/teacher/tests/${testId}/students/${studentId}/paper`
+    const url = `/api/teacher/tests/${testId}/students/${studentId}/paper?attemptId=${result.data.attempt_id}`
     return NextResponse.json({ paper_scan: { url, page_count, questions } })
   }
   const original = await binding()
+  if (input.expectedAttempt != null && original?.attemptId !== input.expectedAttempt) {
+    throw new ApiError(409, 'This submission changed. Reload the results.')
+  }
   if (query.metadata) {
     const url = audience === 'teacher'
       ? `/api/teacher/tests/${testId}/students/${studentId}/paper`

@@ -48,6 +48,7 @@ declare
  lookup_key jsonb;
  writer_revision bigint;
  guarded_input jsonb;
+ response_set text;
  printed_policy constant boolean:=to_regprocedure('public.paper_returned_questions_v1(uuid,text,uuid,uuid)') is not null;
  review_policy constant boolean:=to_regprocedure('public.paper_test_review_v1(uuid,uuid,text,text,boolean,uuid,boolean)') is not null;
 begin
@@ -287,6 +288,30 @@ begin
    result:=public.paper_test_booklet_import_v1(owner_id,'existing',tid,batch,form,1,'import',input);
  end if;
  attempt:=(result->>'attemptId')::uuid;
+ if writer_revision is not null then
+   select encode(sha256(convert_to(string_agg(id::text,',' order by id),'UTF8')),'hex') into response_set
+     from public.test_responses where test_id=tid and student_id=learner;
+   assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
+     jsonb_build_object('studentId',learner,'responseSet',response_set))->>'attempt_id'=attempt::text;
+   begin
+     perform public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
+       jsonb_build_object('studentId',learner,'responseSet',encode(sha256(''::bytea),'hex')));
+     raise exception 'Pre-import results paired with a new receipt';
+   exception when sqlstate 'PT409' then assert sqlerrm='paper_results_changed'; end;
+   begin
+     delete from public.test_responses where test_id=tid and student_id=learner;
+     delete from public.test_attempts where id=attempt;
+     perform public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
+       jsonb_build_object('studentId',learner,'responseSet',response_set));
+     raise exception 'Deleted response set accepted';
+   exception when sqlstate 'PT409' then assert sqlerrm='paper_results_changed'; end;
+   begin
+     update public.test_responses set id=gen_random_uuid() where test_id=tid and student_id=learner;
+     perform public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
+       jsonb_build_object('studentId',learner,'responseSet',response_set));
+     raise exception 'Replacement response set accepted';
+   exception when sqlstate 'PT409' then assert sqlerrm='paper_results_changed'; end;
+ end if;
  if writer_revision is not null then
    assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
      jsonb_build_object('studentId',learner,'attemptId',attempt))->'questions'->0->>'question_text'='Choose an answer';

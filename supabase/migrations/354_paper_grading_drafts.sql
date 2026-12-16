@@ -126,6 +126,12 @@ begin
      if not exists(select 1 from public.classroom_enrollments where classroom_id=c.id
        and student_id=(p_input->>'studentId')::uuid) then
        raise exception using errcode='PT403',message='Test unavailable'; end if;
+     -- The Test lock serializes with deletion and paper import. Compare the
+     -- response identity set before returning either online or paper metadata.
+     if p_input ? 'responseSet' and p_input->>'responseSet' is distinct from (
+       select encode(sha256(convert_to(coalesce(string_agg(r.id::text,',' order by r.id),''),'UTF8')),'hex')
+       from public.test_responses r where r.test_id=t.id and r.student_id=(p_input->>'studentId')::uuid
+     ) then raise exception using errcode='PT409',message='paper_results_changed'; end if;
      select s.attempt_id into paper_attempt from private.test_paper_submissions s
        join public.test_attempts a on a.id=s.attempt_id and a.test_id=s.test_id and a.student_id=s.student_id
        where s.student_id=(p_input->>'studentId')::uuid and s.test_id=t.id;
@@ -144,7 +150,7 @@ begin
        cross join lateral jsonb_array_elements(f.source->'questions') with ordinality q(value,n)
        where s.student_id=(p_input->>'studentId')::uuid and s.test_id=t.id and s.attempt_id=paper_attempt;
      if questions is null then raise exception using errcode='PT409',message='paper_review_stale'; end if;
-     return jsonb_build_object('paper',true,'questions',questions,
+     return jsonb_build_object('paper',true,'questions',questions,'attempt_id',paper_attempt,
        'page_count',coalesce(jsonb_array_length(binding->'pageOrdinals'),0));
    end if;
    if p_operation='grading_batch' then

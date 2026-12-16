@@ -370,8 +370,19 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       expect((await writerContext.request.get(`${studentPath}/results`, { timeout: requestTimeout })).status()).toBe(403)
 
       const metadataPath = `**${path}/students/${studentId}/paper?metadata=1`
-      await teacher.route(metadataPath, route => route.fulfill({ status: 503, json: { error: 'Temporary lookup failure' } }))
+      // Force a stale results snapshot against the real database check, then
+      // fail the first refresh to test both recovery paths before grading.
+      await teacher.route(metadataPath, route => route.continue({
+        headers: { ...route.request().headers(), 'x-pika-response-set': '0'.repeat(64) },
+      }))
       await teacher.goto(`${grading}&testStudentId=${studentId}`)
+      const reloadResults = editor.getByRole('button', { name: 'Reload results', exact: true })
+      await expect(reloadResults).toBeVisible({ timeout: requestTimeout })
+      await expect(editor.getByLabel('Q1 score', { exact: true })).toHaveCount(0)
+      if (capture) await snapshot('teacher-stale-results')
+      await teacher.unroute(metadataPath)
+      await teacher.route(metadataPath, route => route.fulfill({ status: 503, json: { error: 'Temporary lookup failure' } }))
+      await reloadResults.click()
       await expect(teacher.getByLabel('Q1 score', { exact: true })).toHaveValue('5')
       const retryLookup = editor.getByRole('button', { name: 'Retry question lookup' })
       await expect(retryLookup).toBeVisible()
