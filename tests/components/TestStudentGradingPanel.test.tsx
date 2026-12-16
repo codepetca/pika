@@ -191,6 +191,21 @@ describe('TestStudentGradingPanel save-all grading', () => {
     expect(screen.getByRole('spinbutton')).toBeEnabled()
   })
 
+  it('resolves the receipt after delayed results so a concurrent paper import uses its printed wording', async () => {
+    const pending = deferred<Response>()
+    const lookup = vi.mocked(loadPaperScanMetadata)
+    lookup.mockClear()
+    vi.mocked(global.fetch).mockReturnValueOnce(pending.promise)
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled())
+    expect(lookup).not.toHaveBeenCalled()
+    lookup.mockResolvedValueOnce({ url: '/new-scan', page_count: 1,
+      questions: [{ question_id: 'q-open-1', question_text: 'Newly imported prompt', options: [] }] })
+    pending.resolve(Response.json(makeResultsPayload(3, null)))
+    expect(await screen.findByText('Newly imported prompt')).toBeVisible()
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+  })
+
   it('keeps printed prompts after the PDF is removed without showing a scan link', async () => {
     vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce({ retired: true,
       questions: [{ question_id: 'q-open-1', question_text: 'Retained prompt', options: [] }] })

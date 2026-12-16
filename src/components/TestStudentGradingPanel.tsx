@@ -278,34 +278,6 @@ export function TestStudentGradingPanel({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [results, setResults] = useState<TestResultsPayload | null>(null)
-  const scanKey = selectedStudentId && apiBasePath === '/api/teacher/tests'
-    ? `${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1` : null
-  const [scanRetry, setScanRetry] = useState(0)
-  const scanRequest = scanKey && JSON.stringify([scanKey, refreshToken, scanRetry])
-  const [loadedScan, setLoadedScan] = useState<{ key: string; scan: TeacherPaperMetadata | null; failed: boolean } | null>(null)
-  // The first render after a student switch must not use the previous scan.
-  const lookup = loadedScan?.key === scanRequest ? loadedScan : null
-  const metadata = lookup?.scan ?? null
-  const paperScan = metadata && !('retired' in metadata) ? metadata : null
-  const [showPaper, setShowPaper] = useState(false)
-  const [paperPage, setPaperPage] = useState(1)
-
-  useEffect(() => {
-    setLoadedScan(null)
-    setShowPaper(false)
-    setPaperPage(1)
-    if (!scanKey || !scanRequest) return
-    let active = true
-    void loadPaperScanMetadata(scanKey, true)
-      .then(scan => { if (active) setLoadedScan({ key: scanRequest, scan, failed: false }) })
-      .catch(async () => {
-        if (!active) return
-        const onlineOnly = await confirmOnlineOnly(testId)
-        if (active) setLoadedScan({ key: scanRequest, scan: null, failed: !onlineOnly })
-      })
-    return () => { active = false }
-  }, [scanKey, scanRequest, testId])
-
   const [gradeDrafts, setGradeDrafts] = useState<Record<string, GradeDraft>>({})
   const [persistedDrafts, setPersistedDrafts] = useState<Record<string, GradeDraft>>({})
   const [savingAll, setSavingAll] = useState(false)
@@ -397,6 +369,39 @@ export function TestStudentGradingPanel({
       || loadingViewScopeRef.current !== viewScope) return null
     return results.students.find((student) => student.student_id === selectedStudentId) || null
   }, [loading, results, scope, selectedStudentId, viewScope])
+
+  // Resolve the receipt only after its results arrive. A conflict refresh
+  // can replace the responses without changing the selected roster row.
+  const scanKey = selectedStudent && selectedStudentId && apiBasePath === '/api/teacher/tests'
+    ? `${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1` : null
+  const [scanRetry, setScanRetry] = useState(0)
+  const scanRequest = scanKey && selectedStudent && JSON.stringify([
+    scanKey, refreshToken, scanRetry, selectedStudent.submitted_at,
+    Object.values(selectedStudent.answers).map(answer => answer.response_id),
+  ])
+  const [loadedScan, setLoadedScan] = useState<{ key: string; scan: TeacherPaperMetadata | null; failed: boolean } | null>(null)
+  // The first render after a student switch must not use the previous scan.
+  const lookup = loadedScan?.key === scanRequest ? loadedScan : null
+  const metadata = lookup?.scan ?? null
+  const paperScan = metadata && !('retired' in metadata) ? metadata : null
+  const [showPaper, setShowPaper] = useState(false)
+  const [paperPage, setPaperPage] = useState(1)
+
+  useEffect(() => {
+    setLoadedScan(null)
+    setShowPaper(false)
+    setPaperPage(1)
+    if (!scanKey || !scanRequest) return
+    let active = true
+    void loadPaperScanMetadata(scanKey, true)
+      .then(scan => { if (active) setLoadedScan({ key: scanRequest, scan, failed: false }) })
+      .catch(async () => {
+        if (!active) return
+        const onlineOnly = await confirmOnlineOnly(testId)
+        if (active) setLoadedScan({ key: scanRequest, scan: null, failed: !onlineOnly })
+      })
+    return () => { active = false }
+  }, [scanKey, scanRequest, testId])
 
   const scanResults = useMemo(() => {
     if (!metadata || !selectedStudent || !results) return []
