@@ -87,10 +87,16 @@ yield a ready suggestion. Code spacing may vary when token boundaries and
 Python block nesting agree.
 
 **Provisional** code suggestions require Java or Python evidence in the
-coding prompt or sample solution and at least one clear read. A single
+coding prompt or sample solution. A single
 uncertain read may match the clear one. The reads may also differ by one
 consistently repeated variable name. Two clear Java reads may differ by
-a semicolon after a simple final return.
+a semicolon after a simple final return. With two uncertain reads, require
+multi-line code containing a return and additional control flow, assignment
+or declaration. Require matching token sequences and indentation levels,
+allowing the same consistent variable difference and optional trailing
+Python header colons for comparison only. Keep each literal read for grading.
+A qualifying adjusted crop or digit membership substitution also requires
+teacher confirmation even when both readings are clear.
 For non-code questions with no detected programming language, two clear
 readings of simple prose may vary by a word in six or more words, with
 checks for numbers, symbols and common negations. These heuristics select
@@ -99,10 +105,14 @@ candidates for review. They cannot establish equivalent meaning.
 Both readings must pass privacy and length checks. Keep the first literal
 transcription and its feedback only with matching positive marks. The review
 reason keeps a provisional answer out of individual and bulk approval until
-the teacher confirms it. Different operators, two uncertain reads or disputed
+the teacher confirms it. Different operators, unsupported uncertain reads or disputed
 marks still require manual grading. Both reads can share a transcription error.
 
-On a paper-writing-v4 cache miss, check the same fingerprint under v3 before
+On a paper-writing-v5 miss, check the student and whole-roster v4 keys,
+then the compatible whole-roster v3 key. Keep v4 blank holds and positive
+drafts. Only explicit reads can retry v4 unclear or differing code and
+Python digit-task transcription privacy holds. A saved v5 result stops retries.
+For v3 compatibility, check the same whole-roster fingerprint before
 calling providers. This upgrade explicitly preserves compatible positive
 suggestions, including any confirmation requirement. Validate and reauthorize
 before copying a draft. A busy v3 claim blocks duplicate work. A v3 miss
@@ -120,7 +130,11 @@ The reader also checks line alignment across the page and holds detected ink at
 the crop boundary for manual inspection of the full scan. A dark side
 endpoint requires evidence of a thin printed rule across the page, local
 continuity and a clean margin. The crop never expands to include marginal
-writing. At 144 dpi or higher, a mark just inside the top, bottom or left
+writing. At 144 dpi or higher, a small light fleck straddling the top cut
+can move that cut inward by at most 1.5 points when white strips separate
+the fleck from all other content above and below. All four margins still
+need to pass. The adjusted result requires a teacher check against the full
+page. At 144 dpi or higher, a mark just inside the top, bottom or left
 guard can pass if the actual cut and nearby exterior strip are clean. The
 right guard has no interior padding. Uneven side guides need a continuous
 endpoint, strong full-width evidence and a registered interior baseline at
@@ -142,7 +156,13 @@ Java Math.max rubric example as the standard maximum function and construct
 the ASCII digit alphabet in a Python membership sample. These substitutions
 apply only to the grading copy. They have their own cache version and leave
 the issued snapshot intact. The full privacy check still runs on that copy
-and on each original transcription. No roster token or number is exempt.
+and on each original transcription. For Python digit questions only, when
+both reads show the same quoted ASCII digit sequence (zero through nine
+or one through nine) in a loop variable membership check, construct that
+sequence from its exact range for the grading copy. Preserve a missing zero.
+Keep the original local. Reject other identifiers, changed names, shadowed
+built-ins, ambiguous contexts or disagreement and check the entire derived
+copy again. Never send the raw digit run to the text grader.
 The usual text grading provider and fallback rules apply. An altered response,
 ambiguous read, possible blank, mark disagreement or potential zero needs review.
 Teachers can inspect the crop, correct the transcript, enter marks and comments,

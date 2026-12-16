@@ -30,3 +30,21 @@ export function paperWritingExamples(
   }
   return null
 }
+
+// A digit-counting exercise can legitimately contain the ASCII alphabet or
+// the common off-by-one variant missing zero. Require the same loop variable
+// on the next line. Construct an equivalent grading copy without sending the
+// number. This is never a general exemption for quoted numbers or names.
+export function pythonDigitMembership(text: string) {
+  if (/\b(?:str|map|range|import|exec|eval)\b|"""|'''|\\|#|[^\x20-\x7e\n\r]/.test(text)) return null
+  const lines = text.split('\n')
+  for (let i = 1; i < lines.length; i++) {
+    const loop = /^([ ]*)for +([a-zA-Z_]\w*) +in +[a-zA-Z_]\w* *: *\r?$/.exec(lines[i-1])
+    const check = /^( +)(if +([a-zA-Z_]\w*) +in +)(["'])(0?123456789)\4( *: *\r?)$/.exec(lines[i])
+    if (!loop || !check || loop[2] !== check[3] || check[1].length <= loop[1].length) continue
+    const range = check[5].startsWith('0') ? 'range(10)' : 'range(1, 10)'
+    lines[i] = check[1] + check[2] + "''.join(map(str, " + range + '))' + check[6]
+    return { digits: check[5], text: lines.join('\n') }
+  }
+  return null
+}
