@@ -97,7 +97,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
   if (!source.success) throw new ApiError(422, 'Check this answer on the scanned page and enter it manually.')
   const snapshot = source.data
   const { classroomId, regions, ...question } = snapshot
-  const images = await readWritingCrops(access, current.batch, current.booklet, regions, { indexedOnly: !!input.cacheOnly })
+  const { images, adjustedCrop } = await readWritingCrops(access, current.batch, current.booklet, regions, { indexedOnly: !!input.cacheOnly })
   const language = writingLanguage([question.questionText,question.sampleSolution,question.testTitle].join('\n'))
   const model = getTestOpenResponseGradingModel()
   let referenceAnswers: string[] | null = null
@@ -156,7 +156,8 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
   const student = current.roster.find(entry => entry.id === studentId)
   if (!student) throw stale()
   // Keep this distinct from a legacy roster containing just one student.
-  const key = cacheKey(PAPER_WRITING_GRADER_VERSION, { matchedStudent: { id: student.id, name: student.name } })
+  const identity = { matchedStudent: { id: student.id, name: student.name } }
+  const key = cacheKey(PAPER_WRITING_GRADER_VERSION, identity)
   const leases: Key[] = []
   async function read(candidate: Key) {
     const lookupOnly = !!input.cacheOnly
@@ -171,26 +172,39 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
   }
 
   async function legacyDraft(roster: Roster) {
-    const draft = await read(cacheKey(PAPER_WRITING_GRADER_VERSION, roster))
+    const draft = await read(cacheKey('paper-writing-v4', roster))
     if (draft) return draft
     // An unscored v3 hold still blocks older marks. Only a true miss
     // (undefined) permits searching another roster.
-    if (PAPER_WRITING_GRADER_VERSION === 'paper-writing-v4') {
-      const prior = await read(cacheKey('paper-writing-v3', roster))
-      if (prior) return prior.score === null ? null : prior
-    }
+    const prior = await read(cacheKey('paper-writing-v3', roster))
+    if (prior) return prior.score === null ? null : prior
     return undefined
+  }
+
+  async function previousDraft() {
+    if (PAPER_WRITING_GRADER_VERSION !== 'paper-writing-v5') return null
+    const recent = await read(cacheKey('paper-writing-v4', identity)) ?? await legacyDraft(current.roster)
+    if (recent !== undefined) return recent
+    for (const roster of await previousRosters(access, classroomId, current.batch.createdAt, current.roster)) {
+      const draft = await legacyDraft(roster)
+      if (draft !== undefined) return draft
+    }
+    return null
   }
 
   try {
     const cached = await read(key)
-    let reusable = cached ?? await legacyDraft(current.roster)
-    if (reusable === undefined) {
-      const candidates = await previousRosters(access, classroomId, current.batch.createdAt, current.roster)
-      for (const roster of candidates) {
-        reusable = await legacyDraft(roster)
-        if (reusable !== undefined) break
-      }
+    // Retry only v4 holds affected by this reader change. A historical
+    // positive (including a provisional) or blank stays intact.
+    let reusable = cached ?? await previousDraft()
+    if (!cached && reusable?.score === null && question.responseMonospace && language !== 'other' &&
+        (reusable.reason === 'Some writing is unclear. Compare the draft with the scan.' ||
+         reusable.reason === 'The two reads differ. Check the transcription.' ||
+         (language === 'python' && /\bdigits?\b/i.test(question.questionText) &&
+          reusable.reason === 'Privacy filtering changes the transcription. Read the scan and enter a mark.'))) {
+      // Opening a student keeps the old transcription available and enables
+      // the existing explicit retry control. Never call providers on open.
+      reusable = input.cacheOnly ? { ...reusable, retryable: true } : null
     }
     if (input.cacheOnly) {
       await reauthorize()
@@ -200,7 +214,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     // assignment again before starting a new provider request.
     if (!reusable) await reauthorize()
     const result = reusable ??
-      await suggestPaperWriting({ images, language, question: { ...question, referenceAnswers }, classroomId, supabase })
+      await suggestPaperWriting({ images, adjustedCrop, language, question: { ...question, referenceAnswers }, classroomId, supabase })
     const draft = verifyDraft(result)
     // Reauthorize after the long-running reads, including on cache hits.
     await reauthorize()

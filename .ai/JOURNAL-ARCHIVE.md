@@ -55006,3 +55006,8 @@ Production telemetry showed two assignment grading runs exhaust all three GPT-6.
 ## 2026-12-04 — Put RepoLight start and due dates on histogram rows
 
 The existing draft and sent Comments surfaces display plain-text `. Start` and `. Due` markers after the boundary counts. An unreviewed template still qualifies the summary, while complete dated history supports a blank bar with zero. Individual and batch append recognize the previous intact summary from the same report. Focused coverage includes same-day and midnight deadlines, unknown history and legacy draft retries. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:a50fc156dc20feff60e09c8d98758d7ecab396c2c6ad0d726c98b53ccc715a79 -->
+## 2026-12-04 — Load teacher Classwork cards together
+
+Teacher Classwork waits for the assignment, material, and survey list data before showing the saved mixed order. Counts update on the existing cards. The shared owner assignment summary uses the existing authorization and release projection and skips enrollment, submission document, and requirement reads. Full reads remain authoritative for actions and refresh. Migration 337 gives the shared Survey route a summary with the existing owner and lifecycle checks. Survey and assignment counts settle independently. Verified the owner-only SQL contract, regenerated types, and visually checked four browser cases. Risk profile workspace-state.

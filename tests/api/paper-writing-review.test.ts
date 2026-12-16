@@ -67,7 +67,7 @@ beforeEach(() => {
   vi.mocked(authorizePaperTestActor).mockResolvedValue({ actorId, actorMode: 'existing' })
   vi.mocked(getPaperScanBatch).mockResolvedValue(batch)
   vi.mocked(getPaperScanContext).mockResolvedValue(context)
-  vi.mocked(readWritingCrops).mockResolvedValue([Buffer.from('crop')])
+  vi.mocked(readWritingCrops).mockResolvedValue({ images: [Buffer.from('crop')], adjustedCrop: false })
   vi.mocked(suggestPaperWriting).mockResolvedValue(mark)
   rpc.mockImplementation(async (_, {p_operation}) => ({ data: p_operation === 'source' ? snapshot :
     p_operation === 'claim' ? {claimed:true} : {saved:true}, error:null }))
@@ -139,7 +139,7 @@ describe('teacher paper writing review', () => {
       rpc.mockClear()
     }
     const withoutExamples = (source: typeof snapshot) => createHash('sha256').update(JSON.stringify([
-      'paper-writing-v4', 'test', null, 'java', actorId, 'existing', id, batchId, form, 1, studentId, 1, questionId,
+      'paper-writing-v5', 'test', null, 'java', actorId, 'existing', id, batchId, form, 1, studentId, 1, questionId,
       batch.sha256, [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }], { matchedStudent: context.roster[0] }, source,
     ])).update('crop').digest('hex')
     expect(claims[0]).toBe(withoutExamples(snapshot))
@@ -150,28 +150,31 @@ describe('teacher paper writing review', () => {
     const prior = { ...mark, reason }
     rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { claimed: true } })
       .mockResolvedValueOnce({ data: { claimed: true } })
+      .mockResolvedValueOnce({ data: { claimed: true } })
       .mockResolvedValueOnce({ data: { suggestion: prior } })
     const response = await post()
     expect(await response.json()).toMatchObject({ score: 3, feedback: 'Partial', reason })
     expect(suggestPaperWriting).not.toHaveBeenCalled()
-    const [, current, legacy, previous, finish, release] = rpc.mock.calls.map(([,args]) => args.p_input)
+    const [, current, stableV4, legacy, previous, finish, release, releaseV4] = rpc.mock.calls.map(([,args]) => args.p_input)
     const fingerprint = createHash('sha256').update(JSON.stringify([
       'paper-writing-v3', 'test', null, 'java', actorId, 'existing', id, batchId, form, 1, studentId, 1, questionId,
       batch.sha256, [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }], context.roster, snapshot,
     ])).update('crop').digest('hex')
     expect(release).toEqual(legacy)
+    expect(releaseV4).toEqual(stableV4)
     expect(previous.fingerprint).toBe(fingerprint)
     expect(current.fingerprint).not.toBe(fingerprint)
     expect(finish).toEqual({ ...current, suggestion: prior })
     rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { suggestion: prior } })
     expect((await post()).status).toBe(200)
-    expect(rpc).toHaveBeenCalledTimes(8)
+    expect(rpc).toHaveBeenCalledTimes(10)
     expect(suggestPaperWriting).not.toHaveBeenCalled()
   })
 
   it('retries previous holds but never reuses or overwrites an invalid scored draft', async () => {
     for (const score of [null, 6]) {
       rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { claimed: true } })
+        .mockResolvedValueOnce({ data: { claimed: true } })
         .mockResolvedValueOnce({ data: { claimed: true } })
         .mockResolvedValueOnce({ data: { suggestion: { ...mark, score, reason: 'Check' } } })
       expect((await post()).status).toBe(score === null ? 200 : 503)
@@ -246,7 +249,7 @@ describe('teacher cached paper writing review', () => {
     removed_student_id: peer.id,
     student: { profile: { first_name: ' Former ', last_name: 'Peer ' } },
   }
-  function legacyKey(roster: typeof context.roster, version = 'paper-writing-v4') {
+  function legacyKey(roster: typeof context.roster | {matchedStudent: typeof context.roster[number]}, version = 'paper-writing-v4') {
     return createHash('sha256').update(JSON.stringify([
       version, 'test', null, 'java', actorId, 'existing', id, batchId, form, 1, studentId, 1, questionId,
       batch.sha256, [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }], roster, snapshot,
@@ -262,6 +265,54 @@ describe('teacher cached paper writing review', () => {
     }))
   }
 
+  it.each([
+    ['Some writing is unclear. Compare the draft with the scan.', true],
+    ['The two reads differ. Check the transcription.', true],
+    ['Confirm whether the answer is blank.', false],
+    ['The two marks differ. Check the rubric.', false],
+  ] as const)('preserves the v4 hold on open and only retries eligible code once (%s)', async (reason, eligible) => {
+    const before = { ...mark, responseText:'draft', feedback:'', score:null, reason }
+    savedDraft(legacyKey({ matchedStudent: context.roster[0] }), before)
+    const opened = await (await post(cacheRequest)).json()
+    expect(opened).toMatchObject({ responseText:'draft', score:null, reason })
+    expect(!!opened.retryable).toBe(eligible)
+    expect(operations()).toEqual(['source','lookup','lookup'])
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+    vi.mocked(suggestPaperWriting).mockResolvedValueOnce({ ...mark, reason:PAPER_PROVISIONAL_REASON })
+    const expected = eligible ? { score:3, reason:PAPER_PROVISIONAL_REASON } : { score:null, reason }
+    expect(await (await post()).json()).toMatchObject(expected)
+    const saved = rpc.mock.calls.find(([,args]) => args.p_operation === 'finish')![1].p_input
+    expect(saved.fingerprint).not.toBe(legacyKey({ matchedStudent:context.roster[0] }))
+    savedDraft(saved.fingerprint, saved.suggestion)
+    expect(await (await post()).json()).toMatchObject(expected)
+    expect(suggestPaperWriting).toHaveBeenCalledTimes(eligible ? 1 : 0)
+  })
+
+  it('retries a historical Python digit privacy hold only on an explicit read', async () => {
+    const source = { ...snapshot, questionText:'Write a Python function that counts digits' }
+    const reason = 'Privacy filtering changes the transcription. Read the scan and enter a mark.'
+    from.mockReturnValue(rosterQuery([removed]))
+    const old = createHash('sha256').update(JSON.stringify([
+      'paper-writing-v4', 'test', null, 'python', actorId, 'existing', id, batchId, form, 1, studentId, 1, questionId,
+      batch.sha256, [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }], [...context.roster, peer], source,
+    ])).update('crop').digest('hex')
+    savedDraft(old, { ...mark, score:null, responseText:'', feedback:'', reason })
+    rpc.mockResolvedValueOnce({data:source})
+    expect(await (await post(cacheRequest)).json()).toMatchObject({ score:null, reason, retryable:true })
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+    rpc.mockResolvedValueOnce({data:source})
+    expect((await post()).status).toBe(200)
+    expect(suggestPaperWriting).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not turn a current v5 hold into an endless provider retry', async () => {
+    const reason = 'Some writing is unclear. Compare the draft with the scan.'
+    savedDraft(legacyKey({matchedStudent:context.roster[0]}, 'paper-writing-v5'), { ...mark, score:null, reason })
+    expect((await (await post(cacheRequest)).json()).retryable).toBeUndefined()
+    expect(await (await post()).json()).toMatchObject({score:null,reason})
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
   it('keeps a new draft across unrelated enrollment changes and rejects different crop bytes', async () => {
     vi.mocked(getPaperScanContext).mockResolvedValue({ ...context, roster: [...context.roster, peer] })
     expect((await post()).status).toBe(200)
@@ -271,7 +322,7 @@ describe('teacher cached paper writing review', () => {
     rpc.mockClear()
     expect(await (await post(cacheRequest)).json()).toMatchObject({ score: 3 })
     expect(operations()).toEqual(['source','lookup'])
-    vi.mocked(readWritingCrops).mockResolvedValue([Buffer.from('different')])
+    vi.mocked(readWritingCrops).mockResolvedValue({ images: [Buffer.from('different')], adjustedCrop: false })
     expect(await (await post(cacheRequest)).json()).toMatchObject({ uncached: true })
     expect(suggestPaperWriting).toHaveBeenCalledTimes(1)
   })
@@ -299,7 +350,7 @@ describe('teacher cached paper writing review', () => {
     savedDraft(legacyKey(roster), { ...mark, score: null, reason: 'Check' }, legacyKey(context.roster))
     expect(await (await post(cacheRequest)).json()).toMatchObject({ score: null, reason: 'Check' })
     expect(from).not.toHaveBeenCalled()
-    expect(operations()).toEqual(['source','lookup','lookup'])
+    expect(operations()).toEqual(['source','lookup','lookup','lookup'])
   })
 
   it('does not look behind a current unscored v3 hold for a historical mark', async () => {
@@ -330,9 +381,9 @@ describe('teacher cached paper writing review', () => {
       return { data: { claimed: true } }
     })
     expect((await post()).status).toBe(409)
-    expect(operations()).toEqual(['source','claim','claim','claim','claim','release','release','release'])
+    expect(operations()).toEqual(['source','claim','claim','claim','claim','claim','release','release','release','release'])
     const keys = rpc.mock.calls.slice(1).map(([,args]) => args.p_input)
-    expect(keys.slice(4)).toEqual(keys.slice(0, 3).reverse())
+    expect(keys.slice(5)).toEqual(keys.slice(0, 4).reverse())
     expect(suggestPaperWriting).not.toHaveBeenCalled()
   })
 
@@ -342,9 +393,9 @@ describe('teacher cached paper writing review', () => {
     query.limit.mockResolvedValue({ error: { code: 'unavailable' }, data: null })
     from.mockReturnValue(query)
     expect((await post()).status).toBe(503)
-    expect(operations()).toEqual(['source','claim','claim','claim','release','release','release'])
+    expect(operations()).toEqual(['source','claim','claim','claim','claim','release','release','release','release'])
     const keys = rpc.mock.calls.slice(1).map(([,args]) => args.p_input)
-    expect(keys.slice(3)).toEqual(keys.slice(0, 3).reverse())
+    expect(keys.slice(4)).toEqual(keys.slice(0, 4).reverse())
     expect(suggestPaperWriting).not.toHaveBeenCalled()
   })
 
@@ -373,32 +424,32 @@ describe('teacher cached paper writing review', () => {
 
   it('reads a compatible scored v3 draft without promoting it', async () => {
     rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { missing: true } })
-      .mockResolvedValueOnce({ data: { missing: true } })
+      .mockResolvedValueOnce({ data: { missing: true } }).mockResolvedValueOnce({ data: { missing: true } })
       .mockResolvedValueOnce({ data: { suggestion: { ...mark, reason: PAPER_PROVISIONAL_REASON } } })
     const response = await post(cacheRequest)
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ score: 3, reason: PAPER_PROVISIONAL_REASON, images })
-    expect(operations()).toEqual(['source','lookup','lookup','lookup'])
-    expect(rpc.mock.calls[3][1].p_input.fingerprint).toBe(legacyKey(context.roster, 'paper-writing-v3'))
+    expect(operations()).toEqual(['source','lookup','lookup','lookup','lookup'])
+    expect(rpc.mock.calls[4][1].p_input.fingerprint).toBe(legacyKey(context.roster, 'paper-writing-v3'))
     expect(suggestPaperWriting).not.toHaveBeenCalled()
   })
 
   it.each([{ missing: true }, { suggestion: { ...mark, score: null, reason: 'Check' } }])(
     'returns only the crop when there is no reusable draft (%o)', async prior => {
       rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { missing: true } })
-        .mockResolvedValueOnce({ data: { missing: true } })
+        .mockResolvedValueOnce({ data: { missing: true } }).mockResolvedValueOnce({ data: { missing: true } })
         .mockResolvedValueOnce({ data: prior })
       const response = await post(cacheRequest)
       expect(response.status).toBe(200)
       expect(await response.json()).toEqual({ uncached: true, images })
-      expect(operations()).toEqual(['source','lookup','lookup','lookup'])
+      expect(operations()).toEqual(['source','lookup','lookup','lookup','lookup'])
       expect(suggestPaperWriting).not.toHaveBeenCalled()
     },
   )
 
   it.each([{ suggestion: mark }, { missing: true }])('rechecks the roster before exposing a draft or crop (%o)', async lookup => {
     rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: lookup })
-      .mockResolvedValueOnce({ data: { missing: true } })
+      .mockResolvedValueOnce({ data: { missing: true } }).mockResolvedValueOnce({ data: { missing: true } })
       .mockResolvedValueOnce({ data: { missing: true } })
     vi.mocked(getPaperScanContext).mockResolvedValueOnce(context).mockResolvedValueOnce({ ...context, roster: [] })
     const response = await post(cacheRequest)
@@ -406,7 +457,7 @@ describe('teacher cached paper writing review', () => {
     const body = await response.text()
     expect(body).not.toContain(mark.responseText)
     expect(body).not.toContain(images[0])
-    expect(operations()).toEqual('suggestion' in lookup ? ['source','lookup'] : ['source','lookup','lookup','lookup'])
+    expect(operations()).toEqual('suggestion' in lookup ? ['source','lookup'] : ['source','lookup','lookup','lookup','lookup'])
     expect(suggestPaperWriting).not.toHaveBeenCalled()
   })
 
@@ -429,8 +480,9 @@ it('releases transient failures so retry can grade while keeping the useful read
   })
   const response = await post()
   expect(await response.json()).toMatchObject({ responseText: 'return 7;', score: null, retryable: true })
-  expect(rpc.mock.calls.map(([,args]) => args.p_operation)).toEqual(['source','claim','claim','claim','release','release','release'])
-  const [, active, legacy, prior, dropPrior, dropLegacy, dropActive] = rpc.mock.calls.map(([,args]) => args.p_input)
+  expect(rpc.mock.calls.map(([,args]) => args.p_operation)).toEqual(['source','claim','claim','claim','claim','release','release','release','release'])
+  const [, active, v4, legacy, prior, dropPrior, dropLegacy, dropV4, dropActive] = rpc.mock.calls.map(([,args]) => args.p_input)
+  expect(dropV4).toEqual(v4)
   expect(dropActive).toEqual(active)
   expect(dropPrior).toEqual(prior)
   expect(dropLegacy).toEqual(legacy)
@@ -441,7 +493,7 @@ it('releases transient failures so retry can grade while keeping the useful read
 it('denies changed ownership at the last write even after a valid suggestion', async () => {
   rpc.mockResolvedValueOnce({data:snapshot}).mockResolvedValueOnce({data:{claimed:true}})
     .mockResolvedValueOnce({data:{claimed:true}}).mockResolvedValueOnce({data:{claimed:true}})
-    .mockResolvedValueOnce({error:{code:'PT403'}})
+    .mockResolvedValueOnce({data:{claimed:true}}).mockResolvedValueOnce({error:{code:'PT403'}})
   const response = await post()
   expect(response.status).toBe(403)
   expect(await response.text()).not.toContain(mark.responseText)

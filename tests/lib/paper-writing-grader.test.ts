@@ -319,7 +319,7 @@ describe('paper writing grader', () => {
   })
 
   it.each([
-    ['uncertain', answer], ['clear', 'def double(n):\n  return n * 3'], ['blank', ''],
+    ['clear', 'def double(n):\n  return n * 3'], ['blank', ''],
   ] as const)('holds an uncertain read without a matching clear one (%s)', async (status, text) => {
     request.mockResolvedValueOnce(read(answer, 'uncertain')).mockResolvedValueOnce(read(text, status))
     expect(await suggestPaperWriting(input)).toMatchObject({ responseText: answer, score: null, feedback: '' })
@@ -455,6 +455,64 @@ describe('paper writing grader', () => {
     expect(await suggestPaperWriting(input)).toMatchObject({
       responseText: answer, score: null, reason: 'Handwriting suggestions are unavailable.',
     })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+  it.each([
+    ['python', answer, answer],
+    ['python', 'if age < 12\n  return 6\nelse\n  return 7', 'if age < 12:\n  return 6\nelse:\n  return 7'],
+    ['java', 'int total = 0;\nreturn total;', 'int total = 0;\nreturn total;'],
+  ] as const)('requires confirmation when both %s readings are uncertain but agree on the algorithm', async (language, a, b) => {
+    request.mockResolvedValueOnce(read(a, 'uncertain')).mockResolvedValueOnce(read(b, 'uncertain'))
+      .mockResolvedValueOnce(grade(3)).mockResolvedValueOnce(grade(3))
+    const result = await suggestPaperWriting({ ...input, language, question: language === 'java' ? javaQuestion : question })
+    expect(result).toMatchObject({ responseText:a, score:3, reason: expect.stringContaining('scan') })
+    expect(request).toHaveBeenCalledTimes(4)
+  })
+  it.each([
+    [answer, 'def double(n):\n  return n * 3'],
+    ['if x <= 1:\n  return 1', 'if x < 1:\n  return 1'],
+    ['if x:\n  return 1', 'if x:\nreturn 1'],
+    ['return 1','return 1'], ['def f(x):\n  return ???','def f(x):\n  return ???'],
+    ['# try this\nreturn n', '# try this\nreturn n'],
+  ])('holds incomplete or materially different uncertain code (%s)', async (a,b) => {
+    request.mockResolvedValueOnce(read(a,'uncertain')).mockResolvedValueOnce(read(b,'uncertain'))
+    expect(await suggestPaperWriting(input)).toMatchObject({ score:null, feedback:'' })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+  it('keeps even agreeing reads provisional after a crop adjustment', async () => {
+    request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+      .mockResolvedValueOnce(grade(3)).mockResolvedValueOnce(grade(3))
+    expect(await suggestPaperWriting({ ...input, adjustedCrop:true })).toMatchObject({ score:3, reason:expect.stringContaining('scan') })
+  })
+
+  const countDigits = { ...question, questionText: 'Write a Python function count_digits(text) to count digit characters.' }
+  const membership = (digits: string) => 'count = 0\nfor ch in text:\n  if ch in "' + digits + '":\n    count += 1\nreturn count'
+  it.each([['123456789', 'range(1, 10)'],['0123456789','range(10)']])(
+    'keeps the literal draft local, preserving omissions in the grading copy (%s)', async (digits, expression) => {
+      const text = membership(digits)
+      request.mockResolvedValueOnce(read(text)).mockResolvedValueOnce(read(text))
+        .mockResolvedValueOnce(grade(3)).mockResolvedValueOnce(grade(3))
+      const result = await suggestPaperWriting({ ...input, question: countDigits })
+      expect(result).toMatchObject({ responseText:text, score:3, reason:expect.stringContaining('scan') })
+      expect(request).toHaveBeenCalledTimes(4)
+      for (const [,opts] of request.mock.calls.slice(2)) {
+        expect(opts.body).not.toContain(digits)
+        expect(opts.body).toContain(expression)
+      }
+    })
+  it.each([
+    membership('123456788'), membership('123456789') + '\nstudent = "Ada"',
+    membership('0123456789') + '\nother = 123456789', 'if ch in "123456789":\n  print(ch)',
+    's = """\n' + membership('0123456789') + '\n"""', 'map = 1\n' + membership('0123456789'),
+    membership('0123456789').replace('if ch', 'if id'),
+  ])('never exempts arbitrary digits, names, or unsupported contexts (%s)', async text => {
+    request.mockResolvedValueOnce(read(text)).mockResolvedValueOnce(read(text))
+    expect(await suggestPaperWriting({ ...input, question:countDigits })).toMatchObject({ score:null, responseText:'' })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+  it('does not reveal digits if the readings disagree about the literal', async () => {
+    request.mockResolvedValueOnce(read(membership('123456789'))).mockResolvedValueOnce(read(membership('0123456789')))
+    expect(await suggestPaperWriting({ ...input, question:countDigits })).toMatchObject({ score:null, responseText:'' })
     expect(request).toHaveBeenCalledTimes(2)
   })
 })
