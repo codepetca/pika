@@ -34,8 +34,13 @@ function unavailable() {
   return new ApiError(503, 'Could not read the selected scan page. Please try again.')
 }
 
-export async function loadPaperPageRanges(source: Source, ordinals: number[]) {
+export async function loadPaperPageRanges(source: Source, ordinals: number[], options?: { indexedOnly: boolean }) {
   let selection = await selectPages(source, ordinals)
+  // Draft previews are read-only. Never backfill an index or fetch a whole
+  // classroom PDF for a request scoped to a single indexed page.
+  if (options?.indexedOnly && (!selection.pages || selection.pages.some(page => !page))) {
+    throw new ApiError(422, 'This scan page is unavailable for preview.')
+  }
   const bucket = source.supabase.storage.from(PAPER_SCAN_BUCKET)
   let verifiedBytes: Uint8Array | undefined
   async function readVerifiedSource() {

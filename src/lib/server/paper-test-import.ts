@@ -1,11 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import { expectedPageCode, readBookletSuggestions } from '@/lib/server/paper-grid-read'
+import { listPaperGradingDrafts, projectPaperGradingDrafts } from '@/lib/server/paper-grading-drafts'
 import { ApiError } from '@/lib/api-error'
 import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
 import { buildPaperScanReview } from '@/lib/paper-scan'
 import { validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
-import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess } from '@/lib/server/paper-scan-store'
-import { paperBookletImportedSchema, paperBookletQuestionsSchema, type PaperBookletImport } from '@/lib/validations/paper-test-import'
+import { getPaperGradingIndex, getPaperScanBatch, getPaperScanContext, type PaperScanAccess } from '@/lib/server/paper-scan-store'
+import { paperBookletImportedSchema, paperBookletQuestionsSchema, paperChoiceKeysSchema, type PaperBookletImport } from '@/lib/validations/paper-test-import'
 import type { Json } from '@/types/database.generated'
 
 type BookletAccess = PaperScanAccess & { batchId: string; form: string; booklet: number }
@@ -21,16 +22,13 @@ const importConflicts = new Map([
 ])
 
 async function command(access: BookletAccess, operation: 'review' | 'import', input: Json = {}) {
-  const { data, error } = await access.supabase.rpc('paper_test_booklet_import_v1', {
-    p_actor_id: access.actorId,
-    p_actor_mode: access.actorMode,
-    p_test_id: access.testId,
-    p_batch_id: access.batchId,
-    p_form_code: access.form,
-    p_booklet: access.booklet,
-    p_operation: operation,
-    p_input: input,
-  })
+  const actor = { p_actor_id: access.actorId, p_actor_mode: access.actorMode, p_test_id: access.testId }
+  const { data, error } = operation === 'import'
+    ? await access.supabase.rpc('paper_scan_intake_v1', { ...actor, p_operation: 'grading_import', p_input: input })
+    : await access.supabase.rpc('paper_test_booklet_import_v1', {
+      ...actor, p_batch_id: access.batchId, p_form_code: access.form, p_booklet: access.booklet,
+      p_operation: operation, p_input: input,
+    })
   if (error) {
     if (error.code === 'PT403') throw new ApiError(403, 'You no longer have access to this Test.')
     if (error.code === 'PT404') throw new ApiError(404, 'Booklet unavailable.')
@@ -55,19 +53,47 @@ async function loadBooklet(access: BookletAccess) {
   return { context, batch, booklet }
 }
 
-export async function readPaperBookletQuestions(access: BookletAccess) {
-  const { booklet, batch } = await loadBooklet(access)
+type DraftMatch = { studentId: string; version: number }
+
+async function printedKeys(access: BookletAccess, match: DraftMatch, firstChoiceId: string) {
+  const { data, error } = await access.supabase.rpc('paper_writing_review_v1', {
+    p_actor_id: access.actorId, p_actor_mode: access.actorMode, p_test_id: access.testId,
+    p_batch_id: access.batchId, p_form_code: access.form, p_booklet: access.booklet,
+    p_student_id: match.studentId, p_version: match.version, p_question_id: firstChoiceId,
+    p_operation: 'choice_keys', p_input: {},
+  })
+  if (error?.code === 'PT403') throw new ApiError(403, 'You no longer have access to this Test.')
+  if (error?.code === 'PT409') throw new ApiError(409, importConflicts.get('paper_review_stale')!)
+  const parsed = paperChoiceKeysSchema.safeParse(data)
+  if (error || !parsed.success) throw new ApiError(503, 'The printed answer key is unavailable.')
+  return parsed.data
+}
+
+export async function readPaperBookletQuestions(access: BookletAccess, match?: DraftMatch) {
+  if (match) access = { ...access, gradingRead: true }
+  const { booklet, batch, context } = await loadBooklet(access)
   if (!booklet) throw new ApiError(404, 'Booklet unavailable.')
+  if (match && (!booklet.ready || booklet.imported || booklet.studentId !== match.studentId || match.version !== batch.version)) {
+    throw new ApiError(409, importConflicts.get('paper_review_stale')!)
+  }
   const result = paperBookletQuestionsSchema.safeParse(await command(access, 'review'))
   if (!result.success) throw new ApiError(503, 'The printed questions are unavailable. Please try again.')
+  if (match && result.data.imported) throw new ApiError(409, importConflicts.get('paper_booklet_already_imported')!)
+  const overlap = !result.data.imported && context.batches.length > 1 && await hasOverlap(access)
+  if (overlap && match) throw new ApiError(409, 'Another batch also contains this booklet or student. Choose the intended copy in Review scans.')
+  const choices = result.data.questions.filter(q => q.question_type === 'multiple_choice')
+  const keys = match && choices.length ? await printedKeys(access, match, choices[0].id) : null
+  if (keys && choices.some(q => keys[q.id] === undefined || keys[q.id] >= q.options.length)) {
+    throw new ApiError(503, 'The printed answer key is incomplete.')
+  }
   // Recognition is advisory. Missing geometry or unreadable scans retain
   // the existing manual review path. Import revalidates the batch version.
   const readings = result.data.imported ? null
-    : await readBookletSuggestions(access, batch, booklet, result.data.questions).catch(error => {
+    : await readBookletSuggestions(access, batch, booklet, result.data.questions, { indexedOnly: !!match }).catch(error => {
       if (error instanceof ApiError && [403, 404, 409].includes(error.statusCode)) throw error
       return null
     })
-  if (readings?.size) {
+  if (match || readings?.size) {
     // Optical work can outlive the requesting teacher's access or page selection.
     const current = await loadBooklet(access)
     if (current.batch.version !== batch.version || current.batch.storagePath !== batch.storagePath ||
@@ -78,8 +104,10 @@ export async function readPaperBookletQuestions(access: BookletAccess) {
   const ordinals = new Map(booklet.pages.map(page => [page.page, page.selected]))
   return {
     imported: result.data.imported,
+    ...(overlap ? { overlap: true } : {}),
     questions: result.data.questions.map(({ pages, ...question }) => ({
       ...question,
+      ...(keys && question.question_type === 'multiple_choice' ? { correctOption: keys[question.id] } : {}),
       ...(readings?.has(question.id) ? { reading: readings.get(question.id) } : {}),
       pageOrdinals: pages.flatMap(page => {
         const ordinal = ordinals.get(page)
@@ -87,6 +115,11 @@ export async function readPaperBookletQuestions(access: BookletAccess) {
       }),
     })),
   }
+}
+
+async function hasOverlap(access: BookletAccess) {
+  const index = await listPaperGradingDrafts(access)
+  return index.overlaps.includes([access.batchId, access.form, access.booklet].join(':'))
 }
 
 export async function importPaperBooklet(access: BookletAccess, request: PaperBookletImport) {
@@ -102,6 +135,7 @@ export async function importPaperBooklet(access: BookletAccess, request: PaperBo
     feedback: row.feedback?.trim() || null,
   }))
   let witness: Json = null
+  let batchVersions = Object.fromEntries(context.batches.map(b => [b.id, b.version]))
   if (!booklet?.imported && booklet?.ready && booklet.studentId && batch.version === request.version) {
     const chosen = booklet.pages.flatMap(page => page.selected === null ? [] : [{
       ordinal: page.selected, code: expectedPageCode(booklet, page.page),
@@ -111,10 +145,20 @@ export async function importPaperBooklet(access: BookletAccess, request: PaperBo
     // the shared original. The save RPC rejects a concurrent review change.
     const { pages, readRange } = await loadPaperPageRanges({ ...access, storagePath: batch.storagePath, sha256: batch.sha256 }, pageOrdinals)
     await validateIndexedPaperPages(pages, readRange, chosen.map(page => page.code))
+    if (context.batches.length > 1 && !request.confirmOverlap) {
+      const index = await getPaperGradingIndex(access)
+      if (projectPaperGradingDrafts(index).overlaps.includes([access.batchId, access.form, access.booklet].join(':'))) {
+        throw new ApiError(409, 'Another batch also contains this student or booklet. Open Review scans and approve the intended copy individually.')
+      }
+      batchVersions = Object.fromEntries(index.batches.map(b => [b.id, b.version]))
+    }
     witness = { studentId: booklet.studentId, pageOrdinals, roster: context.roster.map(({ id, name }) => ({ id, name })) }
   }
 
-  const result = paperBookletImportedSchema.safeParse(await command(access, 'import', { studentId: request.studentId, version: request.version, answers, witness }))
+  const result = paperBookletImportedSchema.safeParse(await command(access, 'import', {
+    batchId: access.batchId, form: access.form, booklet: access.booklet, batchVersions,
+    submission: { studentId: request.studentId, version: request.version, answers, witness },
+  }))
   if (!result.success || result.data.studentId !== request.studentId) throw new ApiError(503, 'The saved booklet could not be verified. Please try again.')
   return result.data
 }

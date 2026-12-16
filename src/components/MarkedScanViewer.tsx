@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, ScanLine, X } from 'lucide-react'
 import type { TestQuestionResult } from '@/components/StudentTestResults'
 import { summarizeTestQuestionScores } from '@/lib/test-result-summary'
-import { parsePaperScanGrid, type PaperScanGridRow } from '@/lib/paper-scan-grid'
+import { parsePaperScanGrid } from '@/lib/paper-scan-grid'
 import { TestImageDocumentViewer } from '@/components/TestImageDocumentViewer'
 import type { PaperScanMetadata } from '@/lib/paper-scan-metadata'
 import { Button, ContentDialog, IconButton, PageState } from '@/ui'
@@ -18,23 +18,24 @@ function formatPoints(points: number) {
   return points.toFixed(2).replace(/\.00$/, '')
 }
 
-export function MarkedScanViewer({ scan, results, teacher = false }: {
+export function MarkedScanViewer({ scan, results, preview = false, teacher = false }: {
   scan: PaperScanMetadata
   results: ScanResult[]
   teacher?: boolean
+  preview?: boolean
 }) {
   const [page, setPage] = useState<number | null>(null)
   return (
     <>
       <Button type="button" variant="secondary" onClick={() => setPage(1)} aria-haspopup="dialog" className="print:hidden">
         <ScanLine aria-hidden="true" className="h-4 w-4" />
-        {teacher ? 'Review marked scan' : 'View your scanned answer sheets'}
+        {preview ? 'Preview student scan' : teacher ? 'Review marked scan' : 'View your scanned answer sheets'}
       </Button>
       <ContentDialog
         isOpen={page !== null}
         onClose={() => setPage(null)}
         title="Scanned answer sheets"
-        subtitle={teacher ? "Markings reflect saved answers. Use the original scan to check corrections." : "These pages are watermarked for you. Please keep them private."}
+        subtitle={preview ? "Student preview · Students need a returned test and detailed paper review enabled to see this sheet." : teacher ? "Markings reflect saved answers. Use the original scan to check corrections." : "These pages are watermarked for you. Please keep them private."}
         showFooterClose={false}
         maxWidth="sm:max-w-6xl"
         panelClassName="h-full print:hidden"
@@ -54,18 +55,27 @@ export function MarkedScanViewer({ scan, results, teacher = false }: {
   )
 }
 
-function ScanPage({ url, number, results, controls, teacher }: {
+export function GradingScanPage({ url, number, results }: { url: string; number: number; results: ScanResult[] }) {
+  return <div className="h-96 min-h-96 overflow-hidden rounded-control border border-border lg:aspect-[3/5] lg:h-auto lg:w-full lg:max-h-screen">
+    <ScanPage key={url} url={url} number={number} results={results} teacher inline controls={null} />
+  </div>
+}
+
+function ScanPage({ url, number, results, controls, teacher, inline = false }: {
+  inline?: boolean
   url: string
   number: number
   results: ScanResult[]
   controls: React.ReactNode
   teacher: boolean
 }) {
-  const [grid, setGrid] = useState<PaperScanGridRow[]>([])
+  const [gridHeader, setGridHeader] = useState<string | null>(null)
   const [marked, setMarked] = useState(true)
   const [selected, setSelected] = useState<{ id: string } | null>(null)
   const selectedRef = useRef<HTMLDivElement>(null)
   const choices = useMemo(() => new Map(results.filter(r => r.question_type === 'multiple_choice' && Array.isArray(r.options)).map(r => [r.question_id, r.options.length])), [results])
+  // Recompute marks as the teacher edits. Keep the same image and zoom.
+  const grid = useMemo(() => parsePaperScanGrid(gridHeader, choices), [gridHeader, choices])
   const byId = useMemo(() => new Map(results.map((r, index) => [r.question_id, { ...r, number: index + 1 }])), [results])
   const missed = grid.map(row => byId.get(row.questionId)).filter((r): r is ScanResult & { number: number } => Boolean(r && r.is_correct === false))
   const summary = summarizeTestQuestionScores(results)
@@ -87,11 +97,10 @@ function ScanPage({ url, number, results, controls, teacher }: {
         if (!response.ok || response.headers.get('content-type') !== 'image/jpeg') {
           throw new Error('Scan unavailable')
         }
-        const parsed = parsePaperScanGrid(response.headers.get('X-Pika-Grid'), choices)
         const blob = await response.blob()
         if (controller.signal.aborted) return
         objectUrl = URL.createObjectURL(blob)
-        setGrid(parsed)
+        setGridHeader(response.headers.get('X-Pika-Grid'))
         setImage(objectUrl)
       } catch {
         if (!controller.signal.aborted) setFailed(true)
@@ -102,12 +111,12 @@ function ScanPage({ url, number, results, controls, teacher }: {
       controller.abort()
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [url, attempt, choices])
+  }, [url, attempt])
 
   function retry() {
     setFailed(false)
     setImage(null)
-    setGrid([])
+    setGridHeader(null)
     setSelected(null)
     setAttempt(value => value + 1)
   }
@@ -126,7 +135,7 @@ function ScanPage({ url, number, results, controls, teacher }: {
           {marked && grid.length > 0 && <ul className="sr-only" aria-label="Scan markings">{grid.map(row => {
             const result = byId.get(row.questionId)
             if (!result || result.is_correct === null) return null
-            return <li key={row.questionId}>Question {result.number}: {result.is_correct ? 'Correct' : 'Incorrect'}. {teacher ? 'Saved answer' : 'Your answer'}: {label(result.selected_option, result.options)}.{!result.is_correct && result.correct_option !== null ? ` Correct answer: ${label(result.correct_option, result.options)}.` : ''}</li>
+            return <li key={row.questionId}>Question {result.number}: {result.is_correct ? 'Correct' : 'Incorrect'}. {inline ? 'Current answer' : teacher ? 'Saved answer' : 'Your answer'}: {label(result.selected_option, result.options)}.{!result.is_correct && result.correct_option !== null ? ` Correct answer: ${label(result.correct_option, result.options)}.` : ''}</li>
           })}</ul>}
           <div className="flex min-h-0 flex-1">
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -144,7 +153,7 @@ function ScanPage({ url, number, results, controls, teacher }: {
                     if (!result || result.is_correct === null) return null
                     const unit = width / 10000
                     const diameter = row.r * unit * 3
-                    const active = focused?.question_id === row.questionId
+                    const active = !inline && focused?.question_id === row.questionId
                     const last = result.options.length - 1
                     return <div key={row.questionId}>
                       {active && <div ref={selectedRef} className="absolute rounded-control border border-primary bg-primary/10"
@@ -169,7 +178,7 @@ function ScanPage({ url, number, results, controls, teacher }: {
                 <X className="ml-3 rounded-full bg-danger-solid text-text-inverse" size={14} /> Incorrect answer
               </div>}
             </div>
-            {grid.length > 0 && <aside className="flex w-80 shrink-0 flex-col gap-3 overflow-auto border-l border-border bg-surface p-4 text-text-default" aria-label="Review mistakes">
+            {!inline && grid.length > 0 && <aside className="flex w-80 shrink-0 flex-col gap-3 overflow-auto border-l border-border bg-surface p-4 text-text-default" aria-label="Review mistakes">
               <div className="space-y-2 border-b border-border pb-3">
                 <div className="flex items-baseline justify-between tabular-nums">
                   <p className="text-2xl font-semibold">{summary.earned_points === null ? 'Pending grading' : `${formatPoints(summary.earned_points)} / ${formatPoints(summary.possible_points)}`}</p>

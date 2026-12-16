@@ -9,3 +9,5 @@ if [[ "$cleanup_label" != pika ]]; then
 fi
 docker exec -i "$cleanup_container" psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 \
   < "$(dirname "$0")/check-automatic-removed-student-cleanup-database.sql"
+docker exec -i "$cleanup_container" psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 \
+  < "$(dirname "$0")/check-student-recovery-database.sql"

@@ -9,7 +9,7 @@ import { createHistorical332PreflightRepository } from '../helpers/historical-re
 const runner = readFileSync('scripts/check-repolight-analysis-access-database.sh', 'utf8')
 
 describe('RepoLight offline replay source boundary', () => {
-  it.each([['233', false], ['234', true], ['295', true], ['296', true], ['297', true], ['298', true], ['299', true], ['300', true], ['301', true], ['302', true], ['303', true], ['304', true], ['305', true], ['306', true], ['307', true], ['308', true], ['309', true], ['310', true], ['311', true], ['312', true], ['313', true], ['314', true], ['315', true], ['316', true], ['317', true], ['318', true], ['319', true], ['320', true], ['321', true], ['322', true], ['323', true], ['324', true], ['325', true], ['326', true], ['327', true], ['328', true], ['329', true], ['330', true], ['331', true], ['332', true], ['333', true], ['334', true], ['335', true], ['336', true], ['337', true], ['338', true], ['339', true], ['340', true], ['341', true], ['342', true], ['343', true], ['344', true], ['345', true], ['346', true], ['347', true], ['348', true], ['349', true], ['350', true], ['351', true], ['352', true], ['353', true], ['354', false], ['x', false]])(
+  it.each([['233', false], ['234', true], ['295', true], ['296', true], ['297', true], ['298', true], ['299', true], ['300', true], ['301', true], ['302', true], ['303', true], ['304', true], ['305', true], ['306', true], ['307', true], ['308', true], ['309', true], ['310', true], ['311', true], ['312', true], ['313', true], ['314', true], ['315', true], ['316', true], ['317', true], ['318', true], ['319', true], ['320', true], ['321', true], ['322', true], ['323', true], ['324', true], ['325', true], ['326', true], ['327', true], ['328', true], ['329', true], ['330', true], ['331', true], ['332', true], ['333', true], ['334', true], ['335', true], ['336', true], ['337', true], ['338', true], ['339', true], ['340', true], ['341', true], ['342', true], ['343', true], ['344', true], ['345', true], ['346', true], ['347', true], ['348', true], ['349', true], ['350', true], ['351', true], ['352', true], ['353', true], ['354', true], ['355', true], ['356', true], ['357', false], ['x', false]])(
     'admits source version %s: %s', (version, accepted) => {
       const start = runner.indexOf('[[ "$source_version" =~')
       const end = runner.indexOf('pnpm --dir "$root"', start)
@@ -60,7 +60,7 @@ describe('RepoLight offline replay source boundary', () => {
     }
   }, 60_000)
 
-  it.each([333, 334, 335, 336, 337, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353].flatMap(version => ['tampered', 'renamed', ...(version < 336 ? ['missing'] : [])].map(defect => ({ version, defect }))))(
+  it.each([333, 334, 335, 336, 337, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356].flatMap(version => ['tampered', 'renamed', ...(version < 336 ? ['missing'] : [])].map(defect => ({ version, defect }))))(
     'rejects $defect migration $version before any clone', ({ version, defect }) => {
       const inventory = loadAssignmentListReviewedMigrations(process.cwd())
       const fixture = createHistorical332PreflightRepository(process.cwd(), inventory)
@@ -82,14 +82,14 @@ describe('RepoLight offline replay source boundary', () => {
     }, 60_000,
   )
 
-  it('rejects an unknown contiguous 354 successor before any clone', () => {
+  it('rejects an unknown contiguous 357 successor before any clone', () => {
     const inventory = loadAssignmentListReviewedMigrations(process.cwd())
     const fixture = createHistorical332PreflightRepository(process.cwd(), inventory)
     try {
       for (const migration of inventory.slice(332)) {
         copyFileSync(join(process.cwd(), 'supabase/migrations', migration.name), join(fixture.repository, 'supabase/migrations', migration.name))
       }
-      writeFileSync(join(fixture.repository, 'supabase/migrations/354_unknown.sql'), 'select 1;\n')
+      writeFileSync(join(fixture.repository, 'supabase/migrations/357_unknown.sql'), 'select 1;\n')
       const command = runner.match(/^pnpm --dir "\$root" exec tsx -e "([^"\n]+)"$/m)?.[1]
       expect(command).toBeDefined()
       const result = spawnSync(join(process.cwd(), 'node_modules/.bin/tsx'), ['-e', command!], {

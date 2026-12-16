@@ -87,10 +87,16 @@ yield a ready suggestion. Code spacing may vary when token boundaries and
 Python block nesting agree.
 
 **Provisional** code suggestions require Java or Python evidence in the
-coding prompt or sample solution and at least one clear read. A single
+coding prompt or sample solution. A single
 uncertain read may match the clear one. The reads may also differ by one
 consistently repeated variable name. Two clear Java reads may differ by
-a semicolon after a simple final return.
+a semicolon after a simple final return. With two uncertain reads, require
+multi-line code containing a return and additional control flow, assignment
+or declaration. Require matching token sequences and indentation levels,
+allowing the same consistent variable difference and optional trailing
+Python header colons for comparison only. Keep each literal read for grading.
+A qualifying adjusted crop or digit membership substitution also requires
+teacher confirmation even when both readings are clear.
 For non-code questions with no detected programming language, two clear
 readings of simple prose may vary by a word in six or more words, with
 checks for numbers, symbols and common negations. These heuristics select
@@ -99,10 +105,14 @@ candidates for review. They cannot establish equivalent meaning.
 Both readings must pass privacy and length checks. Keep the first literal
 transcription and its feedback only with matching positive marks. The review
 reason keeps a provisional answer out of individual and bulk approval until
-the teacher confirms it. Different operators, two uncertain reads or disputed
+the teacher confirms it. Different operators, unsupported uncertain reads or disputed
 marks still require manual grading. Both reads can share a transcription error.
 
-On a paper-writing-v4 cache miss, check the same fingerprint under v3 before
+On a paper-writing-v5 miss, check the student and whole-roster v4 keys,
+then the compatible whole-roster v3 key. Keep v4 blank holds and positive
+drafts. Only explicit reads can retry v4 unclear or differing code and
+Python digit-task transcription privacy holds. A saved v5 result stops retries.
+For v3 compatibility, check the same whole-roster fingerprint before
 calling providers. This upgrade explicitly preserves compatible positive
 suggestions, including any confirmation requirement. Validate and reauthorize
 before copying a draft. A busy v3 claim blocks duplicate work. A v3 miss
@@ -120,7 +130,11 @@ The reader also checks line alignment across the page and holds detected ink at
 the crop boundary for manual inspection of the full scan. A dark side
 endpoint requires evidence of a thin printed rule across the page, local
 continuity and a clean margin. The crop never expands to include marginal
-writing. At 144 dpi or higher, a mark just inside the top, bottom or left
+writing. At 144 dpi or higher, a small light fleck straddling the top cut
+can move that cut inward by at most 1.5 points when white strips separate
+the fleck from all other content above and below. All four margins still
+need to pass. The adjusted result requires a teacher check against the full
+page. At 144 dpi or higher, a mark just inside the top, bottom or left
 guard can pass if the actual cut and nearby exterior strip are clean. The
 right guard has no interior padding. Uneven side guides need a continuous
 endpoint, strong full-width evidence and a registered interior baseline at
@@ -142,7 +156,13 @@ Java Math.max rubric example as the standard maximum function and construct
 the ASCII digit alphabet in a Python membership sample. These substitutions
 apply only to the grading copy. They have their own cache version and leave
 the issued snapshot intact. The full privacy check still runs on that copy
-and on each original transcription. No roster token or number is exempt.
+and on each original transcription. For Python digit questions only, when
+both reads show the same quoted ASCII digit sequence (zero through nine
+or one through nine) in a loop variable membership check, construct that
+sequence from its exact range for the grading copy. Preserve a missing zero.
+Keep the original local. Reject other identifiers, changed names, shadowed
+built-ins, ambiguous contexts or disagreement and check the entire derived
+copy again. Never send the raw digit run to the text grader.
 The usual text grading provider and fallback rules apply. An altered response,
 ambiguous read, possible blank, mark disagreement or potential zero needs review.
 Teachers can inspect the crop, correct the transcript, enter marks and comments,
@@ -154,10 +174,24 @@ grade write. These drafts do not initialize an online grading review snapshot.
 Private drafts contain the proposed transcription, mark, feedback, review reason
 and available model metadata. They have no additional scan bytes and cascade on
 batch deletion. Cache identity includes the actor, test, issued form and booklet,
-student, scan and review version, selected pages, roster, question snapshot,
+matched student ID and name, scan and review version, selected pages, question snapshot,
 crop bytes, language and grader version. Bump the version when changing reader
 or grading semantics. A matching claim suppresses concurrent work, expires
 after six minutes on worker loss, and releases on transient failure. Retry can
 incur new provider costs after failure or a changed review. Teacher edits remain
 in the dialog until approval. Removing the flag restores manual intake without
 changing imported marks or Return access.
+
+An unrelated enrollment change must not hide new drafts. Still check the full
+live roster when matching and reauthorizing, and apply all current privacy
+checks before sending work to a provider. For older whole-class fingerprints,
+try the live roster first. On a miss, try undoing up to three recent removals
+since the scan, newest first, using the same classroom's retained IDs and profile names
+only to recompute hashes. Each candidate needs an exact match. Changes to names,
+duplicate-name labels, additions or purging the retained removal can still
+make old drafts unavailable.
+Historical candidates cannot assign students or override a current hold.
+An explicit read takes temporary leases on legacy misses to avoid duplicate
+provider work and never saves a suggestion to a historical key. Opening a booklet never claims work, copies a result or calls a
+provider. An explicit read can copy a verified result to the student-specific
+key after reauthorization.

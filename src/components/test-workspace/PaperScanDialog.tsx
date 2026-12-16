@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, ConfirmDialog, ContentDialog, FormField, Input, Select } from '@/ui'
 import { PAPER_SCAN_MAX_BYTES, canUndoScanDecision, mayLocateUnassignedPage, type ScanDecision, type ScanReview } from '@/lib/paper-scan'
-import { PaperBookletReview, type BookletReviewHandle } from './PaperBookletReview'
+import { PaperWritingDisclosure, PaperBookletReview, type BookletReviewHandle } from './PaperBookletReview'
 
 type Form = { code: string; copies: number; pageCount: number }
 type RosterStudent = { id: string; name: string; label?: string }
 type Batch = { id: string; createdAt: string; pageCount: number }
 type Index = { forms: Form[]; roster: RosterStudent[]; batches: Batch[]; handwritingEnabled?: boolean }
-type Props = { testId: string; title: string; onClose: () => void; onImported?: (studentId: string) => void; onBatchImported?: () => void }
+type Props = { overlaps?: string[]; testId: string; title: string; onClose: () => void; onImported?: (studentId: string) => void; onBatchImported?: () => void }
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init)
@@ -18,7 +18,7 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-export function PaperScanDialog({ testId, title, onClose, onImported, onBatchImported }: Props) {
+export function PaperScanDialog({ overlaps = [], testId, title, onClose, onImported, onBatchImported }: Props) {
   const base = `/api/teacher/tests/${encodeURIComponent(testId)}/paper/scans`
   // Once a teacher starts a batch, even an individual approval must
   // leave other students' unsaved corrections mounted.
@@ -177,7 +177,7 @@ export function PaperScanDialog({ testId, title, onClose, onImported, onBatchImp
           <ul className="mt-2 space-y-1">
             {index.batches.map(batch => <li key={batch.id}>
               <Button variant="ghost" disabled={busy} onClick={() => void openBatch(batch.id)}>
-                {new Date(batch.createdAt).toLocaleString()} · {batch.pageCount} pages
+                {overlaps.some(key => key.startsWith(batch.id + ':')) && 'Check overlapping copies · '}{new Date(batch.createdAt).toLocaleString()} · {batch.pageCount} pages
               </Button>
             </li>)}
           </ul>
@@ -202,7 +202,7 @@ export function PaperScanDialog({ testId, title, onClose, onImported, onBatchImp
             No booklet codes were read. Check that you scanned the answer sheets. Try a colour or grayscale PDF with one complete answer page per side.
           </p>}
         {(index.handwritingEnabled ?? (review as ScanReview & { handwritingEnabled?: boolean }).handwritingEnabled) && readyBooklets.length > 0 && <div className="space-y-2">
-          <p className="text-sm text-text-muted">Only written answer crops are sent to AI for reading. Anything written there, including names, will be visible to OpenAI. Pika sends filtered text and grading materials to the configured AI grader (OpenAI or DeepSeek). You approve the marks.</p>
+          <PaperWritingDisclosure />
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={busy || bookletBusy} onClick={() => void readAllWriting()}>Read and grade writing</Button>
             <Button disabled={busy || bookletBusy || cleanCount === 0} onClick={() => void importClean()}>Approve and import ready booklets ({cleanCount})</Button>
@@ -213,6 +213,7 @@ export function PaperScanDialog({ testId, title, onClose, onImported, onBatchImp
           const pageSelection = booklet.pages.map(page => page.selected ?? 'missing').join(',')
           const studentName = studentOptions.find(student => student.value === booklet.studentId)?.label || 'Student'
           return <PaperBookletReview ref={handle => { bookletRefs.current[keyFor(booklet.form, booklet.booklet)] = handle }} onReadinessChange={onReadinessChange} key={`${review.id}:${booklet.form}:${booklet.booklet}:${booklet.studentId}:${pageSelection}`} base={base} batchId={review.id}
+            overlapping={overlaps.includes([review.id, booklet.form, booklet.booklet].join(':'))}
             version={review.version} booklet={booklet} studentName={studentName} studentOptions={studentOptions}
             resolving={busy} onChangeStudent={studentId => decide({ kind: 'student', form: booklet.form, booklet: booklet.booklet, studentId })}
             onImported={importedBooklet} />
@@ -314,7 +315,7 @@ export function PaperScanDialog({ testId, title, onClose, onImported, onBatchImp
             })}
           </ul>
         </details>}
-        {review.booklets.every(booklet => booklet.ready) && review.unassigned.length === 0 && <p className="text-sm">No pages need review.</p>}
+        {review.booklets.every(booklet => booklet.ready && !overlaps.includes([review.id, booklet.form, booklet.booklet].join(':'))) && review.unassigned.length === 0 && <p className="text-sm">No pages need review.</p>}
       </>}
     </div>
   </ContentDialog>

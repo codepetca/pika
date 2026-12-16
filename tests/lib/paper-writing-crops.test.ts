@@ -100,3 +100,50 @@ describe('handwriting crop boundary', () => {
     expect(writingRegions.safeParse([region, region]).success).toBe(false)
   })
 })
+
+describe('isolated dust at the upper cut', () => {
+  const width = 1224, height = 1584
+  const scaled = Object.fromEntries(Object.entries(corners).map(([key, p]) =>
+    [key, { x: p.x * 2, y: p.y * 2 }])) as typeof corners
+  function fixture() {
+    const data = new Uint8Array(width * height).fill(255)
+    for (let y = 392; y < 808; y += 52) data.fill(166, y * width + 90, y * width + 1134)
+    for (let y = 337; y <= 342; y++) data.fill(y < 340 ? 145 : 98, y * width + 160, y * width + 163)
+    data[345 * width + 190] = 25
+    return { ...observation, pixels: { data, width, height }, corners: scaled }
+  }
+  it('finds a white gap inside the issued region and preserves the first written stroke', async () => {
+    const scan = fixture()
+    const png = await cropPaperWriting(scan, region)
+    const { data, info } = await scanImageProcessor()(png).greyscale().raw().toBuffer({resolveWithObject:true})
+    expect(info.height).toBe(465)
+    expect(data[2 * info.width + 100]).toBe(25)
+    expect(data.includes(98)).toBe(false)
+  })
+  it('allows one isolated diagonal fleck at fractional scale but holds a second separate spot', async () => {
+    const width = 1275, height = 1650, scale = width / 612
+    const data = new Uint8Array(width * height).fill(255)
+    const scan = { ...observation, pixels: { data, width, height }, corners: Object.fromEntries(
+      Object.entries(corners).map(([key, p]) => [key, { x: p.x * scale, y: p.y * scale }])
+    ) as typeof corners }
+    for (let y = 196; y < 404; y += 26) {
+      const start = Math.round(y * scale) * width
+      data.fill(166, start + 94, start + 1181)
+    }
+    const top = Math.round(170 * scale)
+    for (let i = -2; i <= 2; i++) data[(top + i) * width + 200 + i] = 100
+    await expect(cropPaperWriting(scan, region)).resolves.toBeDefined()
+    data[(top - 2) * width + 198] = 255
+    data[(top - 2) * width + 202] = 120
+    await expect(cropPaperWriting(scan, region)).rejects.toMatchObject({ statusCode: 422 })
+    data[(top - 2) * width + 202] = 255
+    data[top * width + 202] = 140
+    await expect(cropPaperWriting(scan, region)).rejects.toMatchObject({ statusCode: 422 })
+  })
+  it.each([[160,343,165], [160,344,165], [160,336,155], [166,340,100], [160,340,25], [89,340,145], [90,480,44], [170,808,25]])(
+    'still holds connected, dark, multiple, corner and unrelated edge strokes at %i,%i', async (x,y,tone) => {
+      const scan = fixture()
+      scan.pixels.data[y * width + x] = tone
+      await expect(cropPaperWriting(scan, region)).rejects.toMatchObject({ statusCode: 422 })
+    })
+})
