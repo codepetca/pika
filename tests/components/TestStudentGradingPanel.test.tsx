@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-vi.mock('@/lib/paper-scan-metadata', () => ({ loadPaperScanMetadata: vi.fn().mockResolvedValue(null) }))
+vi.mock('@/lib/paper-scan-metadata', () => ({ confirmOnlineOnly: vi.fn().mockResolvedValue(false), loadPaperScanMetadata: vi.fn().mockResolvedValue(null) }))
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TestStudentGradingPanel } from '@/components/TestStudentGradingPanel'
-import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
+import { confirmOnlineOnly, loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
 import { TEACHER_TEST_GRADING_ROW_UPDATED_EVENT } from '@/lib/events'
 import { Profiler, StrictMode } from 'react'
 import { createTestResultsReader } from '@/lib/test-results-reader'
@@ -182,12 +182,24 @@ describe('TestStudentGradingPanel save-all grading', () => {
   })
 
   it('keeps online-only questions available if scan metadata fails', async () => {
+    vi.mocked(confirmOnlineOnly).mockResolvedValueOnce(true)
     vi.mocked(loadPaperScanMetadata).mockRejectedValueOnce(new Error('offline'))
     vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(makeResultsPayload(3, null)))
-    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" hasPaper={false} />)
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
     expect(await screen.findByText('Explain osmosis.')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Retry question lookup' })).toBeNull()
     expect(screen.getByRole('spinbutton')).toBeEnabled()
+  })
+
+  it('keeps printed prompts after the PDF is removed without showing a scan link', async () => {
+    vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce({ retired: true,
+      questions: [{ question_id: 'q-open-1', question_text: 'Retained prompt', options: [] }] })
+    vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(makeResultsPayload(3, null)))
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+    expect(await screen.findByText('Retained prompt')).toBeVisible()
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'View scanned answer sheets' })).toBeNull()
+    expect(screen.getByRole('spinbutton')).toHaveValue(3)
   })
 
   it('withholds live wording during lookup and retries failed and mismatched printed prompts without losing edits', async () => {

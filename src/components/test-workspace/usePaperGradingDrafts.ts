@@ -7,12 +7,11 @@ import type { PaperEdits } from './PaperBookletReview'
 type Draft = DraftIndex['drafts'][number]
 
 export function usePaperGradingDrafts(testId: string | null, students: TeacherTestGradingStudentRow[], refresh: number) {
-  const [availability, setAvailability] = useState<{ id: string; available: boolean } | null>(null)
+  const [paperTest, setPaperTest] = useState<string | null>(null)
   const [index, setIndex] = useState<{ key: string; data?: DraftIndex } | null>(null)
   const [retry, setRetry] = useState(0)
-  const onPaperAvailable = useCallback((id: string, available: boolean) => setAvailability({ id, available }), [])
-  const hasPaper = availability?.id === testId ? availability.available : undefined
-  const key = testId && hasPaper ? testId + ':' + refresh + ':' + retry : null
+  const onPaperAvailable = useCallback((id: string, available: boolean) => setPaperTest(available ? id : null), [])
+  const key = testId && paperTest === testId ? testId + ':' + refresh + ':' + retry : null
   // Retain only explicit edits while switching students in this Test. Never persist
   // scan images, or apply an edit to a different match, page selection or copy.
   const session = useMemo(() => ({ testId, localEdits: new Map<string, PaperEdits>() }), [testId])
@@ -66,5 +65,5 @@ export function usePaperGradingDrafts(testId: string | null, students: TeacherTe
     for (const edits of localEdits.values()) edits.clear()
     setRetry(n => n + 1)
   }
-  return { drafts, hasPaper, onPaperAvailable, needsReview, hasEdits, discardEdits, overlaps: current?.data?.overlaps, failed: !!current && !current.data, reload: () => setRetry(n => n + 1) }
+  return { drafts, onPaperAvailable, needsReview, hasEdits, discardEdits, overlaps: current?.data?.overlaps, failed: !!current && !current.data, reload: () => setRetry(n => n + 1) }
 }

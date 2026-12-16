@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
+import { confirmOnlineOnly, loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
 
 afterEach(() => vi.unstubAllGlobals())
 describe('paper scan metadata', () => {
@@ -13,6 +13,15 @@ describe('paper scan metadata', () => {
     await expect(loadPaperScanMetadata('/metadata', true)).resolves.toBeNull()
     await expect(loadPaperScanMetadata('/metadata', true)).rejects.toThrow()
     await expect(loadPaperScanMetadata('/metadata', true)).rejects.toThrow()
+  })
+  it('requires fresh confirmation before falling back to online-only wording', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ has_paper: false }))
+      .mockResolvedValueOnce(Response.json({ has_paper: true })).mockResolvedValueOnce(new Response(null, { status: 503 }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(confirmOnlineOnly('test')).resolves.toBe(true)
+    await expect(confirmOnlineOnly('test')).resolves.toBe(false)
+    await expect(confirmOnlineOnly('test')).resolves.toBe(false)
+    expect(fetch).toHaveBeenCalledWith('/api/teacher/tests/test/paper/review', { cache: 'no-store' })
   })
   it('leaves ordinary results usable if the scan is unavailable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))

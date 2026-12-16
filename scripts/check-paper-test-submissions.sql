@@ -174,6 +174,18 @@ begin
      -- Older migration replay targets predate read-only draft grading.
      if pg_get_functiondef('public.paper_writing_review_v1(uuid,text,uuid,uuid,text,integer,uuid,uuid,integer,text,jsonb)'::regprocedure)
          like '%choice_keys%' then
+       assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',jsonb_build_object('studentId',learner))
+         = '{"paper":false}'::jsonb;
+       begin
+         perform public.paper_scan_intake_v1(peer_id,'existing',tid,'teacher_labels',jsonb_build_object('studentId',learner));
+         raise exception 'Unrelated teacher resolved the submission source';
+       exception when sqlstate 'PT403' then null; end;
+       begin
+         update public.tests set blueprint_archived_at=clock_timestamp() where id=tid;
+         assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',jsonb_build_object('studentId',learner))
+           = '{"paper":false}'::jsonb;
+         raise exception using errcode='PT000',message='restore active Test';
+       exception when sqlstate 'PT000' then null; end;
        select last_value into writer_revision from public.managed_storage_writer_revision_seq;
        assert public.paper_scan_intake_v1(owner_id,'existing',tid,'grading_index')->'batches'->0->>'id'=batch::text;
        assert public.paper_scan_intake_v1(owner_id,'existing',tid,'grading_context')->'batches'->0->>'id'=batch::text;
@@ -277,7 +289,12 @@ begin
  attempt:=(result->>'attemptId')::uuid;
  if writer_revision is not null then
    assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
-     jsonb_build_object('studentId',learner,'attemptId',attempt))->0->>'question_text'='Choose an answer';
+     jsonb_build_object('studentId',learner,'attemptId',attempt))->'questions'->0->>'question_text'='Choose an answer';
+   begin
+     update public.tests set blueprint_archived_at=clock_timestamp() where id=tid;
+     perform public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',jsonb_build_object('studentId',learner));
+     raise exception 'Archived paper labels leaked';
+   exception when sqlstate 'PT403' then null; end;
    begin
      perform public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
        jsonb_build_object('studentId',learner,'attemptId',gen_random_uuid()));
@@ -458,6 +475,12 @@ begin
  assert public.paper_test_submission_scan_v1(tid,other_learner,other_learner,'existing','student')->'pageOrdinals'='[2,4]'::jsonb;
  result:=public.paper_scan_intake_v1(owner_id,'existing',tid,'delete',jsonb_build_object('batchId',batch,'retireImported',true));
  assert result->>'deleted'='true' and not exists(select 1 from private.paper_scan_batches where id=batch);
+ if writer_revision is not null then
+   assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
+     jsonb_build_object('studentId',learner))->'questions'->0->>'question_text'='Choose an answer';
+   assert public.paper_scan_intake_v1(owner_id,'existing',tid,'teacher_labels',
+     jsonb_build_object('studentId',learner))->>'page_count'='0';
+ end if;
  assert (select count(*) from private.test_paper_submissions where test_id=tid and batch_id is null and page_ordinals is null)=2;
  if review_policy then
    assert public.paper_test_review_v1(learner,tid,'existing','student')='{"mode":"review"}'::jsonb;

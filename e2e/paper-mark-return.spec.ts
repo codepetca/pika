@@ -609,6 +609,13 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       await expect(writer.getByText(writerAnswer, { exact: true })).toHaveCount(0)
       expect((await writerContext.request.get(pageUrl, { headers: viewerHeaders, timeout: requestTimeout })).ok()).toBe(false)
       expect((await writerContext.request.get(batchUrl, { timeout: requestTimeout })).status()).toBe(403)
+      // Removing only this synthetic PDF keeps the issued wording and grade.
+      await json(api, 'DELETE', batchUrl.replace(/\/file$/, '?retireImported=true'))
+      await teacher.goto(`${grading}&testStudentId=${studentId}`)
+      await expect(editor.getByText('Choose the correct value.', { exact: true })).toBeVisible()
+      await expect(editor.getByLabel('Q46 score', { exact: true })).toHaveValue('4')
+      await expect(editor.getByRole('button', { name: 'View scanned answer sheets' })).toHaveCount(0)
+      expect((await api.get(`${path}/students/${studentId}/paper?page=1`)).status()).toBe(404)
     } finally {
       await Promise.all([teacherContext.close(), writerContext.close(), otherContext.close()])
     }

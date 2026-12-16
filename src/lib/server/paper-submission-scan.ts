@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { getTodayInToronto } from '@/lib/timezone'
 import { isDeepStrictEqual } from 'node:util'
 import { NextResponse } from 'next/server'
-import type { z } from 'zod'
+import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
 import { requireRole } from '@/lib/auth'
 import { authorizeSharedTestDetailReadActor } from '@/lib/server/contextual-test-detail-read'
@@ -53,22 +53,28 @@ export async function servePaperSubmissionScan(input: {
     return parsed.data
   }
 
+  if (query.metadata && audience === 'teacher' && input.viewer) {
+    const { data, error } = await db.rpc('paper_scan_intake_v1', {
+      p_actor_id: actorId, p_actor_mode: actorMode, p_test_id: testId, p_operation: 'teacher_labels', p_input: { studentId },
+    })
+    if (error?.code === 'PT403') throw new ApiError(403, 'Scan unavailable')
+    if (error?.code === 'PT409') throw new ApiError(409, 'Reload this scan.')
+    const result = z.discriminatedUnion('paper', [
+      z.object({ paper: z.literal(false) }).strict(),
+      z.object({ paper: z.literal(true), page_count: z.number().int().min(0).max(600), questions: printedQuestions }).strict(),
+    ]).safeParse(data)
+    if (error || !result.success) throw new ApiError(503, 'Printed questions unavailable.')
+    if (!result.data.paper) return NextResponse.json({ paper_scan: null })
+    const { page_count, questions } = result.data
+    if (!page_count) return NextResponse.json({ paper_scan: null, printed_questions: questions })
+    const url = `/api/teacher/tests/${testId}/students/${studentId}/paper`
+    return NextResponse.json({ paper_scan: { url, page_count, questions } })
+  }
   const original = await binding()
   if (query.metadata) {
     const url = audience === 'teacher'
       ? `/api/teacher/tests/${testId}/students/${studentId}/paper`
       : `/api/student/tests/${testId}/paper?studentId=${studentId}`
-    if (original && audience === 'teacher' && input.viewer) {
-      const { data, error } = await db.rpc('paper_scan_intake_v1', {
-        p_actor_id: actorId, p_actor_mode: actorMode, p_test_id: testId, p_operation: 'teacher_labels',
-        p_input: { studentId, attemptId: original.attemptId },
-      })
-      if (error?.code === 'PT403') throw new ApiError(403, 'Scan unavailable')
-      if (error?.code === 'PT409') throw new ApiError(409, 'Reload this scan.')
-      const labels = printedQuestions.safeParse(data)
-      if (error || !labels.success) throw new ApiError(503, 'Printed questions unavailable.')
-      return NextResponse.json({ paper_scan: { url, page_count: original.pageOrdinals.length, questions: labels.data } })
-    }
     return NextResponse.json({ paper_scan: original ? { url, page_count: original.pageOrdinals.length } : null })
   }
   if (!original || (query.page && query.page > original.pageOrdinals.length)) {

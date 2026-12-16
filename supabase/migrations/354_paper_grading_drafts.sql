@@ -88,7 +88,7 @@ create or replace function public.paper_scan_intake_v1(p_actor_id uuid,p_actor_m
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  t public.tests; c public.classrooms; b private.paper_scan_batches;
- binding jsonb; questions jsonb; receipt jsonb;
+ binding jsonb; questions jsonb; receipt jsonb; paper_attempt uuid;
 begin
  -- The existing importer locks the Test FOR NO KEY UPDATE through commit.
  -- Scan writes take FOR SHARE on the same Test. While still holding the lock,
@@ -104,27 +104,14 @@ begin
  end if;
  -- Explicit grading reads must not advance the managed storage writer
  -- revision or take the intake writer locks. Legacy operations fall through.
- if p_operation='teacher_labels' then
-   binding:=public.paper_test_submission_scan_v1(p_test_id,(p_input->>'studentId')::uuid,p_actor_id,p_actor_mode,'teacher');
-   if binding is null or binding->>'attemptId' is distinct from p_input->>'attemptId' then
-     raise exception using errcode='PT409',message='paper_review_stale';
-   end if;
-  select jsonb_agg(jsonb_build_object('question_id',f.question_rows->>(q.value->>'id'),
-      'question_text',q.value->'text','options',q.value->'options') order by q.n)
-    into questions from private.test_paper_submissions s
-    join private.paper_test_forms f on f.test_id=s.test_id and f.form_code=s.form_code
-    cross join lateral jsonb_array_elements(f.source->'questions') with ordinality q(value,n)
-    where s.student_id=(p_input->>'studentId')::uuid and s.test_id=p_test_id and s.attempt_id=(p_input->>'attemptId')::uuid;
-  if questions is null then raise exception using errcode='PT409',message='paper_review_stale'; end if;
-  return questions;
- end if;
- if p_operation in ('grading_index','grading_context','grading_batch') then
+ if p_operation in ('grading_index','grading_context','grading_batch','teacher_labels') then
    if p_actor_id is null or p_actor_mode is null or p_actor_mode not in ('existing','shared') or p_test_id is null then
      raise exception using errcode='PT400',message='Invalid scan request';
    end if;
    select x.* into t from public.tests x where x.id=p_test_id for share;
    select x.* into c from public.classrooms x where x.id=t.classroom_id for share;
-   if t.id is null or c.teacher_id is distinct from p_actor_id or c.archived_at is not null or t.blueprint_archived_at is not null then
+   if t.id is null or c.teacher_id is distinct from p_actor_id or c.archived_at is not null or
+      (t.blueprint_archived_at is not null and p_operation<>'teacher_labels') then
      raise exception using errcode='PT403',message='Test unavailable'; end if;
    perform 1 from public.users where id=p_actor_id and (p_actor_mode='shared' or role='teacher') for share;
    if not found then raise exception using errcode='PT403',message='Test unavailable'; end if;
@@ -133,6 +120,33 @@ begin
      or coalesce(public.is_classroom_archive_maintenance_mode('restore'),false)
      or coalesce(public.is_classroom_archive_maintenance_mode('compaction'),false) then
      raise exception using errcode='PT409',message='Classroom maintenance in progress'; end if;
+   if p_operation='teacher_labels' then
+     -- Use the current attempt's durable receipt, independently of PDF retention.
+     -- Only confirm the absence of a receipt for a retired Blueprint Test.
+     if not exists(select 1 from public.classroom_enrollments where classroom_id=c.id
+       and student_id=(p_input->>'studentId')::uuid) then
+       raise exception using errcode='PT403',message='Test unavailable'; end if;
+     select s.attempt_id into paper_attempt from private.test_paper_submissions s
+       join public.test_attempts a on a.id=s.attempt_id and a.test_id=s.test_id and a.student_id=s.student_id
+       where s.student_id=(p_input->>'studentId')::uuid and s.test_id=t.id;
+     if p_input ? 'attemptId' and paper_attempt is distinct from (p_input->>'attemptId')::uuid then
+       raise exception using errcode='PT409',message='paper_review_stale'; end if;
+     if paper_attempt is null then return jsonb_build_object('paper',false); end if;
+     if t.blueprint_archived_at is not null then
+       raise exception using errcode='PT403',message='Test unavailable'; end if;
+     binding:=public.paper_test_submission_scan_v1(t.id,(p_input->>'studentId')::uuid,p_actor_id,p_actor_mode,'teacher');
+     if binding is not null and binding->>'attemptId' is distinct from paper_attempt::text then
+       raise exception using errcode='PT409',message='paper_review_stale'; end if;
+     select jsonb_agg(jsonb_build_object('question_id',f.question_rows->>(q.value->>'id'),
+        'question_text',q.value->'text','options',q.value->'options') order by q.n)
+       into questions from private.test_paper_submissions s
+       join private.paper_test_forms f on f.test_id=s.test_id and f.form_code=s.form_code
+       cross join lateral jsonb_array_elements(f.source->'questions') with ordinality q(value,n)
+       where s.student_id=(p_input->>'studentId')::uuid and s.test_id=t.id and s.attempt_id=paper_attempt;
+     if questions is null then raise exception using errcode='PT409',message='paper_review_stale'; end if;
+     return jsonb_build_object('paper',true,'questions',questions,
+       'page_count',coalesce(jsonb_array_length(binding->'pageOrdinals'),0));
+   end if;
    if p_operation='grading_batch' then
      select * into b from private.paper_scan_batches where test_id=t.id and id=(p_input->>'batchId')::uuid;
      if not found then raise exception using errcode='PT404',message='Scan batch unavailable'; end if;

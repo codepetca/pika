@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GradingScanPage, MarkedScanViewer } from '@/components/MarkedScanViewer'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/ui'
-import { loadPaperScanMetadata, type PaperScanMetadata } from '@/lib/paper-scan-metadata'
+import { confirmOnlineOnly, loadPaperScanMetadata, type TeacherPaperMetadata } from '@/lib/paper-scan-metadata'
 import { QuestionMarkdown } from '@/components/QuestionMarkdown'
 import {
   MultipleChoiceOptionReview,
@@ -204,7 +204,6 @@ function normalizeTestResultsPayload(data: TestResultsResponsePayload): TestResu
 interface Props {
   testId: string
   selectedStudentId: string | null
-  hasPaper?: boolean
   apiBasePath?: string
   refreshToken?: number
   resultsReader?: TestResultsReader
@@ -270,7 +269,6 @@ function buildGradeDrafts(payload: TestResultsPayload): Record<string, GradeDraf
 export function TestStudentGradingPanel({
   testId,
   selectedStudentId,
-  hasPaper,
   apiBasePath = '/api/teacher/tests',
   refreshToken = 0,
   resultsReader,
@@ -284,10 +282,11 @@ export function TestStudentGradingPanel({
     ? `${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1` : null
   const [scanRetry, setScanRetry] = useState(0)
   const scanRequest = scanKey && JSON.stringify([scanKey, refreshToken, scanRetry])
-  const [loadedScan, setLoadedScan] = useState<{ key: string; scan: PaperScanMetadata | null; failed: boolean } | null>(null)
+  const [loadedScan, setLoadedScan] = useState<{ key: string; scan: TeacherPaperMetadata | null; failed: boolean } | null>(null)
   // The first render after a student switch must not use the previous scan.
   const lookup = loadedScan?.key === scanRequest ? loadedScan : null
-  const paperScan = lookup?.scan ?? null
+  const metadata = lookup?.scan ?? null
+  const paperScan = metadata && !('retired' in metadata) ? metadata : null
   const [showPaper, setShowPaper] = useState(false)
   const [paperPage, setPaperPage] = useState(1)
 
@@ -299,9 +298,13 @@ export function TestStudentGradingPanel({
     let active = true
     void loadPaperScanMetadata(scanKey, true)
       .then(scan => { if (active) setLoadedScan({ key: scanRequest, scan, failed: false }) })
-      .catch(() => { if (active) setLoadedScan({ key: scanRequest, scan: null, failed: true }) })
+      .catch(async () => {
+        if (!active) return
+        const onlineOnly = await confirmOnlineOnly(testId)
+        if (active) setLoadedScan({ key: scanRequest, scan: null, failed: !onlineOnly })
+      })
     return () => { active = false }
-  }, [scanKey, scanRequest])
+  }, [scanKey, scanRequest, testId])
 
   const [gradeDrafts, setGradeDrafts] = useState<Record<string, GradeDraft>>({})
   const [persistedDrafts, setPersistedDrafts] = useState<Record<string, GradeDraft>>({})
@@ -396,8 +399,8 @@ export function TestStudentGradingPanel({
   }, [loading, results, scope, selectedStudentId, viewScope])
 
   const scanResults = useMemo(() => {
-    if (!paperScan || !selectedStudent || !results) return []
-    const labels = paperScan.questions
+    if (!metadata || !selectedStudent || !results) return []
+    const labels = metadata.questions
     if (!Array.isArray(labels) || labels.length !== results.questions.length ||
       results.questions.some((q, i) => labels[i]?.question_id !== q.id || !labels[i].question_text ||
         !Array.isArray(labels[i].options) || labels[i].options.length !== q.options.length)) return []
@@ -414,12 +417,10 @@ export function TestStudentGradingPanel({
           ? saved?.selected_option === question.correct_option : null,
       }
     })
-  }, [paperScan, results, selectedStudent])
+  }, [metadata, results, selectedStudent])
 
-  // A Test confirmed to have no issued forms or submissions can use its live
-  // prompts even if scan storage is unavailable. An actual binding wins.
-  const checkingQuestions = hasPaper !== false && !!scanRequest && !lookup
-  const unverifiedQuestions = (hasPaper !== false && lookup?.failed) || (!!paperScan && !scanResults.length)
+  const checkingQuestions = !!scanRequest && !lookup
+  const unverifiedQuestions = lookup?.failed || (!!metadata && !scanResults.length)
   const showWording = !checkingQuestions && !unverifiedQuestions
 
   const selectedGradableResponses = useMemo(() => {
