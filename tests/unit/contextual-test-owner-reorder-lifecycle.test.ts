@@ -101,24 +101,24 @@ describe('closed reorder lifecycle exact actual-source profiles', () => {
 })
 
 describe('closed reorder lifecycle source contracts', () => {
-  it('preserves the complete dormant billing and RepoLight setup checks at the reviewed 354 tail', async () => {
+  it('preserves the complete dormant billing and RepoLight setup checks at the reviewed 355 tail', async () => {
     const actual = await vi.importActual<typeof import('../../scripts/contextual-assignment-list-proof-platform')>('../../scripts/contextual-assignment-list-proof-platform')
     const inventory = actual.loadAssignmentListReviewedMigrations(process.cwd())
-    expect(inventory).toHaveLength(354)
-    for (const count of [333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354]) expect(() => validateTestOwnerReorderReviewedMigrations(inventory.slice(0, count))).not.toThrow()
+    expect(inventory).toHaveLength(355)
+    for (const count of [333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355]) expect(() => validateTestOwnerReorderReviewedMigrations(inventory.slice(0, count))).not.toThrow()
     const setup = testOwnerReorderUnionManifest(original, fixture, 'a'.repeat(40), process.cwd()).sql.setup
     for (const token of ['private.repolight_managed_connections', 'private.repolight_provision_outbox',
       'private.repolight_provision_control', 'not managed_provisioning_enabled', 'not plan_enforcement_enabled',
       'not legacy_plan_access_enabled', 'not billing_access_enabled', 'repolight_provision_billing_hint',
       'repolight_provision_plan_hint', 'repolight_provision_access_gate_hint', 'repolight_provision_billing_gate_hint']) expect(setup).toContain(token)
-    for (const index of [332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353]) {
+    for (const index of [332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354]) {
       const changed = inventory.map(migration => ({ ...migration }))
       changed[index].sql += '\n'
       changed[index].sha256 = testOwnerDigest(changed[index].sql)
       expect(() => validateTestOwnerReorderReviewedMigrations(changed)).toThrow()
       expect(() => testOwnerReorderTableCatalogFromCanonical(canonical, changed)).toThrow()
     }
-    const future = [...inventory, { name: '355_unknown.sql', sql: 'select 1;', sha256: testOwnerDigest('select 1;') }]
+    const future = [...inventory, { name: '356_unknown.sql', sql: 'select 1;', sha256: testOwnerDigest('select 1;') }]
     expect(() => validateTestOwnerReorderReviewedMigrations(future)).toThrow()
     expect(() => testOwnerReorderTableCatalogFromCanonical(canonical, future)).toThrow()
   })
@@ -567,7 +567,7 @@ describe('reorder snapshot/completion admission', () => {
     const current = historicalReviewed332(inventory)
     expect(inventory.length).toBeGreaterThan(332)
     expect(() => validateTestOwnerReorderReviewedMigrations(inventory)).not.toThrow()
-    expect(testOwnerReorderTableCatalogFromCanonical(canonical, inventory)).toEqual([...testOwnerReorderTableCatalogFromCanonical(canonical, current), 'private.paper_test_forms', 'private.paper_scan_batches', 'private.test_paper_submissions', 'private.paper_test_review_settings', 'private.paper_writing_drafts'].sort())
+    expect(testOwnerReorderTableCatalogFromCanonical(canonical, inventory)).toEqual([...testOwnerReorderTableCatalogFromCanonical(canonical, current), 'private.paper_test_forms', 'private.paper_scan_batches', 'private.test_paper_submissions', 'private.paper_test_review_settings', 'private.paper_writing_drafts', 'private.student_recovery_mutations'].sort())
     expect(() => validateTestOwnerReorderReviewedMigrations(current)).not.toThrow()
     expect(() => validateTestOwnerReorderReviewedMigrations(current.slice(0, 303))).not.toThrow()
     const fullCatalog = testOwnerReorderTableCatalogFromCanonical(canonical, current)

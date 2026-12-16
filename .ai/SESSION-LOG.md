@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-02 — Keep RepoLight feedback in Comments
-
-Individual and batch analyses append their summary to the selected student's private Comments draft. The teacher can edit and send it using the same controls as grading feedback. Repository shows analysis status and can recover a saved summary without reopening a report viewer. Batch append checks its captured revision, existing summary text and unsaved grading feedback. A selected repository stays bound to its own run across status refreshes. Reuse the teacher inspector and standard comment controls. Risk profile workspace-state.
-
 ## 2026-12-03 — Use medium reasoning with a longer assignment grading timeout
 
 Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. A synthetic comparison found medium effort faster, though a repeat on a complex example still exceeded 25 seconds. Assignment grading now uses medium OpenAI effort and allows up to 60 seconds per provider attempt, with a shared four-minute provider deadline inside each grading tick. Risk profiles async-grading and runtime-platform.
@@ -181,3 +177,7 @@ Traced teacher and student automatic reads on isolated Supabase after #1946. Eig
 ## 2026-12-16 Paper grading review
 
 PR #1945 keeps the previous student's scan out of the first render after switching and uses printed prompts in the saved editor. The rollback contract checks concurrent uploads and exact retries. The synthetic shuffled-booklet rehearsal passed after these fixes. The interrupted broad run needs a clean rerun on the synchronized head.
+
+## 2026-12-16 — Scoped classroom student recovery
+
+Branch `codex/student-recovery`. Migration 355 and the owner roster flow allow exact, retained removals for 30 Toronto calendar days, with immediate access revocation, fresh enrollment, automatic cleanup delay and atomic retirement of untouched jobs. Verified on disposable fixtures only. See [limits, verification and rollout](../docs/guidance/student-classroom-removal.md). No production migration or live recovery.

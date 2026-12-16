@@ -390,6 +390,12 @@ create temporary table automatic_scan_job_identity on commit drop as select id,o
 do $$
 declare job jsonb; batch_id uuid; i integer; token uuid:=gen_random_uuid();
 begin
+ -- Only advance the synthetic job after proving its recovery hold.
+ if public.claim_removed_student_cleanup_job(gen_random_uuid()) is not null then
+   raise exception 'Cleanup claimed before recovery expired';
+ end if;
+ update private.removed_student_cleanup_jobs set next_attempt_at=clock_timestamp()-interval '1 second'
+   where generation_id='ab370000-0000-4000-8000-000000000030' and status='queued' and attempt_count=0;
  job:=public.claim_removed_student_cleanup_job(token);
  assert job->>'attempt_count'='1';
  batch_id:=pg_temp.add_automatic_scan_hold(repeat('a',64));

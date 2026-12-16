@@ -1,28 +1,68 @@
-# Remove a student from a class
+# Removing and restoring students
 
-## Current policy — final removal (migration 165)
+## Owner recovery with migration 355
 
-The user superseded the reversible-removal policy below: removal carries no
-recovery guarantee. A removed student cannot be re-added to the same class until
-their old class data has been permanently purged. Add and CSV import now check
-before any write or overwrite preview; migration165 blocks concurrent writes and
-retires the old restoration RPC without reenrolling anyone. Historical and current
-account emails both remain blocked while the retained identity exists.
+Removal revokes class access immediately. The current owner of an active class
+can open **Roster → More actions → Removed students**, check the name and
+Toronto deadline, then confirm one recovery. This first release supports
+retained manual attendance only. A student with a
+native attendance participant or historical participant reference is excluded
+because later cleanup would require verified deletion receipts for each identity.
+Unnamed or duplicate display names disable the action. Refresh the
+roster before retrying if a response is lost. Adding, importing or joining
+still cannot reactivate a retained student.
 
-Removal still only revokes access and hides the roster entry. It does not erase
-academic records, files, attendance or Pal state immediately, start a purge, or
-schedule future erasure. The existing safety-net cron resumes only previously
-started permanent-deletion operations; it does not discover removed students.
-Cleanup of removed students remains future work, so there is currently no UI
-path to purge an already-removed student or lift their re-add block. A future
-purger must erase the scoped records/files/provider state safely before releasing
-the retained deny record. Accounts and other classes remain unaffected.
+The deadline is the removal time plus 30 calendar days in America/Toronto.
+The window ends at that instant. New automatic cleanup jobs wait until at
+least that time. The migration also defers untouched queued jobs still in
+the window, preserving later deadlines. It leaves existing leases, holds,
+quarantines, operations and expired removals alone. Explicit permanent
+deletion remains separate. Recovery depends on the retained state and is
+never guaranteed.
 
-Apply migration165 before deploying the matching application. Migration164 is
-immutable. The public database type shape is unchanged (the new guard is private
-and existing public signatures are retained). No real-target migration or cleanup
-is authorized by the implementation request. See the
-[final-removal UI brief](ui/changes/final-student-removal.md).
+### Recovery transaction
+
+1. Check the authenticated actor and current classroom owner. Both service-only
+   RPCs take the membership lock and check class lifecycle fences. Listing
+   returns only the roster and generation IDs, names and dates needed by the UI.
+2. Recheck the exact roster binding, current address, removed enrollment and
+   closed Pal generation at confirmation. Reject changed or ambiguous identity,
+   active enrollment, provider cleanup bindings, RepoLight subjects, operations,
+   attempted cleanup or native attendance evidence. An untouched queued
+   job, no job, or an unattempted eligibility quarantine can qualify. After
+   ownership transfer the current owner alone can act. An old job records its
+   original owner and is never executed during recovery.
+3. Clear the exact retained roster row under a transaction-only guard and insert
+   a fresh enrollment with the saved manual marks. Assign a fresh roster ID
+   and move the exact binding, preserving its creation time. Previously issued
+   removal requests cannot target that new ID. The old membership stays closed.
+   Retained coursework, entries, files and scores stay keyed to the same class and
+   account. External provider history and deleted content are outside recovery.
+4. Retire the exact untouched job in that transaction and scrub its subject
+   identifiers. A completed queue row with zero attempts here means the job
+   was retired by recovery. It provides no evidence of a purge. A repeated
+   request or an old confirmation after a second removal fails closed.
+
+### Rollout and verification
+
+Apply migration 355 first under the separate migration approval process.
+Verify service-only grants, the job hold and a synthetic restore before
+releasing the application. To withdraw the UI, roll back the application
+and keep the database safeguards and hold in place. Never replay a cleanup
+job against a new enrollment or reverse a successful restore with SQL.
+
+Run `bash scripts/check-automatic-removed-student-cleanup-database.sh` against
+a migrated local Pika stack. Its rollback fixtures cover native participant exclusion,
+retained marks and work, expiry across daylight saving, ownership, stale
+requests, identity changes and cleanup. Check the live-cleanup and scan-intake
+fixtures for post-window worker behavior. See the
+[recovery UI brief](ui/changes/student-recovery.md).
+
+## History through migration 165
+
+Migration 165 retired the original restore RPC and prevented ordinary
+re-addition while a retained identity exists. Those restrictions still apply.
+The following migration 164 notes are historical.
 
 ## Historical implementation and verification — migration 164
 
