@@ -515,4 +515,54 @@ describe('paper writing grader', () => {
     expect(await suggestPaperWriting({ ...input, question:countDigits })).toMatchObject({ score:null, responseText:'' })
     expect(request).toHaveBeenCalledTimes(2)
   })
+  const flat = 'n = 0\nfor c in word:\nif c in "123456789":\n    n = n + 1\n  return'
+  const loop = 'n = 0\nfor c in word:\n  if c.isdigit():\n    n += 1\nreturn n'
+  const shifted = loop.replaceAll('\n', '\n  ')
+  it('checks flat digit membership separately from indentation and keeps a bare return bare', async () => {
+    request.mockResolvedValueOnce(read(flat,'uncertain'))
+      .mockResolvedValueOnce(read(flat.replace('\nif', '\n  if').replace('  return','return').replaceAll('"', "'"),'uncertain'))
+      .mockResolvedValueOnce(grade(3)).mockResolvedValueOnce(grade(3))
+    const result = await suggestPaperWriting({ ...input, question: countDigits })
+    expect(result).toMatchObject({ responseText:flat, score:3, reason:expect.stringMatching(/return.*scan/i) })
+    for (const [,opts] of request.mock.calls.slice(2)) {
+      expect(opts.body).not.toContain('123456789')
+      expect(opts.body).toContain('range(1, 10)')
+      expect(opts.body).not.toContain('return n')
+    }
+  })
+  it.each(['clear','uncertain'] as const)('preserves both literal %s indentation variants and requires review', async status => {
+    request.mockResolvedValueOnce(read(shifted,status)).mockResolvedValueOnce(read(loop,status))
+      .mockResolvedValueOnce(grade(4)).mockResolvedValueOnce(grade(4))
+    expect(await suggestPaperWriting(input)).toMatchObject({responseText:shifted,score:4,reason:expect.stringMatching(/indentation.*scan/i)})
+    for (const [i,code] of [shifted,loop].entries()) {
+      expect(request.mock.calls[i+2][1].body).toContain(JSON.stringify(code).slice(1,-1))
+    }
+  })
+  it.each(['clear','uncertain'] as const)('keeps partial loop solutions provisional (%s)', async status => {
+    for (const text of [loop.replace('return n','return'), loop.split('\nreturn')[0]]) {
+      request.mockResolvedValueOnce(read(text,status)).mockResolvedValueOnce(read(text,status))
+        .mockResolvedValueOnce(grade(2)).mockResolvedValueOnce(grade(2))
+      expect(await suggestPaperWriting(input)).toMatchObject({responseText:text,score:2,reason:expect.stringMatching(/return.*scan/i)})
+    }
+  })
+  it.each([flat.replace('123456789','123456780'),flat.replace('if c','if staffId'),flat+'\nAda',flat+'\nnumber = 876543210'])(
+    'never relaxes unrelated identifier checks on flat code (%s)', async text => {
+      request.mockResolvedValueOnce(read(text)).mockResolvedValueOnce(read(text))
+      expect(await suggestPaperWriting({ ...input, question:countDigits })).toMatchObject({score:null,responseText:''})
+      expect(request).toHaveBeenCalledTimes(2)
+    })
+  it.each([shifted.replace('+=','-='), shifted.replace('return n','return'), shifted.replace('isdigit','isalpha'),
+    shifted.replace('1','2'), shifted.replace('if','if not'), shifted.replace('return n','return ?'), shifted.replace('n += 1','pass')])(
+    'rejects changes beyond indentation (%s)', async text => {
+      request.mockResolvedValueOnce(read(text,'uncertain')).mockResolvedValueOnce(read(loop,'uncertain'))
+      expect(await suggestPaperWriting(input)).toMatchObject({score:null})
+      expect(request).toHaveBeenCalledTimes(2)
+    })
+  it('holds disputed scores after an indentation difference', async () => {
+    request.mockResolvedValueOnce(read(loop,'uncertain')).mockResolvedValueOnce(read(shifted,'uncertain'))
+      .mockResolvedValueOnce(grade(3)).mockResolvedValueOnce(grade(4))
+    expect(await suggestPaperWriting(input)).toMatchObject({score:null,reason:expect.stringContaining('marks differ')})
+    expect(request).toHaveBeenCalledTimes(4)
+  })
+
 })
