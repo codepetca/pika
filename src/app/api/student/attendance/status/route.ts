@@ -21,7 +21,7 @@ function privateStudentHeaders(studentId: string) {
 }
 
 export const GET = withErrorHandler('GetStudentAttendanceStatus', async () => {
-  const admission = await authorizeSharedAttendancePolicyActor()
+  const admission = await authorizeSharedAttendancePolicyActor({ classroomAdmission: true })
   const user = admission.mode === 'shared' ? admission.user : await requireRole('student')
   try {
     const view = await (admission.mode === 'shared' ? loadContextualStudentAttendanceStatus : loadStudentAttendanceStatusView)({

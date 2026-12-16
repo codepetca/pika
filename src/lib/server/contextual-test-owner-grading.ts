@@ -45,7 +45,7 @@ export function validateOwnerGradeSaveResult(raw: unknown, studentId: string | n
 /** One admission decision. Once admitted, every failure escapes; no legacy retry. */
 export async function handleContextualTestOwnerGradingRequest(operation: Operation, request: Request, params: Promise<unknown>): Promise<NextResponse | null> {
   if (!isClassroomExperienceAdmissionConfigured()) return null
-  const actor = await requireAuth()
+  const actor = await requireAuth({ classroomAdmission: operation === 'results' })
   if ((await resolveClassroomExperienceAdmission(actor)).status !== 'admitted') return null
   const deadline = Date.now() + TEST_OWNER_WORKFLOW_DEADLINE_MS
   const identity = ownerGradingParamsSchema.parse(await resolveContextualTestOwnerParams(request, params, deadline))

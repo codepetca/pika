@@ -23,9 +23,9 @@ const unavailable = () => new ApiError(503, 'Attendance settings are temporarily
 const disabled = () => new ApiError(404, 'Attendance is not enabled for this classroom')
 
 /** Cohort selection grants no relationship or attendance entitlement. */
-export async function authorizeSharedAttendancePolicyActor() {
+export async function authorizeSharedAttendancePolicyActor(options?: { classroomAdmission: true }) {
   if (!isClassroomExperienceAdmissionConfigured()) return { mode: 'existing' as const }
-  const user = await requireAuth()
+  const user = await requireAuth(options)
   return (await resolveClassroomExperienceAdmission(user)).status === 'admitted'
     ? { mode: 'shared' as const, user } : { mode: 'existing' as const }
 }
