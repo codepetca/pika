@@ -348,7 +348,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     showPostNowConfirm, setShowPostNowConfirm,
     showRevertToDraftConfirm, setShowRevertToDraftConfirm,
     showCreateScheduleModal, setShowCreateScheduleModal,
-    releasing,
+    releasing, scheduleConflict,
     isDraft, isScheduled, isLive,
     scheduleIso, isScheduleValid,
     effectivePrimaryAction, primaryLabel, splitOptions,
@@ -359,7 +359,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     openScheduleModalWithSave, handleActionSelection, triggerPrimaryAction,
   } = scheduling
 
-  const editorDisabled = saving || releasing || creating || loadingEditDraft || editDraftUnavailable || staleEditDraft
+  const editorDisabled = scheduleConflict || saving || releasing || creating || loadingEditDraft || editDraftUnavailable || staleEditDraft
   titleFocusAllowedRef.current = isOpen && !showInstructionsPreview
     && !showCreateScheduleModal && !showPostNowConfirm && !showRevertToDraftConfirm
 
@@ -1352,7 +1352,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
             </div>
           )}
           disabled={editorDisabled}
-          error={error}
+          error={scheduleConflict ? `${error} Close and reopen the assignment to check its current release status.` : error}
           titleInputRef={titleInputRef}
           onBlur={activeInput(flushAutosave)}
           markdownWarning={markdownWarning}
@@ -1370,7 +1370,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
               </Button>
             ) : classworkAuthoring && currentAssignment && !isDraft && (!isScheduled || editRevision || saveStatus !== 'saved') ? (
               <Button className="w-full" onClick={() => { void finishClassworkEditor(true) }}
-                disabled={saving || releasing || loadingEditDraft || editDraftUnavailable || (!editRevision && saveStatus === 'saved')}>
+                disabled={editorDisabled || (!editRevision && saveStatus === 'saved')}>
                 Apply changes
               </Button>
             ) : currentAssignment && !isLive ? (

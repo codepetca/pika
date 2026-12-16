@@ -72,7 +72,11 @@ export function throwClassworkDraftError(error: { code?: string; message?: strin
     throw new ApiError(403, 'This Classwork item is read-only or unavailable.')
   }
   if (error.code === 'PT404' || error.code === 'P0002') throw new ApiError(404, 'Classwork item not found.')
+  const busy = error.code === 'PT409' && (
+    error.message === 'survey_operation_busy' || error.message === 'Material operation busy'
+    || error.message === 'billing_assignment_publication_busy'
+  )
+  if (busy || isRetryableDatabaseContention(error)) throw new ApiError(409, classworkBusyMessage)
   if (error.code === 'PT409') throw new ApiError(409, error.message || 'This Classwork item changed. Reopen it and try again.')
-  if (isRetryableDatabaseContention(error)) throw new ApiError(409, classworkBusyMessage)
   throw new ApiError(503, 'Unable to save or load the Classwork draft.')
 }

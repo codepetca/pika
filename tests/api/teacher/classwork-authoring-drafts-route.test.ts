@@ -50,6 +50,15 @@ describe('teacher Classwork authoring draft route', () => {
     expect(rpc).not.toHaveBeenCalled()
   })
 
+  it.each(['survey_operation_busy', 'Material operation busy', 'billing_assignment_publication_busy'])(
+    'returns a retryable conflict for %s', async message => {
+      rpc.mockResolvedValue({ data: null, error: { code: 'PT409', message } })
+      const response = await PUT(request('PUT', { content, requestId: revision, expectedRevision: null, expectedSourceRevision: sourceRevision }), context)
+      expect(response.status).toBe(409)
+      expect(await response.json()).toEqual({ error: 'Classwork is busy. Try again.' })
+    },
+  )
+
   it.each(['read', 'create', 'save', 'apply', 'discard'] as const)(
     'retains the current assignment release intent after %s',
     async (operation) => {

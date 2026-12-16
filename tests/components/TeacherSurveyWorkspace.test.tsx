@@ -1150,6 +1150,24 @@ describe('SurveySnapshotWorkspace', () => {
     expect(fetchMock).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ method: 'POST', body: JSON.stringify({ revision: 'pending', discard: true }) }))
   })
 
+  it('retries a busy survey save with the same request when closing again', async () => {
+    let close: (() => Promise<void>) | null = null
+    const onBack = vi.fn()
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ item: makeSurvey(), draft: null, sourceRevision: 'a'.repeat(64) }))
+      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'Classwork is busy. Try again.' }) })
+      .mockResolvedValueOnce(jsonResponse({ draft: { revision: 'saved' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<SurveySnapshotWorkspace classroomId="classroom-1" surveyId="survey-1" onBack={onBack} onCloseReady={value => { close = value }} onCloseDisabledChange={() => {}} onSurveyCreated={() => {}} onSurveyUpdated={() => {}} onSurveyDeleted={() => {}} />)
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Title' }), { target: { value: 'My version' } })
+    await act(async () => { await close?.() })
+    expect(screen.queryByRole('button', { name: 'Discard and close' })).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent('Classwork is busy')
+    expect(onBack).not.toHaveBeenCalled()
+    await act(async () => { await close?.() })
+    expect(onBack).toHaveBeenCalledOnce()
+    expect(fetchMock.mock.calls[1][1].body).toEqual(fetchMock.mock.calls[2][1].body)
+  })
+
   it('leaves a conflicting survey save only after confirming local discard', async () => {
     let close: (() => Promise<void>) | null = null
     const onBack = vi.fn()

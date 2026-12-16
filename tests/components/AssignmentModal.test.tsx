@@ -94,6 +94,27 @@ describe('AssignmentModal', () => {
       expect(fetch).toHaveBeenCalledTimes(2)
     })
 
+    it('keeps a failed cancellation visible when a refresh finds a different release', async () => {
+      const onClose = vi.fn()
+      const onSuccess = vi.fn()
+      const scheduled = { ...baseAssignment, is_draft: false, due_at: toTorontoEndOfDayIso('2099-03-03'), released_at: '2099-03-01T14:00:00Z' }
+      const refreshed = { ...scheduled, released_at: '2099-03-02T14:00:00Z' }
+      vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({
+        item: scheduled, sourceRevision: 'a'.repeat(64), draft: null,
+      }) } as Response).mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'Release changed.' }) } as Response)
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ assignment: refreshed }) } as Response)
+      render(<AssignmentModal classworkAuthoring isOpen classroomId="classroom-1" assignment={scheduled} onClose={onClose} onSuccess={onSuccess} />)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule' })).toBeEnabled())
+      fireEvent.click(screen.getByRole('button', { name: 'Schedule' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel schedule' }))
+      expect(await screen.findByText(/Release changed.*Close and reopen/)).toBeVisible()
+      expect(onClose).not.toHaveBeenCalled()
+      expect(onSuccess).not.toHaveBeenCalled()
+      expect(screen.getByLabelText(/Title/)).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Close assignment modal' })).toBeEnabled()
+      expect(fetch).toHaveBeenCalledTimes(3)
+    })
+
     it.each([false, true])('closes the editor after a schedule change (cancel=%s)', async (cancel) => {
       const onClose = vi.fn()
       const onSuccess = vi.fn()
