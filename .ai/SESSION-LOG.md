@@ -189,4 +189,4 @@ Student Classwork lists assignments, materials and surveys by newest posting or 
 
 ## 2026-12-16 — Integrate Classwork autosave with roster recovery
 
-Rebased #1782 onto f81e14514. Kept 355 for student recovery and moved Classwork to 356 with unchanged SQL. Preserved both catalog entries, generated RPC types and historical migration checks. Classwork creates drafts on first edit, saves privately until explicit publication or Apply changes and protects against conflicting saves. Keep the migration ahead of application promotion.
+Rebased #1782 onto 0d9045537 after the student recovery and paper review updates. Kept 355 for student recovery and moved Classwork to 356 with unchanged SQL. Preserved both catalog entries, generated RPC types and historical migration checks. Classwork creates drafts on first edit, saves privately until explicit publication or Apply changes and protects against conflicting saves. Keep the migration ahead of application promotion.
