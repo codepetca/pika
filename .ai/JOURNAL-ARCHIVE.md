@@ -55816,3 +55816,8 @@ RepoLight assignment comments list up to five neutrally worded tips in priority 
 ## 2026-12-02 — Apply ratio-based RepoLight coaching in Pika
 
 The default Analyze run can give commit-subject advice with a matched in-window scope and an unreviewed baseline. Timing uses the final quarter of elapsed assignment time and chooses one tip. Gap advice requires compatible reports and confirmed project dates. Existing scoped feedback and Pika previews remain readable. Opening a stored report keeps its digest and preserves teacher edits without writing to the draft. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:efdcc50982cf0b487babc1b448d9488f3ca6f62b915192bd0ed46d34ce167929 -->
+## 2026-12-02 — Keep RepoLight feedback in Comments
+
+Individual and batch analyses append their summary to the selected student's private Comments draft. The teacher can edit and send it using the same controls as grading feedback. Repository shows analysis status and can recover a saved summary without reopening a report viewer. Batch append checks its captured revision, existing summary text and unsaved grading feedback. A selected repository stays bound to its own run across status refreshes. Reuse the teacher inspector and standard comment controls. Risk profile workspace-state.

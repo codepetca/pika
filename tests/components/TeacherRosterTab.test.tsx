@@ -181,6 +181,50 @@ function getRequestBody(call: unknown[]) {
 
 // Long-roster scrolling is covered in the experience matrix browser suite.
 describe('TeacherRosterTab', () => {
+  it.each([false, true])('refreshes only the classroom that completed recovery (navigated %s)', async (navigate) => {
+    const user = userEvent.setup()
+    let finish!: () => void
+    let restored = false
+    let originalLoads = 0
+    const target = {
+      roster_id: 'removed', generation_id: 'old', first_name: 'Test', last_name: 'Learner',
+      removed_at: '2026-01-01T12:00:00Z', expires_at: '2026-01-31T12:00:00Z',
+    }
+    const view = renderRosterWithFetch(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/roster/recovery')) {
+        if (init?.method !== 'POST') return mockJson({ students: restored ? [] : [target] })
+        await new Promise<void>(resolve => { finish = resolve })
+        restored = true
+        return mockJson({ success: true })
+      }
+      if (url.endsWith('/classroom-2/roster')) return mockJson({ roster: [secondRosterRow] })
+      if (url.endsWith('/classroom-1/roster')) {
+        originalLoads += 1
+        return mockJson({ roster: restored ? [{ ...rosterRow, id: 'fresh', first_name: 'Test' }] : [] })
+      }
+      throw new Error('Unexpected recovery request')
+    })
+    await screen.findByText(/No students on the roster/)
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Removed students' }))
+    await user.click(await screen.findByRole('button', { name: /Restore Test Learner/ }))
+    await user.click(screen.getByRole('button', { name: 'Restore student' }))
+    if (navigate) {
+      view.rerender(renderRosterElement({ ...classroom, id: 'classroom-2' }))
+      await screen.findByText('Grace')
+    }
+    await act(async () => { finish() })
+    if (navigate) {
+      expect(screen.queryByText('Test')).toBeNull()
+      expect(screen.getByText('Grace')).toBeInTheDocument()
+      expect(originalLoads).toBe(1)
+    } else {
+      await screen.findByText('Test')
+      expect(originalLoads).toBe(2)
+    }
+  })
+
   it('shows the Toronto join date beside the joined status', async () => {
     mockRosterFetch()
     renderRoster()
@@ -1344,7 +1388,7 @@ describe('TeacherRosterTab', () => {
     expect(dialog).toBeInTheDocument()
     expect(within(dialog).getByText(/ada@example\.com/)).toBeInTheDocument()
     expect(dialog).toHaveTextContent(/lose access to this class and leave the roster/i)
-    expect(dialog).toHaveTextContent(/This cannot be undone/i)
+    expect(dialog).toHaveTextContent(/recovery is not guaranteed/i)
     expect(dialog).toHaveTextContent('The system handles any required live-data cleanup separately.')
     expect(dialog).not.toHaveTextContent('will permanently delete')
 
@@ -1389,7 +1433,7 @@ describe('TeacherRosterTab', () => {
     expect(screen.queryByRole('menuitem', { name: /Permanently delete class data/ })).not.toBeInTheDocument()
     await user.click(removeStudent)
     const dialog = screen.getByRole('dialog', { name: 'Remove student from class?' })
-    expect(dialog).toHaveTextContent('This cannot be undone.')
+    expect(dialog).toHaveTextContent('recovery is not guaranteed.')
     expect(dialog).toHaveTextContent('Their account and other classes are unaffected.')
     await user.click(within(dialog).getByRole('button', { name: 'Remove from class' }))
     expect(await screen.findByText('Student removed from class')).toBeInTheDocument()
@@ -1456,7 +1500,7 @@ describe('TeacherRosterTab', () => {
 
     await user.click(screen.getByRole('button', { name: '1 selected' }))
     await user.click(screen.getByRole('menuitem', { name: 'Remove student' }))
-    expect(await screen.findByRole('dialog', { name: 'Remove student from class?' })).toHaveTextContent('This cannot be undone')
+    expect(await screen.findByRole('dialog', { name: 'Remove student from class?' })).toHaveTextContent('recovery is not guaranteed')
   })
 
   it('keeps archived roster edits disabled and does not offer new live cleanup', async () => {
@@ -1531,7 +1575,7 @@ describe('TeacherRosterTab', () => {
     expect(removeStudents).toBeEnabled()
     await user.click(removeStudents)
     const dialog = screen.getByRole('dialog', { name: 'Remove students from class?' })
-    expect(dialog).toHaveTextContent('This cannot be undone')
+    expect(dialog).toHaveTextContent('recovery is not guaranteed')
     await user.click(within(dialog).getByRole('button', { name: 'Remove from class' }))
     expect(await screen.findByText('Students removed from class')).toBeInTheDocument()
     expect(getRequestBody(getRemovalCalls(fetchMock)[0]).roster_ids).toEqual(expect.arrayContaining([rosterRow.id, secondRosterRow.id]))
@@ -1629,7 +1673,7 @@ describe('TeacherRosterTab', () => {
     expect(within(retryDialog).getByRole('alert')).toHaveTextContent('Failed to remove students')
     expect(screen.getByText('Ada')).toBeInTheDocument()
     expect(screen.getByText('Grace')).toBeInTheDocument()
-    expect(retryDialog).toHaveTextContent('This cannot be undone')
+    expect(retryDialog).toHaveTextContent('recovery is not guaranteed')
     expect(retryDialog).toContainElement(document.activeElement as HTMLElement)
     expect(within(retryDialog).getByText(/ada@example\.com/)).toBeInTheDocument()
     expect(within(retryDialog).getByText(/grace@example\.com/)).toBeInTheDocument()

@@ -13256,6 +13256,10 @@ export type Database = {
         Args: { p_limit: number }
         Returns: Json
       }
+      list_recoverable_students_v1: {
+        Args: { p_actor_id: string; p_classroom_id: string }
+        Returns: Json
+      }
       lock_effective_feature_entitlement_v1: {
         Args: { p_feature_key: string; p_subject_user_id: string }
         Returns: undefined
@@ -14439,6 +14443,15 @@ export type Database = {
       restore_billing_classroom_v1: {
         Args: { p_classroom: string; p_subject: string }
         Returns: boolean
+      }
+      restore_classroom_student_v1: {
+        Args: {
+          p_actor_id: string
+          p_classroom_id: string
+          p_generation_id: string
+          p_roster_id: string
+        }
+        Returns: Json
       }
       restore_removed_classroom_students: {
         Args: {

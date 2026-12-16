@@ -483,6 +483,12 @@ begin
       if coalesce(current_setting('pika.cleanup288_kicks',true),'0')::integer<>kick_before+1
         or (select count(*) from private.removed_student_cleanup_jobs queued where queued.generation_id=v_generation_id)<>1 then
         raise exception 'Live288 removal did not queue exactly one generation'; end if;
+      -- Only advance the synthetic job after proving its recovery hold.
+      if public.claim_removed_student_cleanup_job(gen_random_uuid()) is not null then
+        raise exception 'Cleanup claimed before recovery expired';
+      end if;
+      update private.removed_student_cleanup_jobs set next_attempt_at=clock_timestamp()-interval '1 second'
+        where generation_id=v_generation_id and status='queued' and attempt_count=0;
       job:=public.claim_removed_student_cleanup_job(lease_id);
       if (job->>'generation_id')::uuid is distinct from v_generation_id
         or (job->>'teacher_id')::uuid is distinct from owner_id or (job->>'student_id')::uuid is distinct from member_id then
