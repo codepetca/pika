@@ -158,6 +158,10 @@ Branch `codex/paper-printed-version`. Migration 352 reads the issued questions a
 
 Branch `codex/trace-paper-handwriting`, runtime-platform. In a production build the booklet import trace carried Sharp and its native dependencies, while the writing trace omitted them. An isolated synthetic PNG crop from only the traced files worked for import and failed to load Sharp for writing. Include the existing platform-specific files on the writing route too. Regression coverage checks both routes. No change to marking criteria, scan boundaries, provider input or database schema.
 
+## 2026-12-14 — Recover private submission images across servers
+
+PR #1907 uses migration 354 after main’s session admission migration. Compaction rehearses with locked source owners. Restore binds private images to verified document students and rekeys current and historical images for an independently pinned destination. The synthetic two-server drill with the source offline covers 118 images, 239 references, history reconstruction, access decisions and replay. Risk profiles are workspace-state and runtime-platform. Retain the Supabase copy pending verified offsite recovery.
+
 ## 2026-12-14 — Distinguish copied writing guides and code examples
 
 Branch `codex/paper-reading-recovery`. Paper handwriting review checks dark rule endpoints without widening the issued crop or relaxing QR, alignment or horizontal cuts. Rephrase two teacher code examples before sanitization and version only affected drafts. Synthetic regressions cover boundary ink, privacy, provider payloads and draft reuse. No change to student text, online grading, import, Return or schema.

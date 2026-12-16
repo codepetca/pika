@@ -57,6 +57,7 @@ function archiveV2ResourceCounts() {
   )
 }
 
+const INLINE_ID = '10000000-0000-4000-8000-000000000008'
 const STORAGE_ONLY_ID = '00000000-0000-4000-8000-000000000006'
 const TEST_ID = '10000000-0000-4000-8000-000000000007'
 
@@ -65,10 +66,34 @@ function fixture(options: {
   withOverrides?: boolean
   withItems?: boolean
   storageOnlySubject?: boolean
+  inlineImage?: boolean
+  imageSource?: string
+  staleReservation?: boolean
   wrongTestFileOwner?: boolean
 }) {
   const { archiveVersion: version = 1, withOverrides, withItems, storageOnlySubject } = options
   const sourceResources = resources()
+  if (options.inlineImage) {
+    const src = options.imageSource ?? 'https://project.supabase.co/storage/v1/object/public/submission-images/student/inline.png'
+    const attrs = { storage_bucket: 'submission-images', storage_path: 'student/inline.png', managed_object_id: INLINE_ID, src }
+    Object.assign(sourceResources.assignment_docs[0], {
+      content: { type: 'image', attrs, link: 'https://other.example/storage/v1/object/public/submission-images/student/inline.png' },
+    })
+    Object.assign(sourceResources, {
+      assignment_doc_history: [{
+        id: '20000000-0000-4000-8000-000000000001', assignment_doc_id: DOC_ID,
+        snapshot: { type: 'image', attrs }, patch: null,
+      }, {
+        id: '20000000-0000-4000-8000-000000000002', assignment_doc_id: DOC_ID,
+        snapshot: null, patch: [
+          { op: 'add', path: '/content/0', value: { type: 'image', attrs: { src } } },
+          { op: 'replace', path: '/content/0/attrs/src', value: src },
+          { op: 'add', path: '/content/0/attrs/managed_object_id', value: INLINE_ID },
+          { op: 'add', path: '/content/0/attrs/storage_path', value: attrs.storage_path },
+        ],
+      }],
+    })
+  }
   if (withOverrides) Object.assign(sourceResources, {
     gradebook_score_overrides: [{ id: '15700000-0000-4000-8000-000000000020', classroom_id: CLASSROOM_ID, student_id: STUDENT_ID, created_by: TEACHER_ID, assessment_id: ASSIGNMENT_ID, assessment_type: 'assignment', earned: 8 }],
   })
@@ -135,6 +160,14 @@ function fixture(options: {
         contentType: 'image/png',
         bytes: Buffer.from('restore evidence'),
       },
+      ...(options.inlineImage ? [{
+        bucket: 'submission-images' as const, sourcePath: 'student/inline.png',
+        contentType: 'image/png', bytes: Buffer.from('inline image'),
+        managedOwner: {
+          objectId: INLINE_ID, purpose: 'student_inline_image' as const, createdByUserId: STUDENT_ID,
+          dataSubjectUserId: STUDENT_ID, resourceType: 'assignment_doc', resourceId: DOC_ID,
+        },
+      }] : []),
       ...(storageOnlySubject ? [{
         bucket: 'test-documents' as const,
         sourcePath: 'teacher/reference.png',
@@ -173,6 +206,9 @@ function createSupabaseMock(options: {
   withItems?: boolean
   coldActors?: unknown[]
   storageOnlySubject?: boolean
+  inlineImage?: boolean
+  imageSource?: string
+  staleReservation?: boolean
   missingStorageSubject?: boolean
   changedStudentRole?: boolean
   wrongTestFileOwner?: boolean
@@ -202,14 +238,17 @@ function createSupabaseMock(options: {
   let operationResourceCounts = counts
   const reservations = new Map<unknown, { id: unknown; storage_bucket: unknown; storage_path: unknown }>()
   const rpc = vi.fn(async (name: string, args: Record<string, unknown>) => {
-    if (options.storageOnlySubject && name === 'begin_managed_storage_upload') {
+    if ((options.storageOnlySubject || options.inlineImage) && name === 'begin_managed_storage_upload') {
       const reservation = {
         id: args.p_object_id, storage_bucket: args.p_storage_bucket, storage_path: args.p_storage_path,
+        purpose: args.p_purpose, classroom_id: args.p_classroom_id, resource_id: args.p_resource_id,
+        resource_type: args.p_resource_type, data_subject_user_id: args.p_data_subject_user_id,
+        created_by_user_id: options.staleReservation ? TEACHER_ID : args.p_created_by_user_id,
       }
       reservations.set(reservation.id, reservation)
       return { data: { ...reservation, status: 'reserved' }, error: null }
     }
-    if (options.storageOnlySubject && name === 'verify_managed_storage_upload') {
+    if ((options.storageOnlySubject || options.inlineImage) && name === 'verify_managed_storage_upload') {
       return { data: { ...reservations.get(args.p_object_id), status: 'verified' }, error: null }
     }
     if (name === 'begin_classroom_archive_restore_v2') {
@@ -452,6 +491,100 @@ describe('classroom archive restore coordinator', () => {
     expect(await restoreClassroomArchive(coldInput(mock.client), 'cold-actor-id')).toMatchObject({ ok: false })
     expect(mock.rpc).not.toHaveBeenCalled()
     expect(mock.stored.size).toBe(0)
+  })
+
+  it('uses the pinned source only for recognition and stages current, snapshot and URL-only patch images at the destination', async () => {
+    const sourceSupabaseUrl = 'http://127.0.0.1:59601'
+    const imageSource = sourceSupabaseUrl + '/storage/v1/object/sign/submission-images/student/inline.png?token=fixture'
+    const mock = createSupabaseMock({ archiveVersion: 2, coldActors, inlineImage: true, imageSource })
+    const input = { ...coldInput(mock.client), sourceSupabaseUrl }
+    expect(await restoreClassroomArchive(input, 'cold-actor-id')).toMatchObject({ ok: true })
+    const reservation = mock.rpc.mock.calls.find(([name, args]) =>
+      name === 'begin_managed_storage_upload' && args.p_storage_bucket === 'submission-images')![1]
+    const attrs = {
+      src: input.supabaseUrl + '/storage/v1/object/public/submission-images/' + reservation.p_storage_path,
+      managed_object_id: reservation.p_object_id,
+    }
+    const staged = (table: string) => mock.rpc.mock.calls.find(([name, args]) =>
+      name === 'stage_classroom_archive_restore_rows' && args.p_table_name === table)![1].p_rows
+    expect(staged('assignment_docs')).toMatchObject([{ content: {
+      attrs: { ...attrs, storage_path: reservation.p_storage_path },
+      link: 'https://other.example/storage/v1/object/public/submission-images/student/inline.png',
+    } }])
+    expect(staged('assignment_doc_history')[1].patch[1]).toEqual({
+      op: 'replace', path: '/content/0/attrs/src', value: attrs.src,
+    })
+    expect(staged('assignment_doc_history')).toMatchObject([
+      { snapshot: { attrs: { ...attrs, storage_path: reservation.p_storage_path } } },
+      { patch: [
+        { value: { attrs } },
+        { value: attrs.src },
+        { op: 'add', path: '/content/0/attrs/managed_object_id', value: attrs.managed_object_id },
+        { op: 'add', path: '/content/0/attrs/storage_bucket', value: 'submission-images' },
+        { op: 'add', path: '/content/0/attrs/storage_path', value: reservation.p_storage_path },
+        { value: attrs.managed_object_id },
+        { value: reservation.p_storage_path },
+      ] },
+    ])
+  })
+
+  it.each(['object_id=' + INLINE_ID, 'path=student%2Finline.png'])(
+    'rekeys protected submission URLs in current and historical images using %s', async query => {
+      const prefix = '/api/storage/submission-images?object_id='
+      const mock = createSupabaseMock({ archiveVersion: 2, coldActors, inlineImage: true, imageSource: '/api/storage/submission-images?' + query })
+      const input = { ...coldInput(mock.client), sourceSupabaseUrl: 'https://source.example' }
+      expect(await restoreClassroomArchive(input, 'cold-actor-id')).toMatchObject({ ok: true })
+      const objectId = mock.rpc.mock.calls.find(([name, args]) =>
+        name === 'begin_managed_storage_upload' && args.p_storage_bucket === 'submission-images')![1].p_object_id
+      expect(objectId).not.toBe(INLINE_ID)
+      const rows = mock.rpc.mock.calls.filter(([name]) => name === 'stage_classroom_archive_restore_rows')
+      const history = rows.find(([, args]) => args.p_table_name === 'assignment_doc_history')![1].p_rows
+      expect(history[1].patch[0].value.attrs).toEqual({
+        src: prefix + objectId, managed_object_id: objectId, storage_bucket: 'submission-images',
+        storage_path: history[0].snapshot.attrs.storage_path,
+      })
+      expect(JSON.stringify(rows)).not.toContain(INLINE_ID)
+      expect(JSON.stringify(rows).split(prefix + objectId)).toHaveLength(5)
+      expect(JSON.stringify(rows)).not.toContain('student%2Finline.png')
+    },
+  )
+
+  it.each(['object_id=' + ARTIFACT_ID, 'object_id=' + INLINE_ID + '&object_id=' + ARTIFACT_ID,
+    'path=student%2Funrelated.png'])('rejects conflicting protected image identities (%s) before reservations', async query => {
+    const mock = createSupabaseMock({ archiveVersion: 2, coldActors, inlineImage: true,
+      imageSource: '/api/storage/submission-images?' + query })
+    const input = { ...coldInput(mock.client), sourceSupabaseUrl: 'https://source.example' }
+    expect(await restoreClassroomArchive(input, 'cold-actor-id')).toMatchObject({ ok: false })
+    expect(mock.rpc).not.toHaveBeenCalled()
+  })
+
+  it.each(['https://incorrect.example', 'https://project.supabase.co/path', 'file:///tmp/invalid'])(
+    'refuses an invalid or mismatched source %s before reservations', async sourceSupabaseUrl => {
+      const mock = createSupabaseMock({ archiveVersion: 2, coldActors, inlineImage: true })
+      expect(await restoreClassroomArchive({ ...coldInput(mock.client), sourceSupabaseUrl }, 'cold-actor-id'))
+        .toMatchObject({ ok: false })
+      expect(mock.rpc).not.toHaveBeenCalled()
+    },
+  )
+
+  it('stops before begin when a prior reservation still belongs to the teacher', async () => {
+    const mock = createSupabaseMock({ archiveVersion: 2, coldActors, inlineImage: true, staleReservation: true })
+    expect(await restoreClassroomArchive(coldInput(mock.client), 'cold-actor-id')).toMatchObject({
+      ok: false, status: 409, error_code: 'classroom_archive_image_reservation_conflict',
+    })
+    expect(mock.rpc.mock.calls.some(([name]) => name === 'begin_classroom_archive_restore_v2')).toBe(false)
+  })
+
+  it('reserves a restored inline image for its document student and other uploads for the teacher', async () => {
+    const mock = createSupabaseMock({ archiveVersion: 2, coldActors, inlineImage: true })
+    expect(await restoreClassroomArchive(coldInput(mock.client), 'cold-actor-id')).toMatchObject({ ok: true })
+    expect(mock.rpc).toHaveBeenCalledWith('begin_managed_storage_upload', expect.objectContaining({
+      p_purpose: 'student_inline_image', p_created_by_user_id: STUDENT_ID, p_data_subject_user_id: STUDENT_ID,
+      p_resource_type: 'assignment_doc', p_resource_id: DOC_ID,
+    }))
+    expect(mock.rpc).toHaveBeenCalledWith('begin_managed_storage_upload', expect.objectContaining({
+      p_purpose: 'student_assignment_artifact', p_created_by_user_id: TEACHER_ID,
+    }))
   })
 
   it('preserves role-checked recovery of a historical Test file with a file-only subject', async () => {

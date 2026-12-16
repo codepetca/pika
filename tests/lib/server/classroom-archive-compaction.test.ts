@@ -1,10 +1,13 @@
+import { reconstructAssignmentDocContent } from '@/lib/assignment-doc-history'
+import { getProtectedSubmissionImageUrl } from '@/lib/managed-storage-urls'
+import type { AssignmentDocHistoryEntry } from '@/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CLASSROOM_ARCHIVE_V2_RESOURCES,
   CLASSROOM_ARCHIVE_V2_RESTORE_ORDER,
 } from '@/lib/contracts/classroom-archive-resources'
 import { buildClassroomArchiveBundle, verifyClassroomArchiveBundle } from '@/lib/server/classroom-archive-format'
-import { buildClassroomArchiveV2RestorePlan } from '@/lib/server/classroom-archive-restore'
+import { buildClassroomArchiveCompactionRehearsalPlan, buildClassroomArchiveV2RestorePlan } from '@/lib/server/classroom-archive-restore'
 import {
   CLASSROOM_ARCHIVE_COMPACTION_OBJECT_BATCH_SIZE,
   compactClassroomArchive,
@@ -67,12 +70,15 @@ function fixture(options: {
         teacher_id: TEACHER_ID,
         title: 'Cold compaction fixture',
         archived_at: '2026-07-13T12:00:00.000Z',
-        archive_references: storageObjects
-          .filter((object) => object.bucket === 'submission-images')
-          .map((object) =>
-            `https://project.supabase.co/storage/v1/object/public/${object.bucket}/${object.sourcePath}`
-          ),
       }],
+      assignment_docs: storageObjects.some(object => object.bucket === 'submission-images') ? [{
+        id: OTHER_ARCHIVE_ID, student_id: STUDENT_ID,
+        content: storageObjects
+          .filter((object) => object.bucket === 'submission-images')
+          .map((object) => ({
+            src: `https://project.supabase.co/storage/v1/object/public/${object.bucket}/${object.sourcePath}`,
+          })),
+      }] : [],
       assignment_submission_artifacts: storageObjects
         .filter((object) => object.bucket === 'assignment-artifacts')
         .map((object, index) => ({
@@ -98,7 +104,7 @@ function fixture(options: {
       email: 'teacher@example.test',
       role: 'teacher',
       profile: null,
-    }, ...(options.actorMismatch === 'extra'
+    }, ...(options.actorMismatch === 'extra' || storageObjects.some(object => object.bucket === 'submission-images')
       ? [{ id: STUDENT_ID, email: 'student@example.test', role: 'student', profile: null }]
       : [])],
     storageObjects,
@@ -367,7 +373,8 @@ function createSupabaseMock(options: {
         in: vi.fn(async () => ({
           data: options.unresolvedActor
             ? []
-            : [{ id: TEACHER_ID, email: 'teacher@example.test', role: 'teacher' }],
+            : [{ id: TEACHER_ID, email: 'teacher@example.test', role: 'teacher' },
+              ...((options.objectCount || 0) > 1 ? [{ id: STUDENT_ID, email: 'student@example.test', role: 'student' }] : [])],
           error: null,
         })),
       })),
@@ -511,7 +518,7 @@ describe('classroom archive cold-compaction coordinator', () => {
     if (!verified.ok) throw new Error(verified.error)
     const plan = buildClassroomArchiveV2RestorePlan({ verified, artifactChecksumVerified: true,
       operationId: OPERATION_ID, currentActors: [{ id: TEACHER_ID, email: 'teacher@example.test', role: 'teacher' }],
-      supabaseUrl: 'https://project.supabase.co', deriveLegacyManagedOwnership: false })
+      supabaseUrl: 'https://project.supabase.co' })
     const restoredId = plan.storageObjects[0].managedObjectId
     expect(restoredId).not.toBe(AUTHORING_IMAGE_ID)
     expect(JSON.stringify(plan.resources.assignments)).toContain(restoredId)
@@ -532,6 +539,155 @@ describe('classroom archive cold-compaction coordinator', () => {
     // The independent real restore plan retains its fresh managed identity.
     expect(JSON.stringify(plan.resources.assignments)).toContain(restoredId)
     expect(mock.rpc.mock.calls.some(([name]) => name === 'begin_managed_storage_upload')).toBe(false)
+  })
+
+  it('rehearses current and historical student images at their exact source keys', () => {
+    const imageId = '00000000-0000-4000-8000-000000000009'
+    const path = `${STUDENT_ID}/image.png`
+    const src = `https://project.supabase.co/storage/v1/object/public/submission-images/${path}`
+    const attrs = { src, storage_bucket: 'submission-images', storage_path: path }
+    const image = (attributes: Record<string, string>) => ({
+      type: 'doc', content: [{ type: 'image', attrs: attributes }],
+    })
+    const actors = [
+      { id: TEACHER_ID, email: 'teacher@example.test', role: 'teacher' as const },
+      { id: STUDENT_ID, email: 'student@example.test', role: 'student' as const },
+    ]
+    const argsFor = (currentId: string, creatorId = STUDENT_ID, subjectId = STUDENT_ID) => {
+      const { archive } = buildClassroomArchiveBundle({
+        version: 2, archiveId: ARCHIVE_ID, classroomId: CLASSROOM_ID, teacherId: TEACHER_ID,
+        createdAt: '2026-07-13T12:00:00.000Z',
+        source: { schemaMigration: '082_verified_classroom_archive_exports', appCommit: 'abcdef1' },
+        retention: { mode: 'teacher_managed', delete_after: null },
+        resources: {
+          ...emptyResources(), classrooms: [{ id: CLASSROOM_ID, teacher_id: TEACHER_ID }],
+          assignment_docs: [{ id: OTHER_ARCHIVE_ID, student_id: STUDENT_ID,
+            content: image({ ...attrs, managed_object_id: currentId }) }],
+          assignment_doc_history: [{ id: OTHER_CLASSROOM_ID, assignment_doc_id: OTHER_ARCHIVE_ID,
+            snapshot: image({ src }) }],
+        },
+        actors: actors.map(actor => ({ ...actor, profile: null })),
+        storageObjects: [{
+          bucket: 'submission-images', sourcePath: path, contentType: 'image/png', bytes: Buffer.from('image'),
+          managedOwner: { objectId: imageId, purpose: 'student_inline_image', createdByUserId: creatorId,
+            dataSubjectUserId: subjectId, resourceType: 'assignment_doc', resourceId: OTHER_ARCHIVE_ID },
+        }],
+      })
+      const verified = verifyClassroomArchiveBundle(archive)
+      if (!verified.ok) throw new Error(verified.error)
+      return { verified, artifactChecksumVerified: true, operationId: OPERATION_ID,
+        currentActors: actors, supabaseUrl: 'https://project.supabase.co' }
+    }
+    const args = argsFor(imageId)
+    const rehearsal = buildClassroomArchiveCompactionRehearsalPlan(args)
+    expect(rehearsal.resources.assignment_docs[0].content).toEqual(image({ ...attrs, managed_object_id: imageId }))
+    expect(rehearsal.resources.assignment_doc_history[0].snapshot).toEqual(image({ src, managed_object_id: imageId }))
+    expect(() => buildClassroomArchiveCompactionRehearsalPlan(argsFor(OTHER_CLASSROOM_ID)))
+      .toThrow('Archive managed identity does not match its source path')
+
+    const durable = buildClassroomArchiveV2RestorePlan(args)
+    const object = durable.storageObjects[0]
+    expect(object.createdByUserId).toBe(STUDENT_ID)
+    expect(buildClassroomArchiveV2RestorePlan(argsFor(imageId, TEACHER_ID)).storageObjects[0].createdByUserId)
+      .toBe(STUDENT_ID)
+    expect(() => buildClassroomArchiveV2RestorePlan(argsFor(imageId, STUDENT_ID, TEACHER_ID)))
+      .toThrow('Archived submission image ownership does not match its document')
+    expect(object.managedObjectId).not.toBe(imageId)
+    expect(object.restorePath).not.toBe(path)
+    expect(durable.resources.assignment_docs[0].content).toEqual(image({
+      ...attrs, storage_path: object.restorePath, managed_object_id: object.managedObjectId,
+      src: src.replace(path, object.restorePath),
+    }))
+  })
+
+  it.each(['protected', 'public', 'sign', 'authenticated'])('reconstructs %s image changes in a compatibility archive', kind => {
+    const origin = 'https://source.example'
+    const ids = ['00000000-0000-4000-8000-000000000009', AUTHORING_IMAGE_ID]
+    const paths = ['student/a.png', 'student/b.png']
+    const url = (index: number) => kind === 'protected'
+      ? '/api/storage/submission-images?object_id=' + ids[index]
+      : origin + '/storage/v1/object/' + kind + '/submission-images/' + paths[index]
+        + (kind === 'sign' ? '?token=fixture' : '')
+    const image = (index: number, full = false) => ({ type: 'image', attrs: {
+      src: url(index), ...(full && {
+        storage_bucket: 'submission-images', storage_path: paths[index], managed_object_id: ids[index],
+      }),
+    } })
+    const actors = [
+      { id: TEACHER_ID, email: 'teacher@example.test', role: 'teacher' as const },
+      { id: STUDENT_ID, email: 'student@example.test', role: 'student' as const },
+    ]
+    function planArgs(nextSrc: string, wrongPurpose = false, scalarOnly = false, clearSiblings = false) {
+      const { archive } = buildClassroomArchiveBundle({
+        version: 2, archiveId: ARCHIVE_ID, classroomId: CLASSROOM_ID, teacherId: TEACHER_ID,
+        createdAt: '2026-07-13T12:00:00.000Z',
+        source: { schemaMigration: '105_classroom_archive_v2_contract', appCommit: 'abcdef1' },
+        retention: { mode: 'teacher_managed', delete_after: null },
+        resources: {
+          ...emptyResources(), classrooms: [{ id: CLASSROOM_ID, teacher_id: TEACHER_ID }],
+          assignment_docs: [{ id: OTHER_ARCHIVE_ID, student_id: STUDENT_ID,
+            content: { type: 'doc', content: scalarOnly ? [image(0, true)] : [image(0, true), image(1, true)] } }],
+          assignment_doc_history: [
+            { id: OTHER_CLASSROOM_ID, assignment_doc_id: OTHER_ARCHIVE_ID,
+              snapshot: { type: 'doc', content: [image(0, clearSiblings)] }, patch: null },
+            { id: OPERATION_ID, assignment_doc_id: OTHER_ARCHIVE_ID, snapshot: null,
+              patch: [{ op: 'replace', path: '/content/0/attrs/src', value: nextSrc },
+                ...(clearSiblings ? ['managed_object_id', 'storage_bucket', 'storage_path']
+                  .map(key => ({ op: 'remove', path: '/content/0/attrs/' + key })) : [])] },
+          ],
+        },
+        actors: actors.map(actor => ({ ...actor, profile: null })),
+        storageObjects: paths.map((sourcePath, i) => ({
+          bucket: 'submission-images', sourcePath, contentType: 'image/png', bytes: Buffer.from(sourcePath),
+          ...(wrongPurpose && { managedOwner: {
+            objectId: ids[i], purpose: 'legacy_classroom_file' as const, createdByUserId: STUDENT_ID,
+            dataSubjectUserId: STUDENT_ID, resourceType: 'assignment_doc', resourceId: OTHER_ARCHIVE_ID,
+          } }),
+        })),
+      })
+      const verified = verifyClassroomArchiveBundle(archive)
+      if (!verified.ok) throw new Error(verified.error)
+      return { verified, artifactChecksumVerified: true, operationId: OPERATION_ID,
+        currentActors: actors, supabaseUrl: origin }
+    }
+    const args = planArgs(url(1))
+    const rehearsal = buildClassroomArchiveCompactionRehearsalPlan(args)
+    expect(rehearsal.resources.assignment_docs[0].content).toEqual({
+      type: 'doc', content: [image(0, true), image(1, true)],
+    })
+    if (kind === 'sign' || kind === 'authenticated') {
+      const baseline = rehearsal.resources.assignment_doc_history.find(row => row.id === OTHER_CLASSROOM_ID)
+      expect(baseline?.snapshot).toEqual({ type: 'doc', content: [image(0, true)] })
+    }
+    const durable = buildClassroomArchiveV2RestorePlan({
+      ...args, sourceSupabaseUrl: origin, supabaseUrl: 'https://destination.example',
+    })
+    const order = [OTHER_CLASSROOM_ID, OPERATION_ID]
+    const history = order.map(id => durable.resources.assignment_doc_history
+      .find(row => row.id === id)) as unknown as AssignmentDocHistoryEntry[]
+    for (const [index, id] of order.entries()) {
+      const attrs = reconstructAssignmentDocContent(history, id)?.content?.[0].attrs
+      const restored = durable.storageObjects.find(object => object.sourcePath === paths[index])!
+      expect(attrs?.storage_path).toBe(restored.restorePath)
+      expect(getProtectedSubmissionImageUrl(attrs!)).toBe('/api/storage/submission-images?object_id=' + restored.managedObjectId)
+    }
+    const external = 'https://external.example/diagram.png'
+    for (const clearSiblings of [false, true]) {
+      const switched = buildClassroomArchiveV2RestorePlan(planArgs(external, false, false, clearSiblings))
+      const entries = order.map(id => switched.resources.assignment_doc_history
+        .find(row => row.id === id)) as unknown as AssignmentDocHistoryEntry[]
+      const externalAttrs = reconstructAssignmentDocContent(entries, OPERATION_ID)?.content?.[0].attrs
+      expect(getProtectedSubmissionImageUrl(externalAttrs!)).toBe(external)
+      expect(externalAttrs).toEqual({ src: external })
+    }
+    for (const build of [buildClassroomArchiveCompactionRehearsalPlan, buildClassroomArchiveV2RestorePlan]) {
+      expect(() => build(planArgs('/api/storage/submission-images?path=student%2Fmissing.png'))).toThrow(/source/)
+      expect(() => build(planArgs('/api/storage/submission-images?object_id=placeholder'))).toThrow(/source/)
+      expect(() => build(planArgs(url(1), true))).toThrow(/purpose/)
+      if (kind === 'public') {
+        expect(() => build(planArgs(url(1), false, true))).toThrow(/ownership/)
+      }
+    }
   })
 
   it('refuses compaction when current actors cannot satisfy a restore preflight', async () => {

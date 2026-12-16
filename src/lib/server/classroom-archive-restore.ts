@@ -60,7 +60,7 @@ export type ClassroomArchiveRestoreStorageObject = {
   sourceManagedObjectId: string | null
   purpose: 'student_assignment_artifact' | 'student_inline_image'
     | 'teacher_test_material' | 'teacher_authoring_image' | 'test_execution_snapshot' | 'legacy_classroom_file'
-  createdByUserId: string | null
+  createdByUserId: string
   dataSubjectUserId: string | null
   resourceType: string | null
   resourceId: string | null
@@ -75,6 +75,7 @@ export type ClassroomArchiveRestorePlan = {
   classroomId: string
   teacherId: string
   sourceSchemaMigration: string
+  recoveryOrigins?: { source: string; destination: string }
   sourceContractVersion: 1 | 2
   restoreContractVersion: typeof CLASSROOM_ARCHIVE_V2_VERSION
   targetSchemaMigration: typeof CLASSROOM_ARCHIVE_V2_RESTORE_TARGET_MIGRATION
@@ -305,6 +306,14 @@ function hasManagedStorageReference(args: {
       && args.key === 'snapshot_path'
       && args.value === args.path
     ) return true
+    // A scalar JSON Patch value can establish that bytes were exported,
+    // but cannot register a durable owner with the managed-storage trigger.
+    // Require a structured host in this document or its history as well.
+    if (args.bucket === 'submission-images') {
+      if (!['src', 'url', 'public_url'].includes(args.key || '')) return false
+      const parsed = parseManagedUrl(args.value, args.supabaseOrigin)
+      return parsed?.bucket === args.bucket && parsed.path === args.path
+    }
     return [...args.value.matchAll(managedUrlPattern)].some((match) => {
       const parsed = parseManagedUrl(match[0], args.supabaseOrigin)
       return parsed?.bucket === args.bucket && parsed.path === args.path
@@ -386,7 +395,7 @@ function legacyRestoreManagedOwner(args: {
     const [resourceId, dataSubjectUserId] = [...ownerKeys][0].split('\0')
     return {
       purpose: 'student_inline_image',
-      createdByUserId: args.teacherId,
+      createdByUserId: uuidSchema.parse(dataSubjectUserId),
       dataSubjectUserId: uuidSchema.parse(dataSubjectUserId),
       resourceType: 'assignment_doc',
       resourceId: uuidSchema.parse(resourceId),
@@ -449,8 +458,7 @@ function collectResourceAuthoringImageIds(resources: Record<string, JsonObject[]
   return ids
 }
 
-/** Apply the same protected-image URL grammar in restore and its rollback rehearsal. */
-export function rewriteClassroomArchiveAuthoringImageUrls(
+function rewriteClassroomArchiveAuthoringImageUrls(
   value: string,
   managedIds: ReadonlyMap<string, string>,
 ): string {
@@ -462,18 +470,53 @@ export function rewriteClassroomArchiveAuthoringImageUrls(
 
 function rewriteManagedUrls(
   value: string,
-  supabaseOrigin: string,
+  sourceOrigin: string,
+  destinationOrigin: string,
   restoredPaths: Map<string, string>,
   restoredManagedIdsBySourceId: Map<string, string>,
 ): string {
   const rewritten = value.replace(managedUrlPattern, (candidate) => {
-    const parsed = parseManagedUrl(candidate, supabaseOrigin)
+    const parsed = parseManagedUrl(candidate, sourceOrigin)
     if (!parsed) return candidate
     const restoredPath = restoredPaths.get(`${parsed.bucket}\0${parsed.path}`)
     if (!restoredPath) return candidate
-    return `${supabaseOrigin}/storage/v1/object/public/${encodeURIComponent(parsed.bucket)}/${encodeStoragePath(restoredPath)}${parsed.suffix}`
+    return `${destinationOrigin}/storage/v1/object/public/${encodeURIComponent(parsed.bucket)}/${encodeStoragePath(restoredPath)}${parsed.suffix}`
   })
   return rewriteClassroomArchiveAuthoringImageUrls(rewritten, restoredManagedIdsBySourceId)
+}
+
+// Compatibility exports omitted managed_owner. Recover an old image UUID
+// only from an explicit sibling pair in a verified document or its history.
+// Never infer a source UUID from the protected URL alone.
+function submissionImageAliases(resources: Record<string, JsonObject[]>) {
+  const aliases = new Map<string, string>()
+  function visit(value: unknown) {
+    if (Array.isArray(value)) return value.forEach(visit)
+    if (!isJsonObject(value)) return
+    if (value.storage_bucket === 'submission-images' && typeof value.storage_path === 'string'
+      && typeof value.managed_object_id === 'string') {
+      const id = uuidSchema.parse(value.managed_object_id).toLowerCase()
+      const previous = aliases.get(value.storage_path)
+      if (previous && previous !== id) throw new Error('Conflicting archived image identities')
+      aliases.set(value.storage_path, id)
+    }
+    Object.values(value).forEach(visit)
+  }
+  for (const row of resources.assignment_docs || []) visit(row.content)
+  for (const row of resources.assignment_doc_history || []) {
+    visit(row.snapshot)
+    visit(row.patch)
+  }
+  return aliases
+}
+
+type SubmissionImage = { id: string | null; path: string; documentId: string | null }
+
+// RFC 6902 remove requires the key to exist. A projected earlier edit can
+// already have cleared it. Add then remove is safe for either shape and
+// keeps explicit null managed IDs out of documents saved from history.
+function clearImageAttribute(path: string) {
+  return [{ op: 'add', path, value: null }, { op: 'remove', path }]
 }
 
 function rewriteResourceValue(args: {
@@ -481,19 +524,24 @@ function rewriteResourceValue(args: {
   table: string
   key?: string
   inTestDocuments?: boolean
-  supabaseOrigin: string
+  preserveSourceIdentities: boolean
+  sourceOrigin: string
+  destinationOrigin: string
   restoredPaths: Map<string, string>
   restoredManagedIds: Map<string, string>
+  documentId: unknown
+  imagesById: ReadonlyMap<string, SubmissionImage>
+  imagesByPath: ReadonlyMap<string, SubmissionImage>
   restoredManagedIdsBySourceId: Map<string, string>
 }): unknown {
   const {
-    value, table, key, inTestDocuments, supabaseOrigin, restoredPaths,
+    value, table, key, inTestDocuments, sourceOrigin, restoredPaths,
     restoredManagedIds, restoredManagedIdsBySourceId,
   } = args
   if (isImmutableRepoLightArchiveResource(table)) return value
   if (typeof value === 'string') {
     if (key === 'managed_object_id' || key === 'snapshot_managed_object_id') {
-      return restoredManagedIdsBySourceId.get(value) || value
+      return restoredManagedIdsBySourceId.get(value.toLowerCase()) || value
     }
     if (table === 'assignment_submission_artifacts' && key === 'storage_path') {
       return restoredPaths.get(`assignment-artifacts\0${value}`) || value
@@ -501,13 +549,47 @@ function rewriteResourceValue(args: {
     if (table === 'tests' && inTestDocuments && key === 'snapshot_path') {
       return restoredPaths.get(`test-documents\0${value}`) || value
     }
-    return rewriteManagedUrls(value, supabaseOrigin, restoredPaths, restoredManagedIdsBySourceId)
+    return rewriteManagedUrls(value, sourceOrigin, args.destinationOrigin, restoredPaths, restoredManagedIdsBySourceId)
   }
   if (Array.isArray(value)) {
-    return value.map((item) => rewriteResourceValue({
-      ...args,
-      value: item,
-    }))
+    if (table !== 'assignment_doc_history' || key !== 'patch') {
+      return value.map(item => rewriteResourceValue({ ...args, value: item }))
+    }
+    return value.flatMap(item => {
+      const operation = rewriteResourceValue({ ...args, value: item }) as JsonObject
+      if (!isJsonObject(item) || typeof item.path !== 'string'
+        || !['add', 'replace', 'remove', 'test'].includes(String(item.op))) return [operation]
+      // Project just the changed attribute. The operation itself must stay
+      // strict JSON Patch, never a host for managed storage attributes.
+      if (item.path.endsWith('/attrs/src')) {
+        const attrs = rewriteResourceValue({ ...args, key: 'attrs', value: { src: item.value } }) as JsonObject
+        if (item.op !== 'remove') operation.value = attrs.src
+        if (args.preserveSourceIdentities || item.op === 'test' || !args.imagesByPath.size) return [operation]
+        // A prior projected snapshot can now carry an ID the source lacked.
+        const parent = item.path.slice(0, -3)
+        const fields = ['managed_object_id', 'storage_bucket', 'storage_path']
+        if (!attrs.managed_object_id) {
+          return [operation, ...fields.flatMap(field => clearImageAttribute(parent + field))]
+        }
+        return [operation, ...fields.map(field => ({ op: 'add', path: parent + field, value: attrs[field] }))]
+      }
+      if (!args.preserveSourceIdentities && item.op !== 'test' && args.imagesByPath.size
+        && /\/attrs\/(managed_object_id|storage_bucket|storage_path)$/.test(item.path)) {
+        if (item.op === 'remove' || item.value === null) return clearImageAttribute(item.path)
+        // A source replace may follow an edit which removed a projected sibling.
+        if (item.op === 'replace') operation.op = 'add'
+      }
+      if (typeof item.value !== 'string') return [operation]
+      const idField = item.path.endsWith('/attrs/managed_object_id')
+      if (idField || item.path.endsWith('/attrs/storage_path')) {
+        const image = idField ? args.imagesById.get(item.value.toLowerCase()) : args.imagesByPath.get(item.value)
+        if (!image || image.documentId !== args.documentId || (idField && !image.id)) {
+          throw new Error('Unresolved archived image patch')
+        }
+        operation.value = idField ? image.id : image.path
+      }
+      return [operation]
+    })
   }
   if (!isJsonObject(value)) return value
 
@@ -520,6 +602,7 @@ function rewriteResourceValue(args: {
       inTestDocuments: inTestDocuments || (table === 'tests' && childKey === 'documents'),
     }),
   ]))
+  if (table === 'assignment_doc_history' && key === 'patch') return rewritten
   const explicitStorageBucket = typeof value.storage_bucket === 'string'
     && ['assignment-artifacts', 'submission-images', 'test-documents']
       .includes(value.storage_bucket)
@@ -537,7 +620,7 @@ function rewriteResourceValue(args: {
   const embeddedIdentities = new Set<string>()
   for (const candidate of Object.values(value)) {
     if (typeof candidate !== 'string') continue
-    const parsed = parseManagedUrl(candidate, supabaseOrigin)
+    const parsed = parseManagedUrl(candidate, sourceOrigin)
     if (!parsed) continue
     const identity = restoredManagedIds.get(`${parsed.bucket}\0${parsed.path}`)
     if (identity) embeddedIdentities.add(identity)
@@ -547,13 +630,80 @@ function rewriteResourceValue(args: {
   if (rawPath) {
     rewritten.storage_path = restoredPaths.get(rawPath) || value.storage_path
   }
+  // A raw key can pass inventory discovery even when src points at a
+  // different project or object. Reject that split before reserving files.
+  if (explicitStorageBucket === 'submission-images' && rawPath && typeof value.src === 'string'
+    && /^https?:/i.test(value.src) && value.src.includes('/storage/v1/object/')) {
+    const parsed = parseManagedUrl(value.src, sourceOrigin)
+    if (!parsed || parsed.bucket !== explicitStorageBucket || parsed.path !== value.storage_path) {
+      throw new Error('Archive submission image URL does not match its source')
+    }
+  }
+  if (typeof value.src === 'string' && args.documentId) {
+    const protectedUrl = value.src.startsWith('/api/storage/submission-images?')
+    const publicUrl = parseManagedUrl(value.src, sourceOrigin)
+    let image: SubmissionImage | undefined
+    if (protectedUrl) {
+      const params = new URLSearchParams(value.src.slice(value.src.indexOf('?') + 1))
+      if (params.getAll('object_id').length + params.getAll('path').length !== 1) {
+        throw new Error('Ambiguous archived image URL')
+      }
+      const objectId = params.get('object_id')
+      const path = params.get('path')
+      // Pre-managed images can have a placeholder ID alongside an exact key.
+      image = objectId && uuidSchema.safeParse(objectId).success
+        ? args.imagesById.get(objectId.toLowerCase())
+        : args.imagesByPath.get(path ?? (objectId && rawPath ? String(value.storage_path) : ''))
+    } else if (publicUrl?.bucket === 'submission-images') {
+      image = args.imagesByPath.get(publicUrl.path)
+    }
+    if (protectedUrl || publicUrl?.bucket === 'submission-images') {
+      if (!image || image.documentId !== args.documentId
+        || (rawPath && (explicitStorageBucket !== 'submission-images' || rewritten.storage_path !== image.path))) {
+        throw new Error('Archive submission image does not match its document and source')
+      }
+      // The database recognizes only public Storage URLs as raw keys.
+      // Rehearsal keeps the original signed/authenticated URL, so pair
+      // its verified ID with the archived bucket and path explicitly.
+      if (args.preserveSourceIdentities && publicUrl && image.id
+        && !new URL(value.src).pathname.startsWith('/storage/v1/object/public/')) {
+        rewritten.storage_bucket = 'submission-images'
+        rewritten.storage_path = image.path
+      }
+      if (!args.preserveSourceIdentities) {
+        if (!image.id) throw new Error('Archive submission image lacks a destination identity')
+        if (protectedUrl) rewritten.src = `/api/storage/submission-images?object_id=${image.id}`
+        // PostgreSQL requires an exact raw key alongside a protected ID.
+        rewritten.storage_bucket = 'submission-images'
+        rewritten.storage_path = image.path
+        embeddedIdentities.add(image.id)
+      }
+    }
+  }
   if (directIdentity) embeddedIdentities.add(directIdentity)
   if (embeddedIdentities.size === 1) {
-    rewritten.managed_object_id = [...embeddedIdentities][0]
+    const [identity] = embeddedIdentities
+    if ((args.preserveSourceIdentities || sourceOrigin !== args.destinationOrigin || args.documentId)
+      && value.managed_object_id != null && rewritten.managed_object_id !== identity) {
+      throw new Error('Archive managed identity does not match its source path')
+    }
+    rewritten.managed_object_id = identity
   } else if (embeddedIdentities.size > 1) {
-    rewritten.managed_object_ids = [...embeddedIdentities].sort()
+    const identities = [...embeddedIdentities].sort()
+    if (args.preserveSourceIdentities && value.managed_object_ids != null
+      && (!Array.isArray(value.managed_object_ids)
+        || [...value.managed_object_ids].sort().join(',') !== identities.join(','))) {
+      throw new Error('Archive managed identities do not match their source paths')
+    }
+    rewritten.managed_object_ids = identities
   }
-  if (snapshotIdentity) rewritten.snapshot_managed_object_id = snapshotIdentity
+  if (snapshotIdentity) {
+    if (args.preserveSourceIdentities && value.snapshot_managed_object_id != null
+      && value.snapshot_managed_object_id !== snapshotIdentity) {
+      throw new Error('Archive snapshot identity does not match its source path')
+    }
+    rewritten.snapshot_managed_object_id = snapshotIdentity
+  }
   return rewritten
 }
 
@@ -562,7 +712,8 @@ type BuildClassroomArchiveRestorePlanArgs = {
   artifactChecksumVerified: boolean
   operationId: string
   supabaseUrl: string
-  deriveLegacyManagedOwnership?: boolean
+  /** Trusted recovery metadata, never inferred from archived content. */
+  sourceSupabaseUrl?: string
 } & (
   | { currentActors: CurrentActor[]; coldActorIds?: ReadonlySet<string> }
   | { coldActorIds: ReadonlySet<string>; currentActors?: never }
@@ -570,6 +721,7 @@ type BuildClassroomArchiveRestorePlanArgs = {
 
 function buildClassroomArchiveRestorePlanForVersion(
   args: BuildClassroomArchiveRestorePlanArgs,
+  target: 'restore' | 'compaction-rehearsal',
 ): ClassroomArchiveV2RestorePlan {
   if (!args.artifactChecksumVerified) {
     throw new Error('Classroom archive artifact checksum was not verified')
@@ -582,7 +734,13 @@ function buildClassroomArchiveRestorePlanForVersion(
       `Classroom archive version ${manifest.version} is verified but not enabled for restore`,
     )
   }
-  const origin = new URL(args.supabaseUrl).origin
+  const destinationOrigin = new URL(args.supabaseUrl).origin
+  const source = new URL(args.sourceSupabaseUrl ?? args.supabaseUrl)
+  if (!['https:', 'http:'].includes(source.protocol) || source.username || source.password
+    || source.pathname !== '/' || source.search || source.hash) {
+    throw new Error('Invalid classroom archive source origin')
+  }
+  const origin = source.origin
   const decoded = decodeClassroomArchiveData(args.verified)
   const targetSchemaMigration = CLASSROOM_ARCHIVE_V2_RESTORE_TARGET_MIGRATION
   const adapters = resolveAdapterChain(
@@ -624,7 +782,7 @@ function buildClassroomArchiveRestorePlanForVersion(
     })
   }
 
-  const referencedStorage = discoverClassroomStorageReferences(decoded.resources, args.supabaseUrl)
+  const referencedStorage = discoverClassroomStorageReferences(decoded.resources, origin)
     .map((reference) => `${reference.bucket}\0${reference.path}`)
     .sort()
   const classOwnedImagePaths = manifest.storage_objects
@@ -656,9 +814,10 @@ function buildClassroomArchiveRestorePlanForVersion(
     CLASSROOM_ARCHIVE_V2_RESOURCES,
   )
   const retainedStorageReferences = new Set(
-    discoverClassroomStorageReferences(retainedSourceResources, args.supabaseUrl)
+    discoverClassroomStorageReferences(retainedSourceResources, origin)
       .map((reference) => `${reference.bucket}\0${reference.path}`),
   )
+  const aliases = submissionImageAliases(retainedSourceResources)
   const storageObjects = manifest.storage_objects
     .filter((object) =>
       retainedStorageReferences.has(`${object.bucket}\0${object.source_path}`)
@@ -667,6 +826,14 @@ function buildClassroomArchiveRestorePlanForVersion(
     .map((object) => {
       const bytes = args.verified.files.get(object.archive_path)
       if (!bytes) throw new Error(`Archive storage object is missing: ${object.archive_path}`)
+      const alias = object.bucket === 'submission-images' ? aliases.get(object.source_path) : undefined
+      if (object.managed_owner && (object.bucket === 'submission-images')
+        !== (object.managed_owner.purpose === 'student_inline_image')) {
+        throw new Error('Archive image purpose does not match its bucket')
+      }
+      if (alias && object.managed_owner && alias !== object.managed_owner.object_id.toLowerCase()) {
+        throw new Error('Archive managed identity does not match its source path')
+      }
       const owner = object.managed_owner
         ? {
             purpose: object.managed_owner.purpose,
@@ -675,7 +842,7 @@ function buildClassroomArchiveRestorePlanForVersion(
             resourceType: object.managed_owner.resource_type,
             resourceId: object.managed_owner.resource_id,
           }
-        : args.deriveLegacyManagedOwnership === false
+        : target === 'compaction-rehearsal' && object.bucket !== 'submission-images'
           ? {
               purpose: 'legacy_classroom_file' as const,
               createdByUserId: manifest.teacher_id,
@@ -689,6 +856,24 @@ function buildClassroomArchiveRestorePlanForVersion(
               teacherId: manifest.teacher_id,
               supabaseOrigin: origin,
             })
+      // The protected image reader binds both creator and data subject to the
+      // student on the assignment document. Older restores recorded the teacher
+      // as uploader. Resolve the student from the verified current/history rows.
+      let createdByUserId = manifest.teacher_id
+      if (owner.purpose === 'student_inline_image') {
+        const sourceOwner = object.managed_owner
+          ? legacyRestoreManagedOwner({
+              object, resources: retainedSourceResources, teacherId: manifest.teacher_id, supabaseOrigin: origin,
+            })
+          : owner
+        if (sourceOwner.purpose !== 'student_inline_image' || owner.resourceType !== sourceOwner.resourceType
+          || owner.resourceId !== sourceOwner.resourceId || owner.dataSubjectUserId !== sourceOwner.dataSubjectUserId
+          || (owner.createdByUserId != null && owner.createdByUserId !== sourceOwner.dataSubjectUserId
+            && owner.createdByUserId !== manifest.teacher_id)) {
+          throw new Error('Archived submission image ownership does not match its document')
+        }
+        createdByUserId = uuidSchema.parse(sourceOwner.dataSubjectUserId)
+      }
       return {
         bucket: object.bucket,
         sourcePath: object.source_path,
@@ -705,9 +890,9 @@ function buildClassroomArchiveRestorePlanForVersion(
           bucket: object.bucket,
           sourcePath: object.source_path,
         }),
-        sourceManagedObjectId: object.managed_owner?.object_id || null,
+        sourceManagedObjectId: object.managed_owner?.object_id || alias || null,
         purpose: owner.purpose,
-        createdByUserId: owner.createdByUserId,
+        createdByUserId,
         dataSubjectUserId: owner.dataSubjectUserId,
         resourceType: owner.resourceType,
         resourceId: owner.resourceId,
@@ -717,37 +902,56 @@ function buildClassroomArchiveRestorePlanForVersion(
         bytes,
       }
     })
-  const restoredPaths = new Map(
-    storageObjects.map((object) => [
-      `${object.bucket}\0${object.sourcePath}`,
-      object.restorePath,
-    ]),
-  )
-  const restoredManagedIds = new Map(
-    storageObjects.map((object) => [
-      `${object.bucket}\0${object.sourcePath}`,
-      object.managedObjectId,
-    ]),
-  )
-  const restoredManagedIdsBySourceId = new Map(
-    storageObjects.flatMap((object) => object.sourceManagedObjectId
-      ? [[object.sourceManagedObjectId.toLowerCase(), object.managedObjectId] as const]
-      : []),
-  )
-  const rewrittenSourceResources = Object.fromEntries(
+  // Rehearsal reinstates the original keys. A legacy path without an inline
+  // identity can use its exact archived owner, never a future reservation.
+  const rehearsal = target === 'compaction-rehearsal'
+  const restoredPaths = new Map<string, string>()
+  const restoredManagedIds = new Map<string, string>()
+  const restoredManagedIdsBySourceId = new Map<string, string>()
+  const imagesById = new Map<string, SubmissionImage>()
+  const imagesByPath = new Map<string, SubmissionImage>()
+  for (const object of storageObjects) {
+    const key = `${object.bucket}\0${object.sourcePath}`
+    if (!rehearsal) restoredPaths.set(key, object.restorePath)
+    const id = rehearsal ? object.sourceManagedObjectId : object.managedObjectId
+    if (object.purpose === 'student_inline_image') {
+      const image = { id, path: rehearsal ? object.sourcePath : object.restorePath, documentId: object.resourceId }
+      imagesByPath.set(object.sourcePath, image)
+      if (object.sourceManagedObjectId) imagesById.set(object.sourceManagedObjectId.toLowerCase(), image)
+    }
+    if (!id) continue
+    restoredManagedIds.set(key, id)
+    if (object.sourceManagedObjectId) {
+      const sourceId = object.sourceManagedObjectId.toLowerCase()
+      if (restoredManagedIdsBySourceId.has(sourceId)) throw new Error('Duplicate archived managed owner')
+      restoredManagedIdsBySourceId.set(sourceId, id)
+    }
+  }
+  const rewrittenResources = Object.fromEntries(
     Object.entries(retainedSourceResources).map(([table, rows]) => [
       table,
-      rows.map((row) => rewriteResourceValue({
-        value: row,
-        table,
-        supabaseOrigin: origin,
-        restoredPaths,
-        restoredManagedIds,
-        restoredManagedIdsBySourceId,
-      }) as JsonObject),
+      rows.map((row) => {
+        const projected = rewriteResourceValue({
+          value: row,
+          table,
+          sourceOrigin: origin,
+          destinationOrigin,
+          restoredPaths,
+          restoredManagedIds,
+          restoredManagedIdsBySourceId,
+          documentId: table === 'assignment_docs' ? row.id
+            : table === 'assignment_doc_history' ? row.assignment_doc_id : undefined,
+          imagesById,
+          imagesByPath,
+          preserveSourceIdentities: rehearsal,
+        }) as JsonObject
+        // Artifacts archived before managed ownership lack this relational column.
+        return rehearsal && table === 'assignment_submission_artifacts'
+          ? { managed_object_id: null, ...projected }
+          : projected
+      }),
     ]),
   )
-  const rewrittenResources = rewrittenSourceResources
   validateRetiredAssessmentEnvelopeGraph({
     classroomId: manifest.classroom_id,
     records: rewrittenResources.classroom_retired_assessment_records || [],
@@ -777,7 +981,7 @@ function buildClassroomArchiveRestorePlanForVersion(
     for (const id of retainedActorIds) {
       if (!coldActorIds.has(id)) unresolvedActorIds.add(id)
     }
-    // The restoring owner supplies the uploader identity. An older Test
+    // The restoring owner supplies the uploader identity for Test files. An older Test
     // file may have a live file-only subject, which still requires strict
     // role checks for the retained row actors.
     for (const object of storageObjects) {
@@ -831,6 +1035,7 @@ function buildClassroomArchiveRestorePlanForVersion(
     classroomId: manifest.classroom_id,
     teacherId: manifest.teacher_id,
     sourceSchemaMigration: manifest.source.schema_migration,
+    ...(origin !== destinationOrigin && { recoveryOrigins: { source: origin, destination: destinationOrigin } }),
     sourceContractVersion: manifest.version,
     adapterChain,
     sourceResourceCounts,
@@ -850,5 +1055,11 @@ function buildClassroomArchiveRestorePlanForVersion(
 export function buildClassroomArchiveV2RestorePlan(
   args: BuildClassroomArchiveRestorePlanArgs,
 ): ClassroomArchiveV2RestorePlan {
-  return buildClassroomArchiveRestorePlanForVersion(args)
+  return buildClassroomArchiveRestorePlanForVersion(args, 'restore')
+}
+
+export function buildClassroomArchiveCompactionRehearsalPlan(
+  args: BuildClassroomArchiveRestorePlanArgs,
+): ClassroomArchiveV2RestorePlan {
+  return buildClassroomArchiveRestorePlanForVersion(args, 'compaction-rehearsal')
 }

@@ -256,6 +256,42 @@ maximum configurable timeout for Supabase client/API queries and does not widen 
 ordinary user-query timeouts. A timeout rolls back the transition and remains retryable under the
 same operation id.
 
+### Restoring private images on a different server
+
+The server-only restore coordinator accepts an optional `sourceSupabaseUrl` from
+trusted recovery metadata. Pin this origin independently of the archive. Omit it
+for same-server restores. Keep `supabaseUrl` and the client bound to the destination.
+Never pass a source credential or a browser-supplied origin. The source origin is
+used only to recognize verified Storage references. Staged documents, snapshots
+and patches use destination paths and new managed identities. Protected image
+routes use the restored object ID. Cross-server requests bind both origins in
+the begin-operation digest.
+
+A bundle alone cannot start a restore on an empty database. The target needs
+compatible migrations, reconciled users, a verified archive and its export
+operation, managed ownership, a matching cold tombstone and the cold actor ledger.
+For an isolated test, transfer only synthetic metadata and the verified bundle,
+disconnect the source and verify the target starts without hot rows or original
+images. Compare restored bytes, ownership, references and access decisions.
+Keep the archive through same-key replay. This procedure adds no hosted import
+endpoint or permission to move real records.
+
+For each image check the current document, previous snapshots and reconstructed
+patches. Scalar edits can change the URL without changing its stored ID. Validate
+that every historical image has a matching object and a durable reference before
+approving compaction. Earlier cleanup may already have removed an image that only
+appeared in a scalar edit. Missing bytes cannot be recovered by rewriting a URL.
+The planner rejects an image carried exclusively by scalar patch values because
+the ownership trigger needs a structured reference. Stop and reconcile against
+retained source copies if this check fails.
+
+If recovery reports `classroom_archive_image_reservation_conflict`, keep the
+archive and the cold record. Inspect the operation and its existing reservation
+against the verified document, creator and student. A pre-upgrade reservation
+may still name the teacher. Do not overwrite the owner or retry with an arbitrary
+new key. An operator must reconcile that reservation under separate authorization
+before recovery proceeds.
+
 ### Named Production Round-Trip Canary
 
 `pnpm canary:classroom-archive-production` is the only supported operator runner for the first named

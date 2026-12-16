@@ -210,6 +210,7 @@ function hashRestoreRequest(args: {
   classroomId: string
   targetSchemaMigration: string
   storageObjects: Array<Record<string, unknown>>
+  origins?: { source: string; destination: string }
 }): string {
   return createHash('sha256').update(canonicalJsonStringify({
     operation: 'classroom_archive_restore',
@@ -217,6 +218,7 @@ function hashRestoreRequest(args: {
     classroom_id: args.classroomId,
     target_schema_migration: args.targetSchemaMigration,
     storage_objects: args.storageObjects,
+    ...(args.origins && { origins: args.origins }),
   })).digest('hex')
 }
 
@@ -501,6 +503,8 @@ export async function restoreClassroomArchive(args: {
   classroomId: string
   databaseBudgetBytes: number
   supabaseUrl: string
+  /** Server-only, pinned independently of the bundle. All I/O uses supabase. */
+  sourceSupabaseUrl?: string
 }, actorVerification: 'legacy-role' | 'cold-actor-id' = 'legacy-role'): Promise<ClassroomArchiveRestoreResult> {
   const startedAt = Date.now()
   let operationStarted = false
@@ -584,6 +588,7 @@ export async function restoreClassroomArchive(args: {
       operationId: args.operationId,
       ...actorEvidence,
       supabaseUrl: args.supabaseUrl,
+      sourceSupabaseUrl: args.sourceSupabaseUrl,
     })
     const targetResources = await readDeployedClassroomArchiveResources(args.supabase)
     if (!targetResources.some((resource) => resource.table === 'gradebook_score_overrides')
@@ -613,18 +618,35 @@ export async function restoreClassroomArchive(args: {
         path: object.restorePath,
         classroomId: args.classroomId,
         purpose: object.purpose,
-        createdByUserId: args.teacherId,
+        createdByUserId: object.createdByUserId,
         dataSubjectUserId: object.dataSubjectUserId,
         resourceType: object.resourceType || 'classroom_archive_restore',
         resourceId: object.resourceId || args.operationId,
         contentType: object.contentType,
         byteSize: object.bytes.byteLength,
         // Protected authoring-image URLs require restored managed identities.
-        allowLegacyCompatibility: !plan.storageObjects.some((item) => item.purpose === 'teacher_authoring_image'),
+        allowLegacyCompatibility: !plan.storageObjects.some((item) => item.purpose === 'teacher_authoring_image'
+          || item.purpose === 'student_inline_image'),
       })
       if (!reservation) {
         managedStorageEnabled = false
         break
+      }
+      // An interrupted pre-upgrade restore can return a deterministic
+      // reservation with the old teacher creator. Never finalize it unreadable.
+      if (object.purpose === 'student_inline_image' && (
+        reservation.id !== object.managedObjectId || reservation.storage_bucket !== object.bucket
+        || reservation.storage_path !== object.restorePath || reservation.classroom_id !== args.classroomId
+        || reservation.purpose !== object.purpose || reservation.resource_type !== object.resourceType
+        || reservation.resource_id !== object.resourceId || reservation.created_by_user_id !== object.createdByUserId
+        || reservation.data_subject_user_id !== object.dataSubjectUserId
+      )) {
+        throw new ClassroomArchiveRestoreError(
+          'classroom_archive_image_reservation_conflict',
+          'Verify the existing image reservation and document owner before retrying recovery',
+          409,
+          false,
+        )
       }
       reservedManagedObjectIds.push(object.managedObjectId)
     }
@@ -673,6 +695,8 @@ export async function restoreClassroomArchive(args: {
         classroomId: args.classroomId,
         targetSchemaMigration: plan.targetSchemaMigration,
         storageObjects,
+        // Preserve existing same-server idempotency keys.
+        origins: plan.recoveryOrigins,
       }),
       p_target_schema_migration: plan.targetSchemaMigration,
       p_adapter_chain: plan.adapterChain,
