@@ -288,6 +288,47 @@ describe('teacher cached paper writing review', () => {
     expect(suggestPaperWriting).toHaveBeenCalledTimes(eligible ? 1 : 0)
   })
 
+  it.each([true, false])('keeps the previous transcript on an empty retry (transient %s)', async retryable => {
+    const prior = { ...mark, responseText: 'return count', feedback: '', score: null,
+      reason: 'Some writing is unclear. Compare the draft with the scan.' }
+    savedDraft(legacyKey(context.roster), prior)
+    vi.mocked(suggestPaperWriting).mockResolvedValueOnce({
+      responseText: '', score: null, feedback: '', reason: 'Could not complete both handwriting reads.', retryable,
+    })
+    const result = await (await post()).json()
+    expect(result).toMatchObject({ responseText: prior.responseText, score: null, feedback: '', retryable,
+      reason: expect.stringMatching(/earlier.*Could not complete both handwriting reads/i) })
+    const saved = rpc.mock.calls.find(([,args]) => args.p_operation === 'finish')?.[1].p_input
+    expect(Boolean(saved)).toBe(!retryable)
+    if (saved) {
+      expect(saved.suggestion.provenance).toEqual(prior.provenance)
+      savedDraft(saved.fingerprint, saved.suggestion)
+    }
+    expect(await (await post(cacheRequest)).json()).toMatchObject({
+      responseText: prior.responseText, score: null, reason: retryable ? prior.reason : result.reason,
+    })
+    expect(suggestPaperWriting).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([3, null])('directs teachers to the full page for each adjusted crop with score %s', async score => {
+    vi.mocked(readWritingCrops).mockResolvedValue({ images: [Buffer.from('inside')], adjustedCrop: true })
+    savedDraft('unrelated', mark)
+    const reason = score ? PAPER_PROVISIONAL_REASON : 'The two marks differ.'
+    const suggestion = { ...mark, score, reason }
+    vi.mocked(suggestPaperWriting).mockResolvedValueOnce(suggestion)
+    const guidance = expect.stringMatching(/top edge.*full scanned page/i)
+    expect(await (await post(cacheRequest)).json()).toMatchObject({ reason: guidance, score: null, retryable: true })
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+    expect(await (await post()).json()).toMatchObject({ reason: guidance, score })
+    const saved = rpc.mock.calls.find(([,args]) => args.p_operation === 'finish')![1].p_input
+    expect(saved.suggestion).toEqual(suggestion)
+    savedDraft(saved.fingerprint, saved.suggestion)
+    const reopened = await (await post(cacheRequest)).json()
+    expect(reopened).toMatchObject({ reason: guidance, score })
+    expect(reopened.reason).toContain(reason)
+    expect(suggestPaperWriting).toHaveBeenCalledTimes(1)
+  })
+
   it('retries a historical Python digit privacy hold only on an explicit read', async () => {
     const source = { ...snapshot, questionText:'Write a Python function that counts digits' }
     const reason = 'Privacy filtering changes the transcription. Read the scan and enter a mark.'

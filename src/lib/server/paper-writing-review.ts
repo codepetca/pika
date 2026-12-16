@@ -148,7 +148,12 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
 
   const cropImages = () => images.map(image => 'data:image/png;base64,' + image.toString('base64'))
   function renderDraft({ responseText, score, feedback, reason, retryable }: z.infer<typeof draftSchema>) {
-    return { responseText, score, feedback, reason, retryable, images: cropImages() }
+    // Keep the stored reason canonical. The displayed image omits the
+    // disputed edge, so the teacher needs the original page as well.
+    const guidance = adjustedCrop
+      ? 'The top edge was trimmed. Check the full scanned page.' + (reason ? ' ' + reason : '')
+      : reason
+    return { responseText, score, feedback, reason: guidance, retryable, images: cropImages() }
   }
 
   // A classmate joining or leaving (including a display-label change for
@@ -196,7 +201,8 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     const cached = await read(key)
     // Retry only v4 holds affected by this reader change. A historical
     // positive (including a provisional) or blank stays intact.
-    let reusable = cached ?? await previousDraft()
+    const previous = cached ? null : await previousDraft()
+    let reusable = cached ?? previous
     if (!cached && reusable?.score === null && question.responseMonospace && language !== 'other' &&
         (reusable.reason === 'Some writing is unclear. Compare the draft with the scan.' ||
          reusable.reason === 'The two reads differ. Check the transcription.' ||
@@ -208,14 +214,28 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     }
     if (input.cacheOnly) {
       await reauthorize()
-      return reusable ? renderDraft(verifyDraft(reusable)) : { uncached: true as const, images: cropImages() }
+      if (reusable) return renderDraft(verifyDraft(reusable))
+      if (adjustedCrop) return renderDraft({
+        responseText: '', score: null, feedback: '', retryable: true,
+        reason: 'No saved reading. Grade by hand or read the writing.',
+      })
+      return { uncached: true as const, images: cropImages() }
     }
     // Compatibility checks can take several round trips. Check the live
     // assignment again before starting a new provider request.
     if (!reusable) await reauthorize()
     const result = reusable ??
       await suggestPaperWriting({ images, adjustedCrop, language, question: { ...question, referenceAnswers }, classroomId, supabase })
-    const draft = verifyDraft(result)
+    let draft = verifyDraft(result)
+    // A failed reread must not replace a useful transcription with empty
+    // text. Keep its origin and the new hold, never a score or feedback.
+    if (!reusable && previous?.score === null && previous.responseText.trim() &&
+        draft.score === null && !draft.responseText.trim() && draft.reason) {
+      draft = verifyDraft({
+        ...draft, responseText: previous.responseText, feedback: '', provenance: previous.provenance,
+        reason: 'Showing the earlier reading. ' + draft.reason,
+      })
+    }
     // Reauthorize after the long-running reads, including on cache hits.
     await reauthorize()
     if (!cached && !draft.retryable) {
