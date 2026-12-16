@@ -204,6 +204,7 @@ function normalizeTestResultsPayload(data: TestResultsResponsePayload): TestResu
 interface Props {
   testId: string
   selectedStudentId: string | null
+  hasPaper?: boolean
   apiBasePath?: string
   refreshToken?: number
   resultsReader?: TestResultsReader
@@ -269,6 +270,7 @@ function buildGradeDrafts(payload: TestResultsPayload): Record<string, GradeDraf
 export function TestStudentGradingPanel({
   testId,
   selectedStudentId,
+  hasPaper,
   apiBasePath = '/api/teacher/tests',
   refreshToken = 0,
   resultsReader,
@@ -280,9 +282,12 @@ export function TestStudentGradingPanel({
   const [results, setResults] = useState<TestResultsPayload | null>(null)
   const scanKey = selectedStudentId && apiBasePath === '/api/teacher/tests'
     ? `${apiBasePath}/${encodeURIComponent(testId)}/students/${encodeURIComponent(selectedStudentId)}/paper?metadata=1` : null
-  const [loadedScan, setLoadedScan] = useState<{ key: string; scan: PaperScanMetadata } | null>(null)
-  // Do not render the previous student's image during the commit before effect cleanup.
-  const paperScan = loadedScan?.key === scanKey ? loadedScan.scan : null
+  const [scanRetry, setScanRetry] = useState(0)
+  const scanRequest = scanKey && JSON.stringify([scanKey, refreshToken, scanRetry])
+  const [loadedScan, setLoadedScan] = useState<{ key: string; scan: PaperScanMetadata | null; failed: boolean } | null>(null)
+  // The first render after a student switch must not use the previous scan.
+  const lookup = loadedScan?.key === scanRequest ? loadedScan : null
+  const paperScan = lookup?.scan ?? null
   const [showPaper, setShowPaper] = useState(false)
   const [paperPage, setPaperPage] = useState(1)
 
@@ -290,12 +295,13 @@ export function TestStudentGradingPanel({
     setLoadedScan(null)
     setShowPaper(false)
     setPaperPage(1)
-    if (!scanKey) return
+    if (!scanKey || !scanRequest) return
     let active = true
     void loadPaperScanMetadata(scanKey, true)
-      .then(scan => { if (active && scan) setLoadedScan({ key: scanKey, scan }) })
+      .then(scan => { if (active) setLoadedScan({ key: scanRequest, scan, failed: false }) })
+      .catch(() => { if (active) setLoadedScan({ key: scanRequest, scan: null, failed: true }) })
     return () => { active = false }
-  }, [scanKey, refreshToken])
+  }, [scanKey, scanRequest])
 
   const [gradeDrafts, setGradeDrafts] = useState<Record<string, GradeDraft>>({})
   const [persistedDrafts, setPersistedDrafts] = useState<Record<string, GradeDraft>>({})
@@ -392,8 +398,9 @@ export function TestStudentGradingPanel({
   const scanResults = useMemo(() => {
     if (!paperScan || !selectedStudent || !results) return []
     const labels = paperScan.questions
-    if (!labels || labels.length !== results.questions.length ||
-      results.questions.some((q, i) => labels[i]?.question_id !== q.id)) return []
+    if (!Array.isArray(labels) || labels.length !== results.questions.length ||
+      results.questions.some((q, i) => labels[i]?.question_id !== q.id || !labels[i].question_text ||
+        !Array.isArray(labels[i].options) || labels[i].options.length !== q.options.length)) return []
     return results.questions.map((question, i) => {
       const saved = selectedStudent.answers[question.id]
       return {
@@ -408,6 +415,12 @@ export function TestStudentGradingPanel({
       }
     })
   }, [paperScan, results, selectedStudent])
+
+  // A Test confirmed to have no issued forms or submissions can use its live
+  // prompts even if scan storage is unavailable. An actual binding wins.
+  const checkingQuestions = hasPaper !== false && !!scanRequest && !lookup
+  const unverifiedQuestions = (hasPaper !== false && lookup?.failed) || (!!paperScan && !scanResults.length)
+  const showWording = !checkingQuestions && !unverifiedQuestions
 
   const selectedGradableResponses = useMemo(() => {
     if (!selectedStudent || !results) return [] as Array<{
@@ -870,6 +883,11 @@ export function TestStudentGradingPanel({
         <p className="text-sm text-text-muted">Select a student from the grading table to review responses.</p>
       ) : (
         <div className="space-y-4">
+          {checkingQuestions && <p role="status" className="text-sm text-text-muted">Checking question wording…</p>}
+          {unverifiedQuestions && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-warning">
+            Couldn’t verify the questions for this submission. Question text and choices are hidden.
+            <Button variant="secondary" size="sm" onClick={() => setScanRetry(n => n + 1)}>Retry question lookup</Button>
+          </div>}
           {paperScan && <div className="flex flex-wrap gap-2">
             <Button variant="secondary" aria-expanded={showPaper} aria-controls="paper-scan-preview" onClick={() => setShowPaper(open => !open)}>{showPaper ? 'Hide scanned answer sheets' : 'View scanned answer sheets'}</Button>
             {scanResults.length > 0 && <div className="hidden flex-wrap gap-2 lg:flex">
@@ -911,13 +929,13 @@ export function TestStudentGradingPanel({
                     {answer?.is_draft ? ' · Draft' : ''}
                     {selectedOption == null ? ' · No answer' : ''}
                   </p>
-                  <QuestionMarkdown content={question.question_text} />
+                  {showWording && <QuestionMarkdown content={question.question_text} />}
                   <div className="grid grid-cols-[minmax(0,1fr)_76px] items-start gap-2">
-                    <MultipleChoiceOptionReview
+                    {showWording ? <MultipleChoiceOptionReview
                       options={question.options}
                       selectedOption={selectedOption}
                       correctOption={question.correct_option}
-                    />
+                    /> : <span className="text-sm text-text-muted">{selectedOption === null ? 'No answer' : `Selected option ${selectedOption + 1}`}</span>}
                     <SplitScoreInput
                       ariaLabel={`Q${index + 1} score`}
                       maxPoints={points}
@@ -949,7 +967,7 @@ export function TestStudentGradingPanel({
                 <p className="inline-flex items-center rounded bg-primary/10 pl-0 pr-2 py-1 text-sm font-bold text-primary">
                   Q{index + 1} {question.response_monospace ? 'Code' : 'Open'}
                 </p>
-                <QuestionMarkdown content={question.question_text} />
+                {showWording && <QuestionMarkdown content={question.question_text} />}
                 <div className="min-h-[64px] rounded-md bg-surface-2 px-2 py-2 text-sm text-text-default">
                   {question.response_monospace ? (
                     <pre className="max-w-full overflow-x-auto font-mono leading-6" style={{ tabSize: 4 }}>

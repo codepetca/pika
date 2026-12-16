@@ -181,6 +181,38 @@ describe('TestStudentGradingPanel save-all grading', () => {
     expect(await screen.findByText('Explain osmosis.')).toBeVisible()
   })
 
+  it('keeps online-only questions available if scan metadata fails', async () => {
+    vi.mocked(loadPaperScanMetadata).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(makeResultsPayload(3, null)))
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" hasPaper={false} />)
+    expect(await screen.findByText('Explain osmosis.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Retry question lookup' })).toBeNull()
+    expect(screen.getByRole('spinbutton')).toBeEnabled()
+  })
+
+  it('withholds live wording during lookup and retries failed and mismatched printed prompts without losing edits', async () => {
+    const lookup = deferred<null>()
+    const metadata = { url: '/private-scan', page_count: 1 }
+    vi.mocked(loadPaperScanMetadata)
+      .mockReturnValueOnce(lookup.promise.then(() => { throw new Error('offline') }))
+      .mockResolvedValueOnce({ ...metadata, questions: [{ question_id: 'wrong', question_text: 'Wrong prompt', options: [] }] })
+      .mockResolvedValueOnce({ ...metadata, questions: [{ question_id: 'q-open-1', question_text: 'Printed prompt', options: [] }] })
+    vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(makeResultsPayload(3, null)))
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+    const score = await screen.findByRole('spinbutton')
+    fireEvent.change(score, { target: { value: '99' } })
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    await act(async () => lookup.resolve(null))
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry question lookup' }))
+    await screen.findByRole('button', { name: 'View scanned answer sheets' })
+    expect(screen.queryByText('Wrong prompt')).toBeNull()
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry question lookup' }))
+    expect(await screen.findByText('Printed prompt')).toBeVisible()
+    expect(screen.getByRole('spinbutton')).toHaveValue(99)
+  })
+
   it('switches the inline scan page while keeping grading available', async () => {
     vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce({ url: '/private-scan', page_count: 3 })
     vi.mocked(global.fetch).mockResolvedValueOnce({ ok: true, json: async () => makeResultsPayload(3, null) } as Response)

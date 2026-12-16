@@ -369,8 +369,17 @@ test('paper Test is marked and returned with only the learner’s confirmed scan
       expect((await writerContext.request.get(`${scanUrl}&page=1`, { headers: { 'X-Pika-Scan-Viewer': '1' }, timeout: requestTimeout })).status()).toBe(403)
       expect((await writerContext.request.get(`${studentPath}/results`, { timeout: requestTimeout })).status()).toBe(403)
 
+      const metadataPath = `**${path}/students/${studentId}/paper?metadata=1`
+      await teacher.route(metadataPath, route => route.fulfill({ status: 503, json: { error: 'Temporary lookup failure' } }))
       await teacher.goto(`${grading}&testStudentId=${studentId}`)
       await expect(teacher.getByLabel('Q1 score', { exact: true })).toHaveValue('5')
+      const retryLookup = editor.getByRole('button', { name: 'Retry question lookup' })
+      await expect(retryLookup).toBeVisible()
+      await expect(editor.getByText('Choose the correct value.', { exact: true })).toHaveCount(0)
+      if (capture) await snapshot('teacher-wording-retry')
+      await teacher.unroute(metadataPath)
+      await retryLookup.click()
+      await expect(editor.getByText('Choose the correct value.', { exact: true })).toBeVisible()
       const score = teacher.getByLabel('Q46 score', { exact: true })
       const savedGrade = () => teacher.waitForResponse(response => response.url().endsWith('/grades') && response.request().method() === 'PATCH')
       const scoring = savedGrade()

@@ -3214,6 +3214,7 @@ export function TeacherTestsTab({
         <TestStudentGradingPanel
           testId={selectedTest.id}
           selectedStudentId={paperDraft ? null : selectedStudentId}
+          hasPaper={paper.hasPaper}
           apiBasePath={apiBasePath}
           refreshToken={testGradingPanelRefreshToken}
           resultsReader={resultsReader}
