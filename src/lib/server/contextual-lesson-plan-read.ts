@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
+import { classifyClassroomReadDenial } from '@/lib/server/classroom-read-denial'
 import { requireAuth } from '@/lib/auth'
 import { getLessonPlanMarkdown } from '@/lib/lesson-plan-content'
 import {
@@ -11,8 +12,6 @@ import { getServiceRoleClient } from '@/lib/supabase'
 import { nowInToronto } from '@/lib/timezone'
 import { isValidTiptapContent, parseContentField } from '@/lib/tiptap-content'
 import {
-  lessonPlanReadClassroomEnvelopeSchema,
-  lessonPlanReadEnrollmentEnvelopeSchema,
   lessonPlanReadMemberEnvelopeSchema,
   lessonPlanReadMembershipSchema,
   lessonPlanReadOwnerEnvelopeSchema,
@@ -63,37 +62,6 @@ export async function readContextualLessonPlans(input: {
   if (!actor.success || !parsed.success) throw new ApiError(400, 'Invalid lesson-plan query')
   const classroomId = parsed.data.classroomId.toLowerCase()
   const { start, end } = parsed.data
-  let classroomResult: unknown
-  try {
-    classroomResult = await input.supabase.from('classrooms')
-      .select('id,teacher_id,archived_at').eq('id', classroomId).maybeSingle()
-  } catch {
-    throw unavailable()
-  }
-  const preflight = lessonPlanReadClassroomEnvelopeSchema.safeParse(classroomResult)
-  if (!preflight.success) throw unavailable()
-  const classroom = preflight.data.data
-  if (classroom === null) throw new ApiError(404, 'Classroom not found')
-  if (classroom.id !== classroomId) throw unavailable()
-  if (input.permission === 'owner') {
-    if (classroom.teacher_id !== actor.data) throw new ApiError(403, 'Forbidden')
-  } else {
-    if (classroom.teacher_id === actor.data || classroom.archived_at !== null) throw new ApiError(403, 'Forbidden')
-    let enrollmentResult: unknown
-    try {
-      enrollmentResult = await input.supabase.from('classroom_enrollments')
-        .select('classroom_id,student_id')
-        .eq('classroom_id', classroomId)
-        .eq('student_id', actor.data)
-        .maybeSingle()
-    } catch {
-      throw unavailable()
-    }
-    const enrollment = lessonPlanReadEnrollmentEnvelopeSchema.safeParse(enrollmentResult)
-    if (!enrollment.success) throw unavailable()
-    if (enrollment.data.data === null) throw new ApiError(403, 'Forbidden')
-    if (enrollment.data.data.classroom_id !== classroomId || enrollment.data.data.student_id !== actor.data) throw unavailable()
-  }
   const now = input.now ?? nowInToronto()
   if (Number.isNaN(now.getTime())) throw unavailable()
   const plans: Array<z.infer<typeof lessonPlanReadPlanSchema>> = []
@@ -129,7 +97,8 @@ export async function readContextualLessonPlans(input: {
     if (!envelope.success) throw unavailable()
     const row = envelope.data.data
     if (row === null) {
-      throw new ApiError(403, 'Forbidden')
+      if (lastDate) throw new ApiError(403, 'Forbidden')
+      throw await classifyClassroomReadDenial(input.supabase, classroomId, unavailable)
     }
     const membership = input.permission === 'member'
       ? lessonPlanReadMembershipSchema.safeParse((row as { membership?: unknown }).membership)

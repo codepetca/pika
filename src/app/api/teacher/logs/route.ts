@@ -37,7 +37,7 @@ type SupabaseClient = ReturnType<typeof getServiceRoleClient>
  * Returns roster students with an optional entry for the selected date.
  */
 export const GET = withErrorHandler('GetTeacherLogs', async (request: NextRequest) => {
-  const { mode, user } = await authorizeTeacherDailyReadActor()
+  const { mode, user } = await authorizeTeacherDailyReadActor({ classroomAdmission: true })
   const { searchParams } = new URL(request.url)
   const classroomId = searchParams.get('classroom_id')
   const date = searchParams.get('date')

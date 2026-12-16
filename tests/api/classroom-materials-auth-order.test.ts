@@ -46,7 +46,7 @@ function materialsBuilder() {
     eq: vi.fn(() => builder),
     order: vi.fn(() => builder),
     limit: vi.fn(() => builder),
-    maybeSingle: vi.fn(async () => ({ data: joined ? { ...classroom, materials: [] } : classroom, error: null })),
+    maybeSingle: vi.fn(async () => ({ data: joined ? { ...classroom, materials: [] } : classroom, error: null, status: 200 })),
   }
   return builder
 }
@@ -141,6 +141,9 @@ describe('classroom material route authentication order', () => {
     expect(builder.eq).toHaveBeenCalledWith('id', classroomId)
     expect(builder.eq).toHaveBeenCalledWith('teacher_id', actorId)
     expect(builder.select).toHaveBeenCalledWith(expect.stringContaining('materials:classwork_materials!classwork_materials_classroom_id_fkey('))
-    expect(builder.maybeSingle).toHaveBeenCalledTimes(2)
+    expect(requireAuth).toHaveBeenCalledTimes(1)
+    expect(requireAuth).toHaveBeenCalledBefore(builder.select)
+    expect(builder.select).toHaveBeenCalledTimes(1)
+    expect(builder.maybeSingle).toHaveBeenCalledTimes(1)
   })
 })

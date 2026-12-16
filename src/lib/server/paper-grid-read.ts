@@ -76,6 +76,7 @@ type Suggestion = Pick<PaperBubbleRead, 'state' | 'selectedOption'>
  * booklet substitute for a matching code in the visible page pixels. */
 export async function readBookletSuggestions(
   access: PaperScanAccess, batch: PaperScanBatch, booklet: ScanBooklet, questions: PrintedQuestion[],
+  options?: { indexedOnly: boolean },
 ) {
   const suggestions = new Map<string, Suggestion>()
   if (!booklet.ready || booklet.imported || !questions.some(q => q.question_type === 'multiple_choice')) return suggestions
@@ -92,7 +93,7 @@ export async function readBookletSuggestions(
   if (!selected.length) return suggestions
   const { pages, readRange } = await loadPaperPageRanges({
     supabase: access.supabase, testId: access.testId, storagePath: batch.storagePath, sha256: batch.sha256,
-  }, selected.map(s => s.ordinal))
+  }, selected.map(s => s.ordinal), options)
   for (const [index, { barcode, grid }] of selected.entries()) {
     const observation = await observeIndexedPaperPage(pages[index], readRange, barcode)
     if (!observation) continue

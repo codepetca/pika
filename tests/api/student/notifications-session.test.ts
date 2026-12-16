@@ -107,23 +107,35 @@ describe('student notifications session and access checks', () => {
     expect(database.rpc).not.toHaveBeenCalled()
   })
 
-  it('looks up the session once when the admission registry selects fallback', async () => {
+  it.each(['combined', 'separate'])('checks enrollment after %s registry fallback', async mode => {
     const manifest = 'a'.repeat(64)
+    vi.stubEnv('PIKA_SEPARATE_SESSION_READS', mode === 'separate' ? '1' : '0')
     vi.stubEnv(admissionVariable, JSON.stringify({
       version: 2, source: 'registry', bootstrapManifestSha256: manifest,
     }))
+    const admission = {
+      version: 2, registry_revision: 1, bootstrap_manifest_sha256: manifest,
+      actor_id: studentId, admitted: false, bootstrap_member: false,
+    }
     database.rpc.mockResolvedValue({
-      data: {
-        version: 2, registry_revision: 1, bootstrap_manifest_sha256: manifest,
-        actor_id: studentId, admitted: false, bootstrap_member: false,
+      data: mode === 'separate' ? admission : {
+        s: { id: studentId, v: 1, source: 'password', workos: null, expiry: '2100-01-01T00:00:00Z' },
+        u: { id: studentId, v: 1, email: sessionRow().users.email, role: 'student', workos: null },
+        a: admission,
       },
+      status: 200,
       error: null,
     })
     expect((await getNotifications()).status).toBe(200)
-    expect(database.rpc).toHaveBeenCalledExactlyOnceWith('read_classroom_experience_admission_v2', {
-      p_actor_id: studentId,
-    })
-    expect(database.readSession).toHaveBeenCalledOnce()
+    if (mode === 'separate') {
+      expect(database.rpc).toHaveBeenCalledExactlyOnceWith('read_classroom_experience_admission_v2', {
+        p_actor_id: studentId,
+      })
+      expect(database.readSession).toHaveBeenCalledOnce()
+    } else {
+      expect(database.rpc).toHaveBeenCalledExactlyOnceWith('read_session_admission_v1', expect.anything())
+      expect(database.readSession).not.toHaveBeenCalled()
+    }
     expect(database.readEnrollment).toHaveBeenCalledOnce()
   })
 

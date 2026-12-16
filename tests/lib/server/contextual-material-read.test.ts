@@ -21,10 +21,10 @@ const root = (materials: unknown, permission: Permission = 'member') => ({
   ...classroom(permission), materials,
   ...(permission === 'member' ? { membership: [{ classroom_id: classroomId, student_id: actorId }] } : {}),
 })
-function client(pages: unknown[], permission: Permission = 'member', preflight?: { classroom?: unknown; enrollment?: unknown }) {
+function client(pages: unknown[]) {
   const queries: Array<Array<[string, unknown[]]>> = []
   let page = 0
-  const from = vi.fn((table: string) => {
+  const from = vi.fn((_table: string) => {
     const methods: Array<[string, unknown[]]> = []
     const builder: Record<string, (...args: any[]) => any> = {}
     for (const name of ['select', 'eq', 'neq', 'is', 'or', 'order', 'limit']) {
@@ -36,27 +36,23 @@ function client(pages: unknown[], permission: Permission = 'member', preflight?:
     }
     builder.maybeSingle = () => builder
     builder.then = (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
-      const select = String(methods.find(([name]) => name === 'select')?.[1][0])
-      const result = select.includes('materials:') ? pages[page++]
-        : table === 'classroom_enrollments'
-          ? preflight && 'enrollment' in preflight ? preflight.enrollment : envelope({ classroom_id: classroomId, student_id: actorId })
-          : preflight && 'classroom' in preflight ? preflight.classroom : envelope(classroom(permission))
-      return Promise.resolve(result).then(resolve, reject)
+      return Promise.resolve(pages[page++]).then(resolve, reject)
     }
     return builder
   })
   return { supabase: { from } as unknown as ReturnType<typeof getServiceRoleClient>, from, queries }
 }
 const input = { actorId, classroomId }
-const read = (pages: unknown[], permission: Permission = 'member', preflight?: { classroom?: unknown; enrollment?: unknown }) => {
-  const fixture = client(pages, permission, preflight)
+const read = (pages: unknown[], permission: Permission = 'member') => {
+  const fixture = client(pages)
   return { ...fixture, result: readContextualMaterials({ ...input, permission, supabase: fixture.supabase }) }
 }
 
 describe('current-relationship shared material reads', () => {
   it.each(['owner', 'member'] as const)('returns an authorized empty or all-hidden %s root', async permission => {
-    const { result, queries } = read([envelope(root([], permission))], permission)
+    const { result, queries, from } = read([envelope(root([], permission))], permission)
     await expect(result).resolves.toEqual({ materials: [] })
+    expect(from).toHaveBeenCalledTimes(1)
     expect(queries).toHaveLength(1)
     expect(queries[0]).toContainEqual(['eq', ['id', classroomId]])
     expect(String(queries[0][0][1][0])).toContain('materials:classwork_materials!classwork_materials_classroom_id_fkey(')
@@ -142,20 +138,16 @@ describe('current-relationship shared material reads', () => {
   })
 
   it.each(['owner', 'member'] as const)('discards accumulated %s data on first, later or terminal relationship loss', async permission => {
-    for (const pages of [[envelope(null)], [envelope(root([material()], permission)), envelope(null)], [envelope(root([material()], permission)), envelope(root([material(2)], permission)), envelope(null)]]) {
-      await expect(read(pages, permission).result).rejects.toMatchObject({ statusCode: 403 })
+    for (const pages of [[envelope(null), envelope({ id: classroomId })], [envelope(root([material()], permission)), envelope(null)], [envelope(root([material()], permission)), envelope(root([material(2)], permission)), envelope(null)]]) {
+      const { result, from } = read(pages, permission)
+      await expect(result).rejects.toMatchObject({ statusCode: 403 })
+      expect(from).toHaveBeenCalledTimes(pages.length)
     }
   })
 
-  it('permits archived owners but denies archived members and historical owner self-enrollment', async () => {
-    const archived = { ...classroom('owner'), archived_at: timestamp }
-    await expect(read([envelope({ ...root([], 'owner'), archived_at: timestamp })], 'owner', { classroom: envelope(archived) }).result).resolves.toEqual({ materials: [] })
-    const archivedMember = read([], 'member', { classroom: envelope({ ...classroom(), archived_at: timestamp }) })
-    await expect(archivedMember.result).rejects.toMatchObject({ statusCode: 403 })
-    expect(archivedMember.queries).toHaveLength(0)
-    const ownerAsMember = read([], 'member', { classroom: envelope(classroom('owner')) })
-    await expect(ownerAsMember.result).rejects.toMatchObject({ statusCode: 403 })
-    expect(ownerAsMember.from).not.toHaveBeenCalledWith('classroom_enrollments')
+  it('allows an archived owner through the bound root', async () => {
+    const archived = { ...root([], 'owner'), archived_at: timestamp }
+    await expect(read([envelope(archived)], 'owner').result).resolves.toEqual({ materials: [] })
   })
 
   it('owners retain signed positions and null/future release times without title authoring constraints', async () => {
@@ -224,24 +216,7 @@ describe('current-relationship shared material reads', () => {
     await expect(read([envelope(root([material(2), material(1, 0, equivalent)]))]).result).rejects.toMatchObject({ statusCode: 503 })
   })
 
-  it.each([
-    { preflight: { classroom: envelope(null) }, statusCode: 404 },
-    { preflight: { classroom: { data: null } }, statusCode: 503 },
-    { preflight: { classroom: Object.create(envelope(classroom())) }, statusCode: 503 },
-    { preflight: { classroom: envelope({ ...classroom(), id: otherId }) }, statusCode: 503 },
-    { preflight: { classroom: envelope({ ...classroom(), unexpected: true }) }, statusCode: 503 },
-    { preflight: { enrollment: envelope(null) }, statusCode: 403 },
-    { preflight: { enrollment: { data: null } }, statusCode: 503 },
-    { preflight: { enrollment: envelope({ classroom_id: otherId, student_id: actorId }) }, statusCode: 503 },
-    { preflight: { enrollment: envelope({ classroom_id: classroomId, student_id: otherId }) }, statusCode: 503 },
-  ])('retains precise preflight statuses without using preflight as payload evidence %#', async ({ preflight, statusCode }) => {
-    const { result, queries } = read([], 'member', preflight)
-    await expect(result).rejects.toMatchObject({ statusCode })
-    expect(queries).toHaveLength(0)
-  })
-
-  it('rejects a wrong owner before data pages and malformed/substituted owner payload evidence', async () => {
-    await expect(read([], 'owner', { classroom: envelope(classroom()) }).result).rejects.toMatchObject({ statusCode: 403 })
+  it('rejects malformed or substituted owner payload evidence', async () => {
     await expect(read([envelope({ ...root([], 'owner'), teacher_id: otherId })], 'owner').result).rejects.toMatchObject({ statusCode: 503 })
     await expect(read([envelope({ ...root([], 'owner'), membership: [] })], 'owner').result).rejects.toMatchObject({ statusCode: 503 })
   })
@@ -262,7 +237,7 @@ describe('current-relationship shared material reads', () => {
 
   it('canonicalizes uppercase actor/classroom/lineage UUIDs', async () => {
     const row = { ...material(), artifact_id: otherId.toUpperCase() }
-    const fixture = client([envelope(root([row], 'owner')), envelope(root([], 'owner'))], 'owner')
+    const fixture = client([envelope(root([row], 'owner')), envelope(root([], 'owner'))])
     await expect(readContextualMaterials({ actorId: actorId.toUpperCase(), classroomId: classroomId.toUpperCase(), permission: 'owner', supabase: fixture.supabase })).resolves.toEqual({ materials: [{ ...row, artifact_id: otherId }] })
     for (const query of fixture.queries) expect(query).toContainEqual(['eq', ['id', classroomId]])
   })

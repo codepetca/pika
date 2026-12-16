@@ -27,12 +27,12 @@ function database(permission: 'owner' | 'member', pages?: unknown[]) {
   const root = (rows: unknown) => ({ ...classroom, materials: rows, ...(permission === 'member' ? { membership: [{ classroom_id: classroomId, student_id: actorId }] } : {}) })
   const results = pages ?? [envelope(root([material])), envelope(root([]))]
   let page = 0
-  const from = vi.fn((table: string) => {
+  const from = vi.fn((_table: string) => {
     let joined = false
     const builder = {
       select: vi.fn((fields: string) => { joined = fields.includes('materials:'); return builder }),
       eq: vi.fn(() => builder), neq: vi.fn(() => builder), is: vi.fn(() => builder), or: vi.fn(() => builder), order: vi.fn(() => builder), limit: vi.fn(() => builder),
-      maybeSingle: vi.fn(async () => joined ? results[page++] : table === 'classroom_enrollments' ? envelope({ classroom_id: classroomId, student_id: actorId }) : envelope(classroom)),
+      maybeSingle: vi.fn(async () => joined ? results[page++] : envelope({ id: classroomId })),
     }
     return builder
   })

@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-vi.mock('@/lib/paper-scan-metadata', () => ({ loadPaperScanMetadata: vi.fn().mockResolvedValue(null) }))
+vi.mock('@/lib/paper-scan-metadata', () => ({ confirmOnlineOnly: vi.fn().mockResolvedValue(false), loadPaperScanMetadata: vi.fn().mockResolvedValue(null) }))
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TestStudentGradingPanel } from '@/components/TestStudentGradingPanel'
-import { loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
+import { confirmOnlineOnly, loadPaperScanMetadata } from '@/lib/paper-scan-metadata'
 import { TEACHER_TEST_GRADING_ROW_UPDATED_EVENT } from '@/lib/events'
-import { StrictMode } from 'react'
+import { Profiler, StrictMode } from 'react'
 import { createTestResultsReader } from '@/lib/test-results-reader'
 
 vi.mock('@/components/Spinner', () => ({
@@ -157,6 +157,112 @@ describe('TestStudentGradingPanel save-all grading', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it('uses the issued prompt and drops the previous scan on the first commit selecting an online student', async () => {
+    const data = makeResultsPayload(3, null)
+    data.students.push({ ...data.students[0], student_id: 'student-2', name: 'Student Two' })
+    vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce({ url: '/private-scan', page_count: 1,
+      questions: [{ question_id: 'q-open-1', question_text: 'Original printed question', options: [] }] })
+    vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(data))
+    const commits: string[] = []
+    const panel = (studentId: string) => (
+      <Profiler id="grading" onRender={() => { commits.push(document.body.textContent ?? '') }}>
+        <TestStudentGradingPanel testId="test-1" selectedStudentId={studentId} />
+      </Profiler>
+    )
+    const { rerender } = render(panel('student-1'))
+    expect(await screen.findByText('Original printed question')).toBeVisible()
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    commits.length = 0
+    rerender(panel('student-2'))
+    expect(commits[0]).not.toContain('Original printed question')
+    expect(commits[0]).not.toContain('View scanned answer sheets')
+    expect(await screen.findByText('Explain osmosis.')).toBeVisible()
+  })
+
+  it('keeps online-only questions available if scan metadata fails', async () => {
+    vi.mocked(confirmOnlineOnly).mockResolvedValueOnce(true)
+    vi.mocked(loadPaperScanMetadata).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(makeResultsPayload(3, null)))
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+    expect(await screen.findByText('Explain osmosis.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Retry question lookup' })).toBeNull()
+    expect(screen.getByRole('spinbutton')).toBeEnabled()
+  })
+
+  it('resolves the receipt after delayed results so a concurrent paper import uses its printed wording', async () => {
+    const pending = deferred<Response>()
+    const lookup = vi.mocked(loadPaperScanMetadata)
+    lookup.mockClear()
+    vi.mocked(global.fetch).mockReturnValueOnce(pending.promise)
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled())
+    expect(lookup).not.toHaveBeenCalled()
+    lookup.mockResolvedValueOnce({ url: '/new-scan', page_count: 1,
+      questions: [{ question_id: 'q-open-1', question_text: 'Newly imported prompt', options: [] }] })
+    pending.resolve(Response.json(makeResultsPayload(3, null)))
+    expect(await screen.findByText('Newly imported prompt')).toBeVisible()
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+  })
+
+  it.each(['submitted', 'returned', 'closed', 'in_progress', 'not_started'])(
+    'hides stale %s work on receipt conflict and requests a fresh result before retrying',
+    async status => {
+      const lookup = vi.mocked(loadPaperScanMetadata)
+      lookup.mockResolvedValueOnce({ changed: true }).mockResolvedValueOnce(null)
+      const replacement = makeResultsPayload(4, null)
+      replacement.students[0].answers['q-open-1'].response_id = 'replacement'
+      const stale = makeResultsPayload(3, null)
+      const row = stale.students[0]
+      const empty = status === 'in_progress' || status === 'not_started'
+      const students = [{ ...row, status, answers: empty ? {} : row.answers }]
+      vi.mocked(global.fetch).mockResolvedValueOnce(Response.json({ ...stale, students }))
+        .mockResolvedValueOnce(Response.json(replacement))
+      render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+      const reload = await screen.findByRole('button', { name: 'Reload results' })
+      expect(lookup).toHaveBeenLastCalledWith(expect.any(String), true, empty ? '' : 'response-1')
+      expect(screen.queryByRole('spinbutton')).toBeNull()
+      expect(screen.queryByText('Explain osmosis.')).toBeNull()
+      fireEvent.click(reload)
+      expect(await screen.findByText('Explain osmosis.')).toBeVisible()
+      expect(screen.getByRole('spinbutton')).toHaveValue(4)
+      expect(lookup).toHaveBeenLastCalledWith(expect.any(String), true, 'replacement')
+    },
+  )
+
+  it('keeps printed prompts after the PDF is removed without showing a scan link', async () => {
+    vi.mocked(loadPaperScanMetadata).mockResolvedValueOnce({ retired: true,
+      questions: [{ question_id: 'q-open-1', question_text: 'Retained prompt', options: [] }] })
+    vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(makeResultsPayload(3, null)))
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+    expect(await screen.findByText('Retained prompt')).toBeVisible()
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'View scanned answer sheets' })).toBeNull()
+    expect(screen.getByRole('spinbutton')).toHaveValue(3)
+  })
+
+  it('withholds live wording during lookup and retries failed and mismatched printed prompts without losing edits', async () => {
+    const lookup = deferred<null>()
+    const metadata = { url: '/private-scan', page_count: 1 }
+    vi.mocked(loadPaperScanMetadata)
+      .mockReturnValueOnce(lookup.promise.then(() => { throw new Error('offline') }))
+      .mockResolvedValueOnce({ ...metadata, questions: [{ question_id: 'wrong', question_text: 'Wrong prompt', options: [] }] })
+      .mockResolvedValueOnce({ ...metadata, questions: [{ question_id: 'q-open-1', question_text: 'Printed prompt', options: [] }] })
+    vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(makeResultsPayload(3, null)))
+    render(<TestStudentGradingPanel testId="test-1" selectedStudentId="student-1" />)
+    const score = await screen.findByRole('spinbutton')
+    fireEvent.change(score, { target: { value: '99' } })
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    await act(async () => lookup.resolve(null))
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry question lookup' }))
+    await screen.findByRole('button', { name: 'View scanned answer sheets' })
+    expect(screen.queryByText('Wrong prompt')).toBeNull()
+    expect(screen.queryByText('Explain osmosis.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry question lookup' }))
+    expect(await screen.findByText('Printed prompt')).toBeVisible()
+    expect(screen.getByRole('spinbutton')).toHaveValue(99)
   })
 
   it('switches the inline scan page while keeping grading available', async () => {

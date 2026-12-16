@@ -58,38 +58,65 @@ function database({ classroom, enrollment, rows = [] }: {
 }) {
   let page = 0
   const payloads: ReturnType<typeof payloadBuilder>[] = []
-  function payloadBuilder(member: boolean) {
+  function payloadBuilder(fields: string) {
+    const member = fields.includes('membership:')
+    const filters = new Map<string, unknown>()
     const payload = {
-      eq: vi.fn(() => payload),
-      neq: vi.fn(() => payload),
-      is: vi.fn(() => payload),
+      fields,
+      eq: vi.fn((column: string, value: unknown) => { filters.set(column, value); return payload }),
+      neq: vi.fn((column: string, value: unknown) => { filters.set('neq.' + column, value); return payload }),
+      is: vi.fn((column: string, value: unknown) => { filters.set(column, value); return payload }),
       or: vi.fn(() => payload),
       order: vi.fn(() => payload),
       limit: vi.fn(() => payload),
-      maybeSingle: vi.fn(async () => ({
-        data: { ...classroom, materials: page++ === 0 ? rows : [], ...(member ? { membership: enrollment ? [enrollment] : [] } : {}) },
-        error: null, count: null, status: 200, statusText: 'OK',
-      })),
+      maybeSingle: vi.fn(async () => {
+        // An inner enrollment join drops the entire classroom when no actor matches.
+        const matches = filters.get('id') === classroom.id && (member
+          ? classroom.teacher_id !== filters.get('neq.teacher_id')
+            && classroom.archived_at === filters.get('archived_at')
+            && enrollment?.classroom_id === classroom.id
+            && enrollment.student_id === filters.get('membership.student_id')
+          : classroom.teacher_id === filters.get('teacher_id'))
+        return {
+          data: matches ? { ...classroom, materials: page++ === 0 ? rows : [], ...(member ? { membership: [enrollment] } : {}) } : null,
+          error: null, count: null, status: 200, statusText: 'OK',
+        }
+      }),
     }
     payloads.push(payload)
     return payload
   }
   const classrooms = {
-    select: vi.fn((fields: string) => fields.includes('materials:') ? payloadBuilder(fields.includes('membership:')) : classrooms),
+    select: vi.fn((fields: string) => fields.includes('materials:') ? payloadBuilder(fields) : classrooms),
     eq: vi.fn(() => classrooms),
-    maybeSingle: vi.fn().mockResolvedValue({ data: classroom, error: null }),
-  }
-  const enrollments = {
-    select: vi.fn(() => enrollments),
-    eq: vi.fn(() => enrollments),
-    maybeSingle: vi.fn().mockResolvedValue({ data: enrollment, error: null }),
+    maybeSingle: vi.fn().mockResolvedValue({ data: { id: classroom.id }, error: null, status: 200 }),
   }
   const from = vi.fn((table: string) => {
     if (table === 'classrooms') return classrooms
-    if (table === 'classroom_enrollments') return enrollments
     throw new Error(`Unexpected table: ${table}`)
   })
-  return { client: { from }, from, classrooms, enrollments, payloads }
+  return { client: { from }, from, classrooms, payloads }
+}
+
+function expectMemberQuery(payload: ReturnType<typeof database>['payloads'][number], id: string, actorId: string) {
+  expect(payload.fields).toContain('membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey!inner(classroom_id,student_id)')
+  expect(payload.eq).toHaveBeenCalledWith('id', id)
+  expect(payload.neq).toHaveBeenCalledWith('teacher_id', actorId)
+  expect(payload.is).toHaveBeenCalledWith('archived_at', null)
+  expect(payload.eq).toHaveBeenCalledWith('membership.student_id', actorId)
+  expect(payload.eq).toHaveBeenCalledWith('materials.is_draft', false)
+  expect(payload.or).toHaveBeenCalledWith(expect.stringMatching(/^released_at\.is\.null,released_at\.lte\./), { referencedTable: 'materials' })
+}
+
+async function expectDeniedMember(response: Response, db: ReturnType<typeof database>, id: string, actorId: string) {
+  expect(response.status).toBe(403)
+  expect(await response.json()).toEqual({ error: 'Forbidden' })
+  expect(db.payloads).toHaveLength(1)
+  expectMemberQuery(db.payloads[0], id, actorId)
+  expect(db.from.mock.calls).toEqual([['classrooms'], ['classrooms']])
+  expect(db.classrooms.select).toHaveBeenNthCalledWith(2, 'id')
+  expect(db.classrooms.eq).toHaveBeenCalledWith('id', id)
+  expect(db.classrooms.maybeSingle).toHaveBeenCalledTimes(1)
 }
 
 function configureSharedAdmission(actorId: string) {
@@ -127,6 +154,7 @@ describe('actual shared-admission classroom material reads', () => {
       { id: classroomC, owner: memberB, enrolled: false, handler: studentGet, status: 403, draft: false },
     ]
     for (const scenario of cases) {
+      vi.mocked(requireAuth).mockClear()
       const rows = materialRows(scenario.draft).map((row) => ({ ...row, classroom_id: scenario.id }))
       const db = database({
         classroom: { id: scenario.id, teacher_id: scenario.owner, archived_at: null },
@@ -137,27 +165,23 @@ describe('actual shared-admission classroom material reads', () => {
       const response = await scenario.handler(new NextRequest(`http://localhost/api/classrooms/${scenario.id}/materials`), context(scenario.id))
 
       expect(response.status).toBe(scenario.status)
-      expect(db.classrooms.eq).toHaveBeenCalledWith('id', scenario.id)
-      if (scenario.owner !== actor.id) {
-        expect(db.enrollments.eq).toHaveBeenCalledWith('classroom_id', scenario.id)
-        expect(db.enrollments.eq).toHaveBeenCalledWith('student_id', actor.id)
-      }
+      expect(requireAuth).toHaveBeenCalledTimes(1)
+      expect(requireAuth).toHaveBeenCalledBefore(db.from)
+      expect(db.from).not.toHaveBeenCalledWith('classroom_enrollments')
       if (scenario.status === 200) {
         expect(await response.json()).toEqual({ materials: rows })
+        expect(db.classrooms.maybeSingle).not.toHaveBeenCalled()
         expect(db.payloads).toHaveLength(2)
         for (const payload of db.payloads) {
           expect(payload.eq).toHaveBeenCalledWith('id', scenario.id)
           if (scenario.owner === actor.id) {
             expect(payload.eq).toHaveBeenCalledWith('teacher_id', actor.id)
           } else {
-            expect(payload.neq).toHaveBeenCalledWith('teacher_id', actor.id)
-            expect(payload.is).toHaveBeenCalledWith('archived_at', null)
-            expect(payload.eq).toHaveBeenCalledWith('membership.student_id', actor.id)
-            expect(payload.eq).toHaveBeenCalledWith('materials.is_draft', false)
+            expectMemberQuery(payload, scenario.id, actor.id)
           }
         }
       } else {
-        expect(db.payloads).toHaveLength(0)
+        await expectDeniedMember(response, db, scenario.id, actor.id)
       }
       expect(db.from).not.toHaveBeenCalledWith('classwork_materials')
       expect(actor).toEqual(user(ownerA, 'teacher'))
@@ -179,7 +203,7 @@ describe('actual shared-admission classroom material reads', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ materials: materialRows(true) })
     expect(requireAuth).toHaveBeenCalledTimes(1)
-    expect(db.classrooms.eq).toHaveBeenCalledWith('id', classroomId)
+    expect(db.classrooms.maybeSingle).not.toHaveBeenCalled()
     expect(db.from).not.toHaveBeenCalledWith('classroom_enrollments')
     expect(db.payloads).toHaveLength(2)
     for (const payload of db.payloads) {
@@ -204,37 +228,31 @@ describe('actual shared-admission classroom material reads', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ materials: materialRows() })
     expect(requireAuth).toHaveBeenCalledTimes(1)
-    expect(db.enrollments.eq).toHaveBeenCalledWith('classroom_id', classroomId)
-    expect(db.enrollments.eq).toHaveBeenCalledWith('student_id', memberB)
+    expect(db.classrooms.maybeSingle).not.toHaveBeenCalled()
+    expect(db.from).not.toHaveBeenCalledWith('classroom_enrollments')
     expect(db.payloads).toHaveLength(2)
     for (const payload of db.payloads) {
-      expect(payload.eq).toHaveBeenCalledWith('id', classroomId)
-      expect(payload.neq).toHaveBeenCalledWith('teacher_id', memberB)
-      expect(payload.is).toHaveBeenCalledWith('archived_at', null)
-      expect(payload.eq).toHaveBeenCalledWith('membership.student_id', memberB)
-      expect(payload.eq).toHaveBeenCalledWith('materials.is_draft', false)
+      expectMemberQuery(payload, classroomId, memberB)
     }
     expect(db.from).not.toHaveBeenCalledWith('classwork_materials')
   })
 
-  it('denies admitted outsider C before querying material rows', async () => {
+  it('denies admitted outsider C without returning materials', async () => {
     configureSharedAdmission(outsiderC)
     vi.mocked(requireAuth).mockResolvedValue(user(outsiderC, 'student'))
     const db = database({
       classroom: { id: classroomId, teacher_id: ownerA, archived_at: null },
       enrollment: null,
+      rows: materialRows(),
     })
     vi.mocked(getServiceRoleClient).mockReturnValue(db.client as ReturnType<typeof getServiceRoleClient>)
 
     const response = await studentGet(new NextRequest(`http://localhost/api/student/classrooms/${classroomId}/materials`), context())
 
-    expect(response.status).toBe(403)
-    expect(db.enrollments.eq).toHaveBeenCalledWith('student_id', outsiderC)
-    expect(db.from).not.toHaveBeenCalledWith('classwork_materials')
-    expect(db.payloads).toHaveLength(0)
+    await expectDeniedMember(response, db, classroomId, outsiderC)
   })
 
-  it('permits an admitted archived owner read while denying an archived member before material rows', async () => {
+  it('permits an admitted archived owner read while denying an archived member', async () => {
     const archivedAt = '2026-09-01T00:00:00.000Z'
     configureSharedAdmission(ownerA)
     vi.mocked(requireAuth).mockResolvedValue(user(ownerA, 'student'))
@@ -259,15 +277,12 @@ describe('actual shared-admission classroom material reads', () => {
     const memberDatabase = database({
       classroom: { id: classroomId, teacher_id: ownerA, archived_at: archivedAt },
       enrollment: { classroom_id: classroomId, student_id: memberB },
+      rows: materialRows(),
     })
     vi.mocked(getServiceRoleClient).mockReturnValue(memberDatabase.client as ReturnType<typeof getServiceRoleClient>)
 
-    expect((await studentGet(new NextRequest(`http://localhost/api/student/classrooms/${classroomId}/materials`), context())).status)
-      .toBe(403)
-    expect(memberDatabase.classrooms.eq).toHaveBeenCalledWith('id', classroomId)
-    expect(memberDatabase.from).not.toHaveBeenCalledWith('classroom_enrollments')
-    expect(memberDatabase.payloads).toHaveLength(0)
-    expect(memberDatabase.from).not.toHaveBeenCalledWith('classwork_materials')
+    const response = await studentGet(new NextRequest(`http://localhost/api/student/classrooms/${classroomId}/materials`), context())
+    await expectDeniedMember(response, memberDatabase, classroomId, memberB)
   })
 
   it('does not reinterpret a self-enrolled owner as a member for the student projection', async () => {
@@ -276,13 +291,12 @@ describe('actual shared-admission classroom material reads', () => {
     const db = database({
       classroom: { id: classroomId, teacher_id: ownerA, archived_at: null },
       enrollment: { classroom_id: classroomId, student_id: ownerA },
+      rows: materialRows(),
     })
     vi.mocked(getServiceRoleClient).mockReturnValue(db.client as ReturnType<typeof getServiceRoleClient>)
 
     const response = await studentGet(new NextRequest(`http://localhost/api/student/classrooms/${classroomId}/materials`), context())
 
-    expect(response.status).toBe(403)
-    expect(db.from).not.toHaveBeenCalledWith('classroom_enrollments')
-    expect(db.from).not.toHaveBeenCalledWith('classwork_materials')
+    await expectDeniedMember(response, db, classroomId, ownerA)
   })
 })
