@@ -8,7 +8,7 @@ import {
   resolveReusableTestOpenResponseReferenceAnswers,
 } from '@/lib/ai-test-grading'
 import { buildPaperScanReview } from '@/lib/paper-scan'
-import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess } from '@/lib/server/paper-scan-store'
+import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess, type PaperScanContext } from '@/lib/server/paper-scan-store'
 import { readWritingCrops, writingRegions } from '@/lib/server/paper-writing-crops'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 import { PAPER_PROVISIONAL_REASON, PAPER_WRITING_GRADER_VERSION, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
@@ -44,6 +44,34 @@ async function resolveWriting(access: Access, input: PaperWritingRequest) {
   )
   if (!booklet?.ready || booklet.imported || booklet.studentId !== input.studentId || batch.version !== input.version) throw stale()
   return { batch, booklet, roster: context.roster }
+}
+
+type Roster = PaperScanContext['roster']
+
+// Older fingerprints included every enrolled student in UUID order. Reconstruct
+// only bounded candidates for hashing, never for matching or authorization.
+async function previousRosters(access: Access, classroomId: string, createdAt: string, roster: Roster) {
+  const { data, error } = await access.supabase.from('classroom_roster')
+    .select(`
+      removed_student_id,
+      student:users!classroom_roster_removed_student_id_fkey(
+        profile:student_profiles!student_profiles_user_id_fkey(first_name,last_name)
+      )
+    `)
+    .eq('classroom_id', classroomId).gt('removed_at', createdAt)
+    .order('removed_at', { ascending: false }).limit(3)
+  if (error || !data) throw new ApiError(503, 'Could not check earlier readings. Try again shortly.')
+  const candidates: Roster[] = []
+  let prior = roster
+  for (const row of data) {
+    const id = row.removed_student_id
+    const profile = row.student?.profile
+    const name = [profile?.first_name, profile?.last_name].join(' ').trim().replace(/\s+/g, ' ')
+    if (!id || !name || prior.some(student => student.id === id)) break
+    prior = [...prior, { id, name }].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    candidates.push(prior)
+  }
+  return candidates
 }
 
 export async function reviewPaperWriting(access: Access, input: PaperWritingRequest) {
@@ -89,11 +117,11 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     }).referenceAnswers
   }
   const examples = paperWritingExamples(language, question)
-  function cacheKey(graderVersion: string) {
+  function cacheKey(graderVersion: string, identity: Roster | { matchedStudent: { id: string; name: string } }) {
     const hash = createHash('sha256').update(JSON.stringify([
       graderVersion, model, referenceAnswers, language,
       actorId, actorMode, testId, batchId, form, booklet, studentId, version, questionId,
-      current.batch.sha256, current.booklet.pages, current.roster, snapshot,
+      current.batch.sha256, current.booklet.pages, identity, snapshot,
     ]))
     if (examples) hash.update(JSON.stringify(['paper-examples-v1', examples]))
     for (const image of images) hash.update(image)
@@ -123,47 +151,54 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     return { responseText, score, feedback, reason, retryable, images: cropImages() }
   }
 
-  const key = cacheKey(PAPER_WRITING_GRADER_VERSION)
-  if (input.cacheOnly) {
-    async function lookup(key: Key) {
-      const result = z.union([
-        z.object({ missing:z.literal(true) }).strict(), z.object({suggestion:draftSchema}).strict(),
-      ]).safeParse(await command('lookup', key))
-      if (!result.success) throw stale()
-      return 'suggestion' in result.data ? result.data.suggestion : null
-    }
-
-    let draft = await lookup(key)
-    if (!draft && PAPER_WRITING_GRADER_VERSION === 'paper-writing-v4') {
-      const prior = await lookup(cacheKey('paper-writing-v3'))
-      if (prior && prior.score !== null) draft = prior
-    }
-    await reauthorize()
-    return draft ? renderDraft(verifyDraft(draft)) : { uncached: true as const, images: cropImages() }
-  }
-
-  async function claim(key: Key) {
+  // A classmate joining or leaving (including a display-label change for
+  // duplicate names) cannot change the identity of an already matched answer.
+  const student = current.roster.find(entry => entry.id === studentId)
+  if (!student) throw stale()
+  // Keep this distinct from a legacy roster containing just one student.
+  const key = cacheKey(PAPER_WRITING_GRADER_VERSION, { matchedStudent: { id: student.id, name: student.name } })
+  const leases: Key[] = []
+  async function read(candidate: Key) {
+    const lookupOnly = !!input.cacheOnly
     const result = z.union([
-      z.object({ claimed:z.literal(true) }).strict(), z.object({suggestion:draftSchema}).strict(),
-    ]).safeParse(await command('claim', key))
+      lookupOnly ? z.object({ missing:z.literal(true) }).strict() : z.object({ claimed:z.literal(true) }).strict(),
+      z.object({ suggestion:draftSchema }).strict(),
+    ]).safeParse(await command(lookupOnly ? 'lookup' : 'claim', candidate))
     if (!result.success) throw stale()
-    return 'suggestion' in result.data ? result.data.suggestion : null
+    if ('suggestion' in result.data) return result.data.suggestion
+    if (!lookupOnly) leases.push(candidate)
+    return null
   }
 
-  const cached = await claim(key)
-  let release = !cached
-  let priorLease: Key | undefined
-  try {
-    // v4 adds candidates for confirmation. It does not invalidate v3 marks.
-    // Opt in per upgrade. Keep every other fingerprint input identical, and
-    // never clear an old review reason or write a result into an older slot.
-    let reusable = cached
-    if (!cached && PAPER_WRITING_GRADER_VERSION === 'paper-writing-v4') {
-      const priorKey = cacheKey('paper-writing-v3')
-      const prior = await claim(priorKey)
-      if (!prior) priorLease = priorKey
-      else if (prior.score !== null) reusable = prior
+  async function legacyDraft(roster: Roster) {
+    const draft = await read(cacheKey(PAPER_WRITING_GRADER_VERSION, roster))
+    if (draft) return draft
+    // An unscored v3 hold still blocks older marks. Only a true miss
+    // (undefined) permits searching another roster.
+    if (PAPER_WRITING_GRADER_VERSION === 'paper-writing-v4') {
+      const prior = await read(cacheKey('paper-writing-v3', roster))
+      if (prior) return prior.score === null ? null : prior
     }
+    return undefined
+  }
+
+  try {
+    const cached = await read(key)
+    let reusable = cached ?? await legacyDraft(current.roster)
+    if (reusable === undefined) {
+      const candidates = await previousRosters(access, classroomId, current.batch.createdAt, current.roster)
+      for (const roster of candidates) {
+        reusable = await legacyDraft(roster)
+        if (reusable !== undefined) break
+      }
+    }
+    if (input.cacheOnly) {
+      await reauthorize()
+      return reusable ? renderDraft(verifyDraft(reusable)) : { uncached: true as const, images: cropImages() }
+    }
+    // Compatibility checks can take several round trips. Check the live
+    // assignment again before starting a new provider request.
+    if (!reusable) await reauthorize()
     const result = reusable ??
       await suggestPaperWriting({ images, language, question: { ...question, referenceAnswers }, classroomId, supabase })
     const draft = verifyDraft(result)
@@ -172,12 +207,11 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     if (!cached && !draft.retryable) {
       const saved = await command('finish',{...key,suggestion:draft})
       if (!z.object({ saved:z.literal(true) }).safeParse(saved).success) throw stale()
-      release = false
+      leases.shift() // The stable key was claimed first and is now saved.
     }
     return renderDraft(draft)
   } finally {
     // A lost worker's lease also expires at the DB. Never discard a newer claim.
-    if (priorLease) await command('release',priorLease).catch(() => undefined)
-    if (release) await command('release',key).catch(() => undefined)
+    for (const lease of leases.reverse()) await command('release', lease).catch(() => undefined)
   }
 }

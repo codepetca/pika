@@ -54996,3 +54996,8 @@ The default Analyze run can give commit-subject advice with a matched in-window 
 ## 2026-12-02 — Keep RepoLight feedback in Comments
 
 Individual and batch analyses append their summary to the selected student's private Comments draft. The teacher can edit and send it using the same controls as grading feedback. Repository shows analysis status and can recover a saved summary without reopening a report viewer. Batch append checks its captured revision, existing summary text and unsaved grading feedback. A selected repository stays bound to its own run across status refreshes. Reuse the teacher inspector and standard comment controls. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:18e40a4f7de9fda6445115b180eba22a38f59f73ffcc957b518cab0d32e69b0e -->
+## 2026-12-03 — Use medium reasoning with a longer assignment grading timeout
+
+Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. A synthetic comparison found medium effort faster, though a repeat on a complex example still exceeded 25 seconds. Assignment grading now uses medium OpenAI effort and allows up to 60 seconds per provider attempt, with a shared four-minute provider deadline inside each grading tick. Risk profiles async-grading and runtime-platform.

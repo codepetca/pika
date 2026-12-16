@@ -154,10 +154,24 @@ grade write. These drafts do not initialize an online grading review snapshot.
 Private drafts contain the proposed transcription, mark, feedback, review reason
 and available model metadata. They have no additional scan bytes and cascade on
 batch deletion. Cache identity includes the actor, test, issued form and booklet,
-student, scan and review version, selected pages, roster, question snapshot,
+matched student ID and name, scan and review version, selected pages, question snapshot,
 crop bytes, language and grader version. Bump the version when changing reader
 or grading semantics. A matching claim suppresses concurrent work, expires
 after six minutes on worker loss, and releases on transient failure. Retry can
 incur new provider costs after failure or a changed review. Teacher edits remain
 in the dialog until approval. Removing the flag restores manual intake without
 changing imported marks or Return access.
+
+An unrelated enrollment change must not hide new drafts. Still check the full
+live roster when matching and reauthorizing, and apply all current privacy
+checks before sending work to a provider. For older whole-class fingerprints,
+try the live roster first. On a miss, try undoing up to three recent removals
+since the scan, newest first, using the same classroom's retained IDs and profile names
+only to recompute hashes. Each candidate needs an exact match. Changes to names,
+duplicate-name labels, additions or purging the retained removal can still
+make old drafts unavailable.
+Historical candidates cannot assign students or override a current hold.
+An explicit read takes temporary leases on legacy misses to avoid duplicate
+provider work and never saves a suggestion to a historical key. Opening a booklet never claims work, copies a result or calls a
+provider. An explicit read can copy a verified result to the student-specific
+key after reauthorization.
