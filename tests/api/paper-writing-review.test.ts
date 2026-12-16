@@ -37,7 +37,7 @@ const post = (input: unknown = request) => POST(new NextRequest('http://localhos
   method: 'POST', body: JSON.stringify(input), headers: { 'content-type': 'application/json' },
 }), { params })
 const batch = {
-  id: batchId, version: 1, sha256: 'd'.repeat(64), storagePath: 'private', pageCount: 1, createdAt: '', updatedAt: '',
+  id: batchId, version: 1, sha256: 'd'.repeat(64), storagePath: 'private', pageCount: 1, createdAt: '2026-01-05T12:00:00Z', updatedAt: '',
   pages: [{ ordinal: 1, barcode: 'P1|' + form + '|001|1|1', name: 'Synthetic Learner' }], resolutions: [],
 }
 const context = { roster: [{ id: studentId, name: 'Synthetic Learner' }], forms: [{code: form, copies: 1, pageCount: 1}], batches: [] }
@@ -49,10 +49,18 @@ const snapshot = {
 const mark = { responseText: 'return 7;', score: 3, feedback: 'Partial', reason: null,
   provenance: { readerModel: 'vision', gradingModel: 'grader' } }
 
+function rosterQuery(data: unknown[]) {
+  return {
+    select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), gt: vi.fn().mockReturnThis(),
+    order: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue({ data, error: null }),
+  }
+}
+
 afterEach(() => { vi.unstubAllEnvs() })
 
 beforeEach(() => {
   vi.resetAllMocks()
+  from.mockReturnValue(rosterQuery([]))
   vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED','true')
   vi.stubEnv('PIKA_AI_API_ENABLED','true')
   vi.stubEnv('OPENAI_API_KEY','synthetic')
@@ -230,6 +238,91 @@ describe('teacher cached paper writing review', () => {
     expect(readWritingCrops).not.toHaveBeenCalled()
   })
 
+  const peer = { id: '03490000-0000-4000-8000-000000000006', name: 'Former Peer' }
+  const removed = { removed_student_id: peer.id, first_name: ' Former ', last_name: 'Peer ' }
+  function legacyKey(roster: typeof context.roster, version = 'paper-writing-v4') {
+    return createHash('sha256').update(JSON.stringify([
+      version, 'test', null, 'java', actorId, 'existing', id, batchId, form, 1, studentId, 1, questionId,
+      batch.sha256, [{ page: 1, ordinals: [1], selected: 1, missingAccepted: false }], roster, snapshot,
+    ])).update('crop').digest('hex')
+  }
+  function savedDraft(fingerprint: string, suggestion: unknown) {
+    rpc.mockImplementation(async (_, {p_operation, p_input}) => ({
+      data: p_operation === 'source' ? snapshot :
+        p_input.fingerprint === fingerprint && ['lookup','claim'].includes(p_operation) ? { suggestion } :
+        p_operation === 'claim' ? { claimed: true } : p_operation === 'lookup' ? { missing: true } : { saved: true },
+    }))
+  }
+
+  it('keeps a new draft across unrelated enrollment changes and rejects different crop bytes', async () => {
+    vi.mocked(getPaperScanContext).mockResolvedValue({ ...context, roster: [...context.roster, peer] })
+    expect((await post()).status).toBe(200)
+    const saved = rpc.mock.calls.find(([,args]) => args.p_operation === 'finish')![1].p_input
+    savedDraft(saved.fingerprint, saved.suggestion)
+    vi.mocked(getPaperScanContext).mockResolvedValue(context)
+    rpc.mockClear()
+    expect(await (await post(cacheRequest)).json()).toMatchObject({ score: 3 })
+    expect(operations()).toEqual(['source','lookup'])
+    vi.mocked(readWritingCrops).mockResolvedValue([Buffer.from('different')])
+    expect(await (await post(cacheRequest)).json()).toMatchObject({ uncached: true })
+    expect(suggestPaperWriting).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([true, false])('recovers the exact older roster without changing the match or regrading (cacheOnly=%s)', async cacheOnly => {
+    const query = rosterQuery([removed])
+    from.mockReturnValue(query)
+    const old = legacyKey([...context.roster, peer])
+    savedDraft(old, { ...mark, reason: PAPER_PROVISIONAL_REASON })
+    const response = await post(cacheOnly ? cacheRequest : request)
+    expect(await response.json()).toMatchObject({ score: 3, reason: PAPER_PROVISIONAL_REASON })
+    expect(query.eq).toHaveBeenCalledWith('classroom_id', snapshot.classroomId)
+    expect(query.gt).toHaveBeenCalledWith('removed_at', batch.createdAt)
+    expect(rpc.mock.calls.every(([,args]) => args.p_student_id === studentId)).toBe(true)
+    expect(JSON.stringify(rpc.mock.calls)).not.toContain(peer.id)
+    if (cacheOnly) expect(operations().every(op => ['source','lookup'].includes(op))).toBe(true)
+    else expect(rpc.mock.calls.find(([,args]) => args.p_operation === 'finish')![1].p_input.fingerprint).not.toBe(old)
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it('checks the exact current whole-roster draft before older drafts, retaining holds', async () => {
+    const roster = [...context.roster, peer]
+    vi.mocked(getPaperScanContext).mockResolvedValue({ ...context, roster })
+    savedDraft(legacyKey(roster), { ...mark, score: null, reason: 'Check' })
+    expect(await (await post(cacheRequest)).json()).toMatchObject({ score: null, reason: 'Check' })
+    expect(from).not.toHaveBeenCalled()
+    expect(operations()).toEqual(['source','lookup','lookup'])
+  })
+
+  it('does not recover an inexact previous roster or expose a draft after access changes', async () => {
+    savedDraft(legacyKey([...context.roster, peer]), mark)
+    from.mockReturnValueOnce(rosterQuery([{ ...removed, first_name: 'Different' }]))
+    expect(await (await post(cacheRequest)).json()).toEqual({ uncached: true, images })
+    from.mockReturnValueOnce(rosterQuery([removed]))
+    vi.mocked(getPaperScanContext).mockResolvedValueOnce(context).mockResolvedValueOnce({ ...context, roster: [] })
+    expect((await post(cacheRequest)).status).toBe(409)
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it('releases the stable and both compatibility leases on a failed historical lookup', async () => {
+    vi.mocked(getPaperScanContext).mockResolvedValue({ ...context, roster: [...context.roster, peer] })
+    const query = rosterQuery([])
+    query.limit.mockResolvedValue({ error: { code: 'unavailable' }, data: null })
+    from.mockReturnValue(query)
+    expect((await post()).status).toBe(503)
+    expect(operations()).toEqual(['source','claim','claim','claim','release','release','release'])
+    const keys = rpc.mock.calls.slice(1).map(([,args]) => args.p_input)
+    expect(keys.slice(3)).toEqual(keys.slice(0, 3).reverse())
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it.each([null, 3])('uses only positive v3 drafts from earlier rosters (score=%s)', async score => {
+    from.mockReturnValue(rosterQuery([removed]))
+    savedDraft(legacyKey([...context.roster, peer], 'paper-writing-v3'), { ...mark, score })
+    const response = await post(cacheRequest)
+    expect(await response.json()).toMatchObject(score === null ? { uncached: true } : { score })
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
   it('loads a current draft with its crop using only one lookup', async () => {
     rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { suggestion: mark } })
     const response = await post(cacheRequest)
@@ -336,7 +429,7 @@ it.each([true,false])('resolves online references only for the same unkeyed grad
       ai_reference_cache_key: cacheKey, ai_reference_cache_model:'test', ai_reference_cache_answers:['return 7;'],
     } }),
   }
-  from.mockReturnValue(query)
+  from.mockReturnValueOnce(query)
   rpc.mockResolvedValueOnce({data:{...snapshot,answerKey:null}})
   expect((await post()).status).toBe(200)
   expect(query.eq).toHaveBeenCalledWith('test_id',id)
