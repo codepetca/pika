@@ -6,7 +6,7 @@ import { fetchJSON } from '@/lib/request-cache'
 import { paperReviewSettingSchema, type PaperReviewSettingState } from '@/lib/validations/paper-review-setting'
 import { Button } from '@/ui'
 
-export function PaperReviewSetting({ testId }: { testId: string }) {
+export function PaperReviewSetting({ testId, onAvailability }: { testId: string; onAvailability?: (id: string, available: boolean) => void }) {
   const url = `/api/teacher/tests/${encodeURIComponent(testId)}/paper/review`
   const [setting, setSetting] = useState<PaperReviewSettingState | null>(null)
   const [saving, setSaving] = useState(false)
@@ -19,11 +19,14 @@ export function PaperReviewSetting({ testId }: { testId: string }) {
     setSetting(null)
     void fetchJSON(url, { init: { cache: 'no-store', signal: controller.signal } })
       .then(data => {
-        if (!controller.signal.aborted) setSetting(paperReviewSettingSchema.parse(data))
+        if (controller.signal.aborted) return
+        const result = paperReviewSettingSchema.parse(data)
+        setSetting(result)
+        onAvailability?.(testId, result.has_paper)
       })
       .catch(() => { if (!controller.signal.aborted) setFailed(true) })
     return () => controller.abort()
-  }, [url, retry])
+  }, [url, retry, testId, onAvailability])
 
   async function save(enabled: boolean) {
     setSaving(true)

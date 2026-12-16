@@ -1,3 +1,4 @@
+import { printedQuestions } from '@/lib/validations/paper-submission-scan'
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
 import { isDesktopReviewRequest } from '@/lib/student-scan-device'
@@ -71,12 +72,6 @@ export async function assertLegacyStudentTestSnapshotAccess(input: {
   if (error) throw new ApiError(503, 'Unable to verify the current Test revision')
   if (!data) throw new ApiError(409, 'Test access changed; reload and retry')
 }
-
-const printedQuestions = z.array(z.object({
-  question_id: z.string().min(1),
-  question_text: z.string().min(1).max(20000),
-  options: z.array(z.string().max(10000)).max(6),
-}).strict()).min(1).max(200)
 
 // Only full returned review needs question content. Recheck the release and
 // bind both sets of labels to the same receipt, even after scan retirement.

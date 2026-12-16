@@ -2559,6 +2559,38 @@ describe('TeacherTestsTab', () => {
     expect(mockInvalidateGradebookForClassroom).toHaveBeenCalledWith(classroom.id)
   })
 
+  it('keeps the online grader mounted across a paper draft and guards unsaved corrections before batch review', async () => {
+    const original = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/paper/review')) return Promise.resolve(Response.json({ has_paper: true, enabled: false }))
+      if (String(input).endsWith('/paper/drafts')) return Promise.resolve(Response.json({ needsReview: true, drafts: [{
+        batchId: 'batch', version: 3, form: 'ABC', booklet: 1, studentId: 'student-2', pages: [{ page: 1, selected: 2 }],
+      }] }))
+      if (String(input).includes('/booklets/')) return Promise.resolve(Response.json({ questions: [{
+        id: 'code', question_type: 'open_response', points: 3, question_text: 'Write code', options: [],
+      }] }))
+      return original(input, init)
+    })
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ tests: [makeTest({ id: 'test-1', title: 'Unit Test' })] }) })
+      .mockResolvedValueOnce(makeResultsResponse({ students: [makeGradingStudent(), makeGradingStudent({
+        student_id: 'student-2', name: 'Bob Zulu', first_name: 'Bob', last_name: 'Zulu', email: 'bob@example.com',
+        status: 'not_started', last_activity_at: null,
+      })] }))
+    renderTab()
+    fireEvent.click(await screen.findByText('Unit Test'))
+    fireEvent.click(await screen.findByText('Alice Zephyr'))
+    const panel = await screen.findByTestId('mock-test-grading-panel')
+    fireEvent.click(await screen.findByText('Paper draft'))
+    fireEvent.change(await screen.findByLabelText('Score for question 1'), { target: { value: '2' } })
+    expect(panel).toBeInTheDocument()
+    expect(panel).not.toBeVisible()
+    fireEvent.click(screen.getByText('Alice Zephyr'))
+    expect(screen.getByTestId('mock-test-grading-panel')).toBe(panel)
+    expect(panel).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Review scans' }))
+    expect(await screen.findByRole('dialog', { name: 'Discard unsaved paper grades?' })).toBeVisible()
+  })
+
   it('moves the selected grading student with up and down arrows', async () => {
     fetchMock
       .mockResolvedValueOnce({

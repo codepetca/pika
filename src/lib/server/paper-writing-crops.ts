@@ -193,7 +193,7 @@ export async function cropPaperWriting({ pixels, corners }: PaperQrObservation, 
     .greyscale().png().toBuffer()
 }
 
-export async function readWritingCrops(access: PaperScanAccess, batch: PaperScanBatch, booklet: ScanBooklet, regions: Region[]) {
+export async function readWritingCrops(access: PaperScanAccess, batch: PaperScanBatch, booklet: ScanBooklet, regions: Region[], options?: { indexedOnly: boolean }) {
   const selected = regions.map(space => {
     const ordinal = booklet.pages.find(p => p.page === space.page)?.selected
     if (!ordinal) throw manual()
@@ -201,7 +201,7 @@ export async function readWritingCrops(access: PaperScanAccess, batch: PaperScan
   })
   const { pages, readRange } = await loadPaperPageRanges({
     supabase: access.supabase, testId: access.testId, storagePath: batch.storagePath, sha256: batch.sha256,
-  }, selected.map(page => page.ordinal))
+  }, selected.map(page => page.ordinal), options)
   const images: Buffer[] = []
   for (const [index, { code, space }] of selected.entries()) {
     const observation = await observeIndexedPaperPage(pages[index], readRange, code, { retryMissingQr: true })

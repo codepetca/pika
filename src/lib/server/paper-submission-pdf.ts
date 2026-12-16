@@ -75,24 +75,42 @@ export async function observeIndexedPaperPage(
   page: PaperPageRange | null, readRange: ReadImageRange, expectedCode: string, options?: { retryMissingQr: boolean },
 ) {
   if (!page) return
+  return (await checkedIndexedPage(page, readRange, expectedCode, options?.retryMissingQr)).observed
+}
+
+async function checkedIndexedPage(
+  page: PaperPageRange, readRange: ReadImageRange, expectedCode: string, retryMissingQr = false,
+) {
   let observed: PaperQrObservation | undefined
   // Contrary or ambiguous evidence throws before we ever retry a missing QR.
   const pixels = await indexedPagePixels(page, readRange, true, value => { observed = value }, expectedCode)
-  if (observed || !options?.retryMissingQr) return observed
-  const recovered = await recoverSelectedPageQr(pixels, expectedCode)
-  if (recovered === 'conflict') throw codeConflict()
-  return recovered
+  const direct = observed
+  if (!observed && retryMissingQr) {
+    const recovered = await recoverSelectedPageQr(pixels, expectedCode)
+    if (recovered === 'conflict') throw codeConflict()
+    observed = recovered
+  }
+  return { pixels, observed, direct }
 }
 
 /** Reconstruct a single approved page, then burn its label into fresh raster pixels. */
 export async function buildStudentScanImage(
-  source: { page: PaperPageRange; readRange: ReadImageRange } | { bytes: Uint8Array; ordinal: number },
+  source: { page: PaperPageRange; readRange: ReadImageRange; expectedCode?: string } | { bytes: Uint8Array; ordinal: number },
   label: string,
   observeQr?: ObserveQr,
 ): Promise<Uint8Array> {
-  const pixels = 'page' in source
-    ? await indexedPagePixels(source.page, source.readRange, true, observeQr)
-    : await confirmedPageReader(source.bytes, [source.ordinal])(source.ordinal, true, observeQr)
+  let pixels: PaperScanPixels
+  if ('bytes' in source) {
+    pixels = await confirmedPageReader(source.bytes, [source.ordinal])(source.ordinal, true, observeQr)
+  } else if (source.expectedCode) {
+    const checked = await checkedIndexedPage(source.page, source.readRange, source.expectedCode, true)
+    pixels = checked.pixels
+    // A recovered code can reject a conflicting page, but only the primary read
+    // drives overlays, as in the returned student's viewer.
+    if (checked.direct) observeQr?.(checked.direct)
+  } else {
+    pixels = await indexedPagePixels(source.page, source.readRange, true, observeQr)
+  }
   const { width, height, data } = pixels
   // Make low-resolution scans readable without exceeding the existing pixel cap.
   const scale = Math.max(1, Math.min(

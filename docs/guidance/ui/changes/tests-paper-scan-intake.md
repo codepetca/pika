@@ -25,9 +25,23 @@ Surface: teacher scan intake and grading panel, and student returned Tests. The 
 | Enter answers and marks | FormField, Select, Input | reuse | Existing accessible form controls |
 | Scan access | Existing results and grading surfaces | extend | Keeps the scan with the relevant responses |
 
-A shared answer-review component would need another adopter with the same import and approval behavior; visual similarity alone is insufficient.
+## Grade a paper in Tests
 
-The grading inspector reuses the existing Button controls for a teacher-selected scan page, with an inline PDF and a new-tab fallback. The scan and response fields sit side by side when the inspector has room and stack at narrow widths. The optional review template contains the form, booklet, student and question identifiers and is only loaded into editable fields; approval remains a separate action.
+After matching scans, close the scan dialog and select a student labelled **Paper draft** in the Tests grading roster. The narrow roster uses a scan icon. The inspector shows the student’s scanned pages and written answers. Use **Show all answers** to correct a prefilled choice. Confirm unclear writing and blank bubbles before saving. On a computer, **Preview student scan** shows how the sheet will look with the current answers. An unresolved bubble has no marking. A draft uses a temporary watermark reference until there is a saved attempt.
+
+**Save grades** records the submission through the existing import transaction. Subsequent edits use the same grading fields as online work. Switching students in this Test keeps unsaved edits in memory. Save before leaving the Test. **Return** is separate. Only returned papers with **Allow detailed paper review** enabled show the marked sheet to the student on a computer.
+
+| Need | Existing candidate | Decision | Reason |
+| --- | --- | --- | --- |
+| Find a paper | Tests roster and Pattern Lab teacher split view | extend | Keep the selected row and inspector together |
+| Resolve answers and save | Paper booklet review | extend | Both entry points now use the same editor and import safeguards |
+| Check student markings | Returned scan viewer | reuse | Same circles, total, original page and mistakes sidebar |
+
+The roster fetches draft metadata only for Tests with paper material. It omits ambiguous copies and keeps existing attempts in the regular grader. Use **Review scans** for conflicts. If two batches contain the same copy or student, check both and approve the intended copy individually. Bulk import skips those booklets. Save your edits before opening scan review or confirm that you want to discard them. If the batch changes, reload the drafts. Edits stay with the same student and selected pages. When handwriting is enabled, opening a draft reads saved suggestions or shows an ungraded crop. Only **Read and grade writing** requests new suggestions. Use the original page links if a scan cannot be rendered in the preview.
+
+Apply migration 354 before the app update. It extends the existing service-only functions with read operations for the grading roster, matched batches, printed keys, saved writing and the issued question wording. Both previews use the original printed choices even if the teacher later edits the Test. It preserves existing callers and requires no student permission changes. For rollback, revert the application first and retain the compatible function. Run the rollback-only paper submissions contract and the print-to-Return rehearsal below with synthetic records.
+
+The grading inspector reuses the existing Button controls for a teacher-selected scan page, with the marked image viewer and a new-tab link to the original PDF. Use **Original** to hide the circles and **Marked** to restore them. The scan and response fields sit side by side when the inspector has room and stack at narrow widths. The optional review template contains the form, booklet, student and question identifiers and is only loaded into editable fields; approval remains a separate action.
 
 ## Correct a booklet match
 
