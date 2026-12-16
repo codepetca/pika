@@ -11,14 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-02 — Apply ratio-based RepoLight coaching in Pika
-
-The default Analyze run can give commit-subject advice with a matched in-window scope and an unreviewed baseline. Timing uses the final quarter of elapsed assignment time and chooses one tip. Gap advice requires compatible reports and confirmed project dates. Existing scoped feedback and Pika previews remain readable. Opening a stored report keeps its digest and preserves teacher edits without writing to the draft. Risk profile workspace-state.
-
-## 2026-12-02 — Keep RepoLight feedback in Comments
-
-Individual and batch analyses append their summary to the selected student's private Comments draft. The teacher can edit and send it using the same controls as grading feedback. Repository shows analysis status and can recover a saved summary without reopening a report viewer. Batch append checks its captured revision, existing summary text and unsaved grading feedback. A selected repository stays bound to its own run across status refreshes. Reuse the teacher inspector and standard comment controls. Risk profile workspace-state.
-
 ## 2026-12-03 — Use medium reasoning with a longer assignment grading timeout
 
 Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. A synthetic comparison found medium effort faster, though a repeat on a complex example still exceeded 25 seconds. Assignment grading now uses medium OpenAI effort and allows up to 60 seconds per provider attempt, with a shared four-minute provider deadline inside each grading tick. Risk profiles async-grading and runtime-platform.
@@ -199,6 +191,6 @@ New private drafts use the matched student in place of unrelated classmates in t
 [Migration 355 and production verification](../docs/guidance/student-classroom-removal.md#production-verification-on-2026-12-16) cover the database checks and release #1952 at `8c398163a`. The cleanup hold can delay attendance decommission even for ineligible students. No live student was restored.
 Student Classwork lists assignments, materials and surveys by newest posting or opening time. Student Tests follow newest publication day across statuses. Older undated records use creation dates, and ties keep their prior order. The student list tests cover mixed Classwork and Tests statuses. Teacher ordering, calendar placement and availability keep their existing contracts.
 
-## 2026-12-16 — Rebase Classwork autosave onto session admission
+## 2026-12-16 — Rebase Classwork autosave onto paper grading
 
-Rebased #1782 onto 712676843. Moved the Classwork migration from 333 to 354 and bound delayed retries to the saved version. Replayed 001–354 and verified rollback checks and generated types. The editors now guard loading and Markdown states, close after schedule changes and offer confirmed local discard on conflicting saves. Preserve main's historical 332 proofs, paper table fingerprints and RepoLight rollback checks alongside Classwork's private draft and publication checks. The teacher flow creates on first edit, autosaves through close and keeps posted revisions private until Apply changes. Risk profiles are workspace-state and runtime-platform. Verification and review results are tracked on the PR.
+Rebased #1782 onto d970118fd. Moved Classwork from 333 through 354 to 355, keeping paper grading at 354 and preserving historical database profiles. Bound delayed creates to saved versions, protected assignment release actions during load, guarded survey metadata during Markdown edits and kept temporary failures retryable. Verified private revisions and explicit publication as teacher and student for all three editors, including a two-tab conflict. Recheck the new migration tail before deployment.
