@@ -159,6 +159,26 @@ update public.managed_storage_settings set mode='enforced',activated_at=clock_ti
 do $$
 declare first_claim jsonb; second_claim jsonb; reclaimed jsonb; job_id uuid;
 begin
+  -- Never retire a native participant's only cleanup job. Migration 283
+  -- requires independent receipts for any previous participant references.
+  if exists(select 1 from jsonb_array_elements(public.list_recoverable_students_v1(
+    'c1760000-0000-4000-8000-000000000001','c1760000-0000-4000-8000-000000000010')->'students') candidate
+    where candidate->>'generation_id'='c1760000-0000-4000-8000-000000000033') then
+    raise exception 'Native cleanup subject offered for recovery';
+  end if;
+  begin
+    perform public.restore_classroom_student_v1('c1760000-0000-4000-8000-000000000001',
+      'c1760000-0000-4000-8000-000000000010','c1760000-0000-4000-8000-000000000023',
+      'c1760000-0000-4000-8000-000000000033');
+    raise exception 'Native cleanup subject restored';
+  exception when sqlstate 'PT409' then null;
+  end;
+  -- Only advance the synthetic job after proving its recovery hold.
+  if public.claim_removed_student_cleanup_job(gen_random_uuid()) is not null then
+    raise exception 'Cleanup claimed before recovery expired';
+  end if;
+  update private.removed_student_cleanup_jobs set next_attempt_at=clock_timestamp()-interval '1 second'
+    where generation_id='c1760000-0000-4000-8000-000000000033' and status='queued' and attempt_count=0;
   first_claim:=public.claim_removed_student_cleanup_job('c1760000-0000-4000-8000-000000000050');
   job_id:=(first_claim->>'job_id')::uuid;
   if job_id is null or (first_claim->>'attempt_count')::integer<>1 then

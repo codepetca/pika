@@ -1,5 +1,6 @@
 'use client'
 
+import { RemovedStudentsDialog } from './RemovedStudentsDialog'
 import { useStudentTableGridlines } from '@/hooks/useStudentTableGridlines'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -117,6 +118,7 @@ function JoinSourceBadge({ source }: { source: RosterJoinSource }) {
 export function TeacherRosterTab({ classroom }: Props) {
   const isReadOnly = !!classroom.archived_at
   const { showGridlines, gridlinesAction } = useStudentTableGridlines()
+  const [recoveryOwner, setRecoveryOwner] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [isRetryingRoster, setIsRetryingRoster] = useState(false)
   const [roster, setRoster] = useState<RosterRow[]>([])
@@ -322,6 +324,7 @@ export function TeacherRosterTab({ classroom }: Props) {
     setLoadedClassroomId(null)
     setLoadError('')
     setIsRetryingRoster(false)
+    setRecoveryOwner(null)
     setPendingRemoval(null)
     setRemovalError('')
     setSelectedRosterId(null)
@@ -617,18 +620,19 @@ export function TeacherRosterTab({ classroom }: Props) {
 
     if (rows.length === 1) {
       const row = rows[0]
-      return `${formatRemovalTargetName(row)}\n${row.email}\n\nThey will lose access to this class and leave the roster. This cannot be undone. The system handles any required live-data cleanup separately. They cannot be re-added until cleanup is verified. Their account and other classes are unaffected.`
+      return `${formatRemovalTargetName(row)}\n${row.email}\n\nThey will immediately lose access to this class and leave the roster. Eligible students may be restored for up to 30 days, but recovery is not guaranteed. The system handles any required live-data cleanup separately. Adding them as a new student requires cleanup to be verified. Their account and other classes are unaffected.`
     }
 
     const previewRows = rows.slice(0, 5)
     const preview = previewRows.map((row) => `${formatRemovalTargetName(row)} - ${row.email}`).join('\n')
     const remaining = rows.length > previewRows.length ? `\n+ ${rows.length - previewRows.length} more` : ''
 
-    return `${preview}${remaining}\n\nThey will lose access to this class and leave the roster. This cannot be undone. The system handles any required live-data cleanup separately. They cannot be re-added until cleanup is verified. Their accounts and other classes are unaffected.`
+    return `${preview}${remaining}\n\nThey will immediately lose access to this class and leave the roster. Eligible students may be restored for up to 30 days, but recovery is not guaranteed. The system handles any required live-data cleanup separately. Adding them as a new student requires cleanup to be verified. Their accounts and other classes are unaffected.`
   }
 
   const rosterActionOptions: TeacherWorkSurfaceActionItem[] = [
     gridlinesAction,
+    { id: 'removed-students', label: 'Removed students', onSelect: () => setRecoveryOwner(classroom.id), disabled: isReadOnly },
     {
       id: 'upload-csv',
       label: 'Add from CSV',
@@ -1029,6 +1033,19 @@ export function TeacherRosterTab({ classroom }: Props) {
         workspace={workspace}
         workspaceFrameClassName="min-h-[360px] border-0 bg-page"
       />
+
+      {recoveryOwner === classroom.id && !isReadOnly && (
+        <RemovedStudentsDialog
+          key={classroom.id}
+          classroomId={classroom.id}
+          onClose={() => setRecoveryOwner(null)}
+          onRestored={() => {
+            if (currentClassroomIdRef.current !== classroom.id) return
+            showMessage({ text: 'Student restored to class', tone: 'success' })
+            void refreshRosterAfterMutation(classroom.id)
+          }}
+        />
+      )}
 
       <StudentRepositoryReportCleanupDialog classroomId={classroom.id} classroomTitle={classroom.title} targets={reportCleanupTargets} isOpen={reportCleanupDialogOwner===classroom.id} onClose={()=>setReportCleanupDialogOwner(null)} onReportsRemoved={()=>setReportCleanupRefresh(current=>current+1)} />
 
