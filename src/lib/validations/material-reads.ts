@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { classroomReadEnvelope } from '@/lib/validations/classroom-read'
 import { postDateSchema } from '@/lib/validations/post-date'
 import { isValidTiptapContent } from '@/lib/tiptap-content'
 import type { TiptapContent } from '@/types'
@@ -28,22 +29,6 @@ export const materialReadRowSchema = z.object({
   source_blueprint_version_id: uuid.nullable(),
 }).strict()
 
-function sdkEnvelope<T extends z.ZodTypeAny>(data: T) {
-  return z.unknown().refine(value => (
-    typeof value === 'object' && value !== null && !Array.isArray(value)
-    && Object.prototype.hasOwnProperty.call(value, 'data')
-    && Object.prototype.hasOwnProperty.call(value, 'error')
-  )).pipe(z.object({
-    data: data.nullable(),
-    error: z.null(),
-    count: z.number().nullable().optional(),
-    status: z.number().int().optional(),
-    statusText: z.string().optional(),
-  }).strict())
-}
-
-export const materialReadClassroomEnvelopeSchema = sdkEnvelope(classroomSchema)
-export const materialReadEnrollmentEnvelopeSchema = sdkEnvelope(enrollmentSchema)
 const rootSchema = classroomSchema.extend({ materials: z.array(materialReadRowSchema).max(1000) })
-export const materialReadOwnerEnvelopeSchema = sdkEnvelope(rootSchema)
-export const materialReadMemberEnvelopeSchema = sdkEnvelope(rootSchema.extend({ membership: materialReadMembershipSchema }))
+export const materialReadOwnerEnvelopeSchema = classroomReadEnvelope(rootSchema)
+export const materialReadMemberEnvelopeSchema = classroomReadEnvelope(rootSchema.extend({ membership: materialReadMembershipSchema }))

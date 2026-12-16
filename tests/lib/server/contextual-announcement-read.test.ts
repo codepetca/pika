@@ -13,15 +13,15 @@ const announcement = (index = 1, published_at: string | null = timestamp) => ({
   created_by: otherId, is_draft: published_at === null, published_at, scheduled_for: null,
   created_at: timestamp, updated_at: timestamp,
 })
-const envelope = (data: unknown) => ({ data, error: null })
+const envelope = (data: unknown) => ({ data, error: null, status: 200 })
 const root = (announcements: unknown, permission: 'owner' | 'member' = 'member') => ({
   id: classroomId, teacher_id: permission === 'owner' ? actorId : otherId, archived_at: null,
   announcements, membership: [{ classroom_id: classroomId, student_id: actorId }],
 })
-function client(pages: unknown[], permission: 'owner' | 'member' = 'member', preflight?: { classroom?: unknown; enrollment?: unknown }) {
+function client(pages: unknown[]) {
   const queries: Array<Array<[string, unknown[]]>> = []
   let page = 0
-  const from = vi.fn((table: string) => {
+  const from = vi.fn((_table: string) => {
     const methods: Array<[string, unknown[]]> = []
     const builder: Record<string, (...args: any[]) => any> = {}
     for (const name of ['select', 'eq', 'neq', 'is', 'or', 'order', 'limit']) {
@@ -33,27 +33,23 @@ function client(pages: unknown[], permission: 'owner' | 'member' = 'member', pre
     }
     builder.maybeSingle = () => builder
     builder.then = (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
-      const select = String(methods.find(([name]) => name === 'select')?.[1][0])
-      const result = select.includes('announcements:') ? pages[page++]
-        : table === 'classroom_enrollments'
-          ? preflight && 'enrollment' in preflight ? preflight.enrollment : envelope({ classroom_id: classroomId, student_id: actorId })
-          : preflight && 'classroom' in preflight ? preflight.classroom : envelope({ id: classroomId, teacher_id: permission === 'owner' ? actorId : otherId, archived_at: null })
-      return Promise.resolve(result).then(resolve, reject)
+      return Promise.resolve(pages[page++]).then(resolve, reject)
     }
     return builder
   })
   return { supabase: { from } as unknown as ReturnType<typeof getServiceRoleClient>, from, queries }
 }
 const input = { actorId, classroomId, now }
-const read = (pages: unknown[], permission: 'owner' | 'member' = 'member', preflight?: { classroom?: unknown; enrollment?: unknown }) => {
-  const fixture = client(pages, permission, preflight)
+const read = (pages: unknown[], permission: 'owner' | 'member' = 'member') => {
+  const fixture = client(pages)
   return { ...fixture, result: readContextualAnnouncements({ ...input, permission, supabase: fixture.supabase }) }
 }
 
 describe('actor-bound shared announcement reads', () => {
   it.each(['owner', 'member'] as const)('returns an authorized empty %s root', async permission => {
-    const { result, queries } = read([envelope(root([], permission))], permission)
+    const { result, queries, from } = read([envelope(root([], permission))], permission)
     await expect(result).resolves.toEqual({ announcements: [] })
+    expect(from).toHaveBeenCalledTimes(1)
     expect(queries).toHaveLength(1)
     expect(queries[0]).toContainEqual(['eq', ['id', classroomId]])
   })
@@ -124,15 +120,14 @@ describe('actor-bound shared announcement reads', () => {
   })
 
   it.each(['owner', 'member'] as const)('discards all pages if %s authority disappears on the terminal read', async permission => {
-    const { result } = read([envelope(root([announcement()], permission)), envelope(null)], permission)
+    const { result, from } = read([envelope(root([announcement()], permission)), envelope(null)], permission)
     await expect(result).rejects.toMatchObject({ statusCode: 403 })
+    expect(from).toHaveBeenCalledTimes(2)
   })
 
-  it('permits archived owners and denies archived members and owner-as-member precedence', async () => {
+  it('allows an archived owner through the bound root', async () => {
     const archived = { ...root([], 'owner'), archived_at: timestamp }
-    await expect(read([envelope(archived)], 'owner', { classroom: envelope(archived) }).result).resolves.toEqual({ announcements: [] })
-    await expect(read([], 'member', { classroom: envelope({ ...root([]), archived_at: timestamp }) }).result).rejects.toMatchObject({ statusCode: 403 })
-    await expect(read([], 'member', { classroom: envelope(root([], 'owner')) }).result).rejects.toMatchObject({ statusCode: 403 })
+    await expect(read([envelope(archived)], 'owner').result).resolves.toEqual({ announcements: [] })
   })
 
   it('retains immediate future-publication rows and includes the exact schedule cutoff', async () => {
@@ -183,25 +178,8 @@ describe('actor-bound shared announcement reads', () => {
     await expect(read([envelope(root([announcement()], 'owner')), envelope(root([announcement(1, '2026-10-01T12:00:00Z')], 'owner'))], 'owner').result).rejects.toMatchObject({ statusCode: 503 })
   })
 
-  it.each([
-    { preflight: { classroom: envelope(null) }, statusCode: 404 },
-    { preflight: { classroom: { data: null } }, statusCode: 503 },
-    { preflight: { classroom: envelope({ ...root([]), id: otherId }) }, statusCode: 503 },
-    { preflight: { enrollment: envelope(null) }, statusCode: 403 },
-    { preflight: { enrollment: { data: null } }, statusCode: 503 },
-    { preflight: { enrollment: envelope({ classroom_id: otherId, student_id: actorId }) }, statusCode: 503 },
-  ])('preserves strict preflight statuses %#', async ({ preflight, statusCode }) => {
-    const { result, queries } = read([], 'member', preflight)
-    await expect(result).rejects.toMatchObject({ statusCode })
-    expect(queries).toHaveLength(0)
-  })
-
-  it('rejects wrong owner preflight before querying data', async () => {
-    await expect(read([], 'owner', { classroom: envelope(root([])) }).result).rejects.toMatchObject({ statusCode: 403 })
-  })
-
   it('maps rejected SDK reads and construction failures to generic 503', async () => {
-    const fixture = client([], 'member')
+    const fixture = client([])
     fixture.from.mockImplementationOnce(() => { throw new Error('private') })
     await expect(readContextualAnnouncements({ ...input, permission: 'member', supabase: fixture.supabase })).rejects.toMatchObject({ statusCode: 503, message: 'Unable to verify classroom announcements' })
     await expect(read([Promise.resolve().then(() => { throw new Error('private') })]).result).rejects.toMatchObject({ statusCode: 503 })

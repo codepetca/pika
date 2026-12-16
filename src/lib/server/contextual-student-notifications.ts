@@ -47,7 +47,7 @@ export async function authorizeStudentNotificationsActor() {
   if (!isClassroomExperienceAdmissionConfigured()) {
     return { mode: 'existing' as const, user: await requireRole('student') }
   }
-  const user = await requireAuth()
+  const user = await requireAuth({ classroomAdmission: true })
   if ((await resolveClassroomExperienceAdmission(user)).status === 'admitted') {
     return { mode: 'shared' as const, user }
   }

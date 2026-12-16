@@ -20,7 +20,7 @@ export const revalidate = 0
  * Returns a cached nightly summary of all student logs for the given date.
  */
 export const GET = withErrorHandler('GetLogSummary', async (request: NextRequest) => {
-  const { mode, user } = await authorizeTeacherDailyReadActor()
+  const { mode, user } = await authorizeTeacherDailyReadActor({ classroomAdmission: true })
   const { searchParams } = new URL(request.url)
   if (mode === 'contextual') {
     const query = teacherLogSummaryQuerySchema.parse({
