@@ -36,14 +36,22 @@ for (const viewport of ['desktop', 'mobile'] as const) {
         await page.goto(`/classrooms/${classroom.id}?tab=assignments`)
         await page.getByRole('button', { name: `Open ${title}`, exact: true }).click()
         const dialog = page.getByRole('dialog', { name: 'Material', exact: true })
-        await expect(dialog.getByRole('button', { name: /^(Visual|Markdown|Apply Markdown|Discard Markdown)$/ })).toHaveCount(0)
-        const editor = dialog.getByRole('textbox', { name: 'Content', exact: true })
+        const modes = dialog.getByRole('group', { name: 'Material content editing mode' })
+        await expect(modes.getByRole('button', { name: 'Write', exact: true })).toHaveAttribute('aria-pressed', 'true')
+        await expect(modes.getByRole('button', { name: 'Markdown', exact: true })).toBeVisible()
+        await expect(dialog.getByRole('button', { name: /^(Visual|Apply Markdown|Discard Markdown)$/ })).toHaveCount(0)
+        const editor = dialog.getByRole('textbox', { name: 'Material content', exact: true })
         await expect(editor).toContainText('Original reading')
-        await editor.focus()
-        await expect(editor).toBeFocused()
-        await editor.getByText('Original reading', { exact: true }).selectText()
+        // Select through the editor so its own selection follows the browser's.
+        const selectLine = async (text: string) => {
+          await expect(async () => {
+            await editor.getByText(text, { exact: true }).click({ clickCount: 3 })
+            expect(await page.evaluate(() => window.getSelection()?.toString().trim())).toBe(text)
+          }).toPass({ timeout: 10_000 })
+        }
+        await selectLine('Original reading')
         await page.keyboard.insertText('New formatted note')
-        await editor.getByText('New formatted note', { exact: true }).selectText()
+        await selectLine('New formatted note')
         const bold = dialog.getByRole('button', { name: 'Bold', exact: true })
         if (await bold.getAttribute('aria-pressed') !== 'true') await bold.click()
         await expect(editor.locator('strong').filter({ hasText: 'New formatted note' })).toBeVisible()
@@ -85,7 +93,7 @@ for (const viewport of ['desktop', 'mobile'] as const) {
         await expect(studentPage.locator('pre')).toContainText('print("hello")')
         await expect(studentPage.locator('strong').filter({ hasText: 'New formatted note' })).toBeVisible()
         await expect(studentPage.getByRole('button', { name: /^(Visual|Markdown|Apply Markdown|Discard Markdown)$/ })).toHaveCount(0)
-        await info.attach('student-reading', { body: await studentPage.screenshot({ path: info.outputPath('student-reading.png') }), contentType: 'image/png' })
+        await info.attach('student-reading', { body: await studentPage.screenshot({ animations: 'disabled', path: info.outputPath('student-reading.png') }), contentType: 'image/png' })
         for (const rendered of [page, studentPage]) expect(await rendered.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
       } finally {
         await student.close()
