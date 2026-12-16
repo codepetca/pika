@@ -31,7 +31,7 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export const GET = withErrorHandler('GetTeacherAttendanceSession', async (request) => {
-  const admission = await authorizeSharedAttendancePolicyActor()
+  const admission = await authorizeSharedAttendancePolicyActor({ classroomAdmission: true })
   if (admission.mode === 'shared') {
     const input = teacherAttendanceViewQuerySchema.parse(Object.fromEntries(new URL(request.url).searchParams))
     const view = await loadContextualAttendanceSession({

@@ -34,11 +34,11 @@ function requiredUuid(value: string): string {
 }
 
 /** Authentication precedes admission parsing and all request input. */
-export async function authorizeTeacherDailyReadActor(): Promise<TeacherDailyReadActor> {
+export async function authorizeTeacherDailyReadActor(options?: { classroomAdmission: true }): Promise<TeacherDailyReadActor> {
   if (!isClassroomExperienceAdmissionConfigured()) {
     return { mode: 'legacy', user: await requireRole('teacher') }
   }
-  const user = await requireAuth()
+  const user = await requireAuth(options)
   if ((await resolveClassroomExperienceAdmission(user)).status === 'not-admitted') {
     if (user.role !== 'teacher') throw new AuthorizationError('Forbidden: teacher role required')
     return { mode: 'legacy', user }
