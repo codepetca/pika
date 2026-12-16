@@ -166,10 +166,12 @@ An unrelated enrollment change must not hide new drafts. Still check the full
 live roster when matching and reauthorizing, and apply all current privacy
 checks before sending work to a provider. For older whole-class fingerprints,
 try the live roster first. On a miss, try undoing up to three recent removals
-since the scan, newest first, using the same classroom's retained IDs and names
+since the scan, newest first, using the same classroom's retained IDs and profile names
 only to recompute hashes. Each candidate needs an exact match. Changes to names,
-duplicate-name labels or additions can still make old drafts unavailable.
-Historical candidates are lookup-only and cannot assign students or override a
-current hold. Opening a booklet never claims work, copies a result or calls a
+duplicate-name labels, additions or purging the retained removal can still
+make old drafts unavailable.
+Historical candidates cannot assign students or override a current hold.
+An explicit read takes temporary leases on legacy misses to avoid duplicate
+provider work and never saves a suggestion to a historical key. Opening a booklet never claims work, copies a result or calls a
 provider. An explicit read can copy a verified result to the student-specific
 key after reauthorization.

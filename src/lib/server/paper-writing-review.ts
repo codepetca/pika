@@ -52,7 +52,12 @@ type Roster = PaperScanContext['roster']
 // only bounded candidates for hashing, never for matching or authorization.
 async function previousRosters(access: Access, classroomId: string, createdAt: string, roster: Roster) {
   const { data, error } = await access.supabase.from('classroom_roster')
-    .select('removed_student_id, first_name, last_name')
+    .select(`
+      removed_student_id,
+      student:users!classroom_roster_removed_student_id_fkey(
+        profile:student_profiles!student_profiles_user_id_fkey(first_name,last_name)
+      )
+    `)
     .eq('classroom_id', classroomId).gt('removed_at', createdAt)
     .order('removed_at', { ascending: false }).limit(3)
   if (error || !data) throw new ApiError(503, 'Could not check earlier readings. Try again shortly.')
@@ -60,7 +65,8 @@ async function previousRosters(access: Access, classroomId: string, createdAt: s
   let prior = roster
   for (const row of data) {
     const id = row.removed_student_id
-    const name = [row.first_name, row.last_name].join(' ').trim().replace(/\s+/g, ' ')
+    const profile = row.student?.profile
+    const name = [profile?.first_name, profile?.last_name].join(' ').trim().replace(/\s+/g, ' ')
     if (!id || !name || prior.some(student => student.id === id)) break
     prior = [...prior, { id, name }].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
     candidates.push(prior)
@@ -111,11 +117,11 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     }).referenceAnswers
   }
   const examples = paperWritingExamples(language, question)
-  function cacheKey(graderVersion: string, roster: Roster) {
+  function cacheKey(graderVersion: string, identity: Roster | { matchedStudent: { id: string; name: string } }) {
     const hash = createHash('sha256').update(JSON.stringify([
       graderVersion, model, referenceAnswers, language,
       actorId, actorMode, testId, batchId, form, booklet, studentId, version, questionId,
-      current.batch.sha256, current.booklet.pages, roster, snapshot,
+      current.batch.sha256, current.booklet.pages, identity, snapshot,
     ]))
     if (examples) hash.update(JSON.stringify(['paper-examples-v1', examples]))
     for (const image of images) hash.update(image)
@@ -149,9 +155,11 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
   // duplicate names) cannot change the identity of an already matched answer.
   const student = current.roster.find(entry => entry.id === studentId)
   if (!student) throw stale()
-  const key = cacheKey(PAPER_WRITING_GRADER_VERSION, [{ id: student.id, name: student.name }])
+  // Keep this distinct from a legacy roster containing just one student.
+  const key = cacheKey(PAPER_WRITING_GRADER_VERSION, { matchedStudent: { id: student.id, name: student.name } })
   const leases: Key[] = []
-  async function read(candidate: Key, lookupOnly = !!input.cacheOnly) {
+  async function read(candidate: Key) {
+    const lookupOnly = !!input.cacheOnly
     const result = z.union([
       lookupOnly ? z.object({ missing:z.literal(true) }).strict() : z.object({ claimed:z.literal(true) }).strict(),
       z.object({ suggestion:draftSchema }).strict(),
@@ -162,35 +170,35 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     return null
   }
 
-  async function legacyDraft(roster: Roster, lookupOnly: boolean) {
-    const legacy = cacheKey(PAPER_WRITING_GRADER_VERSION, roster)
-    if (legacy.fingerprint !== key.fingerprint) {
-      const draft = await read(legacy, lookupOnly)
-      if (draft) return draft
-    }
-    // v4 adds candidates for confirmation. Only compatible positive v3
-    // suggestions carry forward, with their original review status.
+  async function legacyDraft(roster: Roster) {
+    const draft = await read(cacheKey(PAPER_WRITING_GRADER_VERSION, roster))
+    if (draft) return draft
+    // An unscored v3 hold still blocks older marks. Only a true miss
+    // (undefined) permits searching another roster.
     if (PAPER_WRITING_GRADER_VERSION === 'paper-writing-v4') {
-      const prior = await read(cacheKey('paper-writing-v3', roster), lookupOnly)
-      if (prior && prior.score !== null) return prior
+      const prior = await read(cacheKey('paper-writing-v3', roster))
+      if (prior) return prior.score === null ? null : prior
     }
-    return null
+    return undefined
   }
 
   try {
     const cached = await read(key)
-    let reusable = cached ?? await legacyDraft(current.roster, !!input.cacheOnly)
-    if (!reusable) {
+    let reusable = cached ?? await legacyDraft(current.roster)
+    if (reusable === undefined) {
       const candidates = await previousRosters(access, classroomId, current.batch.createdAt, current.roster)
       for (const roster of candidates) {
-        reusable = await legacyDraft(roster, true)
-        if (reusable) break
+        reusable = await legacyDraft(roster)
+        if (reusable !== undefined) break
       }
     }
     if (input.cacheOnly) {
       await reauthorize()
       return reusable ? renderDraft(verifyDraft(reusable)) : { uncached: true as const, images: cropImages() }
     }
+    // Compatibility checks can take several round trips. Check the live
+    // assignment again before starting a new provider request.
+    if (!reusable) await reauthorize()
     const result = reusable ??
       await suggestPaperWriting({ images, language, question: { ...question, referenceAnswers }, classroomId, supabase })
     const draft = verifyDraft(result)
