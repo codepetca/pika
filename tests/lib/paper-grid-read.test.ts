@@ -42,7 +42,7 @@ describe('adaptive paper evidence', () => {
       ],
     }
     const questions = [{ id: questionId, question_type: 'multiple_choice', options: ['True', 'False'], pages: [1] }]
-    const inspect = (change = {}) => readBookletSuggestions(access, batch, { ...booklet, ...change }, questions)
+    const inspect = (change = {}) => readBookletSuggestions(access, batch, { ...booklet, ...change }, questions, { indexedOnly: true })
     await inspect({ ready: false })
     await inspect({ imported: true })
     await inspect({ pages: [{ ...booklet.pages[0], selected: null, missingAccepted: true }, booklet.pages[1]] })
@@ -50,7 +50,7 @@ describe('adaptive paper evidence', () => {
     ranges.mockResolvedValue({ pages: ['third'], readRange: vi.fn() })
     observe.mockResolvedValueOnce({ barcode: 'P1|ABCDabcdefgh|008|1|2' })
     await expect(inspect()).rejects.toMatchObject({ statusCode: 409 })
-    expect(ranges).toHaveBeenCalledWith(expect.objectContaining({ testId: 'test' }), [3])
+    expect(ranges).toHaveBeenCalledWith(expect.objectContaining({ testId: 'test' }), [3], { indexedOnly: true })
     expect(observe).toHaveBeenCalledWith('third', expect.any(Function), 'P1|ABCDabcdefgh|007|1|2')
     expect(read).not.toHaveBeenCalled()
     observe.mockResolvedValueOnce({ barcode: 'P1|ABCDabcdefgh|007|1|2' })

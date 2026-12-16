@@ -272,7 +272,7 @@ async function bestEffortHistory(flow: Flow, input: { attemptId: string; revisio
 export async function handleContextualTestLearnerRequest(operation: Exclude<TestLearnerOperation, 'inspect'|'history-plan'|'history-write'>,
   request: Request, params: Promise<unknown>, source?: 'upload' | 'link'): Promise<NextResponse | null> {
   if (!isClassroomExperienceAdmissionConfigured()) return null
-  const actor = await requireAuth()
+  const actor = await requireAuth({ classroomAdmission: operation === 'session' })
   if ((await resolveClassroomExperienceAdmission(actor)).status !== 'admitted') return null
   const deadline = Date.now() + TEST_LEARNER_DEADLINE_MS
   const parsedParams = testLearnerParamsSchema.parse(await resolveTestLearnerParams(request, params, deadline))

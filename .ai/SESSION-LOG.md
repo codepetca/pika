@@ -11,46 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-02 — Show RepoLight activity in assignment comments
-
-Individual and batch analysis use the assignment title, short activity points and a plain-text histogram covering release through due. Blank bars retain verified zeros, unknown dates stay unknown, and early snapshots label future intervals. The final row shows its actual dates. The same comment appears in the editable report preview. The teacher report can link one same-scope change for a walkthrough. Reuse the current Comments and assignment report owners for both draft and sent feedback. Risk profile workspace-state.
-
-## 2026-12-02 — Add RepoLight learning notes to assignment comments
-
-The editable RepoLight comment uses Learning notes and lists up to three actions. It keeps a checkpoint suggestion and adds supported advice about commit messages or large changes when the completed assignment covers the contributor evidence. Optional AI interpretation remains in the RepoLight owner interface. This extends the existing teacher draft and student sent-comment text without a new UI component. Risk profile workspace-state.
-
-## 2026-12-02 — Rank RepoLight learning notes by priority
-
-RepoLight assignment comments list up to five neutrally worded tips in priority order. Repeated generic commit messages can rank first. Timing, scheduled gaps and large changes use the matched assignment evidence, and a general checkpoint tip appears when there is no specific recommendation. The existing editable draft and sent-comment surfaces render the same ranked text. Risk profile workspace-state.
-
-## 2026-12-02 — Apply ratio-based RepoLight coaching in Pika
-
-The default Analyze run can give commit-subject advice with a matched in-window scope and an unreviewed baseline. Timing uses the final quarter of elapsed assignment time and chooses one tip. Gap advice requires compatible reports and confirmed project dates. Existing scoped feedback and Pika previews remain readable. Opening a stored report keeps its digest and preserves teacher edits without writing to the draft. Risk profile workspace-state.
-
-## 2026-12-02 — Keep RepoLight feedback in Comments
-
-Individual and batch analyses append their summary to the selected student's private Comments draft. The teacher can edit and send it using the same controls as grading feedback. Repository shows analysis status and can recover a saved summary without reopening a report viewer. Batch append checks its captured revision, existing summary text and unsaved grading feedback. A selected repository stays bound to its own run across status refreshes. Reuse the teacher inspector and standard comment controls. Risk profile workspace-state.
-
-## 2026-12-03 — Use medium reasoning with a longer assignment grading timeout
-
-Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. A synthetic comparison found medium effort faster, though a repeat on a complex example still exceeded 25 seconds. Assignment grading now uses medium OpenAI effort and allows up to 60 seconds per provider attempt, with a shared four-minute provider deadline inside each grading tick. Risk profiles async-grading and runtime-platform.
-
-## 2026-12-04 — Put RepoLight start and due dates on histogram rows
-
-The existing draft and sent Comments surfaces display plain-text `. Start` and `. Due` markers after the boundary counts. An unreviewed template still qualifies the summary, while complete dated history supports a blank bar with zero. Individual and batch append recognize the previous intact summary from the same report. Focused coverage includes same-day and midnight deadlines, unknown history and legacy draft retries. Risk profile workspace-state.
-
-## 2026-12-04 — Load teacher Classwork cards together
-
-Teacher Classwork waits for the assignment, material, and survey list data before showing the saved mixed order. Counts update on the existing cards. The shared owner assignment summary uses the existing authorization and release projection and skips enrollment, submission document, and requirement reads. Full reads remain authoritative for actions and refresh. Migration 337 gives the shared Survey route a summary with the existing owner and lifecycle checks. Survey and assignment counts settle independently. Verified the owner-only SQL contract, regenerated types, and visually checked four browser cases. Risk profile workspace-state.
-
-## 2026-12-04 — Use the assignment creation date for missing RepoLight starts
-
-Published assignments with a missing start use the owner-scoped creation time when it precedes the deadline and fits the report window. Pika uses that window for default analyses and labels the comment `. Start (created)`. Earlier reports can generate a comment if their period covers the fallback window. The timestamp lookup stays outside the archived source fingerprint. Prior Analyze retries keep their persisted request when its previous defaults match. Risk profile workspace-state.
-
-## 2026-12-04 — Add RepoLight classroom quota and deferred resume
-
-Eligible Pro and Max teachers can use 100 analyses per workspace per UTC day with the compatible RepoLight service. The selected-student dialog shows the provider's quota when available and keeps deferred rows in the same tab across reloads. Resume rechecks the teacher, assignment, student work revision and saved import receipts before writing any private draft. Existing reports can be reused without spending an admission. Workspace-state and runtime-platform reviews covered the cross-service proof, plan changes, reset, reload, and draft safety. Reviewed local code only. The rollout requires the matching server-side quota credential on both services.
-
 ## 2026-12-10 — Include late RepoLight commits in private drafts
 
 Teacher Analyze collects through the current late submission and keeps the original due marker. The comment adds a separate late histogram and can be copied from the Repository section. A current revision can append privately after Return while preserving prior feedback and grades. Migration 338 binds late resubmissions to their source snapshot. Risk profile workspace-state. Targeted tests and desktop/mobile light/dark teacher checks cover the late-only case, previous draft text, returned feedback and exact clipboard text. The isolated 001–338 replay verified the rollback contract for draft-only writes and same-link resubmission.
@@ -185,3 +145,50 @@ Branch `codex/calendar-assignment-reads` from 02c469536. Risk profile workspace-
 ## 2026-12-15 Paper writing continuity
 
 Paper writing v4 independently marks bounded variations in code and prose for teacher confirmation. Carry forward matching scored v3 drafts with their review status and retry unscored holds on request. New writing rules leave clearance inside unchanged scan regions. Synthetic provider tests and 18 digital crop checks at 150–300 dpi passed. Physical copier impact and live grading yield remain unmeasured. No migration or online grader change.
+
+## 2026-12-15 — Combine classroom access and content reads
+
+On codex/classroom-load-trace, traced teacher Daily and student Today, Calendar, direct Classwork and navigation to Classwork on isolated local Supabase. For admitted users, every materials, announcements and lesson plan page checks the current classroom relationship in the content query. Only a missing first classroom requires an ID-only read to distinguish 404 from 403. All three local PostgREST contracts passed, including permission loss before later and terminal pages. One teacher or two student requests saved per successful read. No rollout, schema or production changes.
+
+## 2026-12-15 Grade paper drafts in Tests
+
+Branch `codex/paper-grade-in-place`. Matched booklets open in the grading roster with scoped edits, printed choices, cached writing and a private student preview. Save grades uses the existing import transaction. Return and detailed review remain separate. Apply 354 before the app. The disposable SQL contract verified the original key and read-only lookup. The local synthetic browser rehearsal exercised teacher edits, student isolation, Gradebook and returned desktop and mobile views.
+
+## 2026-12-16 — Combine session and admission checks on classroom refreshes
+
+Traced teacher and student automatic reads on isolated Supabase after #1946. Eight GETs performed separate session and registry reads for admitted users. Use the existing request-scoped migration 353 lookup on attendance status and session, student notifications and entries, teacher logs and summary, student test session and teacher results. Keep the independent account watcher, refresh cadence, writes, resource checks and diagnostics. Regression tests cover revocation on the next request and separate-read rollback. No migration or production change.
+
+## 2026-12-16 Paper grading review
+
+PR #1945 keeps the previous student's scan out of the first render after switching and uses printed prompts in the saved editor. The rollback contract checks concurrent uploads and exact retries. The synthetic shuffled-booklet rehearsal passed after these fixes. The interrupted broad run needs a clean rerun on the synchronized head.
+
+## 2026-12-16 — Scoped classroom student recovery
+
+Branch `codex/student-recovery`. Migration 355 and the owner roster flow allow exact, retained removals for 30 Toronto calendar days, with immediate access revocation, fresh enrollment, automatic cleanup delay and atomic retirement of untouched jobs. Verified on disposable fixtures only. See [limits, verification and rollout](../docs/guidance/student-classroom-removal.md). No production migration or live recovery.
+
+## 2026-12-16 Keep matched handwriting drafts visible after roster changes
+
+New private drafts use the matched student in place of unrelated classmates in the fingerprint. Legacy lookup checks exact current and bounded earlier classroom rosters after a removal. Live matching, reauthorization, review holds, provider privacy checks, import and Return stay in place. Regression coverage includes changed crops, lease cleanup and read-only recovery. Risk profile async-grading.
+
+## 2026-12-16 — Integrate Classwork autosave with roster recovery
+
+Rebased #1782 onto 0d9045537 after the student recovery and paper review updates. Kept 355 for student recovery and moved Classwork to 356 with unchanged SQL. Preserved both catalog entries, generated RPC types and historical migration checks. Classwork creates drafts on first edit, saves privately until explicit publication or Apply changes and protects against conflicting saves. Keep the migration ahead of application promotion.
+
+## 2026-12-16 — Student recovery released
+
+[Migration 355 and production verification](../docs/guidance/student-classroom-removal.md#production-verification-on-2026-12-16) cover the database checks and release #1952 at `8c398163a`. The cleanup hold can delay attendance decommission even for ineligible students. No live student was restored.
+
+## 2026-12-16 Recover additional paper writing suggestions
+
+Paper writing v5 checks a narrow Python digit membership pattern, isolated light flecks at the top cut and pairs of uncertain matching code readings. All three new cases require teacher review and two matching positive marks. Keep previous scores and blank holds. Reopening a draft never calls providers. Retry eligible prior holds only on explicit request. No migration or changes to online grading, grade writes or Return. Risk profile async-grading.
+
+## 2026-12-16 Production Classwork migration 356
+
+The [production preview](https://github.com/codepetca/pika/actions/runs/49883552329) found only `356_classwork_authoring_drafts.sql` pending at [9e1e19c](https://github.com/codepetca/pika/commit/9e1e19cb045309dee06d7a6d5243759f8e019df8).
+The [production rollout](https://github.com/codepetca/pika/actions/runs/49883793473) applied 356 and verified migration history 001–356.
+Read-only checks matched all 13 function bodies to the merged SQL and confirmed the five service-only RPCs, private draft table protections, validated constraints and both triggers.
+This rollout did not deploy the application.
+
+## 2026-12-16 — Sync Calendar reads with Classwork autosave
+
+PR #1943 on `codex/calendar-assignment-reads` synced with main 621657509. Kept the Classwork save-conflict imports and the shared assignment cache invalidation helper. The teacher view retains all eight invalidation sites. No schema or production changes in this PR.

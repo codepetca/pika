@@ -88,7 +88,7 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
   validateLifecycleServicesReviewedMigrations(migrations.slice(0, 301))
   if (migrations.length <= 301) return
 
-  assert([303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353].includes(migrations.length), 'Expected a complete reviewed disposable replay through migration 353')
+  assert([303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356].includes(migrations.length), 'Expected a complete reviewed disposable replay through migration 356')
   assert.equal(createHash('sha256').update(JSON.stringify(disposableBillingReplayTail)).digest('hex'),
     '34300b3689fb206fba1ec60296d184c32024cdf2466e690ad9c4b0fb2821b80d', 'Unreviewed billing replay seal')
   assert.equal(disposableBillingReplayTail.length, 6)
@@ -186,6 +186,9 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
     [350, '351_teacher_test_list_summary.sql', '542902f269c1c8f098818bb3937e3e163970dda4cbca4ca6f6bf97fba44ed9f7'],
     [351, '352_printed_paper_grading.sql', '094920c18118186ecc42fcfad0935845b128e3bd8d986621914bd6a5ddbd8293'],
     [352, '353_session_admission.sql', '9ef09f49b39da54be9730a14df0b09a2ed126346ad4cd5a962aa737e5af0e2ed'],
+    [353, '354_paper_grading_drafts.sql', 'b0de8b68274bb5daa368a26b002a3001f75b347d245a4c05ed0221d336c29dce'],
+    [354, '355_student_recovery.sql', '9c8c3c179b0f0153a3c65eaf6fe4429fabd543f93c669ed9ae3213ecaad1bed6'],
+    [355, '356_classwork_authoring_drafts.sql', '5682183768e21357640e2ca29e75539c0588274531c38dbcad57b49503961834'],
   ] as const) {
     if (migrations.length <= index) continue
     const migration = migrations[index]

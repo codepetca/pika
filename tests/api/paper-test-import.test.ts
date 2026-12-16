@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET, POST } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/booklets/[booklet]/import/route'
 import { authorizePaperTestActor } from '@/lib/server/paper-test-source'
-import { getPaperScanBatch, getPaperScanContext, PAPER_SCAN_BUCKET } from '@/lib/server/paper-scan-store'
+import { getPaperGradingIndex, getPaperScanBatch, getPaperScanContext, PAPER_SCAN_BUCKET } from '@/lib/server/paper-scan-store'
 import { validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
 import { loadPaperPageRanges } from '@/lib/server/paper-scan-page-ranges'
 import { readBookletSuggestions } from '@/lib/server/paper-grid-read'
@@ -13,6 +13,7 @@ vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc, storage: 
 vi.mock('@/lib/server/paper-test-source')
 vi.mock('@/lib/server/paper-scan-store', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/server/paper-scan-store')>(),
+  getPaperGradingIndex: vi.fn(),
   getPaperScanBatch: vi.fn(),
   getPaperScanContext: vi.fn(),
 }))
@@ -53,7 +54,9 @@ beforeEach(() => {
   vi.mocked(readBookletSuggestions).mockResolvedValue(new Map())
   vi.mocked(authorizePaperTestActor).mockResolvedValue({ actorId, actorMode: 'existing' })
   vi.mocked(getPaperScanBatch).mockResolvedValue(batch)
-  vi.mocked(getPaperScanContext).mockResolvedValue({ roster, forms: [{ code: form, copies: 2, pageCount: 2 }], batches: [] })
+  vi.mocked(getPaperScanContext).mockResolvedValue({ roster, forms: [{ code: form, copies: 2, pageCount: 2 }], batches: [
+    { id: batchId, version: 1, sha256: batch.sha256, createdAt: '', updatedAt: '', pageCount: 3 },
+  ] })
   rpc.mockResolvedValue({ data: outcome, error: null })
   vi.mocked(loadPaperPageRanges).mockResolvedValue({ pages: [], readRange: vi.fn(), readVerifiedSource: vi.fn() })
 })
@@ -89,13 +92,15 @@ describe('paper booklet import API', () => {
     expect(validateIndexedPaperPages).toHaveBeenCalledWith([], expect.any(Function), [
       `P1|${form}|001|1|2`, `P1|${form}|001|2|2`,
     ])
-    expect(rpc).toHaveBeenCalledWith('paper_test_booklet_import_v1', {
-      p_actor_id: actorId, p_actor_mode: 'existing', p_test_id: id, p_batch_id: batchId, p_form_code: form,
-      p_booklet: 1, p_operation: 'import',
+    expect(rpc).toHaveBeenCalledWith('paper_scan_intake_v1', {
+      p_actor_id: actorId, p_actor_mode: 'existing', p_test_id: id, p_operation: 'grading_import',
       p_input: {
-        studentId, version: 1,
-        answers: [{ ...answer, score: null, feedback: null, responseText: null }],
-        witness: { studentId, pageOrdinals: [3, 1], roster },
+        batchId, form, booklet: 1, batchVersions: { [batchId]: 1 },
+        submission: {
+          studentId, version: 1,
+          answers: [{ ...answer, score: null, feedback: null, responseText: null }],
+          witness: { studentId, pageOrdinals: [3, 1], roster },
+        },
       },
     })
   })
@@ -116,7 +121,7 @@ describe('paper booklet import API', () => {
     const response = await POST(request({ version: 1, answers: [answer], studentId }), context)
     expect(await response.json()).toEqual({ ...outcome, alreadyImported: true })
     expect(loadPaperPageRanges).not.toHaveBeenCalled()
-    expect(rpc.mock.calls[0][1].p_input.witness).toBeNull()
+    expect(rpc.mock.calls[0][1].p_input.submission.witness).toBeNull()
   })
 
   it('never constructs a new binding from an unresolved booklet', async () => {
@@ -125,7 +130,7 @@ describe('paper booklet import API', () => {
     const response = await POST(request({ version: 1, answers: [answer], studentId }), context)
     expect(response.status).toBe(409)
     expect(loadPaperPageRanges).not.toHaveBeenCalled()
-    expect(rpc.mock.calls[0][1].p_input.witness).toBeNull()
+    expect(rpc.mock.calls[0][1].p_input.submission.witness).toBeNull()
   })
 
   it('rejects a roster name remap even if the scan-review version did not change', async () => {
@@ -145,7 +150,7 @@ describe('paper booklet import API', () => {
     rpc.mockResolvedValue({ data: null, error: { code: 'PT400', message: 'paper_invalid_answers' } })
     const response = await POST(request({ version: 1, answers: [{ questionId }], studentId }), context)
     expect(response.status).toBe(400)
-    expect(rpc.mock.calls[0][1].p_input.answers[0]).not.toHaveProperty('selectedOption')
+    expect(rpc.mock.calls[0][1].p_input.submission.answers[0]).not.toHaveProperty('selectedOption')
   })
 
   it('verifies actual printed page numbers even when a missing page was accepted', async () => {
@@ -203,4 +208,73 @@ describe('paper booklet import API', () => {
       { id: questionId, question_text: 'Write an answer', question_type: 'open_response', points: 4, options: [], pageOrdinals: [3, 1] },
     ] })
   })
+})
+
+describe('grading a matched paper draft', () => {
+  const draft = (target = studentId, version = 1) => GET(new NextRequest(url + '?studentId=' + target + '&version=' + version), context)
+  const review = { imported: false, questions: [{ id: questionId, question_text: 'Printed', question_type: 'multiple_choice', options: ['A', 'B'], points: 2, pages: [1] }] }
+  it('requires the expected student and batch revision before reading answers', async () => {
+    expect((await draft(otherStudentId)).status).toBe(409)
+    expect((await draft(studentId, 2)).status).toBe(409)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+  it('refuses to open an inline copy when a second match arrives after loading the roster', async () => {
+    const metadata = { id: batch.id, version: 1, sha256: batch.sha256, createdAt: '', updatedAt: '', pageCount: 3 }
+    const index = { roster, forms: [{ code: form, copies: 2, pageCount: 2 }] }
+    vi.mocked(getPaperScanContext).mockResolvedValue({ ...index, batches: [metadata, { ...metadata, id: otherStudentId }] })
+    vi.mocked(getPaperGradingIndex).mockResolvedValue({ ...index, batches: [batch, { ...batch, id: otherStudentId }] })
+    rpc.mockResolvedValueOnce({ data: review })
+    expect((await draft()).status).toBe(409)
+    expect(readBookletSuggestions).not.toHaveBeenCalled()
+  })
+  it('uses the issued choice key for the matched teacher view', async () => {
+    rpc.mockResolvedValueOnce({ data: review }).mockResolvedValueOnce({ data: { [questionId]: 1 } })
+    const response = await draft()
+    expect((await response.json()).questions[0].correctOption).toBe(1)
+    expect(rpc).toHaveBeenLastCalledWith('paper_writing_review_v1', expect.objectContaining({
+      p_actor_id: actorId, p_student_id: studentId, p_version: 1, p_operation: 'choice_keys',
+    }))
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+  })
+  it('refuses to mark from an invalid key or release questions after reassignment', async () => {
+    rpc.mockResolvedValueOnce({ data: review }).mockResolvedValueOnce({ data: { [questionId]: 2 } })
+    expect((await draft()).status).toBe(503)
+    rpc.mockResolvedValueOnce({ data: review }).mockResolvedValueOnce({ data: { [questionId]: 1 } })
+    vi.mocked(getPaperScanBatch).mockResolvedValueOnce(batch).mockResolvedValueOnce({ ...batch, version: 2 })
+    expect((await draft()).status).toBe(409)
+  })
+})
+
+describe('teacher paper grading roster', () => {
+  it('lists only unique ready matches, without OCR names, file metadata or answers', async () => {
+    const { GET: list } = await import('@/app/api/teacher/tests/[id]/paper/drafts/route')
+    const metadata = { id: batch.id, version: 1, sha256: batch.sha256, createdAt: '', updatedAt: '', pageCount: 3 }
+    const index = { roster, forms: [{ code: form, copies: 2, pageCount: 2 }], batches: [metadata] }
+    vi.mocked(getPaperGradingIndex).mockResolvedValue({ ...index, batches: [batch] })
+    const read = () => list(new NextRequest('http://localhost/api/teacher/tests/' + id + '/paper/drafts'), { params: Promise.resolve({ id }) })
+    const response = await read()
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(await response.json()).toEqual({ needsReview: true, overlaps: [], drafts: [
+      { batchId, version: 1, form, booklet: 1, studentId, pages: [{ page: 1, selected: 3 }, { page: 2, selected: 1 }] },
+    ] })
+    vi.mocked(getPaperGradingIndex).mockResolvedValue({ ...index, batches: [batch, { ...batch, id: otherStudentId }] })
+    expect(await (await read()).json()).toEqual({ drafts: [], needsReview: true, overlaps: [
+      batchId + ':' + form + ':1', otherStudentId + ':' + form + ':1',
+    ] })
+    vi.mocked(authorizePaperTestActor).mockRejectedValue(new ApiError(403, 'Forbidden'))
+    expect((await read()).status).toBe(403)
+    expect(readBookletSuggestions).not.toHaveBeenCalled()
+    expect(loadPaperPageRanges).not.toHaveBeenCalled()
+  })
+})
+
+it('requires explicit approval of an overlapping copy even when the second batch arrived after opening', async () => {
+  const metadata = { id: batch.id, version: 1, sha256: batch.sha256, createdAt: '', updatedAt: '', pageCount: 3 }
+  const index = { roster, forms: [{ code: form, copies: 2, pageCount: 2 }] }
+  vi.mocked(getPaperScanContext).mockResolvedValue({ ...index, batches: [metadata, { ...metadata, id: otherStudentId }] })
+  vi.mocked(getPaperGradingIndex).mockResolvedValue({ ...index, batches: [batch, { ...batch, id: otherStudentId }] })
+  const payload = { version: 1, studentId, answers: [answer] }
+  expect((await POST(request(payload), context)).status).toBe(409)
+  expect(rpc).not.toHaveBeenCalled()
+  expect((await POST(request({ ...payload, confirmOverlap: true }), context)).status).toBe(200)
 })

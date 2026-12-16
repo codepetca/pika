@@ -54972,3 +54972,51 @@ Reused the session already verified in the Notifications request when classroom 
 ## 2026-12-01 — Draft individual RepoLight comments
 
 The teacher’s individual Analyze repository action now appends the matching assignment summary to the existing private comment draft. It reuses the Repository section, the report viewer shown in Pattern Lab, and the guarded comment append used by batch analysis. The report remains readable if the summary is unavailable or the source changes. The work stays private until the teacher sends it. Focused tests cover a single append, draft preservation, stale reports, and collapsing Repository before admission finishes. All 115 focused tests and four browser cases passed. The real teacher workspace used synthetic responses on desktop and mobile in both themes. Student UI is outside the change. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:b9aa52dd8f22154e5b9267bd8bd8b2ecfd4896355ba853f6242a703855233898 -->
+## 2026-12-02 — Show RepoLight activity in assignment comments
+
+Individual and batch analysis use the assignment title, short activity points and a plain-text histogram covering release through due. Blank bars retain verified zeros, unknown dates stay unknown, and early snapshots label future intervals. The final row shows its actual dates. The same comment appears in the editable report preview. The teacher report can link one same-scope change for a walkthrough. Reuse the current Comments and assignment report owners for both draft and sent feedback. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:9be98e47eb8a7eab2c7ff3cc9aea8533ec4662b26afaf55e4adef135c1875419 -->
+## 2026-12-02 — Add RepoLight learning notes to assignment comments
+
+The editable RepoLight comment uses Learning notes and lists up to three actions. It keeps a checkpoint suggestion and adds supported advice about commit messages or large changes when the completed assignment covers the contributor evidence. Optional AI interpretation remains in the RepoLight owner interface. This extends the existing teacher draft and student sent-comment text without a new UI component. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:49b92860224ee61d00cb6f8be22d652445bd343a233313ed95f39347523b6740 -->
+## 2026-12-02 — Rank RepoLight learning notes by priority
+
+RepoLight assignment comments list up to five neutrally worded tips in priority order. Repeated generic commit messages can rank first. Timing, scheduled gaps and large changes use the matched assignment evidence, and a general checkpoint tip appears when there is no specific recommendation. The existing editable draft and sent-comment surfaces render the same ranked text. Risk profile workspace-state.
+
+## 2026-12-02 — Apply ratio-based RepoLight coaching in Pika
+
+The default Analyze run can give commit-subject advice with a matched in-window scope and an unreviewed baseline. Timing uses the final quarter of elapsed assignment time and chooses one tip. Gap advice requires compatible reports and confirmed project dates. Existing scoped feedback and Pika previews remain readable. Opening a stored report keeps its digest and preserves teacher edits without writing to the draft. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:efdcc50982cf0b487babc1b448d9488f3ca6f62b915192bd0ed46d34ce167929 -->
+## 2026-12-02 — Keep RepoLight feedback in Comments
+
+Individual and batch analyses append their summary to the selected student's private Comments draft. The teacher can edit and send it using the same controls as grading feedback. Repository shows analysis status and can recover a saved summary without reopening a report viewer. Batch append checks its captured revision, existing summary text and unsaved grading feedback. A selected repository stays bound to its own run across status refreshes. Reuse the teacher inspector and standard comment controls. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:18e40a4f7de9fda6445115b180eba22a38f59f73ffcc957b518cab0d32e69b0e -->
+## 2026-12-03 — Use medium reasoning with a longer assignment grading timeout
+
+Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. A synthetic comparison found medium effort faster, though a repeat on a complex example still exceeded 25 seconds. Assignment grading now uses medium OpenAI effort and allows up to 60 seconds per provider attempt, with a shared four-minute provider deadline inside each grading tick. Risk profiles async-grading and runtime-platform.
+
+<!-- pika-session-log-archive-batch:6b87d9fd7b287d1d65820f9cc13b26a16aa27965559d3a69c1d3b366b80d9d49 -->
+## 2026-12-04 — Put RepoLight start and due dates on histogram rows
+
+The existing draft and sent Comments surfaces display plain-text `. Start` and `. Due` markers after the boundary counts. An unreviewed template still qualifies the summary, while complete dated history supports a blank bar with zero. Individual and batch append recognize the previous intact summary from the same report. Focused coverage includes same-day and midnight deadlines, unknown history and legacy draft retries. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:a50fc156dc20feff60e09c8d98758d7ecab396c2c6ad0d726c98b53ccc715a79 -->
+## 2026-12-04 — Load teacher Classwork cards together
+
+Teacher Classwork waits for the assignment, material, and survey list data before showing the saved mixed order. Counts update on the existing cards. The shared owner assignment summary uses the existing authorization and release projection and skips enrollment, submission document, and requirement reads. Full reads remain authoritative for actions and refresh. Migration 337 gives the shared Survey route a summary with the existing owner and lifecycle checks. Survey and assignment counts settle independently. Verified the owner-only SQL contract, regenerated types, and visually checked four browser cases. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:c3f703e0ce478fe67be1e49acbddd88c39955e3ead96ab371546419cbd4a8cd4 -->
+## 2026-12-04 — Use the assignment creation date for missing RepoLight starts
+
+Published assignments with a missing start use the owner-scoped creation time when it precedes the deadline and fits the report window. Pika uses that window for default analyses and labels the comment `. Start (created)`. Earlier reports can generate a comment if their period covers the fallback window. The timestamp lookup stays outside the archived source fingerprint. Prior Analyze retries keep their persisted request when its previous defaults match. Risk profile workspace-state.
+
+## 2026-12-04 — Add RepoLight classroom quota and deferred resume
+
+Eligible Pro and Max teachers can use 100 analyses per workspace per UTC day with the compatible RepoLight service. The selected-student dialog shows the provider's quota when available and keeps deferred rows in the same tab across reloads. Resume rechecks the teacher, assignment, student work revision and saved import receipts before writing any private draft. Existing reports can be reused without spending an admission. Workspace-state and runtime-platform reviews covered the cross-service proof, plan changes, reset, reload, and draft safety. Reviewed local code only. The rollout requires the matching server-side quota credential on both services.

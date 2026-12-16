@@ -7,6 +7,22 @@ import { SaveStatus, TooltipProvider } from '@/ui'
 // AssignmentModal composes this form and retires controls through interactionActive;
 // these focused modal/mode and keyboard checks cover that inherited contract.
 describe('AssignmentForm', () => {
+  it.each([true, false])('locks the DateActionBar button and native picker with the editor (split=%s)', (desktopSplit) => {
+    const props = { desktopSplit, title: 'Essay', instructionsMarkdown: '', dueAt: '',
+      onTitleChange: vi.fn(), onInstructionsMarkdownChange: vi.fn(), onDueAtChange: vi.fn() }
+    const { container, rerender } = render(<AssignmentForm {...props} disabled />)
+    const date = container.querySelector('input[type="date"]')
+    const trigger = screen.getByRole('button', { name: 'Select date' })
+    expect(date).toBeDisabled()
+    expect(trigger).toBeDisabled()
+    trigger.focus()
+    expect(trigger).not.toHaveFocus()
+    rerender(<AssignmentForm {...props} disabled={false} />)
+    expect(date).toBeEnabled()
+    trigger.focus()
+    expect(trigger).toHaveFocus()
+  })
+
   it('places settings beside preview in the split editor', () => {
     render(<AssignmentForm desktopSplit title="Essay" instructionsMarkdown="" dueAt=""
       onTitleChange={vi.fn()} onInstructionsMarkdownChange={vi.fn()} onDueAtChange={vi.fn()}
