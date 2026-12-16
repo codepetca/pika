@@ -55826,3 +55826,13 @@ Individual and batch analyses append their summary to the selected student's pri
 ## 2026-12-03 — Use medium reasoning with a longer assignment grading timeout
 
 Production telemetry showed two assignment grading runs exhaust all three GPT-6.2 Sol attempts under the 25-second provider timeout. A synthetic comparison found medium effort faster, though a repeat on a complex example still exceeded 25 seconds. Assignment grading now uses medium OpenAI effort and allows up to 60 seconds per provider attempt, with a shared four-minute provider deadline inside each grading tick. Risk profiles async-grading and runtime-platform.
+
+<!-- pika-session-log-archive-batch:6b87d9fd7b287d1d65820f9cc13b26a16aa27965559d3a69c1d3b366b80d9d49 -->
+## 2026-12-04 — Put RepoLight start and due dates on histogram rows
+
+The existing draft and sent Comments surfaces display plain-text `. Start` and `. Due` markers after the boundary counts. An unreviewed template still qualifies the summary, while complete dated history supports a blank bar with zero. Individual and batch append recognize the previous intact summary from the same report. Focused coverage includes same-day and midnight deadlines, unknown history and legacy draft retries. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:a50fc156dc20feff60e09c8d98758d7ecab396c2c6ad0d726c98b53ccc715a79 -->
+## 2026-12-04 — Load teacher Classwork cards together
+
+Teacher Classwork waits for the assignment, material, and survey list data before showing the saved mixed order. Counts update on the existing cards. The shared owner assignment summary uses the existing authorization and release projection and skips enrollment, submission document, and requirement reads. Full reads remain authoritative for actions and refresh. Migration 337 gives the shared Survey route a summary with the existing owner and lifecycle checks. Survey and assignment counts settle independently. Verified the owner-only SQL contract, regenerated types, and visually checked four browser cases. Risk profile workspace-state.

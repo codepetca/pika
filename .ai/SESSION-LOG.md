@@ -216,3 +216,11 @@ Branch `codex/student-recovery`. Migration 355 and the owner roster flow allow e
 ## 2026-12-16 Keep matched handwriting drafts visible after roster changes
 
 New private drafts use the matched student in place of unrelated classmates in the fingerprint. Legacy lookup checks exact current and bounded earlier classroom rosters after a removal. Live matching, reauthorization, review holds, provider privacy checks, import and Return stay in place. Regression coverage includes changed crops, lease cleanup and read-only recovery. Risk profile async-grading.
+
+## 2026-12-16 — Student recovery released
+
+[Migration 355 and production verification](../docs/guidance/student-classroom-removal.md#production-verification-on-2026-12-16) cover the database checks and release #1952 at `8c398163a`. The cleanup hold can delay attendance decommission even for ineligible students. No live student was restored.
+
+## 2026-12-16 Recover additional paper writing suggestions
+
+Paper writing v5 checks a narrow Python digit membership pattern, isolated light flecks at the top cut and pairs of uncertain matching code readings. All three new cases require teacher review and two matching positive marks. Keep previous scores and blank holds. Reopening a draft never calls providers. Retry eligible prior holds only on explicit request. No migration or changes to online grading, grade writes or Return. Risk profile async-grading.

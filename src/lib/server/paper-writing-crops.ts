@@ -83,6 +83,51 @@ function isCopiedGuide(
   return matches >= (uneven ? 90 : 85)
 }
 
+// Only recover a tiny, light, isolated fleck straddling the top boundary.
+// Find a white gap on BOTH sides of the fleck over the full width. Move
+// inward only, never include a pixel outside the issued answer space.
+function insetAfterFleck(pixels: PaperQrObservation['pixels'], first: number, left: number, right: number) {
+  const { width, height, data } = pixels
+  const sx = width / 612, sy = height / 792
+  if (Math.min(sx, sy) < 2) throw manual()
+  const gap = Math.floor(sy)
+  const pad = Math.ceil(3 * sx)
+  let min = right, max = left
+  const spans = new Map<number, [number, number]>()
+  const occupied = (y: number) => {
+    let start = -1, last = -1
+    for (let x = left - pad; x <= right + pad; x++) {
+      const value = data[y * width + x]
+      if (value >= 210) continue
+      if (value < 80 || x < left + pad || x >= right - pad) throw manual()
+      if (last !== -1 && x !== last + 1) throw manual()
+      if (start === -1) start = x
+      last = x
+      min = Math.min(min, x)
+      max = Math.max(max, x)
+    }
+    if (last === -1) return false
+    const adjacent = spans.get(y < first ? y + 1 : y - 1)
+    if (adjacent && (start > adjacent[1] + 1 || last < adjacent[0] - 1)) throw manual()
+    spans.set(y, [start, last])
+    return true
+  }
+  let above = first - 1, below = first + 1
+  occupied(first)
+  const limit = Math.floor(1.5 * sy)
+  while (occupied(above)) {
+    above--
+    if (first - above > limit + 1) throw manual()
+  }
+  while (occupied(below)) {
+    below++
+    if (below - first > limit) throw manual()
+  }
+  if (max - min + 1 > Math.ceil(2 * sx) || above === first - 1 || below === first + 1) throw manual()
+  for (let i = 1; i < gap; i++) if (occupied(above - i) || occupied(below + i)) throw manual()
+  return below
+}
+
 // A small rotation about the QR can move the far edge by a full line.
 // Check ruled lines near both margins and in the middle, including the
 // last interior line. Never infer alignment from answer text alone.
@@ -148,6 +193,7 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
     }
     return true
   }
+  let cropTop = first
   for (let y = first; y <= Math.round((bottom + 4) * sy); y++) {
     const hasInk = (start: number, end: number) => {
       for (let x = start; x <= end; x++) if (data[y * width + x] < 120) return true
@@ -155,7 +201,12 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
     }
     if (y <= top * sy + 1 || y >= (bottom - 1) * sy) {
       if (!hasInk(left - 1, right + 1)) continue
-      if (y <= first || y >= end - 1) throw manual()
+      if (y === first) {
+        cropTop = insetAfterFleck(pixels, first, left, right)
+        y = cropTop - 1
+        continue
+      }
+      if (y >= end - 1) throw manual()
       const clear = y <= top * sy + 1 ? cleanCut(first, -1) : cleanCut(end - 1, 1)
       if (!clear) throw manual()
       // A horizontal guard is too close to the cut to infer a printed
@@ -172,9 +223,14 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
     // pixel inside the crop, keeping the outside ink check conservative.
     if (hasInk(right - 1, right + 1) && !isCopiedGuide(pixels, y, right - 1, -1, right - left, registered)) throw manual()
   }
+  return cropTop
 }
 
-export async function cropPaperWriting({ pixels, corners }: PaperQrObservation, space: Region) {
+export async function cropPaperWriting(observation: PaperQrObservation, space: Region) {
+  return (await extractWritingCrop(observation, space)).image
+}
+
+async function extractWritingCrop({ pixels, corners }: PaperQrObservation, space: Region) {
   // Scan intake has already oriented the raster by its QR. Check all four
   // corners against Letter geometry. Do not extrapolate a tiny skewed code
   // across the page or accept cropped, displaced or downsized sheets.
@@ -185,12 +241,13 @@ export async function cropPaperWriting({ pixels, corners }: PaperQrObservation, 
   if (Math.min(sx, sy) < 1 || Math.abs(sx / sy - 1) > 0.013 ||
       !aligned(corners.topLeft, x, y) || !aligned(corners.topRight, x + size, y) ||
       !aligned(corners.bottomLeft, x, y + size) || !aligned(corners.bottomRight, x + size, y + size)) throw manual()
-  checkWritingArea(pixels, space)
-  const top = Math.round((792 - space.y - space.height) * sy)
+  const top = checkWritingArea(pixels, space)
+  const adjusted = top !== Math.round((792 - space.y - space.height) * sy)
   const left = Math.round(space.x * sx)
-  return scanImageProcessor()(pixels.data, { raw: { width: pixels.width, height: pixels.height, channels: 1 } })
+  const image = await scanImageProcessor()(pixels.data, { raw: { width: pixels.width, height: pixels.height, channels: 1 } })
     .extract({ left, top, width: Math.round((space.x + space.width) * sx) - left, height: Math.round((792 - space.y) * sy) - top })
     .greyscale().png().toBuffer()
+  return { image, adjusted }
 }
 
 export async function readWritingCrops(access: PaperScanAccess, batch: PaperScanBatch, booklet: ScanBooklet, regions: Region[], options?: { indexedOnly: boolean }) {
@@ -203,12 +260,15 @@ export async function readWritingCrops(access: PaperScanAccess, batch: PaperScan
     supabase: access.supabase, testId: access.testId, storagePath: batch.storagePath, sha256: batch.sha256,
   }, selected.map(page => page.ordinal), options)
   const images: Buffer[] = []
+  let adjustedCrop = false
   for (const [index, { code, space }] of selected.entries()) {
     const observation = await observeIndexedPaperPage(pages[index], readRange, code, { retryMissingQr: true })
     if (!observation || observation.barcode !== code) throw manual()
-    images.push(await cropPaperWriting(observation, space))
+    const crop = await extractWritingCrop(observation, space)
+    images.push(crop.image)
+    adjustedCrop ||= crop.adjusted
   }
   // Keep the teacher response, including base64 encoding, below the API limit.
   if (images.reduce((sum, image) => sum + image.length, 0) > 3_000_000) throw manual()
-  return images
+  return { images, adjustedCrop }
 }
