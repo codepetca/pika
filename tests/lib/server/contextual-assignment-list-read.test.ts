@@ -42,7 +42,10 @@ function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[
       if (options.oldSchema) return Response.json(missingFunction, { status: 404 })
       if (options.summaryResponse) return options.summaryResponse(ids)
       row = summary(ids)
-    } else if (select === 'id,teacher_id,archived_at') row = root
+    } else if (select === 'id') row = { id: root.id }
+    else if (url.searchParams.get('teacher_id') === `eq.${actorId}` && root.teacher_id !== actorId
+      || url.searchParams.get('teacher_id') === `neq.${actorId}` && root.teacher_id === actorId
+      || url.searchParams.get('archived_at') === 'is.null' && root.archived_at !== null) row = []
     else {
       const base = { ...root, feature_visibility: options.feature ?? {}, ...(options.member ? { membership } : {}) }
       if (!select.includes('assignments:')) {
@@ -56,6 +59,7 @@ function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[
       } else row = { ...base, assignments: assignments.filter((a: any) => a.id > after('assignments.id')).slice(0, 1000) }
     }
     if (options.intercept) row = options.intercept(row, url, urls.length - 1)
+    if (row instanceof Response) return row
     return new Response(JSON.stringify(row), { status: 200, headers: { 'content-type': 'application/json' } })
   })
   const supabase = createClient<Database>('http://127.0.0.1:54321', 'fake-key', { global: { fetch: fetcher }, auth: { persistSession: false, autoRefreshToken: false } })
@@ -67,7 +71,9 @@ describe('current assignment list statements using the installed SDK offline', (
     const f = fixture({ member, docs: [doc(1, member)] })
     const result = await f.read()
     expect(result.assignments).toHaveLength(1)
-    for (const url of f.urls.slice(1)) {
+    expect(f.urls).toHaveLength(member ? 5 : 4)
+    expect(f.urls[0].searchParams.get('select')?.includes('assignments:')).toBe(!member)
+    for (const url of f.urls) {
       if (url.pathname === summaryPath) {
         expect(member).toBe(false)
         continue
@@ -76,6 +82,7 @@ describe('current assignment list statements using the installed SDK offline', (
       expect(url.searchParams.get('id')).toBe(`eq.${classroomId}`)
       expect(url.searchParams.get('select')).not.toContain('*')
       if (member) {
+        expect(url.searchParams.get('membership.classroom_id')).toBe(`eq.${classroomId}`)
         expect(url.searchParams.get('membership.student_id')).toBe(`eq.${actorId}`)
         expect(url.searchParams.get('archived_at')).toBe('is.null')
         if (url.searchParams.get('select')?.includes('assignments:')) expect(url.searchParams.get('feature_visibility')).toBe('eq.{}')
@@ -84,8 +91,57 @@ describe('current assignment list statements using the installed SDK offline', (
     if (member) expect(result.assignments[0]).toMatchObject({ status: 'submitted_on_time', doc: { score_completion: null, graded_at: null, feedback: null } })
     else expect(result.assignments[0]).toMatchObject({ instructions_markdown: 'Hello', stats: { total_students: 1 }, submission_requirements: [] })
   })
-  it.each([2, 3, 4, 5])('discards the response on first/later/terminal revocation at statement %s', async index => {
-    await expect(fixture({ intercept: (row, _url, n) => n === index ? null : row }).read()).rejects.toMatchObject({ statusCode: 403 })
+  it.each([false, true])('only classifies a missing first root and never retries it (member=%s)', async member => {
+    for (const [probe, statusCode] of [[[], 404], [[{ id: classroomId }], 403], [[{ id: otherId }], 503],
+      [[{ id: classroomId, teacher_id: actorId }], 503], [new Response('', { status: 404 }), 503]] as const) {
+      const f = fixture({ member, intercept: (_row, _url, n) => n === 0 ? [] : probe })
+      await expect(f.read()).rejects.toMatchObject({ statusCode })
+      expect(f.urls).toHaveLength(2)
+      expect(Object.fromEntries(f.urls[1].searchParams)).toEqual({ id: `eq.${classroomId}`, select: 'id' })
+      expect(f.fetcher.mock.calls[1][1]?.signal).toBe(f.fetcher.mock.calls[0][1]?.signal)
+    }
+  })
+  it.each([false, true])('never probes an SDK error or malformed first root (member=%s)', async member => {
+    for (const malformed of [new Response('', { status: 404 }), Response.json({ message: 'private' }, { status: 500 }), [{}]]) {
+      const f = fixture({ member, intercept: () => malformed })
+      await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+      expect(f.urls).toHaveLength(1)
+    }
+  })
+  it('aborts a stalled denial probe at the original assignment deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const f = fixture()
+      f.fetcher.mockImplementationOnce(async () => {
+        vi.advanceTimersByTime(19_000)
+        return Response.json([])
+      }).mockImplementationOnce(() => new Promise<Response>(() => {}))
+      const result = expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+      await vi.advanceTimersByTimeAsync(1_000)
+      await result
+      expect(f.fetcher).toHaveBeenCalledTimes(2)
+      expect(f.fetcher.mock.calls[1][1]?.signal?.aborted).toBe(true)
+    } finally { vi.useRealTimers() }
+  })
+  it('rejects a substituted owner on the first page without an existence lookup', async () => {
+    const f = fixture({ intercept: row => ({ ...Object(row), teacher_id: otherId }) })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+    expect(f.urls).toHaveLength(1)
+  })
+  it.each([1, 2, 3])('discards the response on owner terminal, summary or final revocation at statement %s', async index => {
+    const f = fixture({ intercept: (row, _url, n) => n === index ? null : row })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 403 })
+    expect(f.urls).toHaveLength(index + 1)
+  })
+  it.each([false, true])('reads through short pages until an authorized empty page (member=%s)', async member => {
+    const f = fixture({ member, assignments: [assignment(1), assignment(2)], intercept: (row, url) => {
+      if (!url.searchParams.get('select')?.includes('instructions_markdown')) return row
+      const page = row as { assignments: unknown[] }
+      return { ...page, assignments: page.assignments.slice(0, 1) }
+    } })
+    expect((await f.read()).assignments.map(row => row.id)).toEqual([id(1), id(2)])
+    const pages = f.urls.filter(url => url.searchParams.get('select')?.includes('instructions_markdown'))
+    expect(pages.map(page => page.searchParams.get('assignments.id'))).toEqual([null, `gt.${id(1)}`, `gt.${id(2)}`])
   })
   it('returns saved owner order without reading enrollments, documents, or requirements for a summary', async () => {
     const f = fixture({ assignments: [{ ...assignment(1), position: 5 }, { ...assignment(2), position: 1 }] })
@@ -94,6 +150,7 @@ describe('current assignment list statements using the installed SDK offline', (
     expect(result.assignments.map((row) => row.id)).toEqual([id(2), id(1)])
     expect(result.assignments[0]).not.toHaveProperty('stats')
     expect(result.assignments[0]).not.toHaveProperty('submission_requirements')
+    expect(f.urls).toHaveLength(3)
     expect(f.urls.some(url => url.pathname === summaryPath)).toBe(false)
     expect(f.urls.some((url) => /enrollments:|docs:|requirements:/.test(url.searchParams.get('select') ?? ''))).toBe(false)
     expect(f.urls.at(-1)?.searchParams.get('teacher_id')).toBe(`eq.${actorId}`)
@@ -124,7 +181,7 @@ describe('current assignment list statements using the installed SDK offline', (
   it('returns an empty list with a final owner check and no child reads', async () => {
     const f = fixture({ assignments: [] })
     expect(await f.read()).toEqual({ assignments: [] })
-    expect(f.urls).toHaveLength(4)
+    expect(f.urls).toHaveLength(2)
     expect(f.urls.at(-1)?.searchParams.get('teacher_id')).toBe(`eq.${actorId}`)
   })
   it.each([
@@ -206,7 +263,10 @@ describe('current assignment list statements using the installed SDK offline', (
   it('allows archived owner reads; denies archived/hidden member and self-owner participation', async () => {
     await expect(fixture({ archived: stamp }).read()).resolves.toHaveProperty('assignments')
     await expect(fixture({ member: true, archived: stamp }).read()).rejects.toMatchObject({ statusCode: 403 })
-    await expect(fixture({ member: true, feature: { classwork: false } }).read()).rejects.toMatchObject({ statusCode: 403 })
+    const hidden = fixture({ member: true, feature: { classwork: false } })
+    await expect(hidden.read()).rejects.toMatchObject({ statusCode: 403, message: 'Classwork is not available' })
+    expect(hidden.urls).toHaveLength(1)
+    expect(hidden.urls[0].searchParams.get('select')).not.toContain('assignments:')
     const f = fixture()
     await expect(readContextualAssignmentList({ supabase: f.supabase, actorId, classroomId, permission: 'member' })).rejects.toMatchObject({ statusCode: 403 })
   })
@@ -327,11 +387,13 @@ describe('current assignment list statements using the installed SDK offline', (
       await expect(fixture({ member: true, docs: [base], grades }).read()).rejects.toMatchObject({ statusCode: 503 })
     }
   })
-  it.each([2, 3, 4, 5])('rejects member revocation on collection/page/empty-terminal/final query %s', async index => {
-    await expect(fixture({ member: true, docs: [doc(1, true)], intercept: (row, _url, n) => n === index ? null : row }).read()).rejects.toMatchObject({ statusCode: 403 })
+  it.each([1, 2, 3, 4])('rejects member revocation on page/empty-terminal/collection/final query %s', async index => {
+    const f = fixture({ member: true, docs: [doc(1, true)], intercept: (row, _url, n) => n === index ? null : row })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 403 })
+    expect(f.urls).toHaveLength(index + 1)
   })
   it.each([{ membership: [] }, { membership: [{ classroom_id: otherId, student_id: actorId }] }, { membership: [{ classroom_id: classroomId, student_id: otherId }] }, { teacher_id: actorId }, { archived_at: stamp }])('rejects substituted member relationship %#', async patch => {
-    await expect(fixture({ member: true, intercept: (row, _url, n) => n === 2 ? { ...Object(row), ...patch } : row }).read()).rejects.toMatchObject({ statusCode: 503 })
+    await expect(fixture({ member: true, intercept: (row, _url, n) => n === 1 ? { ...Object(row), ...patch } : row }).read()).rejects.toMatchObject({ statusCode: 503 })
   })
   it.each([null, undefined, {}, { feedback: 'private' }])('rejects absent or malformed child collection %#', async docs => {
     await expect(fixture({ oldSchema: true, intercept: (row, url) => url.searchParams.get('select')?.includes('docs:') ? { ...Object(row), assignments: [{ id: id(1), classroom_id: classroomId, is_draft: false, released_at: null, docs }] } : row }).read()).rejects.toMatchObject({ statusCode: 503 })
@@ -361,7 +423,7 @@ describe('current assignment list statements using the installed SDK offline', (
   it('denies foreign owners and grants no membership to a cohort-only actor', async () => {
     const owner = fixture({ member: true })
     await expect(readContextualAssignmentList({ supabase: owner.supabase, actorId, classroomId, permission: 'owner' })).rejects.toMatchObject({ statusCode: 403 })
-    await expect(fixture({ member: true, intercept: (row, _url, n) => n === 1 ? null : row }).read()).rejects.toMatchObject({ statusCode: 403 })
+    await expect(fixture({ member: true, intercept: (row, _url, n) => n === 0 ? null : row }).read()).rejects.toMatchObject({ statusCode: 403 })
   })
   it('rejects malformed identity/clock before any database query', async () => {
     const f = fixture()

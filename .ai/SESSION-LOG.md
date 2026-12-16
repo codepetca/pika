@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-02 — Rank RepoLight learning notes by priority
-
-RepoLight assignment comments list up to five neutrally worded tips in priority order. Repeated generic commit messages can rank first. Timing, scheduled gaps and large changes use the matched assignment evidence, and a general checkpoint tip appears when there is no specific recommendation. The existing editable draft and sent-comment surfaces render the same ranked text. Risk profile workspace-state.
-
 ## 2026-12-02 — Apply ratio-based RepoLight coaching in Pika
 
 The default Analyze run can give commit-subject advice with a matched in-window scope and an unreviewed baseline. Timing uses the final quarter of elapsed assignment time and chooses one tip. Gap advice requires compatible reports and confirmed project dates. Existing scoped feedback and Pika previews remain readable. Opening a stored report keeps its digest and preserves teacher edits without writing to the draft. Risk profile workspace-state.
@@ -181,3 +177,7 @@ On codex/classroom-load-trace, traced teacher Daily and student Today, Calendar,
 ## 2026-12-16 — Combine session and admission checks on classroom refreshes
 
 Traced teacher and student automatic reads on isolated Supabase after #1946. Eight GETs performed separate session and registry reads for admitted users. Use the existing request-scoped migration 353 lookup on attendance status and session, student notifications and entries, teacher logs and summary, student test session and teacher results. Keep the independent account watcher, refresh cadence, writes, resource checks and diagnostics. Regression tests cover revocation on the next request and separate-read rollback. No migration or production change.
+
+## 2026-12-16 — Reduce Classwork reads for admitted classrooms
+
+Owners prove access on the first assignment page. Members still check membership and visibility before fetching assignments. A missing first root permits only an ID lookup for 403 versus 404. Keep the remaining page and final checks. Teacher and student survey lists and student gradebook items use the existing request-scoped session and admission lookup. Regression coverage includes short pages, revoked access, malformed responses, rollback and unchanged write paths. No schema, logging configuration or production changes.

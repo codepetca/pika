@@ -108,6 +108,7 @@ export function assignmentListProofRequests(scope: AssignmentListProofManifest['
   let completed = 0
   const send: typeof fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
+    assert(urls.at(-1)?.searchParams.get('select') !== 'id', 'Unexpected retry after denial probe')
     urls.push(url)
     const batch = expected.slice(completed, completed + 50)
     if (isAssignmentListProofSummary(url, init, scope, batch)) {
@@ -123,13 +124,18 @@ export function assignmentListProofRequests(scope: AssignmentListProofManifest['
     if (scope.permission === 'owner') {
       assert(!/classroom_enrollments|assignment_docs|assignment_submission_requirements/.test(select), 'Legacy owner list read')
     }
-    if (urls.length > 1) {
-      assert.equal(url.searchParams.get('teacher_id'), `${scope.permission === 'owner' ? 'eq' : 'neq'}.${scope.actorId}`)
-      if (scope.permission === 'member') {
-        assert.equal(url.searchParams.get('archived_at'), 'is.null')
-        assert.equal(url.searchParams.get('membership.student_id'), `eq.${scope.actorId}`)
-      }
+    if (select === 'id') {
+      assert(scope.expectedStatus !== '200' && urls.length === 2 && init?.method === 'GET')
+      assert.deepEqual([...url.searchParams.keys()].sort(), ['id', 'select'])
+      return safeFetch(input, init)
     }
+    assert.equal(url.searchParams.get('teacher_id'), `${scope.permission === 'owner' ? 'eq' : 'neq'}.${scope.actorId}`)
+    if (scope.permission === 'member') {
+      assert.equal(url.searchParams.get('archived_at'), 'is.null')
+      assert.equal(url.searchParams.get('membership.student_id'), `eq.${scope.actorId}`)
+      assert.equal(url.searchParams.get('membership.classroom_id'), `eq.${scope.classroomId}`)
+    }
+    if (urls.length === 1) assert.equal(select.includes('assignments:'), scope.permission === 'owner')
     return safeFetch(input, init)
   }
   function verifyComplete() {

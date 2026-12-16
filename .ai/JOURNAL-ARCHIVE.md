@@ -54982,3 +54982,8 @@ Individual and batch analysis use the assignment title, short activity points an
 ## 2026-12-02 — Add RepoLight learning notes to assignment comments
 
 The editable RepoLight comment uses Learning notes and lists up to three actions. It keeps a checkpoint suggestion and adds supported advice about commit messages or large changes when the completed assignment covers the contributor evidence. Optional AI interpretation remains in the RepoLight owner interface. This extends the existing teacher draft and student sent-comment text without a new UI component. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:c6eb38af818e7d3061a6b9f86bb4c575f1302ff2c5943202e51fcc13906ff726 -->
+## 2026-12-02 — Rank RepoLight learning notes by priority
+
+RepoLight assignment comments list up to five neutrally worded tips in priority order. Repeated generic commit messages can rank first. Timing, scheduled gaps and large changes use the matched assignment evidence, and a general checkpoint tip appears when there is no specific recommendation. The existing editable draft and sent-comment surfaces render the same ranked text. Risk profile workspace-state.
