@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
+import { classifyClassroomReadDenial } from '@/lib/server/classroom-read-denial'
 import { requireAuth } from '@/lib/auth'
 import {
   isClassroomExperienceAdmissionConfigured,
@@ -8,8 +9,6 @@ import {
 import { getServiceRoleClient } from '@/lib/supabase'
 import { compareAnnouncementReadTimestamps } from '@/lib/validations/announcement-reads'
 import {
-  materialReadClassroomEnvelopeSchema,
-  materialReadEnrollmentEnvelopeSchema,
   materialReadMemberEnvelopeSchema,
   materialReadMembershipSchema,
   materialReadOwnerEnvelopeSchema,
@@ -66,32 +65,6 @@ export async function readContextualMaterials(input: {
   const parsed = materialReadQuerySchema.safeParse({ actorId: input.actorId, classroomId: input.classroomId })
   if (!parsed.success) throw new ApiError(400, 'Invalid material query')
   const { actorId, classroomId } = parsed.data
-  let preflightResult: unknown
-  try {
-    preflightResult = await input.supabase.from('classrooms')
-      .select('id,teacher_id,archived_at').eq('id', classroomId).maybeSingle()
-  } catch { throw unavailable() }
-  const preflight = materialReadClassroomEnvelopeSchema.safeParse(preflightResult)
-  if (!preflight.success) throw unavailable()
-  const classroom = preflight.data.data
-  if (classroom === null) throw new ApiError(404, 'Classroom not found')
-  if (classroom.id !== classroomId) throw unavailable()
-  if (input.permission === 'owner') {
-    if (classroom.teacher_id !== actorId) throw new ApiError(403, 'Forbidden')
-  } else {
-    if (classroom.teacher_id === actorId || classroom.archived_at !== null) throw new ApiError(403, 'Forbidden')
-    let enrollmentResult: unknown
-    try {
-      enrollmentResult = await input.supabase.from('classroom_enrollments')
-        .select('classroom_id,student_id').eq('classroom_id', classroomId)
-        .eq('student_id', actorId).maybeSingle()
-    } catch { throw unavailable() }
-    const enrollment = materialReadEnrollmentEnvelopeSchema.safeParse(enrollmentResult)
-    if (!enrollment.success) throw unavailable()
-    if (enrollment.data.data === null) throw new ApiError(403, 'Forbidden')
-    if (enrollment.data.data.classroom_id !== classroomId || enrollment.data.data.student_id !== actorId) throw unavailable()
-  }
-
   const cutoff = new Date().toISOString()
   const materials: Material[] = []
   const seen = new Set<string>()
@@ -119,7 +92,10 @@ export async function readContextualMaterials(input: {
     const envelope = (input.permission === 'owner' ? materialReadOwnerEnvelopeSchema : materialReadMemberEnvelopeSchema).safeParse(pageResult)
     if (!envelope.success) throw unavailable()
     const row = envelope.data.data
-    if (row === null) throw new ApiError(403, 'Forbidden')
+    if (row === null) {
+      if (previous) throw new ApiError(403, 'Forbidden')
+      throw await classifyClassroomReadDenial(input.supabase, classroomId, unavailable)
+    }
     const membership = input.permission === 'member'
       ? materialReadMembershipSchema.safeParse('membership' in row ? row.membership : undefined) : null
     if (row.id !== classroomId || (input.permission === 'owner'

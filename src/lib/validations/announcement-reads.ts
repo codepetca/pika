@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { classroomReadEnvelope } from '@/lib/validations/classroom-read'
 import { postDateSchema } from '@/lib/validations/post-date'
 
 const uuid = z.string().uuid().transform(value => value.toLowerCase())
@@ -25,8 +26,6 @@ export function compareAnnouncementReadTimestamps(left: string, right: string): 
 export const announcementReadQuerySchema = z.object({ classroomId: uuid }).strict()
 const classroomSchema = z.object({ id: uuid, teacher_id: uuid, archived_at: timestamp.nullable() })
 const enrollmentSchema = z.object({ classroom_id: uuid, student_id: uuid })
-export const announcementReadClassroomEnvelopeSchema = z.object({ data: classroomSchema.nullable(), error: z.null() })
-export const announcementReadEnrollmentEnvelopeSchema = z.object({ data: enrollmentSchema.nullable(), error: z.null() })
 export const announcementReadMembershipSchema = z.array(enrollmentSchema).length(1)
 
 export const announcementReadRowSchema = z.object({
@@ -43,7 +42,5 @@ export const announcementReadRowSchema = z.object({
 })
 
 const rootSchema = classroomSchema.extend({ announcements: z.array(announcementReadRowSchema).max(1000) })
-export const announcementReadOwnerEnvelopeSchema = z.object({ data: rootSchema.nullable(), error: z.null() })
-export const announcementReadMemberEnvelopeSchema = z.object({
-  data: rootSchema.extend({ membership: announcementReadMembershipSchema }).nullable(), error: z.null(),
-})
+export const announcementReadOwnerEnvelopeSchema = classroomReadEnvelope(rootSchema)
+export const announcementReadMemberEnvelopeSchema = classroomReadEnvelope(rootSchema.extend({ membership: announcementReadMembershipSchema }))

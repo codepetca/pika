@@ -54972,3 +54972,8 @@ Reused the session already verified in the Notifications request when classroom 
 ## 2026-12-01 — Draft individual RepoLight comments
 
 The teacher’s individual Analyze repository action now appends the matching assignment summary to the existing private comment draft. It reuses the Repository section, the report viewer shown in Pattern Lab, and the guarded comment append used by batch analysis. The report remains readable if the summary is unavailable or the source changes. The work stays private until the teacher sends it. Focused tests cover a single append, draft preservation, stale reports, and collapsing Repository before admission finishes. All 115 focused tests and four browser cases passed. The real teacher workspace used synthetic responses on desktop and mobile in both themes. Student UI is outside the change. Risk profile workspace-state.
+
+<!-- pika-session-log-archive-batch:b9aa52dd8f22154e5b9267bd8bd8b2ecfd4896355ba853f6242a703855233898 -->
+## 2026-12-02 — Show RepoLight activity in assignment comments
+
+Individual and batch analysis use the assignment title, short activity points and a plain-text histogram covering release through due. Blank bars retain verified zeros, unknown dates stay unknown, and early snapshots label future intervals. The final row shows its actual dates. The same comment appears in the editable report preview. The teacher report can link one same-scope change for a walkthrough. Reuse the current Comments and assignment report owners for both draft and sent feedback. Risk profile workspace-state.

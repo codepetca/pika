@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
+import { classifyClassroomReadDenial } from '@/lib/server/classroom-read-denial'
 import { requireAuth } from '@/lib/auth'
 import {
   isClassroomExperienceAdmissionConfigured,
@@ -7,8 +8,6 @@ import {
 } from '@/lib/server/classroom-experience-admission'
 import { getServiceRoleClient } from '@/lib/supabase'
 import {
-  announcementReadClassroomEnvelopeSchema,
-  announcementReadEnrollmentEnvelopeSchema,
   announcementReadMemberEnvelopeSchema,
   announcementReadMembershipSchema,
   announcementReadOwnerEnvelopeSchema,
@@ -63,32 +62,6 @@ export async function readContextualAnnouncements(input: {
   if (!Number.isFinite(now.getTime())) throw unavailable()
   // Capture once before any database wait so scheduling eligibility cannot expand across pages.
   const cutoff = now.toISOString()
-  let preflightResult: unknown
-  try {
-    preflightResult = await input.supabase.from('classrooms')
-      .select('id,teacher_id,archived_at').eq('id', classroomId).maybeSingle()
-  } catch { throw unavailable() }
-  const preflight = announcementReadClassroomEnvelopeSchema.safeParse(preflightResult)
-  if (!preflight.success) throw unavailable()
-  const classroom = preflight.data.data
-  if (classroom === null) throw new ApiError(404, 'Classroom not found')
-  if (classroom.id !== classroomId) throw unavailable()
-  if (input.permission === 'owner') {
-    if (classroom.teacher_id !== actorId) throw new ApiError(403, 'Forbidden')
-  } else {
-    if (classroom.teacher_id === actorId || classroom.archived_at !== null) throw new ApiError(403, 'Forbidden')
-    let enrollmentResult: unknown
-    try {
-      enrollmentResult = await input.supabase.from('classroom_enrollments')
-        .select('classroom_id,student_id').eq('classroom_id', classroomId)
-        .eq('student_id', actorId).maybeSingle()
-    } catch { throw unavailable() }
-    const enrollment = announcementReadEnrollmentEnvelopeSchema.safeParse(enrollmentResult)
-    if (!enrollment.success) throw unavailable()
-    if (enrollment.data.data === null) throw new ApiError(403, 'Forbidden')
-    if (enrollment.data.data.classroom_id !== classroomId || enrollment.data.data.student_id !== actorId) throw unavailable()
-  }
-
   const announcements: Announcement[] = []
   const seen = new Set<string>()
   let previous: Announcement | undefined
@@ -116,7 +89,10 @@ export async function readContextualAnnouncements(input: {
     const envelope = (input.permission === 'owner' ? announcementReadOwnerEnvelopeSchema : announcementReadMemberEnvelopeSchema).safeParse(pageResult)
     if (!envelope.success) throw unavailable()
     const row = envelope.data.data
-    if (row === null) throw new ApiError(403, 'Forbidden')
+    if (row === null) {
+      if (previous) throw new ApiError(403, 'Forbidden')
+      throw await classifyClassroomReadDenial(input.supabase, classroomId, unavailable)
+    }
     const membership = input.permission === 'member'
       ? announcementReadMembershipSchema.safeParse((row as { membership?: unknown }).membership) : null
     if (row.id !== classroomId || (input.permission === 'owner'
