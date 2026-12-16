@@ -174,6 +174,10 @@ Branch `codex/student-recovery`. Migration 355 and the owner roster flow allow e
 
 New private drafts use the matched student in place of unrelated classmates in the fingerprint. Legacy lookup checks exact current and bounded earlier classroom rosters after a removal. Live matching, reauthorization, review holds, provider privacy checks, import and Return stay in place. Regression coverage includes changed crops, lease cleanup and read-only recovery. Risk profile async-grading.
 
+## 2026-12-16 — Integrate Classwork autosave with roster recovery
+
+Rebased #1782 onto 0d9045537 after the student recovery and paper review updates. Kept 355 for student recovery and moved Classwork to 356 with unchanged SQL. Preserved both catalog entries, generated RPC types and historical migration checks. Classwork creates drafts on first edit, saves privately until explicit publication or Apply changes and protects against conflicting saves. Keep the migration ahead of application promotion.
+
 ## 2026-12-16 — Student recovery released
 
 [Migration 355 and production verification](../docs/guidance/student-classroom-removal.md#production-verification-on-2026-12-16) cover the database checks and release #1952 at `8c398163a`. The cleanup hold can delay attendance decommission even for ineligible students. No live student was restored.
