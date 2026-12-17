@@ -214,6 +214,8 @@ export type AssignmentReleaseSchedule = { id: string; scheduled_for: string } & 
   | { state: 'suppressed'; notice_code: 'access_unavailable' | 'classroom_unavailable' | 'deadline_before_schedule' }
 )
 
+export type CalendarAssignment = Pick<Assignment, 'id' | 'title' | 'due_at' | 'is_draft'>
+
 export interface Assignment {
   id: string
   artifact_id?: string
@@ -354,6 +356,7 @@ export type AssignmentStatus =
 
 // Extended types for UI display
 export interface AssignmentWithStatus extends Assignment {
+  gradebook_code?: string
   status: AssignmentStatus
   doc?: AssignmentDoc
 }

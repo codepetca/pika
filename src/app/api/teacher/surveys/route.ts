@@ -101,7 +101,7 @@ async function getNextClassworkPosition(classroomId: string) {
 }
 
 export const GET = withErrorHandler('GetTeacherSurveys', async (request) => {
-  const shared = await authorizeSharedSurveyActor()
+  const shared = await authorizeSharedSurveyActor({ classroomAdmission: true })
   if (shared.mode === 'shared') {
     const params = new URL(request.url).searchParams
     const classroomId = params.get('classroom_id') || ''

@@ -1,5 +1,7 @@
+import { assignmentCodes } from '@/lib/assignment-labels'
 import type { z } from 'zod'
 import { projectAssignmentReleaseStates } from '@/lib/server/billing/assignment-release-state'
+import { classifyClassroomReadDenial } from '@/lib/server/classroom-read-denial'
 import { ApiError } from '@/lib/api-error'
 import { requireAuth } from '@/lib/auth'
 import type { getServiceRoleClient } from '@/lib/supabase'
@@ -11,12 +13,12 @@ import { courseGuideReadJsonFingerprint } from '@/lib/validations/contextual-cou
 import {
   ASSIGNMENT_LIST_BATCH_SIZE, ASSIGNMENT_LIST_CHILD_PAGE_SIZE, ASSIGNMENT_LIST_COLLECTION_LIMIT, ASSIGNMENT_LIST_DEADLINE_MS,
   ASSIGNMENT_LIST_DTO_BYTES, ASSIGNMENT_LIST_PAGE_SIZE, ASSIGNMENT_LIST_STATEMENT_LIMIT,
-  boundedAssignmentListJson, contextualAssignmentListIdentitySchema, contextualAssignmentListClassroomEnvelopeSchema,
+  calendarAssignmentRowSchema, boundedAssignmentListJson, contextualAssignmentListIdentitySchema,
   contextualAssignmentListPayloadEnvelopeSchema, contextualAssignmentListAssignmentSchema, contextualAssignmentListRequirementSchema,
   contextualAssignmentListStatsDocSchema, contextualAssignmentListMemberDocSchema, contextualAssignmentListReturnedGradeSchema,
   contextualAssignmentListReleasedFeedbackSchema, assignmentListOwnerSummaryEnvelopeSchema, missingAssignmentListOwnerSummarySchema,
 } from '@/lib/validations/contextual-assignment-list-read'
-import type { Assignment, AssignmentDoc, AssignmentStats, AuthenticatedUser } from '@/types'
+import type { Assignment, AssignmentDoc, AssignmentStats, AuthenticatedUser, CalendarAssignment } from '@/types'
 
 type Client = ReturnType<typeof getServiceRoleClient>
 type Payload = NonNullable<z.infer<typeof contextualAssignmentListPayloadEnvelopeSchema>['data']>
@@ -24,6 +26,11 @@ type ListAssignment = z.infer<typeof contextualAssignmentListAssignmentSchema>
 const unavailable = () => new ApiError(503, 'Unable to verify classroom assignments')
 const rootFields = 'id,teacher_id,archived_at,feature_visibility'
 const membershipFields = 'membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey!inner(classroom_id,student_id)'
+const calendarFields = 'id,classroom_id,title,due_at,is_draft,released_at,position,updated_at'
+export function toCalendarAssignment({ id, title, due_at, is_draft }: CalendarAssignment): CalendarAssignment {
+  return { id, title, due_at, is_draft }
+}
+
 const assignmentFields = 'id,classroom_id,title,description,due_at,position,created_by,created_at,updated_at,is_draft,released_at,instructions_markdown,rich_instructions,artifact_id,source_artifact_id,source_blueprint_version_id,blueprint_archived_at,points_possible,gradebook_category_id,gradebook_maximum_override,gradebook_score_scale,gradebook_weight,include_in_final,track_authenticity'
 const requirementFields = 'id,assignment_id,artifact_id,type,label,instructions,required,position,created_at,updated_at,source_artifact_id,source_blueprint_version_id,validation_policy_json'
 const statsFields = 'id,assignment_id,student_id,is_submitted,submitted_at,returned_at,teacher_cleared_at,participant:users!assignment_docs_student_id_fkey!inner(id,enrollment:classroom_enrollments!classroom_enrollments_student_id_fkey!inner(classroom_id,student_id))'
@@ -40,7 +47,8 @@ export async function authorizeSharedAssignmentListReadActor(): Promise<{ mode: 
 
 /** Current statement authority, including terminal pages; this does not promise a transaction snapshot. */
 export async function readContextualAssignmentList(input: {
-  supabase: Client; actorId: string; classroomId: string; permission: 'owner' | 'member'; now?: Date; includeReleaseSchedule?: boolean; ownerSummary?: boolean
+  supabase: Client; actorId: string; classroomId: string; permission: 'owner' | 'member'; now?: Date
+  includeReleaseSchedule?: boolean; ownerSummary?: boolean; calendarOnly?: boolean; authorizeOnly?: boolean
 }) {
   const identity = contextualAssignmentListIdentitySchema.safeParse({ actorId: input.actorId, classroomId: input.classroomId })
   if (!identity.success) throw new ApiError(400, 'Invalid assignment list query')
@@ -68,13 +76,6 @@ export async function readContextualAssignmentList(input: {
     } catch { throw unavailable() }
   }
   try {
-    const preflight = contextualAssignmentListClassroomEnvelopeSchema.safeParse(await execute(input.supabase.from('classrooms')
-      .select('id,teacher_id,archived_at').eq('id', classroomId).abortSignal(controller.signal).maybeSingle()))
-    if (!preflight.success) throw unavailable()
-    const classroom = preflight.data.data
-    if (classroom === null) throw new ApiError(404, 'Classroom not found')
-    if (classroom.id !== classroomId) throw unavailable()
-    if (member ? classroom.teacher_id === actorId || classroom.archived_at !== null : classroom.teacher_id !== actorId) throw new ApiError(403, 'Forbidden')
     let featureFingerprint: string | undefined
     let featureSnapshot: Payload['feature_visibility']
     function queryFor(extra: string) {
@@ -88,7 +89,10 @@ export async function readContextualAssignmentList(input: {
       const result = contextualAssignmentListPayloadEnvelopeSchema.safeParse(await execute(query))
       if (!result.success) throw unavailable()
       const row = result.data.data
-      if (row === null) throw new ApiError(403, 'Forbidden')
+      if (row === null) {
+        if (statements > 1) throw new ApiError(403, 'Forbidden')
+        throw await classifyClassroomReadDenial(input.supabase, classroomId, unavailable, { signal: controller.signal, execute })
+      }
       const expected = ['id', 'teacher_id', 'archived_at', 'feature_visibility', ...(member ? ['membership'] : []), ...selected].sort()
       if (JSON.stringify(Object.keys(row).sort()) !== JSON.stringify(expected) || row.id !== classroomId
         || (member ? row.teacher_id === actorId || row.archived_at !== null || row.membership?.length !== 1
@@ -97,38 +101,83 @@ export async function readContextualAssignmentList(input: {
       if (member && featureFingerprint !== undefined && courseGuideReadJsonFingerprint(row.feature_visibility) !== featureFingerprint) throw unavailable()
       return row
     }
-    const control = await decode(queryFor('').maybeSingle(), [])
-    featureSnapshot = control.feature_visibility; featureFingerprint = courseGuideReadJsonFingerprint(featureSnapshot)
+    // Owners prove access on the first assignment page. Members must pin
+    // Classwork visibility before any assignment content is requested.
+    // Malformed modes also need an access check, without reading assignment data.
+    if (member || input.authorizeOnly) {
+      const control = await decode(queryFor('').maybeSingle(), [])
+      if (input.authorizeOnly) return { assignments: [] }
+      featureSnapshot = control.feature_visibility
+      featureFingerprint = courseGuideReadJsonFingerprint(featureSnapshot)
+    }
     function published<Q extends ReturnType<typeof queryFor>>(query: Q): Q {
       return (member ? query.eq('assignments.is_draft', false).or(`released_at.is.null,released_at.lt.${releaseExclusive}`, { referencedTable: 'assignments' }) : query) as Q
     }
-    const assignments: ListAssignment[] = []; const assignmentSeen = new Set<string>(); let assignmentCursor: string | undefined
-    for (;;) {
-      let query = published(queryFor(`assignments:assignments!assignments_classroom_id_fkey(${assignmentFields})`))
-      if (assignmentCursor) query = query.gt('assignments.id', assignmentCursor)
-      const root = await decode(query.order('id', { ascending: true, referencedTable: 'assignments' }).limit(ASSIGNMENT_LIST_PAGE_SIZE, { referencedTable: 'assignments' }).maybeSingle(), ['assignments'])
-      if (!root.assignments) throw unavailable()
-      if (root.assignments.length === 0) break
-      for (const raw of root.assignments) {
-        const parsed = contextualAssignmentListAssignmentSchema.safeParse(raw)
-        if (!parsed.success) throw unavailable()
-        const row = parsed.data
-        if (row.classroom_id !== classroomId || assignmentSeen.has(row.id) || (assignmentCursor && row.id <= assignmentCursor)
-          || assignments.length >= ASSIGNMENT_LIST_COLLECTION_LIMIT || (member && !isAssignmentVisibleToStudents(row, capturedNow))) throw unavailable()
-        assignments.push(row); assignmentSeen.add(row.id); assignmentCursor = row.id
+    async function discover<T extends z.infer<typeof calendarAssignmentRowSchema>>(fields: string, schema: z.ZodType<T>) {
+      const assignments: T[] = []; const assignmentSeen = new Set<string>(); let assignmentCursor: string | undefined
+      for (;;) {
+        let query = published(queryFor(`assignments:assignments!assignments_classroom_id_fkey(${fields})`))
+        if (assignmentCursor) query = query.gt('assignments.id', assignmentCursor)
+        const root = await decode(query.order('id', { ascending: true, referencedTable: 'assignments' }).limit(ASSIGNMENT_LIST_PAGE_SIZE, { referencedTable: 'assignments' }).maybeSingle(), ['assignments'])
+        if (!root.assignments) throw unavailable()
+        if (root.assignments.length === 0) return assignments
+        for (const raw of root.assignments) {
+          const parsed = schema.safeParse(raw)
+          if (!parsed.success) throw unavailable()
+          const row = parsed.data
+          if (row.classroom_id !== classroomId || assignmentSeen.has(row.id) || (assignmentCursor && row.id <= assignmentCursor)
+            || assignments.length >= ASSIGNMENT_LIST_COLLECTION_LIMIT || (member && !isAssignmentVisibleToStudents(row, capturedNow))) throw unavailable()
+          assignments.push(row); assignmentSeen.add(row.id); assignmentCursor = row.id
+        }
       }
     }
-    async function finish(rows: Array<Record<string, unknown>>) {
+    // Gradebook includes drafts and future releases. Fetch only their ordering keys
+    // inside the existing final membership check. Only visible rows receive codes.
+    async function memberCodes(visible: ListAssignment[]) {
+      const visibleIds = new Set(visible.map(row => row.id))
+      const hidden: NonNullable<Payload['unreleased']> = []
+      let cursor: string | undefined
+      for (;;) {
+        let query = queryFor('unreleased:assignments!assignments_classroom_id_fkey(id,classroom_id,position,title)')
+          .or(`is_draft.eq.true,released_at.gte.${releaseExclusive}`, { referencedTable: 'unreleased' })
+          .order('id', { ascending: true, referencedTable: 'unreleased' })
+          .limit(ASSIGNMENT_LIST_PAGE_SIZE, { referencedTable: 'unreleased' })
+        if (cursor) query = query.gt('unreleased.id', cursor)
+        const { unreleased } = await decode(query.maybeSingle(), ['unreleased'])
+        if (!unreleased) throw unavailable()
+        for (const row of unreleased) {
+          if (row.classroom_id !== classroomId || visibleIds.has(row.id) || (cursor && row.id <= cursor)
+            || visible.length + hidden.length >= ASSIGNMENT_LIST_COLLECTION_LIMIT) throw unavailable()
+          hidden.push(row)
+          cursor = row.id
+        }
+        if (unreleased.length < ASSIGNMENT_LIST_PAGE_SIZE) break
+      }
+      return assignmentCodes([...visible, ...hidden])
+    }
+    async function finish(rows: Array<Record<string, unknown>>, visible?: ListAssignment[]) {
       rows.sort((a, b) => member ? Date.parse(String(a.due_at)) - Date.parse(String(b.due_at)) || String(a.id).localeCompare(String(b.id))
         : Number(a.position) - Number(b.position) || Date.parse(String(a.due_at)) - Date.parse(String(b.due_at)) || String(a.id).localeCompare(String(b.id)))
       const projected = !member && input.includeReleaseSchedule
         ? await projectAssignmentReleaseStates(input.supabase, actorId, classroomId, rows, { signal: controller.signal, execute })
         : rows
-      await decode(queryFor('').maybeSingle(), [])
+      if (member && visible?.length) {
+        const codes = await memberCodes(visible)
+        for (const row of rows) row.gradebook_code = codes.get(String(row.id))
+      } else {
+        await decode(queryFor('').maybeSingle(), [])
+      }
       if (!boundedAssignmentListJson({ assignments: projected }, ASSIGNMENT_LIST_DTO_BYTES)) throw unavailable()
       checkDeadline()
       return { assignments: projected }
     }
+    if (input.calendarOnly) {
+      const rows = await discover(calendarFields, calendarAssignmentRowSchema)
+      // Apply the same ordering, draft schedule checks and final authorization as a full list.
+      await finish(rows)
+      return { assignments: rows.map(toCalendarAssignment) }
+    }
+    const assignments = await discover(assignmentFields, contextualAssignmentListAssignmentSchema)
     if (!member && input.ownerSummary) return await finish(assignments)
     const batches = Array.from({ length: Math.ceil(assignments.length / ASSIGNMENT_LIST_BATCH_SIZE) }, (_, n) => assignments.slice(n * ASSIGNMENT_LIST_BATCH_SIZE, (n + 1) * ASSIGNMENT_LIST_BATCH_SIZE))
     const result: Array<Record<string, unknown>> = []
@@ -287,7 +336,7 @@ export async function readContextualAssignmentList(input: {
         }
       }
     }
-    return await finish(result)
+    return await finish(result, member ? assignments : undefined)
   } catch (error) { if (error instanceof ApiError) throw error; throw unavailable() }
   finally { clearTimeout(timer) }
 }

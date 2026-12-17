@@ -1,5 +1,6 @@
 'use client'
 
+import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { addMonths, addWeeks, endOfMonth, format, startOfMonth, subMonths, subWeeks } from 'date-fns'
 import { CalendarActionBar } from '@/components/CalendarActionBar'
@@ -10,7 +11,7 @@ import { useRightSidebar } from '@/components/layout'
 import { applyPendingLessonPlanChanges, lessonPlansToMarkdown, markdownToLessonPlans } from '@/lib/lesson-plan-markdown'
 import { useClassDaysContext } from '@/hooks/useClassDays'
 import { useMarkdownPreference } from '@/contexts/MarkdownPreferenceContext'
-import type { Classroom, LessonPlan, Assignment, Announcement, ClassworkMaterial, CalendarTest } from '@/types'
+import type { Classroom, LessonPlan, CalendarAssignment, Announcement, ClassworkMaterial, CalendarTest } from '@/types'
 import { readCookie, writeCookie } from '@/lib/cookies'
 import { CLASSROOM_ANNOUNCEMENTS_UPDATED_EVENT, CLASSWORK_MATERIALS_UPDATED_EVENT, TEACHER_TESTS_UPDATED_EVENT, TEACHER_ASSIGNMENTS_SELECTION_EVENT, TEACHER_ASSIGNMENTS_UPDATED_EVENT } from '@/lib/events'
 import { normalizeLessonPlanMarkdown } from '@/lib/lesson-plan-content'
@@ -142,7 +143,7 @@ export function TeacherLessonCalendarTab({
   const lastSeenContentRef = useRef<Map<string, string>>(new Map())
   const [tests, setTests] = useState<CalendarTest[]>([])
   const [materials, setMaterials] = useState<ClassworkMaterial[]>([])
-  const [assignments, setAssignments] = useState<Assignment[]>([])
+  const [assignments, setAssignments] = useState<CalendarAssignment[]>([])
   const [materialsClassroomId, setMaterialsClassroomId] = useState(classroom.id)
   const [assignmentsClassroomId, setAssignmentsClassroomId] = useState(classroom.id)
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
@@ -469,11 +470,7 @@ export function TeacherLessonCalendarTab({
         },
       }))
       try {
-        const data = await fetchCachedJSON<{ assignments?: Assignment[] }>(
-          `teacher-assignments:${requestedClassroomId}`,
-          `/api/teacher/assignments?classroom_id=${requestedClassroomId}`,
-          { errorMessage: 'Failed to load assignments', ttlMs: 20_000 },
-        )
+        const data = await fetchCalendarAssignments('teacher', requestedClassroomId)
         if (!isCurrentLoad()) return
         setAssignmentsClassroomId(requestedClassroomId)
         setAssignments(data.assignments || [])
@@ -496,7 +493,7 @@ export function TeacherLessonCalendarTab({
     const handleAssignmentsUpdated = (e: Event) => {
       const detail = (e as CustomEvent).detail
       if (!detail?.classroomId || detail.classroomId === classroom.id) {
-        invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+        invalidateAssignmentLists('teacher', classroom.id)
         loadAssignments()
       }
     }
@@ -1071,7 +1068,7 @@ export function TeacherLessonCalendarTab({
 
   // Handle assignment click - navigate to assignments tab with assignment selected
   const handleAssignmentClick = useCallback(
-    (assignment: Assignment) => {
+    (assignment: CalendarAssignment) => {
       // Set cookie for teacher assignment selection
       const cookieName = `teacherAssignmentsSelection:${classroom.id}`
       writeCookie(cookieName, assignment.id)
@@ -1129,7 +1126,7 @@ export function TeacherLessonCalendarTab({
 
   const retryAssignments = useCallback(() => {
     retryingSourcesRef.current.add('assignments')
-    invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+    invalidateAssignmentLists('teacher', classroom.id)
     setAssignmentsRefreshKey((key) => key + 1)
   }, [classroom.id])
 

@@ -40,6 +40,9 @@ export const contextualAssignmentListAssignmentSchema = z.object({
   points_possible: z.number().finite(), gradebook_category_id: uuid.nullable(), gradebook_maximum_override: z.number().finite().nullable(),
   gradebook_score_scale: z.number().finite(), gradebook_weight: z.number().finite(), include_in_final: z.boolean(), track_authenticity: z.boolean(),
 }).strict()
+export const calendarAssignmentRowSchema = contextualAssignmentListAssignmentSchema.pick({
+  id: true, classroom_id: true, title: true, due_at: true, is_draft: true, released_at: true, position: true, updated_at: true,
+})
 export const contextualAssignmentListRequirementSchema = z.object({
   id: uuid, assignment_id: uuid, artifact_id: uuid, type: z.enum(['repo_link', 'link', 'image']), label: z.string(), instructions: z.string(),
   required: z.boolean(), position: z.number().int(), created_at: timestamp, updated_at: timestamp,
@@ -68,8 +71,10 @@ export const contextualAssignmentListPayloadSchema = contextualAssignmentListCla
   feature_visibility: z.unknown().refine(value => boundedAssignmentListJson(value, 4096)).pipe(z.json()),
   membership: z.array(enrollment).length(1).optional(),
   enrollments: z.array(enrollment).max(ASSIGNMENT_LIST_PAGE_SIZE).optional(),
+  unreleased: z.array(contextualAssignmentListAssignmentSchema.pick({ id: true, classroom_id: true, title: true, position: true })).max(ASSIGNMENT_LIST_PAGE_SIZE).optional(),
   assignments: z.array(z.union([
     contextualAssignmentListAssignmentSchema,
+    calendarAssignmentRowSchema,
     parent.extend({ requirements: z.array(contextualAssignmentListRequirementSchema).max(ASSIGNMENT_LIST_PAGE_SIZE) }).strict(),
     parent.extend({ docs: z.array(contextualAssignmentListStatsDocSchema).max(ASSIGNMENT_LIST_PAGE_SIZE) }).strict(),
     parent.extend({ docs: z.array(contextualAssignmentListMemberDocSchema).max(ASSIGNMENT_LIST_PAGE_SIZE) }).strict(),
@@ -84,8 +89,8 @@ function envelope<T extends z.ZodType>(data: T) {
       status: z.number().int().min(200).max(299).optional(), statusText: z.string().optional(),
     }).strict())
 }
-export const contextualAssignmentListClassroomEnvelopeSchema = envelope(contextualAssignmentListClassroomSchema)
-export const contextualAssignmentListPayloadEnvelopeSchema = envelope(contextualAssignmentListPayloadSchema)
+// A normalized SDK 204 must never be treated as an absent classroom.
+export const contextualAssignmentListPayloadEnvelopeSchema = envelope(contextualAssignmentListPayloadSchema).refine(result => result.status === 200)
 
 const assignmentListCount = z.number().int().min(0).max(ASSIGNMENT_LIST_COLLECTION_LIMIT)
 export const assignmentListOwnerSummaryEnvelopeSchema = envelope(z.object({

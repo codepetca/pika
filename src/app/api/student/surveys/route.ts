@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export const GET = withErrorHandler('GetStudentSurveys', async (request) => {
-  const shared = await authorizeSharedSurveyActor()
+  const shared = await authorizeSharedSurveyActor({ classroomAdmission: true })
   if (shared.mode === 'shared') {
     const classroomId = new URL(request.url).searchParams.get('classroom_id') || ''
     return NextResponse.json(await readContextualSurveyList({ actorId: shared.user.id, classroomId, permission: 'member' }))

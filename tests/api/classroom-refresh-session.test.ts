@@ -2,6 +2,13 @@ import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUTH_SESSION_VERSION } from '@/lib/auth-session-policy'
 import { GET as attendance } from '@/app/api/student/attendance/status/route'
+import { GET as items } from '@/app/api/student/classrooms/[id]/gradebook-items/route'
+import { GET as grades } from '@/app/api/student/classrooms/[id]/grades/route'
+import { GET as studentSurveys } from '@/app/api/student/surveys/route'
+import { POST as respond } from '@/app/api/student/surveys/[id]/respond/route'
+import { GET as teacherSurveys } from '@/app/api/teacher/surveys/route'
+import { GET as surveyDetail } from '@/app/api/teacher/surveys/[id]/route'
+import { POST as saveItem } from '@/app/api/teacher/gradebook/items/route'
 import { GET as entries } from '@/app/api/student/entries/route'
 import { GET as notifications } from '@/app/api/student/notifications/route'
 import { GET as testSession } from '@/app/api/student/tests/[id]/session-status/route'
@@ -36,7 +43,14 @@ const original = {
 const registry = 'read_classroom_experience_admission_v2'
 const combined = 'read_session_admission_v1'
 const query = `?classroom_id=${classroom}&date=2026-12-16`
+const classworkRoutes = [
+  { path: `teacher/surveys?classroom_id=${classroom}&summary=1`, get: teacherSurveys, resource: 'get_survey_summaries_for_owner_v1', status: 403 },
+  { path: `teacher/surveys?classroom_id=${classroom}`, get: teacherSurveys, resource: 'get_surveys_for_owner_v1', status: 403 },
+  { path: `student/surveys?classroom_id=${classroom}`, get: studentSurveys, resource: 'get_surveys_for_member_v1', status: 403 },
+  { path: `student/classrooms/${id}/gradebook-items`, get: items, resource: 'get_gradebook_for_member_v1', status: 403 },
+]
 const routes = [
+  ...classworkRoutes,
   { path: 'student/attendance/status', get: attendance, resource: 'read_attendance_membership_status_v1', status: 503 },
   { path: `student/entries?classroom_id=${classroom}`, get: entries, resource: 'classrooms', status: 404 },
   { path: `student/notifications?classroom_id=${classroom}`, get: notifications, resource: 'read_student_notification_counts_v1', status: 403 },
@@ -68,7 +82,10 @@ describe('classroom refresh authorization', () => {
     db.rpc.mockImplementation(name => {
       if (name === combined) return Promise.resolve(ok(session))
       if (name === registry) return Promise.resolve(ok(session.a))
-      // Admission alone must never grant access to a Test, classroom or attendance.
+      // Admission alone must never grant resource access.
+      const denied = { status: 403, data: null, error: { code: 'PT403', message: 'private' } }
+      if (name.startsWith('get_survey')) return Promise.resolve(denied)
+      if (name === 'get_gradebook_for_member_v1') return { abortSignal: () => denied }
       if (name === 'read_test_session_for_member_v1') return { abortSignal: () => ok({
         version: 1, actor_id: actor, test_id: id, classroom_id: classroom, outcome: 'forbidden', projection: null,
       }) }
@@ -110,9 +127,21 @@ describe('classroom refresh authorization', () => {
     expect(db.rpc.mock.calls.map(([name]) => name)).toEqual([registry, 'read_test_session_for_member_v1'])
   })
 
-  it.each([history, startTest, marks, returnTest])('keeps unrelated reads and mutations on their original lookup %#', async route => {
+  it.each(classworkRoutes)('preserves the resource check on rollback for $path', async ({ get, resource, path }) => {
+    vi.stubEnv('PIKA_SEPARATE_SESSION_READS', '1')
+    const response = await get(new NextRequest(`http://localhost/api/${path}`), { params: Promise.resolve({ id }) })
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: 'Forbidden' })
+    expect(db.from).toHaveBeenCalledExactlyOnceWith('auth_sessions')
+    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual([registry, resource])
+    expect(db.rpc.mock.calls[1][1]).toMatchObject({
+      p_actor_id: actor, ...(get === items ? { p_classroom_id: id, p_view: 'items' } : { p_classroom_id: classroom }),
+    })
+  })
+
+  it.each([history, startTest, marks, returnTest, grades, surveyDetail, respond, saveItem])('keeps unrelated reads and mutations on their original lookup %#', async route => {
     db.readSession.mockResolvedValueOnce(ok(null))
-    const response = await route(new NextRequest('http://localhost/api', { method: route === history ? 'GET' : 'POST' }),
+    const response = await route(new NextRequest('http://localhost/api', { method: [history, grades, surveyDetail].includes(route) ? 'GET' : 'POST' }),
       { params: Promise.resolve({ id }) })
     expect(response.status).toBe(401)
     expect(db.from).toHaveBeenCalledExactlyOnceWith('auth_sessions')

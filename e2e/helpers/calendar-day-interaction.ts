@@ -7,6 +7,7 @@ export async function verifyCalendarDayInteraction(page: Page, testInfo: TestInf
   role: 'teacher' | 'student', motion: 'no-preference' | 'reduce') {
   const theme = testInfo.project.metadata.theme as 'light' | 'dark'
   const writes: string[] = []
+  const assignmentReads: string[] = []
   const reads: string[] = []
   const errors: string[] = []
   const consoleDiagnostics: { type: string; text: string; location: { url: string; lineNumber: number; columnNumber: number } }[] = []
@@ -55,7 +56,10 @@ export async function verifyCalendarDayInteraction(page: Page, testInfo: TestInf
       published_at: `${date(day)}T12:00:00Z`, created_at: `${date(day)}T12:00:00Z`, updated_at: `${date(day)}T12:00:00Z`,
       created_by: '30000000-0000-4000-8000-000000000012',
     })) }
-    else if (path.endsWith('/assignments')) body = { assignments: [] }
+    else if (path.endsWith('/assignments')) {
+      assignmentReads.push(path + new URL(request.url()).search)
+      body = { assignments: [] }
+    }
     else if (path.endsWith('/notifications')) body = { notifications: [] }
     else if (path.endsWith('/materials')) body = { materials: [] }
     else if (path.endsWith('/classrooms')) body = { classrooms: [] }
@@ -204,6 +208,7 @@ export async function verifyCalendarDayInteraction(page: Page, testInfo: TestInf
   await expect.poll(() => page.locator('[data-modal-state]').count()).toBe(0)
   await verifyGridLessonInteraction(page, role, capture)
   expect(writes).toEqual([])
+  expect(assignmentReads).toEqual([`/api/${role}/assignments?classroom_id=${classroomId}&calendar=1`])
   expect(errors).toEqual([])
   await testInfo.attach('calendar-day-native-evidence', { body: Buffer.from(JSON.stringify({ role, theme, motion,
     viewport: page.viewportSize(), verifiedDate, liveClock, consoleDiagnostics, media, geometry, initial, afterPage, observations, reads, writes, errors }, null, 2)), contentType: 'application/json' })
@@ -261,6 +266,7 @@ async function verifyGridLessonInteraction(page: Page, role: 'teacher' | 'studen
 export async function verifyEmptyCalendarLessonTargets(page: Page, testInfo: TestInfo) {
   const classroomId = '30000000-0000-4000-8000-000000000011'
   const writes: string[] = []
+  const assignmentReads: string[] = []
   const unknown: string[] = []
   const testReads: string[] = []
   const errors: string[] = []
@@ -274,6 +280,10 @@ export async function verifyEmptyCalendarLessonTargets(page: Page, testInfo: Tes
     if (request.method() !== 'GET') {
       writes.push(`${request.method()} ${path}`)
       return route.abort()
+    }
+    if (path === '/api/teacher/assignments') {
+      assignmentReads.push(url.search)
+      return route.fulfill({ json: { assignments: [] } })
     }
     if (path === '/api/teacher/tests') {
       testReads.push(url.search)
@@ -298,7 +308,6 @@ export async function verifyEmptyCalendarLessonTargets(page: Page, testInfo: Tes
       created_by: '30000000-0000-4000-8000-000000000012',
     }] }
     else if (path === `/api/teacher/classrooms/${classroomId}/materials`) body = { materials: [] }
-    else if (path === '/api/teacher/assignments') body = { assignments: [] }
     else if (path === '/api/teacher/classrooms') body = { classrooms: [] }
     else {
       unknown.push(request.url())
@@ -345,6 +354,7 @@ export async function verifyEmptyCalendarLessonTargets(page: Page, testInfo: Tes
   await expect(page.getByRole('region', { name: 'Calendar workspace' })).toBeHidden()
   await expect(page.getByRole('textbox', { name: 'Lesson plan for October 6, 2026' })).toHaveCount(0)
   expect(writes).toEqual([])
+  expect(assignmentReads).toEqual([`?classroom_id=${classroomId}&calendar=1`])
   expect(testReads).toEqual([`?classroom_id=${classroomId}&calendar=1`])
   expect(unknown).toEqual([])
   expect(errors).toEqual([])

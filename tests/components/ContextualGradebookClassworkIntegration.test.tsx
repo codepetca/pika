@@ -85,9 +85,9 @@ function installBackend(tamper?: 'assignment-peer' | 'marks-peer') {
     const select = url.searchParams.get('select') ?? ''
     if (url.pathname.endsWith('/classroom_enrollments')) return json(membership[0])
     expect(url.pathname).toBe('/rest/v1/classrooms')
-    if (select === 'id,teacher_id,archived_at') return json(root)
     if (select.includes('materials:')) return json({ ...root, membership, materials: [] })
     const base = { ...root, feature_visibility: visibility, membership }
+    if (select.includes('unreleased:')) return json({ ...base, unreleased: [{ id: id(203), classroom_id: classroomId, title: 'Private draft', position: -1 }] })
     if (!select.includes('assignments:')) return json(base)
     if (!select.includes('docs:')) return json({ ...base, assignments: url.searchParams.get('assignments.id')?.startsWith('gt.') ? [] : [assignment] })
     const cursor = url.searchParams.get('assignments.docs.id')
@@ -143,7 +143,7 @@ describe('Classwork actual route/service/SDK/component integration for the class
       return response
     }))
     render(<StudentAssignmentsTab classroom={classroom} />)
-    expect(await screen.findByText('Gradebook Assignment B', { exact: true })).toBeVisible()
+    expect(await screen.findByText('A2: Gradebook Assignment B', { exact: true })).toBeVisible()
     const marks = await screen.findByRole('region', { name: 'Gradebook marks' })
     expect(within(marks).getByText('Participation B', { exact: true })).toBeVisible()
     expect(within(marks).getByText('6 / 10', { exact: true })).toBeVisible()
