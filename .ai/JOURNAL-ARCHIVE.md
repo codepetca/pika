@@ -55061,3 +55061,13 @@ Replayed the exact synthetic six-page scan through local teacher intake. Added c
 ## 2026-12-12 — Java and Python paper copier benchmark
 
 Added a six-sheet fictional copier pilot with writer instructions, an independent synthetic PDF and separate development/held-out booklets. The local benchmark counts unsafe multiple-choice singles, item and roster review, and raw/contrast transcription fidelity. Java operators and Python indentation remain visible for adjudication. No grades or provider calls. Physical copier evidence and teacher-adjudicated marks are outstanding before grading automation.
+
+<!-- pika-session-log-archive-batch:458651309a40c444473efcbcc7b6be95b28a299870b3f11b43dcfd93e408817d -->
+## 2026-12-12 — Mark and return confirmed paper Tests
+
+Added a teacher-confirmed import that binds each booklet to its student and issued questions. Tests and Gradebook use the normal response and attempt records. Returned students can open only their own confirmed scan pages. Local browser runs exercised two synthetic students, manual score and feedback changes, Gradebook totals, Return and copied-link denials. Applied migrations 341 and 342 only in the isolated local replay.
+
+<!-- pika-session-log-archive-batch:c66dd8286b09c7c906d40c60a196dcb32014a308c65c94b074936c1d15c3e005 -->
+## 2026-12-12 — Paper Test roster corrections, Unsubmit and scan transfer
+
+Extended the teacher’s scan review so an unimported booklet can be reassigned even after an exact roster match. Imported paper attempts retain marks and feedback during single and mixed Unsubmit requests. Migrations 343 and 344 protect that transition and store a compact page index on each private scan batch. Import and authorized scan delivery read the selected image ranges from the original PDF, with a lazy index for earlier batches. Teacher review links can read a single page. Migration 345 preserves immutable decisions for previously imported students who leave the roster so other booklets can still be resolved. Previously confirmed scans that require the historical pixel renderer retain that delivery path. The changes are verified on the disposable paper stack and collected in PR 1906 for main.

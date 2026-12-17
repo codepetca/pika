@@ -9,14 +9,14 @@ import {
 } from '@/lib/ai-test-grading'
 import { buildPaperScanReview } from '@/lib/paper-scan'
 import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess, type PaperScanContext } from '@/lib/server/paper-scan-store'
-import { readWritingCrops, writingRegions } from '@/lib/server/paper-writing-crops'
+import { readWritingCrops, writingRegions, type WritingPageReuse } from '@/lib/server/paper-writing-crops'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 import {
   PAPER_PROVISIONAL_REASON, PAPER_WRITING_GRADER_VERSION, PYTHON_LOOP_REASON,
   PYTHON_WRITING_GRADER_VERSION, canRetryPythonLoop, suggestPaperWriting,
 } from '@/lib/server/paper-writing-grader'
 import { paperWritingExamples, writingLanguage } from '@/lib/server/paper-writing-materials'
-import type { PaperWritingRequest } from '@/lib/validations/paper-test-import'
+import type { PaperWritingInput, PaperWritingRequest } from '@/lib/validations/paper-test-import'
 import type { Json } from '@/types/database.generated'
 
 type Access = PaperScanAccess & { batchId: string; form: string; booklet: number }
@@ -39,7 +39,7 @@ function stale() {
   return new ApiError(409, 'The booklet or student match changed. Reopen the batch before reading the writing.')
 }
 
-async function resolveWriting(access: Access, input: PaperWritingRequest) {
+async function resolveWriting(access: Access, input: PaperWritingInput) {
   if (input.cacheOnly) access = { ...access, gradingRead: true }
   const [context, batch] = await Promise.all([getPaperScanContext(access), getPaperScanBatch(access)])
   const booklet = buildPaperScanReview(batch, context).booklets.find(
@@ -77,8 +77,45 @@ async function previousRosters(access: Access, classroomId: string, createdAt: s
   return candidates
 }
 
-export async function reviewPaperWriting(access: Access, input: PaperWritingRequest) {
+type WritingContext = Awaited<ReturnType<typeof resolveWriting>>
+
+async function reauthorize(access: Access, input: PaperWritingInput, current: WritingContext) {
+  const latest = await resolveWriting(access, input)
+  if (latest.batch.sha256 !== current.batch.sha256 || latest.batch.storagePath !== current.batch.storagePath ||
+      !isDeepStrictEqual(latest.booklet, current.booklet) || !isDeepStrictEqual(latest.roster, current.roster)) throw stale()
+}
+
+export async function reviewPaperWriting(access: Access, input: PaperWritingInput) {
   if (!isPaperWritingAiEnabled()) throw new ApiError(403, 'Handwriting suggestions are disabled.')
+  const current = await resolveWriting(access, input)
+  if ('questionId' in input) {
+    const result = await reviewAnswer(access, input, current)
+    if (input.cacheOnly) await reauthorize(access, input, current)
+    return result
+  }
+
+  const { studentId, version, questionIds } = input
+  const reuse: WritingPageReuse = {}
+  const readings = []
+  let bytes = 0
+  for (const questionId of questionIds) {
+    // The RPC still authorizes each issued question and checks its snapshot.
+    // Only the outer request releases results, after one final binding check.
+    const result = await reviewAnswer(access, { studentId, version, questionId, cacheOnly: true }, current, reuse)
+      .catch(error => {
+        if (error instanceof ApiError && [422, 503].includes(error.statusCode)) return { error: error.message }
+        throw error
+      })
+    const entry = { questionId, result }
+    bytes += Buffer.byteLength(JSON.stringify(entry))
+    if (bytes > 4_000_000) throw new ApiError(413, 'Load these readings individually.')
+    readings.push(entry)
+  }
+  await reauthorize(access, input, current)
+  return { readings }
+}
+
+async function reviewAnswer(access: Access, input: PaperWritingRequest, current: WritingContext, reuse?: WritingPageReuse) {
   const { supabase, testId, batchId, actorId, actorMode, form, booklet } = access
   const { studentId, version, questionId } = input
   async function command(operation: 'source'|'lookup'|'claim'|'release'|'finish', payload: Json = {}) {
@@ -95,12 +132,11 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     return data
   }
 
-  const current = await resolveWriting(access, input)
   const source = sourceSchema.safeParse(await command('source'))
   if (!source.success) throw new ApiError(422, 'Check this answer on the scanned page and enter it manually.')
   const snapshot = source.data
   const { classroomId, regions, ...question } = snapshot
-  const { images, adjustedCrop } = await readWritingCrops(access, current.batch, current.booklet, regions, { indexedOnly: !!input.cacheOnly })
+  const { images, adjustedCrop } = await readWritingCrops(access, current.batch, current.booklet, regions, { indexedOnly: !!input.cacheOnly, reuse })
   const language = writingLanguage([question.questionText,question.sampleSolution,question.testTitle].join('\n'))
   const model = getTestOpenResponseGradingModel()
   let referenceAnswers: string[] | null = null
@@ -143,12 +179,6 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
       throw new ApiError(503,'Review this answer manually. Its suggested mark could not be verified.')
     }
     return parsed.data
-  }
-
-  async function reauthorize() {
-    const latest = await resolveWriting(access,input)
-    if (latest.batch.sha256 !== current.batch.sha256 || latest.batch.storagePath !== current.batch.storagePath ||
-        !isDeepStrictEqual(latest.booklet, current.booklet) || !isDeepStrictEqual(latest.roster, current.roster)) throw stale()
   }
 
   const cropImages = () => images.map(image => 'data:image/png;base64,' + image.toString('base64'))
@@ -224,7 +254,6 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
       reusable = input.cacheOnly ? { ...reusable, retryable: true } : null
     }
     if (input.cacheOnly) {
-      await reauthorize()
       if (reusable) return renderDraft(verifyDraft(reusable))
       if (adjustedCrop) return renderDraft({
         responseText: '', score: null, feedback: '', retryable: true,
@@ -234,7 +263,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     }
     // Compatibility checks can take several round trips. Check the live
     // assignment again before starting a new provider request.
-    if (!reusable) await reauthorize()
+    if (!reusable) await reauthorize(access, input, current)
     const result = reusable ??
       await suggestPaperWriting({ images, adjustedCrop, language, question: { ...question, referenceAnswers }, classroomId, supabase })
     let draft = verifyDraft(result)
@@ -248,7 +277,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
       })
     }
     // Reauthorize after the long-running reads, including on cache hits.
-    await reauthorize()
+    await reauthorize(access, input, current)
     if (!cached && !draft.retryable) {
       const saved = await command('finish',{...key,suggestion:draft})
       if (!z.object({ saved:z.literal(true) }).safeParse(saved).success) throw stale()

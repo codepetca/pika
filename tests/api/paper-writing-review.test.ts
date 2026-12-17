@@ -658,3 +658,73 @@ it.each([true,false])('resolves online references only for the same unkeyed grad
   expect(query.eq).toHaveBeenCalledWith('id',questionId)
   expect(vi.mocked(suggestPaperWriting).mock.calls[0][0].question.referenceAnswers).toEqual(valid ? ['return 7;'] : null)
 })
+
+describe('saved writing batches', () => {
+  const second = '03490000-0000-4000-8000-00000000000a'
+  const lookup = { studentId, version: 1, cacheOnly: true, questionIds: [questionId, second] }
+  beforeEach(() => {
+    rpc.mockImplementation(async (_, { p_operation, p_question_id }) => ({
+      data: p_operation === 'source' ? snapshot : p_question_id === second ? { missing: true } : { suggestion: mark },
+    }))
+  })
+
+  it('rejects mixed, unbounded or non-lookup requests before accessing scans', async () => {
+    for (const change of [
+      { cacheOnly: undefined }, { cacheOnly: false }, { questionId }, { pages: [1] },
+      { questionIds: [questionId] }, { questionIds: [second, second.toUpperCase()] },
+      { questionIds: [questionId, 'invalid'] },
+      { questionIds: Array.from({ length: 7 }, (_, i) => questionId.slice(0, -1) + i) },
+    ]) expect((await post({ ...lookup, ...change })).status).toBe(400)
+    expect(getPaperScanBatch).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('returns only matching drafts and crops with the same single-answer fingerprints, without claims', async () => {
+    const single = await Promise.all(lookup.questionIds.map(async id =>
+      (await post({ ...request, questionId: id, cacheOnly: true })).json()))
+    const fingerprints = () => rpc.mock.calls.filter(([, a]) => a.p_operation === 'lookup')
+      .map(([, a]) => [a.p_question_id, a.p_input.fingerprint]).sort()
+    const expected = fingerprints()
+    rpc.mockClear()
+    vi.mocked(getPaperScanContext).mockClear()
+    const response = await post(lookup)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(await response.json()).toEqual({ readings: lookup.questionIds.map((id, i) => ({ questionId: id, result: single[i] })) })
+    expect(single[1]).toMatchObject({ uncached: true })
+    expect(fingerprints()).toEqual(expected)
+    expect(rpc.mock.calls.every(([, a]) => ['source', 'lookup'].includes(a.p_operation))).toBe(true)
+    expect(getPaperScanContext).toHaveBeenCalledTimes(2)
+    expect(getPaperScanContext).toHaveBeenLastCalledWith(expect.objectContaining({ gradingRead: true }))
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it('isolates an unreadable answer without losing its neighbor', async () => {
+    vi.mocked(readWritingCrops).mockRejectedValueOnce(new ApiError(422, 'Manual review'))
+    const response = await post({ ...lookup, questionIds: [second, questionId] })
+    expect(await response.json()).toMatchObject({ readings: [
+      { questionId: second, result: { error: 'Manual review' } },
+      { questionId, result: { score: 3 } },
+    ] })
+  })
+
+  it('discards every result on revocation or a change during the batch', async () => {
+    rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { suggestion: mark } })
+      .mockResolvedValueOnce({ error: { code: 'PT403' } })
+    const denied = await post(lookup)
+    expect(denied.status).toBe(403)
+    expect(await denied.text()).not.toContain('data:image')
+    vi.mocked(getPaperScanBatch).mockResolvedValueOnce(batch).mockResolvedValueOnce({ ...batch, storagePath: 'changed' })
+    const stale = await post(lookup)
+    expect(stale.status).toBe(409)
+    expect(await stale.text()).not.toContain(mark.responseText)
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it('rejects an oversized combined response before releasing images', async () => {
+    vi.mocked(readWritingCrops).mockResolvedValue({ images: [Buffer.alloc(1_510_000)], adjustedCrop: false })
+    const response = await post(lookup)
+    expect(response.status).toBe(413)
+    expect(await response.text()).not.toContain('data:image')
+  })
+})

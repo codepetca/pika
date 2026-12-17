@@ -250,7 +250,11 @@ async function extractWritingCrop({ pixels, corners }: PaperQrObservation, space
   return { image, adjusted }
 }
 
-export async function readWritingCrops(access: PaperScanAccess, batch: PaperScanBatch, booklet: ScanBooklet, regions: Region[], options?: { indexedOnly: boolean }) {
+// Owned by one authorized batch. Keep only its last verified raster, never
+// the crops, signed URL or an observation from a different request.
+export type WritingPageReuse = { last?: { key: string; observation: PaperQrObservation } }
+
+export async function readWritingCrops(access: PaperScanAccess, batch: PaperScanBatch, booklet: ScanBooklet, regions: Region[], options?: { indexedOnly: boolean; reuse?: WritingPageReuse }) {
   const selected = regions.map(space => {
     const ordinal = booklet.pages.find(p => p.page === space.page)?.selected
     if (!ordinal) throw manual()
@@ -258,12 +262,19 @@ export async function readWritingCrops(access: PaperScanAccess, batch: PaperScan
   })
   const { pages, readRange } = await loadPaperPageRanges({
     supabase: access.supabase, testId: access.testId, storagePath: batch.storagePath, sha256: batch.sha256,
-  }, selected.map(page => page.ordinal), options)
+  }, selected.map(page => page.ordinal), { indexedOnly: !!options?.indexedOnly })
   const images: Buffer[] = []
   let adjustedCrop = false
   for (const [index, { code, space }] of selected.entries()) {
-    const observation = await observeIndexedPaperPage(pages[index], readRange, code, { retryMissingQr: true })
-    if (!observation || observation.barcode !== code) throw manual()
+    const reuse = options?.indexedOnly ? options.reuse : undefined
+    const key = JSON.stringify([batch.sha256, batch.storagePath, selected[index].ordinal, code, pages[index]])
+    let observation = reuse?.last?.key === key ? reuse.last.observation : undefined
+    if (!observation) {
+      if (reuse) reuse.last = undefined
+      observation = await observeIndexedPaperPage(pages[index], readRange, code, { retryMissingQr: true })
+      if (!observation || observation.barcode !== code) throw manual()
+      if (reuse) reuse.last = { key, observation }
+    }
     const crop = await extractWritingCrop(observation, space)
     images.push(crop.image)
     adjustedCrop ||= crop.adjusted

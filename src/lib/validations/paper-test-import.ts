@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { paperScanBatchParamsSchema } from '@/lib/validations/paper-scan'
-import { PAPER_SCAN_MAX_PAGES } from '@/lib/paper-scan'
+import { PAPER_SCAN_MAX_PAGES, SAVED_WRITING_BATCH_LIMIT } from '@/lib/paper-scan'
 
 const uuid = z.string().uuid().transform(value => value.toLowerCase())
 const page = z.number().int().min(1).max(PAPER_SCAN_MAX_PAGES)
@@ -55,6 +55,14 @@ export const paperBookletImportedSchema = z.object({
 }).strict()
 export type PaperBookletImport = z.infer<typeof paperBookletImportSchema>
 
-export const paperWritingRequestSchema = paperBookletImportSchema.pick({ studentId: true, version: true })
+const singleWritingRequestSchema = paperBookletImportSchema.pick({ studentId: true, version: true })
   .extend({ questionId: uuid, cacheOnly: z.literal(true).optional() }).strict()
-export type PaperWritingRequest = z.infer<typeof paperWritingRequestSchema>
+export type PaperWritingRequest = z.infer<typeof singleWritingRequestSchema>
+
+const savedWritingBatchSchema = singleWritingRequestSchema.omit({ questionId: true }).extend({
+  cacheOnly: z.literal(true),
+  questionIds: z.array(uuid).min(2).max(SAVED_WRITING_BATCH_LIMIT)
+    .refine(ids => new Set(ids).size === ids.length, 'Each question must appear once.'),
+}).strict()
+export const paperWritingRequestSchema = singleWritingRequestSchema.or(savedWritingBatchSchema)
+export type PaperWritingInput = z.infer<typeof paperWritingRequestSchema>
