@@ -7,7 +7,7 @@ import { Spinner } from '@/components/Spinner'
 import { StudentCalendarDateContent } from '@/components/StudentCalendarDateContent'
 import { getCalendarAnnouncementDate, getCalendarAssignmentDate } from '@/lib/calendar-items'
 import { fetchCachedJSON } from '@/lib/request-cache'
-import type { Announcement, Assignment, LessonPlan } from '@/types'
+import type { Announcement, CalendarAssignment, LessonPlan } from '@/types'
 
 export function StudentPreviousClassCards({
   classroomId,
@@ -23,9 +23,9 @@ export function StudentPreviousClassCards({
   dates: string[]
   latestPlan: LessonPlan | null
   latestLoading: boolean
-  assignments: Assignment[]
+  assignments: CalendarAssignment[]
   announcements: Announcement[]
-  onAssignmentClick: (assignment: Assignment) => void
+  onAssignmentClick: (assignment: CalendarAssignment) => void
   onAnnouncementClick: () => void
 }) {
   const historyRef = useRef<HTMLDivElement>(null)

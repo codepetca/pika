@@ -1,6 +1,7 @@
 'use client'
 
 import { assignmentCodes, assignmentLabel } from '@/lib/assignment-labels'
+import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { ClassworkConflictDialog, useClassworkSaveConflict } from '@/components/creation/ClassworkSaveConflict'
 import { isClassworkSaveConflict } from '@/lib/classwork-save-conflict'
 
@@ -1041,7 +1042,7 @@ export function TeacherClassroomView({
         setHasLoadedOnce(true)
         setClassworkLoadError(true)
         setLoading(false)
-        invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+        invalidateAssignmentLists('teacher', classroom.id)
         invalidateCachedJSON(`teacher-materials:${classroom.id}`)
         invalidateCachedJSON(`teacher-surveys:${classroom.id}`)
       }
@@ -1200,7 +1201,7 @@ export function TeacherClassroomView({
     if (event.currentTarget === document.activeElement) {
       classworkRegionRef.current?.focus({ preventScroll: true })
     }
-    invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+    invalidateAssignmentLists('teacher', classroom.id)
     invalidateCachedJSON(`teacher-materials:${classroom.id}`)
     invalidateCachedJSON(`teacher-surveys:${classroom.id}`)
     void loadAssignments()
@@ -1438,10 +1439,10 @@ export function TeacherClassroomView({
           const data = await response.json().catch(() => ({}))
           throw new Error(data.error || 'Failed to save classwork order')
         }
-        invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+        invalidateAssignmentLists('teacher', classroom.id)
         invalidateCachedJSON(`teacher-materials:${classroom.id}`)
         invalidateCachedJSON(`teacher-surveys:${classroom.id}`)
-        invalidateCachedJSON(`student-assignments:${classroom.id}`)
+        invalidateAssignmentLists('student', classroom.id)
         invalidateCachedJSON(`student-materials:${classroom.id}`)
         invalidateCachedJSON(`student-surveys:${classroom.id}`)
         // Notify sidebar to refresh
@@ -1775,7 +1776,7 @@ export function TeacherClassroomView({
 
   function handleCreateSuccess(created: Assignment) {
     if (currentClassroomIdRef.current !== classroom.id) {
-      invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+      invalidateAssignmentLists('teacher', classroom.id)
       void positionCreatedClasswork('assignment', created.id)
       return
     }
@@ -1790,7 +1791,7 @@ export function TeacherClassroomView({
   }
 
   function handleEditSuccess(updated: Assignment) {
-    invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+    invalidateAssignmentLists('teacher', classroom.id)
     if (currentClassroomIdRef.current !== classroom.id) return
     // Optimistically update the assignment in the list
     setAssignments((prev) =>
@@ -2221,7 +2222,7 @@ export function TeacherClassroomView({
       if (activeSelectedStudentId && completedStudentIds.has(activeSelectedStudentId)) {
         setGradeSelectedRefreshCounter((count) => count + 1)
       }
-      invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+      invalidateAssignmentLists('teacher', classroom.id)
       await loadAssignments()
       // Reload assignment detail data to refresh statuses/grades
       setRefreshCounter((c) => c + 1)
@@ -2610,7 +2611,7 @@ export function TeacherClassroomView({
       setDeleteCleanupPending(null)
       setPendingDelete(null)
       if (editAssignment?.id === target.id) closeAssignmentModal()
-      invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+      invalidateAssignmentLists('teacher', classroom.id)
       await loadAssignments()
       if (selection.mode === 'assignment' && selection.assignmentId === target.id) setSelectionAndPersist({mode:'summary'})
     } catch (err: unknown) {

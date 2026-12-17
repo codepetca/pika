@@ -1,5 +1,6 @@
 'use client'
 
+import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { CalendarDays, ChevronDown, ChevronUp } from 'lucide-react'
@@ -76,6 +77,7 @@ import type {
   LessonPlan,
   TiptapContent,
   Assignment,
+  CalendarAssignment,
   Announcement,
   TestAssessmentWithStats,
 } from '@/types'
@@ -147,7 +149,7 @@ interface PendingExamNavigation {
 
 interface StudentCalendarSources {
   classroomId: string
-  assignments: Assignment[]
+  assignments: CalendarAssignment[]
   announcements: Announcement[]
 }
 
@@ -395,7 +397,7 @@ function StudentTodayPlanSidebar({
   mobileHistory?: {
     classroomId: string
     dates: string[]
-    assignments: Assignment[]
+    assignments: CalendarAssignment[]
     announcements: Announcement[]
   }
   attendanceState: StudentAttendanceClassroomState | undefined
@@ -407,13 +409,13 @@ function StudentTodayPlanSidebar({
   lastClassDate: string | null
   lastClassLoading: boolean
   lastClassHasSnapshot: boolean
-  todayAssignments: Assignment[]
+  todayAssignments: CalendarAssignment[]
   todayAnnouncements: Announcement[]
-  lastClassAssignments: Assignment[]
+  lastClassAssignments: CalendarAssignment[]
   lastClassAnnouncements: Announcement[]
   calendarFailures: CalendarSourceFailure[]
   calendarRefreshing: boolean
-  onAssignmentClick: (assignment: Assignment) => void
+  onAssignmentClick: (assignment: CalendarAssignment) => void
   onAnnouncementClick: () => void
 }) {
   const historyId = mobileHistory ? `student-previous-class-days-${mobileHistory.classroomId}` : undefined
@@ -567,11 +569,11 @@ function StudentTodayWorkspace({
   lastClassDate: string | null
   lastClassLoading: boolean
   lastClassHasSnapshot: boolean
-  calendarAssignments: Assignment[]
+  calendarAssignments: CalendarAssignment[]
   calendarAnnouncements: Announcement[]
   calendarFailures: CalendarSourceFailure[]
   calendarRefreshing: boolean
-  onAssignmentClick: (assignment: Assignment) => void
+  onAssignmentClick: (assignment: CalendarAssignment) => void
   onAnnouncementClick: () => void
   onLessonPlanLoad: (plan: LessonPlan | null, classroomId: string) => void
   onLessonPlanLoading: (classroomId: string) => void
@@ -1101,7 +1103,7 @@ function ClassroomPageContent({
     }))
   }, [classroom.id])
 
-  const handleStudentCalendarAssignmentClick = useCallback((assignment: Assignment) => {
+  const handleStudentCalendarAssignmentClick = useCallback((assignment: CalendarAssignment) => {
     navigateInClassroom((params) => {
       params.set('tab', 'assignments')
       params.set('assignmentId', assignment.id)
@@ -1222,8 +1224,7 @@ function ClassroomPageContent({
       return
     }
 
-    const cacheKey = `student-assignments:${requestedClassroomId}`
-    if (force) invalidateCachedJSON(cacheKey)
+    if (force) invalidateAssignmentLists('student', requestedClassroomId)
     setStudentCalendarSourceStatus((current) => ({
       ...current,
       [source]: {
@@ -1235,15 +1236,7 @@ function ClassroomPageContent({
     }))
 
     try {
-      const data = await fetchJSONWithCache<{ assignments?: Assignment[] }>(
-        cacheKey,
-        async () => {
-          const response = await fetch(`/api/student/assignments?classroom_id=${requestedClassroomId}`)
-          if (!response.ok) throw new Error('Failed to load calendar assignments')
-          return response.json()
-        },
-        20_000,
-      )
+      const data = await fetchCalendarAssignments('student', requestedClassroomId)
       if (
         studentCalendarRequestIdsRef.current[source] !== requestId ||
         studentCalendarClassroomIdRef.current !== requestedClassroomId
@@ -1554,7 +1547,7 @@ function ClassroomPageContent({
         return
       }
 
-      invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+      invalidateAssignmentLists('teacher', classroom.id)
       markdownStaleRef.current = true
       setIsAssignmentMarkdownDialogOpen(false)
       setMarkdownWarning(null)
@@ -1622,13 +1615,13 @@ function ClassroomPageContent({
     }
   }, [classroom.id, isTeacher, testsSummaryCacheKey])
 
-  const prefetchTabData = useCallback((tab: string, deferMaterials = false) => {
+  const prefetchTabData = useCallback((tab: string, idle = false) => {
     if (!availableTabs.includes(tab)) return
     const now = Date.now()
     const lastIntentAt = lastTabIntentRef.current[tab] || 0
     if (now - lastIntentAt < 500) return
     // A partial idle warmup must not suppress a subsequent full navigation intent.
-    if (!deferMaterials) lastTabIntentRef.current[tab] = now
+    if (!idle) lastTabIntentRef.current[tab] = now
 
     const runPrefetch = () => {
       if (tab === 'roster' && isTeacher && !mountedTabsRef.current.roster) {
@@ -1651,46 +1644,30 @@ function ClassroomPageContent({
         }
       }
       if (tab === 'assignments') {
-        if (isTeacher) {
+        const role = isTeacher ? 'teacher' : 'student'
+        const onToday = !isTeacher && prevActiveTabRef.current === 'today'
+        // Calendar and Today only need due dates. Warm the full list on Classwork intent.
+        if (!idle || (!onToday && prevActiveTabRef.current !== 'calendar')) {
           prefetchJSON(
-            `teacher-assignments:${classroom.id}`,
+            `${role}-assignments:${classroom.id}`,
             async () => {
-              const response = await fetch(`/api/teacher/assignments?classroom_id=${classroom.id}`)
-              if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
-              return response.json()
-            },
-            20_000,
-          )
-          prefetchJSON(
-            `teacher-materials:${classroom.id}`,
-            async () => {
-              const response = await fetch(`/api/teacher/classrooms/${classroom.id}/materials`)
-              if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
-              return response.json()
-            },
-            20_000,
-          )
-        } else {
-          prefetchJSON(
-            `student-assignments:${classroom.id}`,
-            async () => {
-              const response = await fetch(`/api/student/assignments?classroom_id=${classroom.id}`)
-              if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
-              return response.json()
-            },
-            20_000,
-          )
-          if (deferMaterials) return
-          prefetchJSON(
-            `student-materials:${classroom.id}`,
-            async () => {
-              const response = await fetch(`/api/student/classrooms/${classroom.id}/materials`)
+              const response = await fetch(`/api/${role}/assignments?classroom_id=${classroom.id}`)
               if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
               return response.json()
             },
             20_000,
           )
         }
+        if (idle && onToday && deferTodayMaterials) return
+        prefetchJSON(
+          `${role}-materials:${classroom.id}`,
+          async () => {
+            const response = await fetch(`/api/${role}/classrooms/${classroom.id}/materials`)
+            if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
+            return response.json()
+          },
+          20_000,
+        )
       }
 
       if (tab === 'announcements') {
@@ -1739,7 +1716,7 @@ function ClassroomPageContent({
     }
 
     runPrefetch()
-  }, [availableTabs, classroom.id, isTeacher, testExperienceMode, testsSummaryCacheKey])
+  }, [availableTabs, classroom.id, deferTodayMaterials, isTeacher, testExperienceMode, testsSummaryCacheKey])
 
   const handleTabIntent = useCallback((tab: string) => {
     prefetchTabData(tab)
@@ -1764,7 +1741,7 @@ function ClassroomPageContent({
 
   useEffect(() => {
     const warmIdleTabs = () => {
-      prefetchTabData('assignments', deferTodayMaterials && !isTeacher && prevActiveTabRef.current === 'today')
+      prefetchTabData('assignments', true)
       prefetchTabData('announcements')
     }
     const idleCallback = (window as any).requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => number) | undefined
@@ -1778,7 +1755,7 @@ function ClassroomPageContent({
 
     const timer = window.setTimeout(warmIdleTabs, 350)
     return () => window.clearTimeout(timer)
-  }, [deferTodayMaterials, isTeacher, prefetchTabData])
+  }, [prefetchTabData])
 
   const handleTabChange = useCallback(
     (tab: string) => {

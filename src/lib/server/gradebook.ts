@@ -1,4 +1,3 @@
-import { comparePositionThenTitle } from '@/lib/assignment-labels'
 import { projectOwnerGradebook } from '@/lib/gradebook-projection'
 import { isGradebookMaximumEditingEnabled, loadGradebookMaximumState, saveEffectiveGradebookMark } from '@/lib/server/gradebook-maximum'
 import { logServerError } from '@/lib/server/diagnostics'
@@ -93,6 +92,7 @@ function normalizeAssessmentWeight(value: unknown): number {
   const weight = Number(value ?? ASSESSMENT_WEIGHT_DEFAULT)
   return Number.isFinite(weight) && weight >= 0 ? Math.round(weight) : ASSESSMENT_WEIGHT_DEFAULT
 }
+function comparePositionThenTitle(a: { position: number; title: string; id: string }, b: { position: number; title: string; id: string }): number { return a.position - b.position || a.title.localeCompare(b.title) || a.id.localeCompare(b.id) }
 function assessmentTableName(type: GradebookOverrideType): 'assignments' | 'tests' { return type === 'assignment' ? 'assignments' : 'tests' }
 
 async function assertTeacherOwnsClassroom(

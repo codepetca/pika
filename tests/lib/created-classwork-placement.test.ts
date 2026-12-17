@@ -17,6 +17,14 @@ const created = { type: 'assignment' as const, id: 'new' }
 beforeEach(() => { vi.clearAllMocks(); write.mockResolvedValue({ success: true }) })
 
 describe('created classwork placement', () => {
+  it('clears the calendar and full assignment list for both roles', () => {
+    invalidateClassworkLists('class')
+    for (const role of ['teacher', 'student']) {
+      expect(invalidate).toHaveBeenCalledWith(role + '-assignments:class')
+      expect(invalidate).toHaveBeenCalledWith(role + '-assignments:class:calendar')
+    }
+  })
+
   it('inserts after the last released item across all three kinds, preserving prior order', () => {
     const input = buildOrderedClassworkItems(assignments, materials, surveys)
     expect(placeCreatedClasswork(input, created).map(({ id }) => id)).toEqual(['released', 'material', 'new', 'draft', 'survey'])
@@ -53,14 +61,14 @@ describe('created classwork placement', () => {
       { type: 'assignment', id: 'released' }, { type: 'material', id: 'material' },
       created, { type: 'assignment', id: 'draft' }, { type: 'survey', id: 'survey' },
     ])
-    expect(invalidate).toHaveBeenCalledTimes(12)
+    expect(invalidate).toHaveBeenCalledTimes(16)
   })
 
   it('rejects a missing created row without attempting a reorder', async () => {
     read.mockImplementation((key: string) => Promise.resolve(key.includes('assignments') ? { assignments: [] } : key.includes('materials') ? { materials: [] } : { surveys: [] }))
     await expect(saveCreatedClassworkPlacement('class', created)).rejects.toThrow('missing')
     expect(write).not.toHaveBeenCalled()
-    expect(invalidate).toHaveBeenCalledTimes(12)
+    expect(invalidate).toHaveBeenCalledTimes(16)
   })
 
   it('surfaces a list conflict, invalidates all views and never repeats creation', async () => {
@@ -69,6 +77,6 @@ describe('created classwork placement', () => {
     await expect(saveCreatedClassworkPlacement('class', created)).rejects.toThrow('list changed')
     expect(write).toHaveBeenCalledTimes(1)
     expect(write.mock.calls[0][0]).toContain('/reorder')
-    expect(invalidate).toHaveBeenCalledTimes(12)
+    expect(invalidate).toHaveBeenCalledTimes(16)
   })
 })
