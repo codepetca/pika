@@ -1477,7 +1477,7 @@ describe('TeacherClassroomView', () => {
     const selection = kind === 'assignment' ? { selectedAssignmentId: assignment.id } : { selectedSurveyId: survey.id }
     const view = render(<TeacherClassroomView classroom={classroom} {...selection} isActive />, { wrapper: TooltipProvider })
     if (kind === 'survey') await screen.findByTestId('mock-survey-results-pane')
-    else await screen.findByRole('button', { name: 'Edit Selected assignment' })
+    else await screen.findByRole('button', { name: 'Edit A1: Selected assignment' })
     const initialWorkspace = observedNodes.at(-1)
     expect(initialWorkspace).toBeDefined()
     view.rerender(<TeacherClassroomView classroom={classroom} {...selection} isActive={false} />)
@@ -1486,7 +1486,7 @@ describe('TeacherClassroomView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     if (kind === 'survey') expect(await screen.findByTestId('mock-survey-results-pane')).toBeInTheDocument()
-    else expect(await screen.findByRole('button', { name: 'Edit Selected assignment' })).toBeInTheDocument()
+    else expect(await screen.findByRole('button', { name: 'Edit A1: Selected assignment' })).toBeInTheDocument()
     await waitFor(() => expect(observedNodes.at(-1)).not.toBe(initialWorkspace))
   })
 
@@ -2120,8 +2120,8 @@ describe('TeacherClassroomView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close assignment modal' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    const editTitle = screen.getByRole('button', { name: 'Edit Assignment One' })
-    expect(editTitle).toHaveAttribute('title', 'Assignment One')
+    const editTitle = screen.getByRole('button', { name: 'Edit A1: Assignment One' })
+    expect(editTitle).toHaveAttribute('title', 'A1: Assignment One')
     expect(editTitle.querySelector('svg.lucide-pencil')).toHaveAttribute('aria-hidden', 'true')
     fireEvent.click(editTitle)
 
@@ -2145,7 +2145,7 @@ describe('TeacherClassroomView', () => {
       />,
     )
 
-    const editTitle = await screen.findByRole('button', { name: 'Edit Assignment Two' })
+    const editTitle = await screen.findByRole('button', { name: 'Edit A2: Assignment Two' })
     await waitFor(() => expect(editTitle).toBeDisabled())
     expect(editTitle.querySelector('svg.lucide-pencil')).not.toBeInTheDocument()
     fireEvent.click(editTitle)
@@ -2161,7 +2161,7 @@ describe('TeacherClassroomView', () => {
     })
     render(<TeacherClassroomView classroom={classroom} selectedAssignmentId="assignment-2" />)
 
-    const editTitle = await screen.findByRole('button', { name: 'Edit Assignment Two' })
+    const editTitle = await screen.findByRole('button', { name: 'Edit A2: Assignment Two' })
     expect(editTitle).toHaveAttribute('aria-disabled', 'true')
     expect(editTitle.querySelector('svg.lucide-pencil')).not.toBeInTheDocument()
     fireEvent.click(editTitle)
@@ -2174,8 +2174,8 @@ describe('TeacherClassroomView', () => {
       })
     })
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit Assignment Two' })).not.toHaveAttribute('aria-disabled'))
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Assignment Two' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit A2: Assignment Two' })).not.toHaveAttribute('aria-disabled'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit A2: Assignment Two' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('Editing Assignment Two')
   })
 
@@ -3455,7 +3455,7 @@ describe('TeacherClassroomView', () => {
     expect(screen.getByRole('button', { name: 'Student actions (select students to enable)' })).toBeDisabled()
     const assignmentActions = screen.getByRole('region', { name: 'Assignment actions' })
     expect(assignmentActions).toHaveTextContent('Assignment One')
-    expect(within(assignmentActions).getByTitle('Assignment One')).toBeVisible()
+    expect(within(assignmentActions).getByTitle('A1: Assignment One')).toBeVisible()
     expect(within(assignmentActions).queryByRole('button', { name: /back/i })).not.toBeInTheDocument()
     expect(screen.getByTestId('assignment-workspace-actionbar-center').parentElement).not.toHaveClass('fixed')
     expect(screen.queryByRole('button', { name: 'Edit classwork' })).not.toBeInTheDocument()

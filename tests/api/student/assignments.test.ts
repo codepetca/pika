@@ -51,6 +51,18 @@ vi.mock('@/lib/assignments', async () => {
 
 const mockSupabaseClient = { from: vi.fn() }
 
+function withDraftOrder(from: (table: string) => any) {
+  return (table: string) => {
+    const query = from(table)
+    if (table !== 'assignments') return query
+    return {
+      select: (fields: string) => fields === 'id,position,title'
+        ? { eq: () => ({ eq: () => ({ data: [{ id: 'draft', position: 0, title: 'Hidden' }], error: null }) }) }
+        : query.select(fields),
+    }
+  }
+}
+
 describe('GET /api/student/assignments', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -111,7 +123,7 @@ describe('GET /api/student/assignments', () => {
           eq: vi.fn(() => ({ // .eq('is_draft', false)
             order: vi.fn().mockResolvedValue({
               data: [
-                { id: 'assignment-1', title: 'Released Assignment', is_draft: false },
+                { id: 'assignment-1', title: 'Released Assignment', is_draft: false, position: 1 },
               ],
               error: null,
             }),
@@ -148,7 +160,7 @@ describe('GET /api/student/assignments', () => {
           }
         }
       })
-      ;(mockSupabaseClient.from as any) = mockFrom
+      ;(mockSupabaseClient.from as any) = withDraftOrder(mockFrom)
 
       const request = new NextRequest('http://localhost:3000/api/student/assignments?classroom_id=classroom-1')
 
@@ -156,6 +168,8 @@ describe('GET /api/student/assignments', () => {
       const data = await response.json()
 
       expect(response.status).toBe(200)
+      expect(data.assignments[0].gradebook_code).toBe('A2')
+      expect(JSON.stringify(data)).not.toContain('Hidden')
       // Verify that the query filters by is_draft = false
       expect(mockEq).toHaveBeenCalledWith('classroom_id', 'classroom-1')
     })
@@ -200,7 +214,7 @@ describe('GET /api/student/assignments', () => {
           }
         }
       })
-      ;(mockSupabaseClient.from as any) = mockFrom
+      ;(mockSupabaseClient.from as any) = withDraftOrder(mockFrom)
 
       const request = new NextRequest('http://localhost:3000/api/student/assignments?classroom_id=classroom-1')
 
@@ -269,7 +283,7 @@ describe('GET /api/student/assignments', () => {
           }
         }
       })
-      ;(mockSupabaseClient.from as any) = mockFrom
+      ;(mockSupabaseClient.from as any) = withDraftOrder(mockFrom)
 
       const request = new NextRequest('http://localhost:3000/api/student/assignments?classroom_id=classroom-1')
 
@@ -322,7 +336,7 @@ describe('GET /api/student/assignments', () => {
           }
         }
       })
-      ;(mockSupabaseClient.from as any) = mockFrom
+      ;(mockSupabaseClient.from as any) = withDraftOrder(mockFrom)
 
       const request = new NextRequest('http://localhost:3000/api/student/assignments?classroom_id=classroom-1')
 
@@ -364,7 +378,7 @@ describe('GET /api/student/assignments', () => {
           }
         }
       })
-      ;(mockSupabaseClient.from as any) = mockFrom
+      ;(mockSupabaseClient.from as any) = withDraftOrder(mockFrom)
 
       const request = new NextRequest('http://localhost:3000/api/student/assignments?classroom_id=classroom-1')
 
@@ -411,7 +425,7 @@ describe('GET /api/student/assignments', () => {
           }
         }
       })
-      ;(mockSupabaseClient.from as any) = mockFrom
+      ;(mockSupabaseClient.from as any) = withDraftOrder(mockFrom)
 
       const request = new NextRequest('http://localhost:3000/api/student/assignments?classroom_id=classroom-1')
 
@@ -478,7 +492,7 @@ describe('GET /api/student/assignments', () => {
           }
         }
       })
-      ;(mockSupabaseClient.from as any) = mockFrom
+      ;(mockSupabaseClient.from as any) = withDraftOrder(mockFrom)
 
       const request = new NextRequest('http://localhost:3000/api/student/assignments?classroom_id=classroom-1')
 
@@ -540,7 +554,7 @@ describe('GET /api/student/assignments', () => {
           }
         }
       })
-      ;(mockSupabaseClient.from as any) = mockFrom
+      ;(mockSupabaseClient.from as any) = withDraftOrder(mockFrom)
 
       const request = new NextRequest('http://localhost:3000/api/student/assignments?classroom_id=classroom-1')
 
@@ -579,7 +593,7 @@ describe('GET /api/student/assignments', () => {
           }
         }
       })
-      ;(mockSupabaseClient.from as any) = mockFrom
+      ;(mockSupabaseClient.from as any) = withDraftOrder(mockFrom)
 
       const request = new NextRequest('http://localhost:3000/api/student/assignments?classroom_id=classroom-1')
 

@@ -11,14 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-11 — Explore paper Tests and scan return
-
-Design only at 7d603c7a3. Recommended a frozen form and private scan review before a revision-checked paper import into Tests. Preserve teacher closure, partial Return and existing Gradebook projections. Two Terra medium source traces covered grading and disclosure. Verified 30 unique digital Code 128 page payloads across ten Letter sets and three after splitting the folded two-side rehearsal. Targeted synthetic baseline passed 252 tests across 14 files at the same revision. Physical scanner performance and Python grading calibration remain open. Risk profiles for future work are workspace-state, async-grading, exam-mode and runtime-platform.
-
-## 2026-12-11 — Issue paper Test booklets
-
-Teachers can generate a Letter question booklet and a batch of uniquely coded answer sets from a published Test. Migration 339 saves the issued source, portable-to-row question identities and page regions privately. Verified with 45 synthetic MC questions and three written responses worth 65 marks, 30 individually decoded pages in a ten-booklet batch, denied foreign ownership, a stale question edit and zero attempt/grade writes. Replayed 001–339 on an owned disposable database. Review fixes preserve Python lines, identify every question page and protect issued forms from cold compaction. Rechecked legacy role revocation and shared ownership on a fresh replay. The 159 online Tests and Gradebook regression checks passed. Paper capture and grading are later phases. Risk profiles workspace-state and runtime-platform.
-
 ## 2026-12-11 — Print multiple-choice questions in two columns
 
 The Letter question booklet flows multiple-choice prompts and choices down two columns in authored order. Written questions, references and wide code use the full page. The 45-choice, three-written rehearsal fell from seven pages to four. Verified all four rendered pages and matched text and coordinates on all 30 answer pages to the previous batch.
@@ -188,3 +180,7 @@ This rollout did not deploy the application.
 ## 2026-12-16 Review partial handwritten Python loops
 
 Allow provisional partial credit on matching accumulator loops with uncertain indentation or an incomplete return. Separate digit membership filtering from indentation. Keep the original code for review and require both grader passes to agree. Python coding v6 preserves v5 scores, blank holds and explicit one-time retry for eligible holds. No schema or official grading changes. Risk profile async-grading.
+
+## 2026-12-17 — Match Classwork assignment numbers to Gradebook
+
+Use the Gradebook position, title and ID order for teacher and student Classwork. Keep codes out of editable titles. Hidden work reserves a number server-side and only released rows reach students. Verified both roles on desktop and mobile in light and dark themes using Playwright fixtures, including old prefixes and a draft gap.

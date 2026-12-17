@@ -26,7 +26,7 @@ const missingFunction = { code: 'PGRST202', message: 'Could not find the functio
 const summaryRow = (assignmentId: string) => ({ id: assignmentId, updated_at: stamp, due_at: stamp, submitted: 0, late: 0, requirements: [], requirement_count: 0 })
 const summary = (ids: string[]) => ({ classroom_id: classroomId, teacher_id: actorId, total_students: 1, assignments: ids.map(summaryRow) })
 
-function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[]) => Response; member?: boolean; archived?: string | null; feature?: unknown; assignments?: unknown[]; requirements?: unknown[]; docs?: unknown[]; grades?: unknown[]; feedback?: unknown[];
+function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[]) => Response; member?: boolean; unreleased?: unknown[]; archived?: string | null; feature?: unknown; assignments?: unknown[]; requirements?: unknown[]; docs?: unknown[]; grades?: unknown[]; feedback?: unknown[];
   intercept?: (row: unknown, url: URL, index: number) => unknown } = {}) {
   const urls: URL[] = []
   const root = { id: classroomId, teacher_id: options.member ? otherId : actorId, archived_at: options.archived ?? null }
@@ -48,7 +48,9 @@ function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[
       || url.searchParams.get('archived_at') === 'is.null' && root.archived_at !== null) row = []
     else {
       const base = { ...root, feature_visibility: options.feature ?? {}, ...(options.member ? { membership } : {}) }
-      if (!select.includes('assignments:')) {
+      if (select.includes('unreleased:')) {
+        row = { ...base, unreleased: (options.unreleased ?? []).filter((a: any) => a.id > after('unreleased.id')).slice(0, 1000) }
+      } else if (!select.includes('assignments:')) {
         row = select.includes('enrollments:') ? { ...base, enrollments: (options.docs ?? []).filter((d: any) => d.student_id > after('enrollments.student_id')).slice(0, 1000).map((d: any) => ({ classroom_id: classroomId, student_id: d.student_id })) } : base
       } else if (select.includes('docs:') || select.includes('requirements:')) {
         const kind = select.includes('requirements:') ? 'requirements' : 'docs'
@@ -67,6 +69,19 @@ function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[
 }
 
 describe('current assignment list statements using the installed SDK offline', () => {
+  it('reserves Gradebook numbers without exposing unreleased work', async () => {
+    const hidden = { id: id(2), classroom_id: classroomId, position: 0, title: 'Private draft' }
+    const f = fixture({ member: true, unreleased: [hidden] })
+    const result = await f.read()
+    expect(result.assignments).toMatchObject([{ id: id(1), gradebook_code: 'A2' }])
+    expect(JSON.stringify(result)).not.toContain(hidden.title)
+    expect(JSON.stringify(result)).not.toContain(hidden.id)
+    const query = f.urls.find(url => url.searchParams.has('unreleased.or'))!
+    expect(query.searchParams.get('unreleased.or')).toBe('(is_draft.eq.true,released_at.gte.2026-10-03T12:00:00.124Z)')
+    expect(query.searchParams.get('feature_visibility')).toBe('eq.{}')
+    await expect(fixture({ member: true, unreleased: [{ ...hidden, classroom_id: otherId }] }).read()).rejects.toMatchObject({ statusCode: 503 })
+  })
+
   it.each([false, true])('proves root authority on every payload and terminal query (member=%s)', async member => {
     const f = fixture({ member, docs: [doc(1, member)] })
     const result = await f.read()

@@ -77,6 +77,16 @@ function renderCard({
 }
 
 describe('SortableAssignmentCard', () => {
+  it('replaces a manual prefix on the card and edit controls without modifying the editable title', () => {
+    const item = { ...assignment, title: 'A12: Arrays' }
+    render(<TooltipProvider><SortableAssignmentCard
+      assignment={item as any} code="A9" isReadOnly={false} editMode
+      onOpen={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} /></TooltipProvider>)
+    expect(screen.getByRole('button', { name: 'Edit A9: Arrays' })).toHaveTextContent('A9: Arrays')
+    expect(screen.getByRole('button', { name: 'Delete A9: Arrays' })).toBeVisible()
+    expect(item.title).toBe('A12: Arrays')
+  })
+
   it('describes due date and submission count while retaining the title as the name', () => {
     renderCard({ editMode: false })
     expect(screen.getByRole('button', { name: 'Assignment One' })).toHaveAccessibleDescription(/Due:.*1\/2/)

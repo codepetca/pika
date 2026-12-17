@@ -103,13 +103,10 @@ describe('Assignment Draft Mode Integration', () => {
                 return {
                   eq: vi.fn((col2: string, val2: any) => {
                     // Filter by is_draft - only return assignment if it matches the filter
-                    const assignments = mockAssignment.is_draft === val2 ? [] : [mockAssignment]
-                    return {
-                      order: vi.fn().mockResolvedValue({
-                        data: mockAssignment.is_draft ? [] : [mockAssignment],
-                        error: null,
-                      }),
-                    }
+                    const data = mockAssignment.is_draft === val2 ? [mockAssignment] : []
+                    return val2
+                      ? { data, error: null }
+                      : { order: vi.fn().mockResolvedValue({ data, error: null }) }
                   }),
                 }
               }),
@@ -210,6 +207,7 @@ describe('Assignment Draft Mode Integration', () => {
     expect(studentData2.assignments).toHaveLength(1) // Now visible
     expect(studentData2.assignments[0].id).toBe('assignment-1')
     expect(studentData2.assignments[0].title).toBe('Essay Assignment')
+    expect(studentData2.assignments[0].gradebook_code).toBe('A1')
   })
 
   it('should prevent re-releasing an already released assignment', async () => {

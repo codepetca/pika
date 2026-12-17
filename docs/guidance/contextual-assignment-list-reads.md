@@ -15,8 +15,7 @@ unchanged. No admission, page, home, provider, billing or AI activation is inclu
 
 Every payload statement is rooted in the requested classroom and proves its
 current owner, or current active nonowner membership with an unarchived classroom
-and unchanged Classwork visibility. The final empty control read also proves that
-relationship. Global account-role labels do not grant classroom authority.
+and unchanged Classwork visibility. The final read also proves that relationship. Global account-role labels do not grant classroom authority.
 Owners prove ownership on the first assignment page. Members first prove active
 membership and check Classwork visibility in a separate control read before
 requesting any assignments. A missing first authorized root triggers an ID-only
@@ -39,7 +38,12 @@ payload statement. Members receive only their own documents. Base member fields
 exclude grades, feedback, authenticity and private AI metadata. Separate grade
 and feedback projections require current return/release markers and match the
 base document's exact identity and release timestamps; withdrawals invalidate the
-whole response. Draft/future assignments are excluded using one captured clock.
+whole response. One captured clock determines which assignments members see.
+For a nonempty member list the final relationship check also reads the ordering
+keys of drafts and future releases (classroom ID, assignment ID, position and
+title). These stay on the server. Only the resulting `gradebook_code` is added
+to each visible row, so the numbers can have gaps. Gradebook and Classwork rank
+assignments by position, then title and ID, independently of display order.
 Existing instruction, status, statistics and learner-sanitization helpers remain.
 
 This is statement-current authorization, not one atomic whole-response snapshot.

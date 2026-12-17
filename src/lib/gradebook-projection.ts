@@ -1,3 +1,4 @@
+import { assessmentCode, comparePositionThenTitle } from '@/lib/assignment-labels'
 import { applyMaximumToCell, applyMaximumToColumn, maximumStateMap } from '@/lib/gradebook-maximum'
 import { getAssessmentColumnKey } from '@/lib/gradebook-display'
 import { calculateAssignmentStatus } from '@/lib/assignments'
@@ -49,17 +50,6 @@ function median(values: number[]): number | null {
     return round2((sorted[mid - 1] + sorted[mid]) / 2)
   }
   return round2(sorted[mid])
-}
-
-function comparePositionThenTitle(
-  a: { position: number; title: string; id: string },
-  b: { position: number; title: string; id: string }
-): number {
-  return a.position - b.position || a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
-}
-
-function assessmentCode(prefix: string, index: number): string {
-  return `${prefix}${index + 1}`
 }
 
 function cellKey(studentId: string, assessmentId: string): string {

@@ -1,5 +1,6 @@
 'use client'
 
+import { assignmentLabel } from '@/lib/assignment-labels'
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useImperativeHandle, forwardRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, SaveStatus, Tooltip } from '@/ui'
@@ -72,6 +73,7 @@ export interface StudentAssignmentEditorHandle {
 interface Props {
   classroomId: string
   assignmentId: string
+  gradebookCode?: string
   variant?: 'standalone' | 'embedded'
   onExit?: () => void
   onStateChange?: (state: { isSubmitted: boolean; canSubmit: boolean; canUnsubmit: boolean; submitting: boolean }) => void
@@ -203,6 +205,7 @@ async function fetchJsonWithTimeout<T = any>(
 export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle, Props>(function StudentAssignmentEditor({
   classroomId,
   assignmentId,
+  gradebookCode,
   variant = 'standalone',
   onExit,
   onStateChange,
@@ -1607,8 +1610,8 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
         <div className="p-4 border-b border-border">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium text-text-muted truncate">
-                {assignment.title}
+              <div className="line-clamp-2 break-words text-sm font-medium text-text-muted sm:line-clamp-none sm:truncate">
+                {assignmentLabel(assignment.title, gradebookCode)}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -1940,7 +1943,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
                   Back to classroom
                 </button>
                 <div className="mt-2 text-sm font-medium text-text-default truncate">
-                  {assignment.title}
+                  {assignmentLabel(assignment.title, gradebookCode)}
                 </div>
                 <div className="text-xs text-text-muted truncate">
                   Due: {formatDueDate(assignment.due_at)} • {formatAssignmentTiming(assignment.due_at, doc)}

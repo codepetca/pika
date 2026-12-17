@@ -1,3 +1,4 @@
+import { assignmentCodes } from '@/lib/assignment-labels'
 import type { z } from 'zod'
 import { projectAssignmentReleaseStates } from '@/lib/server/billing/assignment-release-state'
 import { classifyClassroomReadDenial } from '@/lib/server/classroom-read-denial'
@@ -120,13 +121,41 @@ export async function readContextualAssignmentList(input: {
         assignments.push(row); assignmentSeen.add(row.id); assignmentCursor = row.id
       }
     }
+    // Gradebook includes drafts and future releases. Fetch only their ordering keys
+    // inside the existing final membership check. Only visible rows receive codes.
+    async function memberCodes() {
+      const hidden: NonNullable<Payload['unreleased']> = []
+      let cursor: string | undefined
+      for (;;) {
+        let query = queryFor('unreleased:assignments!assignments_classroom_id_fkey(id,classroom_id,position,title)')
+          .or(`is_draft.eq.true,released_at.gte.${releaseExclusive}`, { referencedTable: 'unreleased' })
+          .order('id', { ascending: true, referencedTable: 'unreleased' })
+          .limit(ASSIGNMENT_LIST_PAGE_SIZE, { referencedTable: 'unreleased' })
+        if (cursor) query = query.gt('unreleased.id', cursor)
+        const { unreleased } = await decode(query.maybeSingle(), ['unreleased'])
+        if (!unreleased) throw unavailable()
+        for (const row of unreleased) {
+          if (row.classroom_id !== classroomId || assignmentSeen.has(row.id) || (cursor && row.id <= cursor)
+            || assignments.length + hidden.length >= ASSIGNMENT_LIST_COLLECTION_LIMIT) throw unavailable()
+          hidden.push(row)
+          cursor = row.id
+        }
+        if (unreleased.length < ASSIGNMENT_LIST_PAGE_SIZE) break
+      }
+      return assignmentCodes([...assignments, ...hidden])
+    }
     async function finish(rows: Array<Record<string, unknown>>) {
       rows.sort((a, b) => member ? Date.parse(String(a.due_at)) - Date.parse(String(b.due_at)) || String(a.id).localeCompare(String(b.id))
         : Number(a.position) - Number(b.position) || Date.parse(String(a.due_at)) - Date.parse(String(b.due_at)) || String(a.id).localeCompare(String(b.id)))
       const projected = !member && input.includeReleaseSchedule
         ? await projectAssignmentReleaseStates(input.supabase, actorId, classroomId, rows, { signal: controller.signal, execute })
         : rows
-      await decode(queryFor('').maybeSingle(), [])
+      if (member && rows.length) {
+        const codes = await memberCodes()
+        for (const row of rows) row.gradebook_code = codes.get(String(row.id))
+      } else {
+        await decode(queryFor('').maybeSingle(), [])
+      }
       if (!boundedAssignmentListJson({ assignments: projected }, ASSIGNMENT_LIST_DTO_BYTES)) throw unavailable()
       checkDeadline()
       return { assignments: projected }

@@ -68,6 +68,7 @@ export const contextualAssignmentListPayloadSchema = contextualAssignmentListCla
   feature_visibility: z.unknown().refine(value => boundedAssignmentListJson(value, 4096)).pipe(z.json()),
   membership: z.array(enrollment).length(1).optional(),
   enrollments: z.array(enrollment).max(ASSIGNMENT_LIST_PAGE_SIZE).optional(),
+  unreleased: z.array(contextualAssignmentListAssignmentSchema.pick({ id: true, classroom_id: true, title: true, position: true })).max(ASSIGNMENT_LIST_PAGE_SIZE).optional(),
   assignments: z.array(z.union([
     contextualAssignmentListAssignmentSchema,
     parent.extend({ requirements: z.array(contextualAssignmentListRequirementSchema).max(ASSIGNMENT_LIST_PAGE_SIZE) }).strict(),
