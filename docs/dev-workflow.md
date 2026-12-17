@@ -291,8 +291,12 @@ identifiers, or environment values.
 
 ### Cloud verification before the first push
 
-For a new feature branch targeting `main` in public `codepetca/pika`, the owning
-agent may use an enabled, verified check-only route before the first push.
+For a new feature branch targeting `main` in public `codepetca/pika`, use only a
+check-only route explicitly authorized and enabled for unpublished patches.
+Verify that the same route has completed a successful round trip with an
+unpublished patch and runs in an isolated, disposable environment without
+access to private state, user or repository credentials, or publication
+privileges. Use only synthetic test data and no live services.
 Never push to enable a check. Run locally unless all these conditions hold.
 
 1. Pin the live `origin/main` commit, confirm it is an ancestor of the branch
@@ -308,19 +312,25 @@ Never push to enable a check. Run locally unless all these conditions hold.
 3. In a clean public clone, verify the patch SHA-256, apply it to the pinned
    base and match the candidate tree ID. Require identical lockfile SHA-256,
    frozen dependencies and the repository's pinned Node and pnpm versions.
-   Use synthetic inputs without live services. Match the local classification
-   and SHA-256 of the full output of this command on both snapshots.
+   Match the local classification and SHA-256 of the full output of this
+   command on both snapshots.
    ```sh
    node scripts/run-focused-checks.mjs --base origin/main --max-workers 2 --dry-run
    ```
 4. Inspect original output from `pnpm check:focused -- --base origin/main --max-workers 2`.
-   Require exit code zero, every selected stage passing and the same files,
-   tests and counts as locally, with no skips or omissions on any platform.
+   Require exit code zero and a pass for every selected stage. Compare the
+   resolved Vitest project, file and test identities and counts with the local
+   selection. Matching inputs or counts alone cannot establish coverage,
+   especially for `vitest related`. Require no skips or omissions on any
+   platform. Run locally if equivalence is uncertain.
    Reject worker edits. Record the run ID, base, tree, patch and plan digests,
    command and results. Keep all attempts, including failures.
 5. Before accepting evidence and again before pushing, recheck the live refs,
    local snapshot and check plan. Verify the final commit's tree is exactly the
    checked tree. Any drift or uncertainty requires fresh verification.
+   Before the first push, review the full outgoing history locally for private
+   or unintended content, including commit messages and additions later
+   reverted. Block publication on any finding. Never send history to the worker.
 
 For an expensive retry, first confirm the previous run has stopped, reconcile
 its evidence and diagnose the failure. Retry in the cloud only for a confirmed
