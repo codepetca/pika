@@ -1,5 +1,6 @@
 'use client'
 
+import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ClockAlert, LogOut, Maximize } from 'lucide-react'
 import {
@@ -18,7 +19,6 @@ import { fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
 import { StudentTestForm } from '@/components/StudentTestForm'
 import { StudentTestResults } from '@/components/StudentTestResults'
 import { Button, Card, ConfirmDialog, PageContent, PageHeading, PageLayout, PageStack, PageState } from '@/ui'
-import { testLabel } from '@/lib/assignment-labels'
 import { StudentTestListItem } from '@/components/StudentTestListItem'
 import { getStudentTestPresentation } from '@/lib/student-test-presentation'
 import { readTestFromPayload, readTestsFromPayload } from '@/lib/test-api-contract'
@@ -347,9 +347,10 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
     () => hasCurrentTestsSnapshot ? listVisibleStudentTests(tests, today) : [],
     [hasCurrentTestsSnapshot, tests, today],
   )
-  const selectedLabel = selectedTest && hasCurrentTestsSnapshot
-    ? testLabel(selectedTest.test.title, tests.find(test => test.id === selectedTest.test.id)?.gradebook_code)
-    : ''
+  const selectedLabel = selectedTest && hasCurrentTestsSnapshot ? selectedTest.test.title : ''
+  const selectedCode = selectedTest && hasCurrentTestsSnapshot
+    ? tests.find(test => test.id === selectedTest.test.id)?.gradebook_code
+    : undefined
   const scheduledSelection = hasCurrentTestsSnapshot
     ? tests.find(test => test.id === scheduledSelectionId && isTestScheduledForFuture(test, today))
     : undefined
@@ -1242,6 +1243,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
           active: focusEnabled,
           testId: focusEnabled ? selectedTestIdRef.current : null,
           testTitle: focusEnabled ? selectedLabel || null : null,
+          gradebookCode: focusEnabled ? selectedCode : undefined,
           exitsCount: focusEnabled ? exitsCount : 0,
           awayTotalSeconds: focusEnabled ? awayTotalSeconds : 0,
         },
@@ -1262,7 +1264,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
         })
       )
     }
-  }, [classroom.id, focusEnabled, focusSummary, selectedLabel])
+  }, [classroom.id, focusEnabled, focusSummary, selectedLabel, selectedCode])
 
   useEffect(() => {
     const handleRouteExitAttemptEvent = (event: Event) => {
@@ -1629,7 +1631,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
                     ) : hasSelectedTest ? (
                       <div className="space-y-4">
                         <div className="space-y-1">
-                          <h2 className="text-xl font-bold text-text-default">{selectedTestPanelTitle}</h2>
+                          <h2 className="text-xl font-bold text-text-default"><AssessmentTitle title={selectedTestPanelTitle} code={selectedCode} wrap /></h2>
                           {selectedTestOverviewLabel ? (
                             <p className="text-sm text-text-muted">{selectedTestOverviewLabel}</p>
                           ) : null}
@@ -1742,7 +1744,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
             ) : scheduledSelection ? (
                 <PageState
                   kind="empty"
-                  title={testLabel(scheduledSelection.title, scheduledSelection.gradebook_code)}
+                  title={<AssessmentTitle title={scheduledSelection.title} code={scheduledSelection.gradebook_code} wrap />}
                   description={`This test is scheduled for ${scheduledSelection.test_date}. Your teacher will open access.`}
                   action={<Button type="button" onClick={() => setScheduledSelectionId(null)}>Back to tests</Button>}
                 />
@@ -1802,7 +1804,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
                     <div className="min-w-0">
                       <PageHeading
                         level="h2"
-                        title={<span className="block whitespace-normal break-words">{selectedTestPanelTitle}</span>}
+                        title={<span className="block whitespace-normal break-words"><AssessmentTitle title={selectedTestPanelTitle} code={selectedCode} wrap /></span>}
                       />
                       {selectedTestOverviewLabel ? (
                         <p className="mt-1 text-sm text-text-muted">{selectedTestOverviewLabel}</p>

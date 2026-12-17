@@ -38,7 +38,7 @@ export async function verifyTestUnpublication(page: Page, info: TestInfo) {
     return json({ error: 'Unexpected unpublication fixture request' }, 404)
   })
   await page.goto('/e2e-fixtures/teacher-test-grading', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByRole('button', { name: 'Edit T1: Functions and Graphs Test' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit T1 Functions and Graphs Test' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'No student rows yet' })).toBeVisible()
   await page.getByRole('button', { name: /^Test date:/ }).click()
   await expect(page.getByRole('menuitem', { name: 'Unpublish', exact: true })).toBeEnabled()

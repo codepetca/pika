@@ -1,6 +1,7 @@
 'use client'
 
-import { testLabel } from '@/lib/assignment-labels'
+import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
+import { assessmentLabel } from '@/lib/assignment-labels'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { CheckCircle2, Eye, GripVertical, Trash2 } from 'lucide-react'
@@ -42,7 +43,7 @@ export function TeacherTestCard({
   onRequestPreview,
   onRequestDelete,
 }: TeacherTestCardProps) {
-  const label = testLabel(test.title, gradebookCode)
+  const label = assessmentLabel(test.title, gradebookCode)
   const showEditActions = editMode && !isReadOnly
   const showDeleteButton = showEditActions && showDeleteAction
   const {
@@ -110,8 +111,8 @@ export function TeacherTestCard({
           className={`min-w-0 text-left row-start-1 sm:row-auto sm:col-auto ${showEditActions ? 'col-start-2' : 'col-start-1'}`}
           aria-label={`${editMode ? `Open ${label}` : label}${futureDate ? `, test date ${format(futureDate, 'MMMM d, yyyy')}` : ''}`}
         >
-          <h3 className={['truncate font-medium', isDraft ? 'text-text-muted' : 'text-text-default'].join(' ')}>
-            {label}
+          <h3 className={['min-w-0 font-medium', isDraft ? 'text-text-muted' : 'text-text-default'].join(' ')}>
+            <AssessmentTitle title={test.title} code={gradebookCode} />
           </h3>
           {futureDate ? <span className="mt-1 block text-xs text-text-muted">{format(futureDate, 'MMM d, yyyy')}</span> : null}
         </button>

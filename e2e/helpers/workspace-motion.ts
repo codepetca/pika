@@ -93,8 +93,8 @@ export async function verifyWorkspaceMotion(page: Page, testInfo: TestInfo,
     await page.route(`**/api/assignment-docs/${assignmentId}`, route => route.fulfill({ json: { assignment, doc, feedback_entries: [] } }))
   }
   await page.goto(`/e2e-fixtures/teacher-student-tables?role=${role}&tab=${surface === 'test' ? 'tests' : 'assignments'}`, { waitUntil: 'domcontentloaded' })
-  const title = surface === 'test' ? 'T1: Long roster test' : surface === 'student' ? 'A1: Motion assignment' : 'A1: Long roster assignment'
-  const trigger = page.getByText(title, { exact: true }).first()
+  const title = surface === 'test' ? 'T1 Long roster test' : surface === 'student' ? 'A1 Motion assignment' : 'A1 Long roster assignment'
+  const trigger = page.getByRole(surface === 'student' ? 'heading' : 'button', { name: title, exact: true }).first()
   await expect(trigger).toBeVisible()
   const artifactDir = process.env.MOTION_ARTIFACT_DIR
   if (artifactDir) await mkdir(artifactDir, { recursive: true })

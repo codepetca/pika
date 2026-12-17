@@ -332,7 +332,9 @@ describe('TeacherGradebookTab', () => {
     await screen.findByText('Ada')
     expect(screen.getByRole('button', { name: 'Edit A1: Essay' })).toHaveTextContent(/^A1$/)
     fireEvent.click(within(openGradebookActions()).getByRole('menuitemcheckbox', { name: 'Ultra-compact gradebook' }))
-    expect(screen.getByRole('button', { name: 'Edit A1: Essay' })).toHaveTextContent(/^Essay$/)
+    const expanded = screen.getByRole('button', { name: 'Edit A1: Essay' })
+    expect(within(expanded).getByText('A1')).toBeVisible()
+    expect(within(expanded).getByText('Essay')).toBeVisible()
   })
 
   it('hides draft assignments and tests by default and restores them when the saved toggle is off', async () => {

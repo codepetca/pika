@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-12 — Mark and return confirmed paper Tests
-
-Added a teacher-confirmed import that binds each booklet to its student and issued questions. Tests and Gradebook use the normal response and attempt records. Returned students can open only their own confirmed scan pages. Local browser runs exercised two synthetic students, manual score and feedback changes, Gradebook totals, Return and copied-link denials. Applied migrations 341 and 342 only in the isolated local replay.
-
 ## 2026-12-12 — Paper Test roster corrections, Unsubmit and scan transfer
 
 Extended the teacher’s scan review so an unimported booklet can be reassigned even after an exact roster match. Imported paper attempts retain marks and feedback during single and mixed Unsubmit requests. Migrations 343 and 344 protect that transition and store a compact page index on each private scan batch. Import and authorized scan delivery read the selected image ranges from the original PDF, with a lazy index for earlier batches. Teacher review links can read a single page. Migration 345 preserves immutable decisions for previously imported students who leave the roster so other booklets can still be resolved. Previously confirmed scans that require the historical pixel renderer retain that delivery path. The changes are verified on the disposable paper stack and collected in PR 1906 for main.
@@ -184,3 +180,7 @@ Documented how the owner of a new branch can verify a reviewed public patch in a
 ## 2026-12-17 — Number Tests from Gradebook order
 
 Teacher and student Tests use the same T numbers as Gradebook across reversed lists, progressive loading and selected work. Teacher draft overlays retain the canonical title for ties. Published student rows receive the derived code while draft ordering keys stay server-side. Calendar and test access are unchanged. Checked desktop/mobile light and dark lists, submitted detail, loading and retry, keyboard navigation, deleting, drag cancellation and unpublishing. No schema or saved-title changes.
+
+## 2026-12-17 — Share assessment number chips
+
+Classwork and Tests show the Gradebook code beside the title for teachers and students. The Gradebook matrix stacks the same chip above a separately fading title and keeps code-only compact columns. The inspector shares the chip. Stored titles and marks are unchanged. Checked light and dark desktop and mobile layouts, keyboard focus, editor actions, and the forced-colours fallback.

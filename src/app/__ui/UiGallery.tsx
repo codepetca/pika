@@ -758,7 +758,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
         </PatternSection>
 
         {role === 'teacher' && <PatternSection id="gradebook-compact" eyebrow="Feature-owned evidence"
-          title="Gradebook density" description="Production Gradebook controls with compact codes, categories, weights, and marks.">
+          title="Gradebook density" description="Assessment codes stay visible as long titles fade. Compact columns show only the code.">
           <GradebookCompactPattern />
         </PatternSection>}
 

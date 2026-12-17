@@ -24,17 +24,18 @@ export function testCodes(tests: readonly (OrderedAssessment & { gradebook_title
     : { ...test, title: test.gradebook_title }))
 }
 
-export function testLabel(title: string, code?: string): string {
-  if (!code) return title
-  const name = title.replace(/^\s*(?:T[0-9]+:\s*)+(?=\S)/i, '')
-  return `${code}: ${name}`
-}
-
-// Only the old "A12: Title" convention. Keep titles such as "A4 paper" intact.
+// Keep stored titles intact, including meaningful text such as "A4 paper".
 export function stripAssignmentPrefix(title: string): string {
   return title.replace(/^\s*(?:A[0-9]+:\s*)+(?=\S)/i, '') || title
 }
 
-export function assignmentLabel(title: string, code?: string): string {
-  return code ? `${code}: ${stripAssignmentPrefix(title)}` : title
+export function assessmentTitle(title: string, code?: string): string {
+  if (code?.startsWith('A')) return stripAssignmentPrefix(title)
+  if (code?.startsWith('T')) return title.replace(/^\s*(?:T[0-9]+:\s*)+(?=\S)/i, '')
+  return title
+}
+
+// For text-only contexts such as accessible names and confirmations.
+export function assessmentLabel(title: string, code?: string): string {
+  return code ? `${code} ${assessmentTitle(title, code)}` : title
 }

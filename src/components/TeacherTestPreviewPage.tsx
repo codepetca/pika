@@ -1,7 +1,7 @@
 'use client'
 
+import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { testLabel } from '@/lib/assignment-labels'
 import { Maximize } from 'lucide-react'
 import { Button, DialogCloseButton, ModalLayer, PageState } from '@/ui'
 import {
@@ -359,7 +359,6 @@ export function TeacherTestPreviewPage({
   }
 
   const isLoadingCurrentPreview = !draftPreview && (loading || loadedTestId !== testId)
-  const previewTitle = testLabel(draftPreview?.title ?? title, gradebookCode)
   const previewQuestions = draftPreview?.questions ?? questions
 
   const isPreviewMaximized = isFullscreen || allowWindowMaximizedFallback
@@ -456,7 +455,7 @@ export function TeacherTestPreviewPage({
                 aria-label="Test questions"
                 className="h-full overflow-y-auto rounded-xl border border-border bg-surface p-3 scrollbar-none sm:p-4"
               >
-                <h2 className="text-xl font-bold text-text-default">{previewTitle}</h2>
+                <h2 className="text-xl font-bold text-text-default"><AssessmentTitle title={draftPreview?.title ?? title} code={gradebookCode} wrap /></h2>
                 {previewQuestions.length > 0 ? (
                   <StudentTestForm
                     testId={testId}

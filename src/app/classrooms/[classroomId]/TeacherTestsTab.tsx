@@ -1,5 +1,6 @@
 'use client'
 
+import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { useTestGradingBatchController } from '@/hooks/useTestGradingBatchController'
 
 import gradingTableStyles from './test-grading-table.module.css'
@@ -63,7 +64,7 @@ import {
 import { invalidateGradebookForClassroom } from '@/lib/gradebook-cache'
 import { getTestExitCount } from '@/lib/tests'
 import { compareTestGradingStatusGroups, getTestGradingStatusGroup, type TestGradingStatusGroup, type TestGradingStatusSort } from '@/lib/test-grading-status-sort'
-import { testCodes, testLabel } from '@/lib/assignment-labels'
+import { testCodes, assessmentLabel } from '@/lib/assignment-labels'
 import { getDisplayAssessmentTitle, isGeneratedAssessmentTitle } from '@/lib/assessment-titles'
 import { fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
 import { createTestResultsReader } from '@/lib/test-results-reader'
@@ -2945,7 +2946,7 @@ export function TeacherTestsTab({
   ) : null
 
   const selectedLabel = selectedTestWorkspace
-    ? testLabel(getDisplayAssessmentTitle(selectedTestWorkspace.title, 'Untitled Test'), codes.get(selectedTestWorkspace.id))
+    ? assessmentLabel(getDisplayAssessmentTitle(selectedTestWorkspace.title, 'Untitled Test'), codes.get(selectedTestWorkspace.id))
     : ''
   const selectedTestContext = selectedTestWorkspace ? (
     <div className="flex w-full min-w-0 items-center gap-2">
@@ -2959,7 +2960,7 @@ export function TeacherTestsTab({
         onClick={() => openSelectedTestEditor()}
         className="group/title h-11 min-h-11 min-w-11 flex-1 justify-start px-2 text-left text-lg font-medium text-text-default sm:text-xl"
       >
-        <span className="min-w-0 truncate">{selectedLabel}</span>
+        <AssessmentTitle title={getDisplayAssessmentTitle(selectedTestWorkspace.title, 'Untitled Test')} code={codes.get(selectedTestWorkspace.id)} />
         {!isReadOnly && (
           <Pencil className="ml-auto h-4 w-4 shrink-0 text-text-muted opacity-0 transition-opacity duration-fast ease-standard group-hover/title:opacity-100 group-focus-visible/title:opacity-100 motion-reduce:transition-none" aria-hidden="true" />
         )}
@@ -3421,7 +3422,7 @@ export function TeacherTestsTab({
                 setShowEditModal(true)
               }}
             >
-              {testLabel(test.title, codes.get(test.id))}
+              <AssessmentTitle title={test.title} code={codes.get(test.id)} />
             </Button>
           ))}
         </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignmentCodes, assignmentLabel, stripAssignmentPrefix, testCodes, testLabel } from '@/lib/assignment-labels'
+import { assignmentCodes, assessmentLabel, stripAssignmentPrefix, testCodes } from '@/lib/assignment-labels'
 
 describe('Gradebook assignment labels', () => {
   const rows = [
@@ -18,14 +18,14 @@ describe('Gradebook assignment labels', () => {
   it('numbers tests independently using canonical titles for draft ties', () => {
     const overlay = { ...rows[2], title: 'ZZZ', gradebook_title: 'Apple' }
     expect([...testCodes([rows[0], rows[1], overlay])]).toEqual([['a', 'T1'], ['b', 'T2'], ['c', 'T3']])
-    expect(testLabel('T4: T2: Geometry', 'T1')).toBe('T1: Geometry')
-    expect(testLabel('T4 slip', 'T1')).toBe('T1: T4 slip')
-    expect(testLabel('A1: Practice', 'T1')).toBe('T1: A1: Practice')
+    expect(assessmentLabel('T4: T2: Geometry', 'T1')).toBe('T1 Geometry')
+    expect(assessmentLabel('T4 slip', 'T1')).toBe('T1 T4 slip')
+    expect(assessmentLabel('A1: Practice', 'T1')).toBe('T1 A1: Practice')
   })
 
   it('replaces manual codes without eating meaningful title text', () => {
-    expect(assignmentLabel('A14: Final Project', 'A10')).toBe('A10: Final Project')
-    expect(assignmentLabel(' A0: A3: Unit 4: Arrays', 'A1')).toBe('A1: Unit 4: Arrays')
+    expect(assessmentLabel('A14: Final Project', 'A10')).toBe('A10 Final Project')
+    expect(assessmentLabel(' A0: A3: Unit 4: Arrays', 'A1')).toBe('A1 Unit 4: Arrays')
     for (const title of ['A4 paper', 'A1: ', 'Unit 4: A1: Example', 'A12B: Test']) {
       expect(stripAssignmentPrefix(title)).toBe(title)
     }

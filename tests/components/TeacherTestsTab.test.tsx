@@ -450,13 +450,13 @@ describe('TeacherTestsTab', () => {
     let finish!: (value: unknown) => void
     fetchMock.mockReturnValue(new Promise(resolve => { finish = resolve }))
     renderTab()
-    expect(await screen.findByText('T1: Early Test')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'T1: Early Test' })).toBeDisabled()
+    expect(await screen.findByText('Early Test')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'T1 Early Test' })).toBeDisabled()
     expect(screen.getByLabelText('Submitted count loading')).toHaveTextContent('—/—')
     expect(screen.getByText('Checking access')).toBeInTheDocument()
     expect(screen.getByText('Checking access')).toBeInTheDocument()
     await act(async () => { finish({ ok: true, json: async () => ({ tests: [test] }) }) })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'T1: Early Test' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'T1 Early Test' })).toBeEnabled())
     expect(screen.queryByLabelText('Submitted count loading')).not.toBeInTheDocument()
     expect(summaryFetchMock).toHaveBeenCalledTimes(1)
     expect(listFetchCalls(fetchMock)).toHaveLength(1)
@@ -468,10 +468,10 @@ describe('TeacherTestsTab', () => {
     let finish!: (value: unknown) => void
     fetchMock.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
     renderTab()
-    await screen.findByText('T1: Visible Test')
+    await screen.findByText('Visible Test')
     await act(async () => { finish({ ok: false, json: async () => ({ error: 'Unavailable' }) }) })
     expect(await screen.findByRole('alert')).toHaveTextContent('Test statistics could not be loaded')
-    expect(screen.getByRole('button', { name: 'T1: Visible Test' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'T1 Visible Test' })).toBeDisabled()
     expect(screen.getByLabelText('Submitted count unavailable')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled()
   })
@@ -483,14 +483,14 @@ describe('TeacherTestsTab', () => {
     let finish!: (value: unknown) => void
     fetchMock.mockReturnValue(new Promise(resolve => { finish = resolve }))
     renderTab()
-    await screen.findByText('T1: First')
-    const firstBeforeSecond = () => !!(screen.getByText('T1: First').compareDocumentPosition(screen.getByText('T2: Second')) & Node.DOCUMENT_POSITION_FOLLOWING)
+    await screen.findByText('First')
+    const firstBeforeSecond = () => !!(screen.getByText('First').compareDocumentPosition(screen.getByText('Second')) & Node.DOCUMENT_POSITION_FOLLOWING)
     expect(firstBeforeSecond()).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Reverse order' }))
     expect(firstBeforeSecond()).toBe(false)
     await act(async () => { finish({ ok: true, json: async () => ({ tests }) }) })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'T1: First' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'T1 First' })).toBeEnabled())
     expect(firstBeforeSecond()).toBe(false)
   })
 
@@ -521,7 +521,7 @@ describe('TeacherTestsTab', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
 
-    expect(await screen.findByText('T1: Recovered Test')).toBeInTheDocument()
+    expect(await screen.findByText('Recovered Test')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Tests' })).toHaveFocus()
     expect(screen.queryByText('Tests unavailable')).not.toBeInTheDocument()
   })
@@ -539,7 +539,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    expect(await screen.findByText('T1: Current Test')).toBeInTheDocument()
+    expect(await screen.findByText('Current Test')).toBeInTheDocument()
 
     act(() => {
       window.dispatchEvent(
@@ -550,7 +550,7 @@ describe('TeacherTestsTab', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Tests could not be refreshed. Showing the last loaded list.',
     )
-    expect(screen.getByText('T1: Current Test')).toBeInTheDocument()
+    expect(screen.getByText('Current Test')).toBeInTheDocument()
     expect(screen.queryByText('No tests yet')).not.toBeInTheDocument()
   })
 
@@ -619,7 +619,7 @@ describe('TeacherTestsTab', () => {
     expect(resultsFetchCalls(fetchMock)).toHaveLength(2)
   })
 
-  async function openEditModalFromSelectedTest(title = 'T1: Unit Test') {
+  async function openEditModalFromSelectedTest(title = 'Unit Test') {
     fireEvent.click(await screen.findByText(title))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -644,7 +644,7 @@ describe('TeacherTestsTab', () => {
     const rows = [makeTest({ id: firstId, title: 'First', classroom_id: targetClassroom.id }), makeTest({ id: secondId, title: 'Second', classroom_id: targetClassroom.id }), makeTest({ id: retiredId, title: 'Retired', status: 'retired', classroom_id: targetClassroom.id })]
     mockTestsResponse(rows)
     const view = renderTab({ testExperienceMode, classroom: targetClassroom })
-    await screen.findByText('T1: First')
+    await screen.findByText('First')
     toggleTestListControls()
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tests: rows }) })
@@ -659,15 +659,15 @@ describe('TeacherTestsTab', () => {
     const rows = [makeTest({ id: 'test-1', title: 'First' }), makeTest({ id: 'test-2', title: 'Second' }), makeTest({ id: 'test-3', title: 'Third' })]
     mockTestsResponse(rows)
     renderTab()
-    await screen.findByText('T1: First')
-    const titles = () => ['T1: First', 'T2: Second', 'T3: Third'].sort((a, b) =>
-      screen.getByText(a).compareDocumentPosition(screen.getByText(b)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)
-    expect(titles()).toEqual(['T1: First', 'T2: Second', 'T3: Third'])
+    await screen.findByText('First')
+    const titles = () => ['T1 First', 'T2 Second', 'T3 Third'].sort((a, b) =>
+      screen.getByRole('button', { name: a }).compareDocumentPosition(screen.getByRole('button', { name: b })) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)
+    expect(titles()).toEqual(['T1 First', 'T2 Second', 'T3 Third'])
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.getByRole('menuitemcheckbox', { name: 'Reverse order' })).toHaveAttribute('aria-checked', 'true')
     if (!reverse) fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Reverse order' }))
     else fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    expect(titles()).toEqual(reverse ? ['T1: First', 'T2: Second', 'T3: Third'] : ['T3: Third', 'T2: Second', 'T1: First'])
+    expect(titles()).toEqual(reverse ? ['T1 First', 'T2 Second', 'T3 Third'] : ['T3 Third', 'T2 Second', 'T1 First'])
     toggleTestListControls()
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tests: rows }) })
@@ -682,7 +682,7 @@ describe('TeacherTestsTab', () => {
     const rows = [makeTest({ id: 'test-1', title: 'First' }), makeTest({ id: 'test-2', title: 'Second' })]
     mockTestsResponse(rows)
     renderTab({ testExperienceMode: 'shared' })
-    await screen.findByText('T1: First')
+    await screen.findByText('First')
     toggleTestListControls()
     fetchMock.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'Membership changed' }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tests: [rows[1], rows[0]] }) })
@@ -696,7 +696,7 @@ describe('TeacherTestsTab', () => {
     const rows = [makeTest({ id: 'test-1', title: 'First' }), makeTest({ id: 'test-2', title: 'Second' })]
     mockTestsResponse(rows)
     renderTab({ testExperienceMode: 'shared' })
-    await screen.findByText('T1: First')
+    await screen.findByText('First')
     toggleTestListControls()
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({}) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tests: rows }) })
@@ -710,7 +710,7 @@ describe('TeacherTestsTab', () => {
     const rows = [makeTest({ id: 'test-1', title: 'First' }), makeTest({ id: 'test-2', title: 'Second' })]
     mockTestsResponse(rows)
     const view = renderTab({ testExperienceMode: 'shared' })
-    await screen.findByText('T1: First')
+    await screen.findByText('First')
     toggleTestListControls()
     let finish!: (value: unknown) => void
     fetchMock.mockImplementation((url: string, init?: RequestInit) => init?.method
@@ -719,7 +719,7 @@ describe('TeacherTestsTab', () => {
     let pending!: Promise<void>
     act(() => { pending = dragCapture.end!({ active: { id: 'test-1' }, over: { id: 'test-2' } } as DragEndEvent) })
     view.rerender(<TeacherTestsTab classroom={secondClassroom} testExperienceMode="shared" />)
-    await screen.findByText('T1: New Class Test')
+    await screen.findByText('New Class Test')
     const reads = listFetchCalls(fetchMock).length
     await act(async () => { finish({ ok, json: async () => ({ success: ok }) }); await pending })
     expect(listFetchCalls(fetchMock)).toHaveLength(reads)
@@ -730,7 +730,7 @@ describe('TeacherTestsTab', () => {
     const rows = Array.from({ length: 1001 }, (_, i) => makeTest({ id: `test-${i + 1}`, title: `Test ${i + 1}` }))
     mockTestsResponse(rows)
     renderTab({ testExperienceMode: 'shared' })
-    await screen.findByText('T1: Test 1')
+    await screen.findByText('Test 1')
     toggleTestListControls()
     await dragTests()
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0)
@@ -742,7 +742,7 @@ describe('TeacherTestsTab', () => {
     const rows = [makeTest({ id: 'test-1', title: 'First' }), makeTest({ id: 'test-2', title: 'Second' })]
     mockTestsResponse(rows)
     renderTab({ testExperienceMode: 'shared' })
-    await screen.findByText('T1: First')
+    await screen.findByText('First')
     toggleTestListControls()
     let finishRead!: (value: unknown) => void
     fetchMock.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
@@ -837,7 +837,7 @@ describe('TeacherTestsTab', () => {
     mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test' })])
     renderTab()
 
-    expect(await screen.findByText('T1: Unit Test')).toBeInTheDocument()
+    expect(await screen.findByText('Unit Test')).toBeInTheDocument()
     const contextBar = screen.getByRole('region', { name: 'Test actions' })
     expect(contextBar).toHaveClass('grid', 'relative', 'z-floating')
     expect(screen.getByRole('button', { name: 'Create test' })).toBeInTheDocument()
@@ -894,15 +894,15 @@ describe('TeacherTestsTab', () => {
       await Promise.resolve()
     })
 
-    expect(await screen.findByText('T1: Class B Test')).toBeInTheDocument()
+    expect(await screen.findByText('Class B Test')).toBeInTheDocument()
 
     await act(async () => {
       resolveTests(classroom.id, [makeTest({ id: 'test-a', classroom_id: classroom.id, title: 'Class A Test' })])
       await Promise.resolve()
     })
 
-    expect(screen.queryByText('T1: Class A Test')).not.toBeInTheDocument()
-    expect(screen.getByText('T1: Class B Test')).toBeInTheDocument()
+    expect(screen.queryByText('Class A Test')).not.toBeInTheDocument()
+    expect(screen.getByText('Class B Test')).toBeInTheDocument()
   })
 
   it('confirms deletion from the test editor and keeps the editor on cancel', async () => {
@@ -926,10 +926,10 @@ describe('TeacherTestsTab', () => {
     mockTestsResponse([makeTest({ id: 'test-a', classroom_id: classroom.id, title: 'Class A Test' })])
     const view = renderTab({ classroom })
 
-    expect(await screen.findByText('T1: Class A Test')).toBeInTheDocument()
+    expect(await screen.findByText('Class A Test')).toBeInTheDocument()
 
     toggleTestListControls()
-    fireEvent.click(screen.getByRole('button', { name: 'Delete T1: Class A Test' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete T1 Class A Test' }))
     expect(await screen.findByText('Delete test?')).toBeInTheDocument()
 
     mockTestsResponse([makeTest({ id: 'test-b', classroom_id: secondClassroom.id, title: 'Class B Test' })])
@@ -942,7 +942,7 @@ describe('TeacherTestsTab', () => {
     await waitFor(() => {
       expect(screen.queryByText('Delete test?')).not.toBeInTheDocument()
     })
-    expect(await screen.findByText('T1: Class B Test')).toBeInTheDocument()
+    expect(await screen.findByText('Class B Test')).toBeInTheDocument()
   })
 
   it('closes the edit dialog after switching classrooms', async () => {
@@ -950,7 +950,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse({ testId: 'test-a', testTitle: 'Class A Test' }))
     const view = renderTab({ classroom })
 
-    fireEvent.click(await screen.findByText('T1: Class A Test'))
+    fireEvent.click(await screen.findByText('Class A Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Test' }))
@@ -966,7 +966,7 @@ describe('TeacherTestsTab', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('mock-test-detail')).not.toBeInTheDocument()
     })
-    expect(await screen.findByText('T1: Class B Test')).toBeInTheDocument()
+    expect(await screen.findByText('Class B Test')).toBeInTheDocument()
   })
 
   it('ignores a late create-test response after switching classrooms', async () => {
@@ -1010,7 +1010,7 @@ describe('TeacherTestsTab', () => {
       />,
     )
 
-    expect(await screen.findByText('T1: Class B Test')).toBeInTheDocument()
+    expect(await screen.findByText('Class B Test')).toBeInTheDocument()
 
     await act(async () => {
       pendingCreate?.resolve({
@@ -1024,7 +1024,7 @@ describe('TeacherTestsTab', () => {
 
     expect(screen.queryByText('Created In Class A')).not.toBeInTheDocument()
     expect(screen.queryByTestId('mock-test-detail')).not.toBeInTheDocument()
-    expect(screen.getByText('T1: Class B Test')).toBeInTheDocument()
+    expect(screen.getByText('Class B Test')).toBeInTheDocument()
   })
 
   it('does not let an old create request clear the current classroom create state', async () => {
@@ -1070,7 +1070,7 @@ describe('TeacherTestsTab', () => {
       />,
     )
 
-    expect(await screen.findByText('T1: Class B Test')).toBeInTheDocument()
+    expect(await screen.findByText('Class B Test')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Create test' }))
 
     await waitFor(() => {
@@ -1093,7 +1093,7 @@ describe('TeacherTestsTab', () => {
 
     expect(screen.getByRole('button', { name: 'Create test' })).toBeDisabled()
     expect(screen.queryByText('Created In Class A')).not.toBeInTheDocument()
-    expect(screen.getByText('T1: Class B Test')).toBeInTheDocument()
+    expect(screen.getByText('Class B Test')).toBeInTheDocument()
   })
 
   it('disables test create and options actions for archived classrooms', async () => {
@@ -1105,7 +1105,7 @@ describe('TeacherTestsTab', () => {
       },
     })
 
-    expect(await screen.findByText('T1: Unit Test')).toBeInTheDocument()
+    expect(await screen.findByText('Unit Test')).toBeInTheDocument()
 
     const newTest = screen.getByRole('button', { name: 'Create test' })
     expect(newTest).toBeDisabled()
@@ -1114,7 +1114,7 @@ describe('TeacherTestsTab', () => {
     expect(editTests).toBeDisabled()
 
     fireEvent.click(editTests)
-    expect(screen.queryByRole('button', { name: 'Drag to reorder T1: Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Drag to reorder T1 Unit Test' })).not.toBeInTheDocument()
   })
 
   it('disables the selected test title editor for archived classrooms', async () => {
@@ -1127,10 +1127,10 @@ describe('TeacherTestsTab', () => {
       },
     })
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
-    const editTitle = screen.getByRole('button', { name: 'Edit T1: Unit Test' })
+    const editTitle = screen.getByRole('button', { name: 'Edit T1 Unit Test' })
     expect(editTitle).toBeDisabled()
     expect(editTitle.querySelector('svg.lucide-pencil')).not.toBeInTheDocument()
     fireEvent.click(editTitle)
@@ -1171,7 +1171,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse())
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     fireEvent.click(await screen.findByText('Alice Zephyr'))
 
     const saveStatus = screen.getByTestId('teacher-test-grading-save-status')
@@ -1204,7 +1204,7 @@ describe('TeacherTestsTab', () => {
     }))
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     fireEvent.click(await screen.findByText('Alice Zephyr'))
     const aliceSaveState = gradingSaveCallbacks.get('student-1')
     expect(aliceSaveState).toBeTruthy()
@@ -1243,7 +1243,7 @@ describe('TeacherTestsTab', () => {
     mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test' })])
     fetchMock.mockResolvedValueOnce(makeResultsResponse())
     const { container } = renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByText('Alice Zephyr')
     const body = container.querySelector('tbody')!
     expect(body).not.toHaveClass('divide-y')
@@ -1265,7 +1265,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse())
     renderTab({ updateSearchParams })
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit Test' })).not.toBeInTheDocument()
@@ -1308,7 +1308,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValue(makeResultsResponse())
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -1321,8 +1321,8 @@ describe('TeacherTestsTab', () => {
       expect(screen.queryByRole('dialog', { name: 'Edit test' })).not.toBeInTheDocument()
     })
 
-    const editTitle = screen.getByRole('button', { name: 'Edit T1: Unit Test' })
-    expect(editTitle).toHaveAttribute('title', 'T1: Unit Test')
+    const editTitle = screen.getByRole('button', { name: 'Edit T1 Unit Test' })
+    expect(editTitle).toHaveAttribute('title', 'T1 Unit Test')
     expect(editTitle.querySelector('svg.lucide-pencil')).toHaveAttribute('aria-hidden', 'true')
     fireEvent.click(editTitle)
 
@@ -1343,12 +1343,12 @@ describe('TeacherTestsTab', () => {
     ])
     fetchMock.mockResolvedValue(makeResultsResponse())
     renderTab()
-    await screen.findByText('T2: Unit Test')
+    await screen.findByText('Unit Test')
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Markdown' }))
     const picker = screen.getByRole('dialog', { name: 'Edit test in Markdown' })
-    expect(within(picker).getByRole('button', { name: 'T2: Unit Test' })).toBeEnabled()
-    fireEvent.click(within(picker).getByRole('button', { name: 'T1: Second Test' }))
+    expect(within(picker).getByRole('button', { name: 'T2 Unit Test' })).toBeEnabled()
+    fireEvent.click(within(picker).getByRole('button', { name: 'T1 Second Test' }))
     expect(await screen.findByTestId('mock-test-detail')).toHaveTextContent('Second Test')
     expect(screen.getByTestId('mock-test-detail')).toHaveAttribute('data-editor-view', 'markdown')
     expect(screen.queryByRole('dialog', { name: 'Edit test in Markdown' })).not.toBeInTheDocument()
@@ -1358,7 +1358,7 @@ describe('TeacherTestsTab', () => {
     mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test' })])
     fetchMock.mockResolvedValueOnce(makeResultsResponse())
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByText('Alice Zephyr')
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Markdown' }))
@@ -1416,7 +1416,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse())
     renderTab({ onRequestDelete })
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -1431,7 +1431,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse({ testStatus: 'draft' }))
       .mockResolvedValueOnce({ ok: true, json: async () => ({ forms: [], roster: [], batches: [] }) })
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.getByRole('menuitem', { name: 'Print test' })).toBeDisabled()
@@ -1494,7 +1494,7 @@ describe('TeacherTestsTab', () => {
     }))
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     const row = await screen.findByTestId('test-grading-student-row-student-1')
     expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Open All' })).toBeDisabled()
@@ -1596,7 +1596,7 @@ describe('TeacherTestsTab', () => {
     mockTestsResponse(existingTests)
     const view = renderTab({ testsTabClickToken: 0 })
 
-    expect(await screen.findByText('T2: Existing released test')).toBeInTheDocument()
+    expect(await screen.findByText('Existing released test')).toBeInTheDocument()
 
     const createdTest = makeTest({ id: 'created-test-id', title: 'Untitled 2026-05-14 10:45:00' })
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
@@ -1638,8 +1638,8 @@ describe('TeacherTestsTab', () => {
     expect(screen.queryByRole('button', { name: 'Authoring' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     view.rerender(<TeacherTestsTab classroom={classroom} testsTabClickToken={1} />)
-    const newest = await screen.findByRole('button', { name: `T3: ${createdTest.title}`, exact: true })
-    const existing = screen.getByRole('button', { name: 'T2: Existing released test', exact: true })
+    const newest = await screen.findByRole('button', { name: `T3 ${createdTest.title}`, exact: true })
+    const existing = screen.getByRole('button', { name: 'T2 Existing released test', exact: true })
     expect(newest.compareDocumentPosition(existing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -1760,9 +1760,9 @@ describe('TeacherTestsTab', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText('T1: Unit Test Draft')).toBeInTheDocument()
+      expect(screen.getByText('Unit Test Draft')).toBeInTheDocument()
     })
-    expect(screen.queryByText('T1: Unit Test')).not.toBeInTheDocument()
+    expect(screen.queryByText('Unit Test')).not.toBeInTheDocument()
   })
 
   it.each(['existing', 'shared'] as const)('publishes an unpublished test through the %s contract and removes Publish', async (testExperienceMode) => {
@@ -1796,7 +1796,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab({ testExperienceMode })
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     fireEvent.click(within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', { name: 'Publish', hidden: true }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Publish today' }))
@@ -1835,7 +1835,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse({ testStatus: 'closed', students: [] }))
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByRole('button', { name: 'Open All' })
     fireEvent.click(screen.getByRole('button', { name: /Test date:/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unpublish' }))
@@ -1861,7 +1861,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse({ testStatus: status, students: [] }))
     renderTab({ selectedTestId: 'test-1', selectedTestMode: 'grading' })
 
-    await screen.findByRole('button', { name: `Edit T1: ${title}` })
+    await screen.findByRole('button', { name: `Edit T1 ${title}` })
     fireEvent.click(screen.getByRole('button', { name: offered ? /Test date:/ : 'More actions' }))
     if (offered) {
       expect(screen.getByRole('menuitem', { name: 'Unpublish' })).toBeDisabled()
@@ -1877,7 +1877,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ test: { ...test, title: 'Saved title', status: 'draft' }, draft_version: 8 }) })
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByRole('button', { name: 'Open All' })
     fireEvent.click(screen.getByRole('button', { name: /Test date:/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unpublish' }))
@@ -1885,7 +1885,7 @@ describe('TeacherTestsTab', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/teacher/tests/test-1/unpublish', expect.objectContaining({ method: 'POST', body: '{}' })))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Edit T1: Saved title' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit T1 Saved title' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Return test to draft?' })).not.toBeInTheDocument()
     expect(mockInvalidateGradebookForClassroom).toHaveBeenCalledOnce()
     expect(mockInvalidateGradebookForClassroom).toHaveBeenCalledWith(classroom.id)
@@ -1899,7 +1899,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ test: { ...test, status: 'draft' }, draft_version: 2 }) })
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByRole('button', { name: 'Open All' })
     fireEvent.click(screen.getByRole('button', { name: /Test date:/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unpublish' }))
@@ -1930,7 +1930,7 @@ describe('TeacherTestsTab', () => {
       })
       renderTab()
 
-      fireEvent.click(await screen.findByText('T1: Unit Test'))
+      fireEvent.click(await screen.findByText('Unit Test'))
       await screen.findByRole('button', { name: 'Open All' })
       fireEvent.click(screen.getByRole('button', { name: /Test date:/ }))
       fireEvent.click(screen.getByRole('menuitem', { name: 'Unpublish' }))
@@ -1971,7 +1971,7 @@ describe('TeacherTestsTab', () => {
     })
     const view = renderTab({ selectedTestId: 'test-1', selectedTestMode: 'grading' })
 
-    await screen.findByRole('button', { name: 'Edit T1: First Test' })
+    await screen.findByRole('button', { name: 'Edit T1 First Test' })
     fireEvent.click(screen.getByRole('button', { name: /Test date:/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unpublish' }))
     const dialog = screen.getByRole('dialog', { name: 'Return test to draft?' })
@@ -1982,7 +1982,7 @@ describe('TeacherTestsTab', () => {
     expect(screen.getByRole('dialog', { name: 'Return test to draft?' })).toBeInTheDocument()
 
     view.rerender(<TeacherTestsTab classroom={classroom} selectedTestId="test-2" selectedTestMode="grading" />)
-    await screen.findByRole('button', { name: 'Edit T2: Second Test' })
+    await screen.findByRole('button', { name: 'Edit T2 Second Test' })
     await fetchJSONWithCache(`teacher-tests:${classroom.id}`, async () => ({ tests: [first, second] }), 60_000)
     await fetchJSONWithCache('teacher-test-detail:test-1', async () => ({ stamp: 'stale' }), 60_000)
     await act(async () => {
@@ -1995,10 +1995,10 @@ describe('TeacherTestsTab', () => {
     const staleCacheReload = vi.fn(async () => ({ stamp: 'fresh' }))
     expect(await fetchJSONWithCache('teacher-test-detail:test-1', staleCacheReload)).toEqual({ stamp: 'fresh' })
     expect(staleCacheReload).toHaveBeenCalledOnce()
-    expect(screen.getByRole('button', { name: 'Edit T2: Second Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit T2 Second Test' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument()
     view.rerender(<TeacherTestsTab classroom={classroom} selectedTestId="test-1" selectedTestMode="grading" />)
-    await screen.findByRole('button', { name: 'Edit T1: First Test' })
+    await screen.findByRole('button', { name: 'Edit T1 First Test' })
     expect(screen.getByRole('button', { name: 'Publish' })).toBeInTheDocument()
   })
 
@@ -2073,7 +2073,7 @@ describe('TeacherTestsTab', () => {
     }))
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Untitled 2026-05-14 10:45:00'))
+    fireEvent.click(await screen.findByText('Untitled 2026-05-14 10:45:00'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     fireEvent.click(
       within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', {
@@ -2125,7 +2125,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Open All' }))
@@ -2166,7 +2166,7 @@ describe('TeacherTestsTab', () => {
       .mockResolvedValueOnce(makeResultsResponse({ testStatus: 'active' }))
       .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'Test is busy. Try again.' }) })
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByText('Alice Zephyr')
     fireEvent.click(screen.getByRole('button', { name: 'Close All' }))
     const dialog = await screen.findByRole('dialog')
@@ -2234,7 +2234,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Close All' }))
@@ -2284,15 +2284,15 @@ describe('TeacherTestsTab', () => {
 
     renderTab({ onRequestTestPreview })
 
-    expect(await screen.findByText('T1: Unit Test')).toBeInTheDocument()
+    expect(await screen.findByText('Unit Test')).toBeInTheDocument()
     expect(screen.getByLabelText('1 of 2 submitted')).toHaveTextContent('1/2')
     expect(screen.getByText('Open', { exact: true })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open test' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Close test' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Reopen test' })).not.toBeInTheDocument()
 
-    expect(screen.getByRole('button', { name: 'Preview T1: Unit Test' })).toHaveTextContent(/^$/)
-    fireEvent.click(screen.getByRole('button', { name: 'Preview T1: Unit Test' }))
+    expect(screen.getByRole('button', { name: 'Preview T1 Unit Test' })).toHaveTextContent(/^$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Preview T1 Unit Test' }))
 
     expect(onRequestTestPreview).toHaveBeenCalledWith({
       gradebookCode: 'T1',
@@ -2321,7 +2321,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    expect(await screen.findByText('T1: Unit Test')).toBeInTheDocument()
+    expect(await screen.findByText('Unit Test')).toBeInTheDocument()
     expect(screen.getByText('Closed')).toBeInTheDocument()
     expect(screen.queryByText('Open')).not.toBeInTheDocument()
   })
@@ -2345,7 +2345,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    expect(await screen.findByText('T1: Unit Test')).toBeInTheDocument()
+    expect(await screen.findByText('Unit Test')).toBeInTheDocument()
     expect(screen.getByText('Open')).toBeInTheDocument()
     expect(screen.queryByText('Closed')).not.toBeInTheDocument()
   })
@@ -2354,17 +2354,17 @@ describe('TeacherTestsTab', () => {
     mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test' })])
     const view = renderTab({ testsTabClickToken: 0 })
 
-    expect(await screen.findByText('T1: Unit Test')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Drag to reorder T1: Unit Test' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete T1: Unit Test' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Unit Test')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Drag to reorder T1 Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete T1 Unit Test' })).not.toBeInTheDocument()
     toggleTestListControls()
 
-    expect(screen.getByRole('button', { name: 'Drag to reorder T1: Unit Test' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete T1: Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Drag to reorder T1 Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete T1 Unit Test' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.getByRole('menuitemcheckbox', { name: 'Edit Tests' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Edit Tests' }))
-    expect(screen.queryByRole('button', { name: 'Drag to reorder T1: Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Drag to reorder T1 Unit Test' })).not.toBeInTheDocument()
 
     toggleTestListControls()
     view.rerender(
@@ -2375,32 +2375,32 @@ describe('TeacherTestsTab', () => {
     )
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Drag to reorder T1: Unit Test' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Drag to reorder T1 Unit Test' })).not.toBeInTheDocument()
     })
-    expect(screen.queryByRole('button', { name: 'Drag to reorder T1: Unit Test' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete T1: Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Drag to reorder T1 Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete T1 Unit Test' })).not.toBeInTheDocument()
   })
 
   it('exits list edit mode on Escape after the menu closes', async () => {
     mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test' })])
     renderTab()
-    await screen.findByText('T1: Unit Test')
+    await screen.findByText('Unit Test')
     toggleTestListControls()
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.keyDown(screen.getByRole('menuitemcheckbox', { name: 'Edit Tests' }), { key: 'Escape' })
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete T1: Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete T1 Unit Test' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete T1: Unit Test' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete T1 Unit Test' }))
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
-    expect(screen.getByRole('button', { name: 'Delete T1: Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete T1 Unit Test' })).toBeInTheDocument()
 
     render(<div aria-hidden="true"><div role="dialog">Closing dialog</div></div>)
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByRole('button', { name: 'Delete T1: Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete T1 Unit Test' })).not.toBeInTheDocument()
   })
 
   it('keeps list edit mode after deleting a test so another test can be deleted', async () => {
@@ -2408,15 +2408,15 @@ describe('TeacherTestsTab', () => {
     const second = makeTest({ id: 'test-2', title: 'Second Test' })
     mockTestsResponse([first, second])
     renderTab()
-    await screen.findByText('T2: Unit Test')
+    await screen.findByText('Unit Test')
     toggleTestListControls()
 
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tests: [second] }) })
-    fireEvent.click(screen.getByRole('button', { name: 'Delete T2: Unit Test' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete T2 Unit Test' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
-    await waitFor(() => expect(screen.queryByText('T2: Unit Test')).not.toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Delete T1: Second Test' }))
+    await waitFor(() => expect(screen.queryByText('Unit Test')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Delete T1 Second Test' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('Delete test?')
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tests: [] }) })
@@ -2428,18 +2428,18 @@ describe('TeacherTestsTab', () => {
     mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test' })])
     renderTab()
 
-    expect(await screen.findByText('T1: Unit Test')).toBeInTheDocument()
+    expect(await screen.findByText('Unit Test')).toBeInTheDocument()
     toggleTestListControls()
 
-    expect(screen.getByRole('button', { name: 'Drag to reorder T1: Unit Test' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete T1: Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Drag to reorder T1 Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete T1 Unit Test' })).toBeInTheDocument()
   })
 
   it('deletes a test from the list settings card action with confirmation', async () => {
     mockTestsResponse([makeTest({ id: 'test-1', title: 'Unit Test' })])
     renderTab()
 
-    expect(await screen.findByText('T1: Unit Test')).toBeInTheDocument()
+    expect(await screen.findByText('Unit Test')).toBeInTheDocument()
 
     fetchMock
       .mockResolvedValueOnce({
@@ -2452,7 +2452,7 @@ describe('TeacherTestsTab', () => {
       })
 
     toggleTestListControls()
-    fireEvent.click(screen.getByRole('button', { name: 'Delete T1: Unit Test' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete T1 Unit Test' }))
     expect(await screen.findByText('Delete test?')).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
 
@@ -2460,7 +2460,7 @@ describe('TeacherTestsTab', () => {
       expect(fetchMock).toHaveBeenCalledWith('/api/teacher/tests/test-1', expect.objectContaining({ method: 'DELETE' }))
     })
     await waitFor(() => {
-      expect(screen.queryByText('T1: Unit Test')).not.toBeInTheDocument()
+      expect(screen.queryByText('Unit Test')).not.toBeInTheDocument()
     })
   })
 
@@ -2471,7 +2471,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse())
     const view = renderTab({ onSelectTest, testsTabClickToken: 0 })
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     view.rerender(
@@ -2485,7 +2485,7 @@ describe('TeacherTestsTab', () => {
     await waitFor(() => {
       expect(screen.queryByText('Alice Zephyr')).not.toBeInTheDocument()
     })
-    expect(screen.getByText('T1: Unit Test')).toBeInTheDocument()
+    expect(screen.getByText('Unit Test')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Authoring' })).not.toBeInTheDocument()
     expect(onSelectTest).toHaveBeenLastCalledWith(null)
   })
@@ -2502,7 +2502,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab({ onTestGradingContextChange })
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     setOpenMock.mockClear()
 
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
@@ -2539,7 +2539,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     act(() => {
@@ -2579,7 +2579,7 @@ describe('TeacherTestsTab', () => {
         status: 'not_started', last_activity_at: null,
       })] }))
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     fireEvent.click(await screen.findByText('Alice Zephyr'))
     const panel = await screen.findByTestId('mock-test-grading-panel')
     fireEvent.click(await screen.findByText('Paper draft'))
@@ -2616,7 +2616,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     fireEvent.click(await screen.findByText('Alice Zephyr'))
 
     await waitFor(() => {
@@ -2647,7 +2647,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     const studentScrollPane = await screen.findByTestId('test-grading-student-scroll-pane')
     expect(studentScrollPane).toHaveClass('flex-1')
@@ -2675,7 +2675,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     const studentScrollPane = await screen.findByTestId('test-grading-student-scroll-pane')
     expect(screen.getByRole('region', { name: 'Test grading students' })).toHaveAttribute(
@@ -2717,7 +2717,7 @@ describe('TeacherTestsTab', () => {
       }))
 
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     const row = await screen.findByTestId('test-grading-student-row-student-1')
     expect(within(row).getByLabelText(/Away time 0:00\./)).toBeInTheDocument()
@@ -2746,7 +2746,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     const firstResize = await screen.findByRole('separator', { name: 'Resize First column' })
     const lastResize = screen.getByRole('separator', { name: 'Resize Last column' })
@@ -2761,7 +2761,7 @@ describe('TeacherTestsTab', () => {
 
     const contextBar = screen.getByTestId('test-grading-context-bar')
     expect(contextBar).toHaveTextContent('Unit Test')
-    expect(within(contextBar).getByTitle('T1: Unit Test')).toBeVisible()
+    expect(within(contextBar).getByTitle('T1 Unit Test')).toBeVisible()
     expect(within(contextBar).queryByRole('button', { name: /back/i })).not.toBeInTheDocument()
     expect(contextBar).not.toHaveTextContent(/Draft|Active|Closed/)
     expect(within(contextBar).getByRole('button', { name: 'Close All' })).toBeEnabled()
@@ -2845,7 +2845,7 @@ describe('TeacherTestsTab', () => {
       .mockResolvedValueOnce(makeResultsResponse({ students }))
 
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     const rowIds = () => Array.from(
       screen.getByTestId('test-grading-student-scroll-pane').querySelectorAll('[data-test-grading-student-row-id]'),
@@ -2885,7 +2885,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     fireEvent.click(await screen.findByText('Alice Zephyr'))
 
     await waitFor(() => {
@@ -2924,7 +2924,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     fireEvent.click(await screen.findByLabelText('Select Alice Zephyr'))
     fireEvent.click(await screen.findByText('Alice Zephyr'))
 
@@ -2951,7 +2951,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     fireEvent.click(await screen.findByText('Alice Zephyr'))
 
     await waitFor(() => {
@@ -2975,7 +2975,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse())
     renderTab({ selectedTestId: null, updateSearchParams })
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     expect(updateSearchParams).toHaveBeenCalledWith(expect.any(Function), undefined)
     const params = new URLSearchParams('tab=tests')
@@ -2995,7 +2995,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse())
     renderTab({ updateSearchParams })
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Alice Zephyr'))
 
@@ -3072,7 +3072,7 @@ describe('TeacherTestsTab', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('mock-test-detail')).not.toBeInTheDocument()
     })
-    expect(screen.getByText('T1: Unit Test')).toBeInTheDocument()
+    expect(screen.getByText('Unit Test')).toBeInTheDocument()
   })
 
   it('keeps valid controlled test params while the test list is still loading', async () => {
@@ -3173,7 +3173,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     expect(resultsFetchCalls(fetchMock)).toHaveLength(1)
@@ -3247,7 +3247,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     expect(screen.getByText('Ungraded')).toBeInTheDocument()
@@ -3342,7 +3342,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     const row = await screen.findByTestId('test-grading-student-row-student-1')
     expect(screen.queryByTestId('test-exit-detected-alert')).not.toBeInTheDocument()
@@ -3408,7 +3408,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     expect(resultsFetchCalls(fetchMock)).toHaveLength(1)
@@ -3469,7 +3469,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     expect(resultsFetchCalls(fetchMock)).toHaveLength(1)
@@ -3514,7 +3514,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
 
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     expect(resultsFetchCalls(fetchMock)).toHaveLength(1)
@@ -3551,7 +3551,7 @@ describe('TeacherTestsTab', () => {
 
     const view = renderTab({ testsTabClickToken: 0 })
 
-    fireEvent.click(await screen.findByText('T1: Unit Test A'))
+    fireEvent.click(await screen.findByText('Unit Test A'))
 
     view.rerender(
       <TeacherTestsTab
@@ -3564,7 +3564,7 @@ describe('TeacherTestsTab', () => {
       expect(screen.queryByTestId('mock-test-detail')).not.toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByText('T2: Unit Test B'))
+    fireEvent.click(screen.getByText('Unit Test B'))
 
     await act(async () => {
       resolveSecondResults?.(
@@ -3653,7 +3653,7 @@ describe('TeacherTestsTab', () => {
       .mockResolvedValueOnce(makeResultsResponse({ students: [{ ...student, status: 'returned' }] }))
 
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     fireEvent.click(await screen.findByLabelText('Select Alice Zephyr'))
     expect(screen.getByText('Ungraded')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Student actions for 1 selected' }))
@@ -3677,7 +3677,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     fireEvent.click(screen.getByLabelText('Select Alice Zephyr'))
@@ -3747,7 +3747,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     expect(screen.getByLabelText(/Access open, inherited from test status/)).toBeInTheDocument()
 
@@ -3818,7 +3818,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     const openAccessSwitch = screen.getByRole('switch', { name: /Close access for Alice Zephyr/ })
@@ -3941,7 +3941,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     fireEvent.click(screen.getByLabelText('Select Alice Zephyr'))
@@ -4003,7 +4003,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     fireEvent.click(screen.getByLabelText('Select Alice Zephyr'))
@@ -4074,7 +4074,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Mark Alice Zephyr unsubmitted/ }))
@@ -4111,7 +4111,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     const rowCheckbox = screen.getByLabelText('Select Alice Zephyr') as HTMLInputElement
@@ -4173,7 +4173,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     expect(screen.getByRole('button', { name: 'Student actions (select students to enable)' })).toBeDisabled()
@@ -4223,7 +4223,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     fireEvent.click(screen.getByLabelText('Select Alice Zephyr'))
@@ -4269,7 +4269,7 @@ describe('TeacherTestsTab', () => {
       return Promise.resolve({ ok: true, json: async () => ({ run: { ...activeRun, status: 'invalid' } }) })
     })
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Grading status is unavailable. Reload this page to reconnect to the saved run.')).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/tick'))).toBe(false)
     expect(screen.queryByText(/Grading 0 of 1 answer/)).not.toBeInTheDocument()
@@ -4289,7 +4289,7 @@ describe('TeacherTestsTab', () => {
     })
 
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByRole('status')).toHaveTextContent('Grading 45 of 90 answers')
     expect(screen.queryByText(/of 18 students/)).not.toBeInTheDocument()
   })
@@ -4330,7 +4330,7 @@ describe('TeacherTestsTab', () => {
       .mockResolvedValue(makeResultsResponse())
 
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText(message)).toBeInTheDocument()
     if (run.completed_student_count == null) {
       expect(screen.queryByText(/Graded .* across .* students/)).not.toBeInTheDocument()
@@ -4357,7 +4357,7 @@ describe('TeacherTestsTab', () => {
       .mockResolvedValue(makeResultsResponse())
 
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByText('Alice Zephyr')
     fireEvent.click(screen.getByLabelText('Select Alice Zephyr'))
     fireEvent.click(screen.getByRole('button', { name: 'Student actions for 1 selected' }))
@@ -4413,7 +4413,7 @@ describe('TeacherTestsTab', () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`))
     })
     renderTab()
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByText('Alice Zephyr')
     fireEvent.click(screen.getByLabelText('Select Alice Zephyr'))
     fireEvent.click(screen.getByRole('button', { name: 'Student actions for 1 selected' }))
@@ -4516,7 +4516,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
     fireEvent.click(screen.getByText('Alice Zephyr'))
@@ -4582,7 +4582,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab({ onRequestDelete })
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByText('Alice Zephyr')
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -4607,7 +4607,7 @@ describe('TeacherTestsTab', () => {
 
     renderTab()
 
-    fireEvent.click(await screen.findByText('T1: Unit Test'))
+    fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByText('Alice Zephyr')
 
     expect(screen.getByRole('button', { name: 'Student actions (select students to enable)' })).toBeDisabled()
@@ -4639,6 +4639,6 @@ describe('TeacherTestsTab', () => {
     await waitFor(() => {
       expect(listFetchCalls(fetchMock)).toHaveLength(2)
     })
-    expect(await screen.findByText('T1: Reloaded Test')).toBeInTheDocument()
+    expect(await screen.findByText('Reloaded Test')).toBeInTheDocument()
   })
 })

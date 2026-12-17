@@ -43,7 +43,7 @@ for (const surface of ['classwork', 'tests'] as const) {
     })
     const modeName = surface === 'classwork' ? 'Edit classwork' : 'Edit Tests'
     // Deleting the lowest position promotes the next item to A1 or T1.
-    const firstTitle = (title: string) => surface === 'classwork' ? `A1: ${title}` : `T1: ${title}`
+    const firstTitle = (title: string) => surface === 'classwork' ? `A1 ${title}` : `T1 ${title}`
     const deleteButton = (title: string) => page.getByRole('button', { name: `Delete ${firstTitle(title)}`, exact: true })
     await page.goto(`/e2e-fixtures/teacher-student-tables?tab=${surface === 'classwork' ? 'assignments' : 'tests'}`)
     await expect(page.getByRole('button', { name: firstTitle('Practice 1'), exact: true })).toBeVisible()
@@ -52,7 +52,7 @@ for (const surface of ['classwork', 'tests'] as const) {
     await expect(deleteButton('Practice 1')).toBeVisible()
 
     if (surface === 'classwork') {
-      await page.getByRole('button', { name: 'Edit A1: Practice 1', exact: true }).click()
+      await page.getByRole('button', { name: 'Edit A1 Practice 1', exact: true }).click()
       await expect(page.getByRole('dialog')).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -84,8 +84,8 @@ for (const surface of ['classwork', 'tests'] as const) {
     await page.getByRole('menuitemcheckbox', { name: modeName }).press('Escape')
     const handle = surface === 'classwork'
       ? page.getByRole('button', { name: 'Drag to reorder', exact: true }).first()
-      : page.getByRole('button', { name: 'Drag to reorder T1: Practice 3', exact: true })
-    const remainingItems = page.getByRole('button', { name: /^(Edit |Open )?[AT]1: Practice [123]$/ })
+      : page.getByRole('button', { name: 'Drag to reorder T1 Practice 3', exact: true })
+    const remainingItems = page.getByRole('button', { name: /^(Edit |Open )?[AT]1 Practice [123]$/ })
     const orderBeforeDrag = await remainingItems.allTextContents()
     expect(orderBeforeDrag.length).toBeGreaterThan(0)
     const box = (await handle.boundingBox())!

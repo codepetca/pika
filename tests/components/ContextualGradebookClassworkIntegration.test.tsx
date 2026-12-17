@@ -143,7 +143,7 @@ describe('Classwork actual route/service/SDK/component integration for the class
       return response
     }))
     render(<StudentAssignmentsTab classroom={classroom} />)
-    expect(await screen.findByText('A2: Gradebook Assignment B', { exact: true })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'A2 Gradebook Assignment B' })).toBeVisible()
     const marks = await screen.findByRole('region', { name: 'Gradebook marks' })
     expect(within(marks).getByText('Participation B', { exact: true })).toBeVisible()
     expect(within(marks).getByText('6 / 10', { exact: true })).toBeVisible()
