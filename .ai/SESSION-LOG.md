@@ -11,22 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-11 — Print multiple-choice questions in two columns
-
-The Letter question booklet flows multiple-choice prompts and choices down two columns in authored order. Written questions, references and wide code use the full page. The 45-choice, three-written rehearsal fell from seven pages to four. Verified all four rendered pages and matched text and coordinates on all 30 answer pages to the previous batch.
-
-## 2026-12-11 — Put paper Test instructions before question one
-
-Question numbers now share the prompt baseline. The first page explains the one-mark default, gives the calculated mark total and section breakdown, and prints answer-sheet directions and student-facing instructional references. The four-page synthetic sample retains all 30 answer pages' text and coordinates.
-
-## 2026-12-11 — Autosave assignment links
-
-Assignment URL attachments save after an edit or when focus leaves the row. Submit waits for pending links and screenshot uploads. Interrupted saves can recover the latest link edit in the same browser tab, and Submit reconciles a write whose response was lost. Leaving before Submit sends prevents that request, and submitted work displays its saved link. A new repo link uses its GitHub owner, and students can select a different account. Existing explicit selections retain their meaning. Verification uses the student attachment example in Pattern Lab and focused save, submit, and RepoLight tests. Risk profile workspace-state.
-
-## 2026-12-12 — Paper Test scan intake
-
-Added teacher scan intake against issued print forms. Local pixel decoding groups shuffled pages by booklet. Exact roster matches clear automatically, and teachers resolve missing pages, duplicates and uncertain names. A six-page synthetic rehearsal exercised signed private upload, retry, review, download and cross-account denial. Paper imports created zero attempts and responses. A spare-booklet conflict, undo, same-file reimport, physical file removal through the local cleanup worker and classroom purge were rehearsed on disposable data. Physical scanner verification remains open.
-
 ## 2026-12-12 — Paper scan simulation and compact QR intake
 
 Replayed the exact synthetic six-page scan through local teacher intake. Added compact QR recognition, bounded grayscale ICC decoding, and an offline suite for optical marks, handwritten Python and grading comparisons. In local browser verification the revised reader grouped both booklets and required two roster choices. Reimport reused the same private evidence. Synthetic OCR and reference grading suggestions stayed separate from the staged upload. The two faded erasures and transcription changes remain reasons to hold grade saves.
@@ -192,6 +176,11 @@ Allow provisional partial credit on matching accumulator loops with uncertain in
 ## 2026-12-17 — Match Classwork assignment numbers to Gradebook
 
 Use the Gradebook position, title and ID order for teacher and student Classwork. Keep codes out of editable titles. Hidden work reserves a number server-side and only released rows reach students. Verified both roles on desktop and mobile in light and dark themes using Playwright fixtures, including old prefixes and a draft gap.
+
 ## 2026-12-17 — Integrate Calendar assignment reads with classroom access checks
 
 PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner reads prove access on the first page. Member reads check Classwork visibility before fetching content. Invalid modes verify access without fetching assignments, and losing access on the final check discards all results.
+
+## 2026-12-17 — Verify focused checks on published feature commits
+
+Documented when a cloud run can count for an existing feature commit. The owning agent verifies both live refs, dependencies, the complete check plan and actual results. New work still needs local checks before publication. Routed local verification, independent review and PR Gate are unchanged.

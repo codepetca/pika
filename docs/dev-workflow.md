@@ -221,7 +221,7 @@ waiting; partial measurements do not establish total PR effort or cost. A prior
 rewriting the append-only log. Never record prompts, source, secrets, personal
 identifiers, or environment values.
 
-1. Run risk-matched local checks before publishing:
+1. Run risk-matched checks locally before publishing changes.
    ```bash
    pnpm check:focused -- --base origin/main
    ```
@@ -242,8 +242,9 @@ identifiers, or environment values.
    During iteration, run the affected tests. Reuse a successful local check only
    when its source tree, dependencies, configuration, environment, and relevant
    base are unchanged, and record the checked commit/tree and command. Do not
-   rerun solely for a newer timestamp. New commits still require their own
-   required CI gate; local evidence never substitutes for it.
+   rerun solely for a newer timestamp. If a focused check is due on an already
+   published feature commit, [verified cloud evidence](#cloud-verification-of-a-published-feature-commit)
+   can satisfy that command alone. Every new commit still needs its own CI gate.
    Start local tracking with `pnpm record:ai-pr-lifecycle event --pr <PR>
    --event started` as soon as the PR number is known. This timestamp is only
    the start of tracking, not a proxy for active development time. After implementation,
@@ -287,7 +288,37 @@ identifiers, or environment values.
    before changing it, batch the correction, target the re-review, and mark it
    ready again only after the new SHA is stable.
 
-CI classifies changes conservatively:
+### Cloud verification of a published feature commit
+
+Run the focused command locally before pushing new work. Never push to enable
+a cloud check. For an already published feature branch targeting `main`, the
+owning agent may count a remote run of
+`pnpm check:focused -- --base origin/main --max-workers 2` only after these checks.
+
+1. Use an enabled, verified check-only route for the public `codepetca/pika`
+   repository. Run trusted checks on synthetic inputs in a clean clone with
+   frozen dependencies. Keep local files, credentials and private data off the worker.
+2. Require a clean local worktree at the same repository's feature tip.
+   Match the feature and `origin/main` SHAs, merge base, Git tree, SHA-256 of
+   `pnpm-lock.yaml`, Node version in `.nvmrc` and pnpm version in `package.json`.
+   Recheck both live refs before accepting.
+3. Require the same classification and SHA-256 of the complete dry-run output
+   from both checkouts. Run this command directly to exclude package-manager banners.
+   ```sh
+   node scripts/run-focused-checks.mjs --base origin/main --max-workers 2 --dry-run
+   ```
+4. Inspect the original output from the actual run. Require exit code zero
+   and a pass for every selected stage. Check file and test counts and account
+   for every skip. Reject patches, missing evidence, altered checks or stale
+   inputs. Record the run ID, revisions, command, plan digest and results.
+
+If proof is missing or fails validation, reconcile any outstanding run and
+run the focused command locally. Investigate failures before proceeding.
+Complete all routed local work, including any required database harness,
+browser scenarios and visual checks. Independent review and `PR Gate` on the
+final reviewed SHA still apply.
+
+### CI classification
 
 - Documentation and AI-guidance-only diffs run fast workflow contracts in the
   transition-safe `Test & Build` job.

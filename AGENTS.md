@@ -35,7 +35,8 @@ Use `docs/guides/ai-ui-testing.md` and `.codex/prompts/ui-verify.md` for the act
 ## AI Pull Requests (Automatic Workflow)
 
 - AI agents must follow the draft-first stable-SHA lifecycle in `docs/dev-workflow.md` automatically.
-- Run `pnpm check:focused -- --base origin/main`, publish a draft PR, complete risk-matched independent review, batch remediation, and mark ready only after the reviewed SHA is stable.
+- Run `pnpm check:focused -- --base origin/main` locally before publishing changes. For an already published feature commit, [verified cloud evidence](docs/dev-workflow.md#cloud-verification-of-a-published-feature-commit) can satisfy only this command. Keep every routed local check.
+- Publish a draft PR, complete risk-matched independent review, batch remediation, and mark ready only after the reviewed SHA is stable.
 - If ready-PR CI fails, return the PR to draft before pushing corrections; do not repeatedly launch heavy CI during review.
 - Merge only when `PR Gate` passes on the final reviewed SHA and the normal authority gate is satisfied.
 
