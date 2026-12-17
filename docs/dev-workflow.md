@@ -308,12 +308,14 @@ owning agent may count a remote run of
    node scripts/run-focused-checks.mjs --base origin/main --max-workers 2 --dry-run
    ```
 4. Inspect the original output from the actual run. Require exit code zero
-   and a pass for every selected stage. Check file and test counts and account
-   for every skip. Reject patches, missing evidence, altered checks or stale
+   and a pass for every selected stage. Verify that the worker ran the same
+   files and tests the local focused command would run, with matching counts
+   and no skipped or omitted tests. Reject patches, altered checks or stale
    inputs. Record the run ID, revisions, command, plan digest and results.
 
-If proof is missing or fails validation, reconcile any outstanding run and
-run the focused command locally. Investigate failures before proceeding.
+If the worker platform would skip or omit a local test, coverage is uncertain,
+or evidence is missing or invalid, reconcile any outstanding run and run the
+focused command locally. Investigate failures before proceeding.
 Complete all routed local work, including any required database harness,
 browser scenarios and visual checks. Independent review and `PR Gate` on the
 final reviewed SHA still apply.
