@@ -34,7 +34,6 @@ export function toCalendarAssignment({ id, title, due_at, is_draft }: CalendarAs
 const assignmentFields = 'id,classroom_id,title,description,due_at,position,created_by,created_at,updated_at,is_draft,released_at,instructions_markdown,rich_instructions,artifact_id,source_artifact_id,source_blueprint_version_id,blueprint_archived_at,points_possible,gradebook_category_id,gradebook_maximum_override,gradebook_score_scale,gradebook_weight,include_in_final,track_authenticity'
 const requirementFields = 'id,assignment_id,artifact_id,type,label,instructions,required,position,created_at,updated_at,source_artifact_id,source_blueprint_version_id,validation_policy_json'
 const statsFields = 'id,assignment_id,student_id,is_submitted,submitted_at,returned_at,teacher_cleared_at,participant:users!assignment_docs_student_id_fkey!inner(id,enrollment:classroom_enrollments!classroom_enrollments_student_id_fkey!inner(classroom_id,student_id))'
-const memberFields = 'id,assignment_id,student_id,content,content_legacy,is_submitted,submitted_at,returned_at,feedback_returned_at,teacher_cleared_at,created_at,updated_at,viewed_at,github_username,repo_url,save_sequence,save_session_id'
 const gradeFields = 'id,assignment_id,student_id,returned_at,score_completion,score_thinking,score_workflow,graded_at,graded_by'
 const feedbackFields = 'id,assignment_id,student_id,returned_at,feedback_returned_at,feedback'
 
@@ -113,12 +112,27 @@ export async function readContextualAssignmentList(input: {
     function published<Q extends ReturnType<typeof queryFor>>(query: Q): Q {
       return (member ? query.eq('assignments.is_draft', false).or(`released_at.is.null,released_at.lt.${releaseExclusive}`, { referencedTable: 'assignments' }) : query) as Q
     }
+    function memberArgs() {
+      if (!member || featureFingerprint === undefined) throw unavailable()
+      return {
+        p_actor_id: actorId, p_classroom_id: classroomId,
+        p_feature_visibility: featureSnapshot, p_release_exclusive: releaseExclusive,
+      }
+    }
+    function assignmentPage(fields: string, cursor?: string) {
+      // Keep the terminal request even after a short page. Use the same
+      // envelope and deadline for both transports. Migration 357 is required.
+      if (member && !input.calendarOnly) return input.supabase.rpc('get_assignment_page_for_member_v1', {
+        ...memberArgs(), p_after_id: cursor,
+      }).abortSignal(controller.signal)
+      let query = published(queryFor(`assignments:assignments!assignments_classroom_id_fkey(${fields})`))
+      if (cursor) query = query.gt('assignments.id', cursor)
+      return query.order('id', { ascending: true, referencedTable: 'assignments' }).limit(ASSIGNMENT_LIST_PAGE_SIZE, { referencedTable: 'assignments' }).maybeSingle()
+    }
     async function discover<T extends z.infer<typeof calendarAssignmentRowSchema>>(fields: string, schema: z.ZodType<T>) {
       const assignments: T[] = []; const assignmentSeen = new Set<string>(); let assignmentCursor: string | undefined
       for (;;) {
-        let query = published(queryFor(`assignments:assignments!assignments_classroom_id_fkey(${fields})`))
-        if (assignmentCursor) query = query.gt('assignments.id', assignmentCursor)
-        const root = await decode(query.order('id', { ascending: true, referencedTable: 'assignments' }).limit(ASSIGNMENT_LIST_PAGE_SIZE, { referencedTable: 'assignments' }).maybeSingle(), ['assignments'])
+        const root = await decode(assignmentPage(fields, assignmentCursor), ['assignments'])
         if (!root.assignments) throw unavailable()
         if (root.assignments.length === 0) return assignments
         for (const raw of root.assignments) {
@@ -239,12 +253,18 @@ export async function readContextualAssignmentList(input: {
       }
     }
     async function collection<T extends z.ZodType<{ id: string; assignment_id: string }>>(
-      batch: ListAssignment[], kind: 'docs' | 'requirements', fields: string, schema: T, projection: 'stats' | 'member' | 'grades' | 'feedback' | 'requirements',
+      batch: ListAssignment[], schema: T, projection: 'stats' | 'member' | 'grades' | 'feedback' | 'requirements',
     ): Promise<Map<string, z.infer<T>[]>> {
+      const kind = projection === 'requirements' ? 'requirements' : 'docs'
       const output = new Map(batch.map(a => [a.id, [] as z.infer<T>[]])); const ids = batch.map(a => a.id)
       const studentBindings = new Map(batch.map(a => [a.id, new Set<string>()]))
       const seen = new Set<string>(); let cursor: string | undefined
-      for (;;) {
+      function collectionPage() {
+        if (projection === 'member') return input.supabase.rpc('get_assignment_docs_for_member_v1', {
+          ...memberArgs(), p_assignment_ids: ids,
+        }).abortSignal(controller.signal)
+        // Released grades and feedback stay independent, actor-filtered reads.
+        const fields = { stats: statsFields, requirements: requirementFields, grades: gradeFields, feedback: feedbackFields }[projection]
         let query = published(queryFor(`assignments:assignments!assignments_classroom_id_fkey!inner(id,classroom_id,is_draft,released_at,${kind}:${kind === 'docs' ? 'assignment_docs!assignment_docs_assignment_id_fkey' : 'assignment_submission_requirements!assignment_submission_requirements_assignment_id_fkey'}(${fields}))`))
           .in('assignments.id', ids).order('id', { ascending: true, referencedTable: 'assignments' }).limit(ASSIGNMENT_LIST_BATCH_SIZE, { referencedTable: 'assignments' })
         const reference = `assignments.${kind}`
@@ -255,7 +275,10 @@ export async function readContextualAssignmentList(input: {
           if (projection === 'grades') query = query.not('assignments.docs.returned_at', 'is', null)
           if (projection === 'feedback') query = query.or('returned_at.not.is.null,feedback_returned_at.not.is.null', { referencedTable: 'assignments.docs' })
         }
-        const root = await decode(query.order('id', { ascending: true, referencedTable: reference }).limit(ASSIGNMENT_LIST_CHILD_PAGE_SIZE, { referencedTable: reference }).maybeSingle(), ['assignments'])
+        return query.order('id', { ascending: true, referencedTable: reference }).limit(ASSIGNMENT_LIST_CHILD_PAGE_SIZE, { referencedTable: reference }).maybeSingle()
+      }
+      for (;;) {
+        const root = await decode(collectionPage(), ['assignments'])
         if (!root.assignments || root.assignments.length !== batch.length) throw unavailable()
         const parents = new Set<string>(); const candidates: z.infer<T>[] = []; const tails: string[] = []; const statementIds = new Set<string>()
         for (const parent of root.assignments) {
@@ -309,15 +332,15 @@ export async function readContextualAssignmentList(input: {
     }
     for (const batch of batches) {
       if (!member) {
-        const stats = await collection(batch, 'docs', statsFields, contextualAssignmentListStatsDocSchema, 'stats')
-        const requirements = await collection(batch, 'requirements', requirementFields, contextualAssignmentListRequirementSchema, 'requirements')
+        const stats = await collection(batch, contextualAssignmentListStatsDocSchema, 'stats')
+        const requirements = await collection(batch, contextualAssignmentListRequirementSchema, 'requirements')
         for (const a of batch) appendOwnerRow(a, requirements.get(a.id)!, calculateAssignmentStats(a.due_at, stats.get(a.id)!, totalStudents))
       } else {
-        const docs = await collection(batch, 'docs', memberFields, contextualAssignmentListMemberDocSchema, 'member')
+        const docs = await collection(batch, contextualAssignmentListMemberDocSchema, 'member')
         const returned = batch.filter(a => docs.get(a.id)!.some(d => d.returned_at !== null))
         const feedbackEligible = batch.filter(a => docs.get(a.id)!.some(d => d.returned_at !== null || d.feedback_returned_at !== null))
-        const grades = returned.length ? await collection(returned, 'docs', gradeFields, contextualAssignmentListReturnedGradeSchema, 'grades') : new Map()
-        const feedback = feedbackEligible.length ? await collection(feedbackEligible, 'docs', feedbackFields, contextualAssignmentListReleasedFeedbackSchema, 'feedback') : new Map()
+        const grades = returned.length ? await collection(returned, contextualAssignmentListReturnedGradeSchema, 'grades') : new Map()
+        const feedback = feedbackEligible.length ? await collection(feedbackEligible, contextualAssignmentListReleasedFeedbackSchema, 'feedback') : new Map()
         for (const a of batch) {
           const rows = docs.get(a.id)!
           if (rows.length > 1) throw unavailable()

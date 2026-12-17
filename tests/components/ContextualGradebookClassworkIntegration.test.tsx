@@ -64,6 +64,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 
 function installBackend(tamper?: 'assignment-peer' | 'marks-peer') {
   const urls: URL[] = []
+  let sentPeerGrade = false
   const backend = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input)); urls.push(url)
     if (url.pathname.endsWith('/rpc/get_surveys_for_member_v1')) {
@@ -82,24 +83,44 @@ function installBackend(tamper?: 'assignment-peer' | 'marks-peer') {
           earned: 6, returned_at: null, updated_at: stamp }],
       } })
     }
+    const base = { ...root, feature_visibility: visibility, membership }
+    const page = url.pathname === '/rest/v1/rpc/get_assignment_page_for_member_v1'
+    if (page || url.pathname === '/rest/v1/rpc/get_assignment_docs_for_member_v1') {
+      expect(init?.method).toBe('POST')
+      const args = JSON.parse(String(init?.body))
+      const scope = {
+        p_actor_id: actor, p_classroom_id: classroomId, p_feature_visibility: visibility,
+        p_release_exclusive: expect.any(String),
+      }
+      if (page) {
+        const terminal = args.p_after_id !== undefined
+        expect(args).toStrictEqual(terminal ? { ...scope, p_after_id: assignment.id } : scope)
+        return json({ ...base, assignments: terminal ? [] : [assignment] })
+      }
+      expect(args).toStrictEqual({ ...scope, p_assignment_ids: [assignment.id] })
+      return json({ ...base, assignments: [{ id: assignment.id, classroom_id: classroomId,
+        is_draft: false, released_at: stamp, docs: [memberDoc] }] })
+    }
     const select = url.searchParams.get('select') ?? ''
     if (url.pathname.endsWith('/classroom_enrollments')) return json(membership[0])
     expect(url.pathname).toBe('/rest/v1/classrooms')
     if (select.includes('materials:')) return json({ ...root, membership, materials: [] })
-    const base = { ...root, feature_visibility: visibility, membership }
     if (select.includes('unreleased:')) return json({ ...base, unreleased: [{ id: id(203), classroom_id: classroomId, title: 'Private draft', position: -1 }] })
     if (!select.includes('assignments:')) return json(base)
-    if (!select.includes('docs:')) return json({ ...base, assignments: url.searchParams.get('assignments.id')?.startsWith('gt.') ? [] : [assignment] })
-    const cursor = url.searchParams.get('assignments.docs.id')
-    const rows = cursor ? [] : select.includes('score_completion') ? [{ ...grade, ...(tamper === 'assignment-peer' ? { student_id: owner } : {}) }]
-      : select.includes(',feedback)') ? [feedback] : [memberDoc]
+    // Only released grades and feedback still use separate document GETs.
+    expect(select).toContain('docs:')
+    expect(url.searchParams.get('assignments.docs.student_id')).toBe('eq.' + actor)
+    const scores = select.includes('score_completion')
+    if (!scores) expect(select).toContain(',feedback)')
+    if (scores && tamper === 'assignment-peer') sentPeerGrade = true
+    const rows = scores ? [{ ...grade, ...(tamper === 'assignment-peer' ? { student_id: owner } : {}) }] : [feedback]
     return json({ ...base, assignments: [{ id: assignment.id, classroom_id: classroomId, is_draft: false, released_at: stamp, docs: rows }] })
   })
   const client = createClient<Database>('http://127.0.0.1:54321', 'offline-fixture-key', {
     global: { fetch: backend }, auth: { persistSession: false, autoRefreshToken: false },
   })
   mocks.client.mockReturnValue(client)
-  return { backend, urls }
+  return { backend, urls, sentPeerGrade: () => sentPeerGrade }
 }
 
 async function appGet(path: string) {
@@ -124,7 +145,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(
 describe('Classwork actual route/service/SDK/component integration for the class-B member', () => {
   it.each(['student', 'teacher'] as const)('renders returned marks with historical global role %s', async role => {
     mocks.auth.mockResolvedValue({ id: actor, role })
-    const { backend } = installBackend()
+    const { backend, urls } = installBackend()
     const paths = [`/api/student/assignments?classroom_id=${classroomId}`, `/api/student/classrooms/${classroomId}/materials`,
       `/api/student/surveys?classroom_id=${classroomId}`, `/api/student/classrooms/${classroomId}/gradebook-items`]
     const payloads = await Promise.all(paths.map(async path => {
@@ -132,6 +153,10 @@ describe('Classwork actual route/service/SDK/component integration for the class
       expect(response.status, path).toBe(200)
       return response.json()
     }))
+    expect(urls.filter(url => url.pathname.startsWith('/rest/v1/rpc/get_assignment_')).map(url => url.pathname)).toEqual([
+      '/rest/v1/rpc/get_assignment_page_for_member_v1', '/rest/v1/rpc/get_assignment_page_for_member_v1',
+      '/rest/v1/rpc/get_assignment_docs_for_member_v1',
+    ])
     expect(payloads[0]).toMatchObject({ assignments: [{ id: assignment.id, doc: { ...grade, feedback: feedback.feedback } }] })
     expect(payloads[1]).toEqual({ materials: [] }); expect(payloads[2]).toEqual({ surveys: [] })
     expect(payloads[3]).toMatchObject({ items: [{ title: 'Participation B', earned: 6, possible: 10 }] })
@@ -156,9 +181,11 @@ describe('Classwork actual route/service/SDK/component integration for the class
   })
 
   it.each(['assignment-peer', 'marks-peer'] as const)('fails closed before disclosing substituted %s data', async tamper => {
-    mocks.auth.mockResolvedValue({ id: actor, role: 'teacher' }); installBackend(tamper)
+    mocks.auth.mockResolvedValue({ id: actor, role: 'teacher' })
+    const { sentPeerGrade } = installBackend(tamper)
     const path = tamper === 'assignment-peer' ? `/api/student/assignments?classroom_id=${classroomId}` : `/api/student/classrooms/${classroomId}/gradebook-items`
     const response = await appGet(path)
+    if (tamper === 'assignment-peer') expect(sentPeerGrade()).toBe(true)
     expect(response.status).toBe(503)
     expect(await response.json()).toEqual({ error: tamper === 'assignment-peer' ? 'Unable to verify classroom assignments' : 'Gradebook operation unavailable' })
     expect(mocks.role).not.toHaveBeenCalled()
