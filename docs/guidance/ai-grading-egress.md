@@ -95,6 +95,14 @@ multi-line code containing a return and additional control flow, assignment
 or declaration. Require matching token sequences and indentation levels,
 allowing the same consistent variable difference and optional trailing
 Python header colons for comparison only. Keep each literal read for grading.
+For simple Python accumulation loops, a narrower comparison also permits
+different indentation or an agreed bare or missing final return. Require
+matching initialization, loop, optional condition, update of the same
+variable and final return tokens if present. Ignore only layout, optional
+header colons and quote style for verified digit membership. Each grader
+sees its own layout and any missing code stays missing. Require matching
+positive scores and teacher confirmation against the scan. A difference
+in return values or a missing line in only one reading still blocks this path.
 A qualifying adjusted crop or digit membership substitution also requires
 teacher confirmation even when both readings are clear.
 For non-code questions with no detected programming language, two clear
@@ -108,10 +116,12 @@ reason keeps a provisional answer out of individual and bulk approval until
 the teacher confirms it. Different operators, unsupported uncertain reads or disputed
 marks still require manual grading. Both reads can share a transcription error.
 
-On a paper-writing-v5 miss, check the student and whole-roster v4 keys,
-then the compatible whole-roster v3 key. Keep v4 blank holds and positive
-drafts. Only explicit reads can retry v4 unclear or differing code and
-Python digit-task transcription privacy holds. A saved v5 result stops retries.
+Python coding questions use paper-writing-v6 and check the matching v5
+student key on a miss. Other questions retain v5. Both paths fall back to
+the student and whole-roster v4 keys, then the compatible whole-roster v3
+key. Keep v4 and v5 blank holds and scored drafts. Only explicit reads can
+retry prior unclear or differing code and Python digit-task transcription
+privacy holds. A saved result in the current version stops retries.
 For v3 compatibility, check the same whole-roster fingerprint before
 calling providers. This upgrade explicitly preserves compatible positive
 suggestions, including any confirmation requirement. Validate and reauthorize
@@ -158,7 +168,8 @@ apply only to the grading copy. They have their own cache version and leave
 the issued snapshot intact. The full privacy check still runs on that copy
 and on each original transcription. For Python digit questions only, when
 both reads show the same quoted ASCII digit sequence (zero through nine
-or one through nine) in a loop variable membership check, construct that
+or one through nine) in a loop variable membership check immediately after the loop header,
+regardless of indentation, construct that
 sequence from its exact range for the grading copy. Preserve a missing zero.
 Keep the original local. Reject other identifiers, changed names, shadowed
 built-ins, ambiguous contexts or disagreement and check the entire derived

@@ -25,6 +25,7 @@ interface UseAssignmentSchedulingOptions {
   editorSessionRef?: React.RefObject<number>
   currentAssignment: Assignment | null
   isCreateMode: boolean
+  closeOnScheduleChange?: boolean
   creating: boolean
   saving: boolean
   /** Flush any pending autosave before performing a release operation. */
@@ -50,6 +51,7 @@ export interface UseAssignmentSchedulingReturn {
   showCreateScheduleModal: boolean
   setShowCreateScheduleModal: React.Dispatch<React.SetStateAction<boolean>>
   releasing: boolean
+  scheduleConflict: boolean
   /** Derived status flags */
   isDraft: boolean
   isScheduled: boolean
@@ -97,6 +99,7 @@ export function useAssignmentScheduling({
   editorSessionRef,
   currentAssignment,
   isCreateMode,
+  closeOnScheduleChange = false,
   creating,
   saving,
   flushPendingChanges,
@@ -117,6 +120,7 @@ export function useAssignmentScheduling({
   const [showRevertToDraftConfirm, setShowRevertToDraftConfirm] = useState(false)
   const [showCreateScheduleModal, setShowCreateScheduleModal] = useState(false)
   const [releasing, setReleasing] = useState(false)
+  const [scheduleConflict, setScheduleConflict] = useState(false)
 
   const refreshAfterScheduleConflict = useCallback(async (
     assignmentId: string,
@@ -124,15 +128,21 @@ export function useAssignmentScheduling({
     editorSession: number | null | undefined,
   ) => {
     if (!ownsSession(session, editorSession)) return
+    if (closeOnScheduleChange) {
+      // The failed release did not authorize another edit against this baseline.
+      // Keep the failure visible until the teacher closes and reloads the item.
+      setShowCreateScheduleModal(false)
+      setScheduleConflict(true)
+    }
     const refreshed = await fetch(`/api/teacher/assignments/${assignmentId}`, { cache: 'no-store' })
       .then(async (response) => response.ok ? await response.json() as { assignment?: Assignment } : null)
       .catch(() => null)
     const assignment = refreshed?.assignment
     if (assignment?.id !== assignmentId || !ownsSession(session, editorSession)) return
     onAssignmentChange(assignment)
-    if (!isCreateMode) onSuccess(assignment, { closeModal: false })
     setShowCreateScheduleModal(false)
-  }, [isCreateMode, onAssignmentChange, onSuccess, ownsSession])
+    if (!closeOnScheduleChange && !isCreateMode) onSuccess(assignment, { closeModal: false })
+  }, [closeOnScheduleChange, isCreateMode, onAssignmentChange, onSuccess, ownsSession])
 
   // Derived status flags
   const isDraft = !currentAssignment || currentAssignment.is_draft
@@ -164,6 +174,7 @@ export function useAssignmentScheduling({
   /** Reset scheduling UI to initial state when the modal opens. */
   const resetForAssignment = useCallback((assignment?: Assignment | null) => {
     schedulingSessionRef.current += 1
+    setScheduleConflict(false)
     setShowPostNowConfirm(false)
     setShowRevertToDraftConfirm(false)
     setShowCreateScheduleModal(false)
@@ -300,10 +311,10 @@ export function useAssignmentScheduling({
           return
         }
         onAssignmentChange(updated)
-        if (!isCreateMode) onSuccess(updated)
+        if (!isCreateMode || closeOnScheduleChange) onSuccess(updated)
         setShowCreateScheduleModal(false)
         setPrimaryAction('schedule')
-        if (options?.closeAfter) onClose()
+        if (closeOnScheduleChange || options?.closeAfter) onClose()
       } catch (err: unknown) {
         if (ownsSession(session, editorSession)) onError(err instanceof Error ? err.message : 'Failed to schedule assignment')
       } finally {
@@ -315,6 +326,7 @@ export function useAssignmentScheduling({
       editorSessionRef,
       flushPendingChanges,
       isCreateMode,
+      closeOnScheduleChange,
       onAssignmentChange,
       onClose,
       onError,
@@ -393,6 +405,12 @@ export function useAssignmentScheduling({
         return
       }
       onAssignmentChange(updated)
+      if (closeOnScheduleChange) {
+        setShowCreateScheduleModal(false)
+        onSuccess(updated)
+        onClose()
+        return
+      }
       if (!isCreateMode) onSuccess(updated, { closeModal: false })
       // Keep modal open after clearing so the user can immediately re-schedule.
       // Unlike revertAssignmentToDraft, primaryAction stays 'schedule' so the user
@@ -404,7 +422,7 @@ export function useAssignmentScheduling({
     } finally {
       if (ownsSession(session, editorSession)) setReleasing(false)
     }
-  }, [currentAssignment, editorSessionRef, flushPendingChanges, isCreateMode, isScheduled, onAssignmentChange, onError, onSuccess, ownsSession, refreshAfterScheduleConflict, releasing])
+  }, [closeOnScheduleChange, currentAssignment, editorSessionRef, flushPendingChanges, isCreateMode, isScheduled, onAssignmentChange, onClose, onError, onSuccess, ownsSession, refreshAfterScheduleConflict, releasing])
 
   const openScheduleModalWithSave = useCallback(async () => {
     if (!currentAssignment || saving || releasing || creating) return
@@ -469,6 +487,7 @@ export function useAssignmentScheduling({
     showCreateScheduleModal,
     setShowCreateScheduleModal,
     releasing,
+    scheduleConflict,
     isDraft,
     isScheduled,
     isLive,

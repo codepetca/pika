@@ -5,6 +5,7 @@ import { format, parseISO } from 'date-fns'
 import { DateLabelButton } from '@/components/DateLabelButton'
 
 interface DateActionBarProps {
+  disabled?: boolean
   value: string
   onChange: (next: string) => void
   rightActions?: React.ReactNode
@@ -14,6 +15,7 @@ interface DateActionBarProps {
 }
 
 export function DateActionBar({
+  disabled = false,
   value,
   onChange,
   rightActions,
@@ -37,6 +39,7 @@ export function DateActionBar({
         <input
           ref={dateInputRef}
           type="date"
+          disabled={disabled}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="sr-only"
@@ -45,6 +48,7 @@ export function DateActionBar({
 
         <DateLabelButton
           type="button"
+          disabled={disabled}
           variant="subtle"
           size="sm"
           className={`${buttonClassName}${subtitle ? ' flex-col gap-0' : ''}`}
