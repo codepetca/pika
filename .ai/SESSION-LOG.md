@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-10 — Include late RepoLight commits in private drafts
-
-Teacher Analyze collects through the current late submission and keeps the original due marker. The comment adds a separate late histogram and can be copied from the Repository section. A current revision can append privately after Return while preserving prior feedback and grades. Migration 338 binds late resubmissions to their source snapshot. Risk profile workspace-state. Targeted tests and desktop/mobile light/dark teacher checks cover the late-only case, previous draft text, returned feedback and exact clipboard text. The isolated 001–338 replay verified the rollback contract for draft-only writes and same-link resubmission.
-
 ## 2026-12-11 — Explore paper Tests and scan return
 
 Design only at 7d603c7a3. Recommended a frozen form and private scan review before a revision-checked paper import into Tests. Preserve teacher closure, partial Return and existing Gradebook projections. Two Terra medium source traces covered grading and disclosure. Verified 30 unique digital Code 128 page payloads across ten Letter sets and three after splitting the folded two-side rehearsal. Targeted synthetic baseline passed 252 tests across 14 files at the same revision. Physical scanner performance and Python grading calibration remain open. Risk profiles for future work are workspace-state, async-grading, exam-mode and runtime-platform.
@@ -188,3 +184,7 @@ The [production preview](https://github.com/codepetca/pika/actions/runs/49883552
 The [production rollout](https://github.com/codepetca/pika/actions/runs/49883793473) applied 356 and verified migration history 001–356.
 Read-only checks matched all 13 function bodies to the merged SQL and confirmed the five service-only RPCs, private draft table protections, validated constraints and both triggers.
 This rollout did not deploy the application.
+
+## 2026-12-16 Review partial handwritten Python loops
+
+Allow provisional partial credit on matching accumulator loops with uncertain indentation or an incomplete return. Separate digit membership filtering from indentation. Keep the original code for review and require both grader passes to agree. Python coding v6 preserves v5 scores, blank holds and explicit one-time retry for eligible holds. No schema or official grading changes. Risk profile async-grading.
