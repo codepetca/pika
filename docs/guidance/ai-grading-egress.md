@@ -74,10 +74,11 @@ establish permission to use real student scans.
 A teacher explicitly chooses **Read and grade writing** in scan review. The
 server authenticates the owner, checks the issued form, roster match and selected
 pages, and reads the visible QR from the private raster. Only the re-encoded
-written regions for one question, in order, plus a language hint go to OpenAI
+written regions for one question (including bounded connected strokes as
+described below), in order, plus a language hint go to OpenAI
 Responses with storage disabled. No PDF, OCR layer, name box, ID grid, QR,
 rubric or roster goes into the reading prompt. Anything written **inside** a
-region, including personal information, can still leave Pika. Do not enable the
+region or on a connected stroke, including personal information, can still leave Pika. Do not enable the
 feature on the assumption that cropping anonymizes handwriting. Both reading
 passes use the same model and can share a mistake.
 
@@ -143,11 +144,9 @@ New sheets inset the writing rules 12 points on each side and lift the last
 rule 7 points on multi-line spaces. The sole rule of a one-line space remains
 a registration anchor. The issued regions, line counts and scan checks stay
 the same for earlier printouts.
-The reader also checks line alignment across the page and holds detected ink at
-the crop boundary for manual inspection of the full scan. A dark side
+The reader checks line alignment across the page. A dark side
 endpoint requires evidence of a thin printed rule across the page, local
-continuity and a clean margin. The crop never expands to include marginal
-writing. At 144 dpi or higher, a small light fleck straddling the top cut
+continuity and a clean margin for an unchanged crop. At 144 dpi or higher, a small light fleck straddling the top cut
 can move that cut inward by at most 1.5 points when white strips separate
 the fleck from all other content above and below. All four margins still
 need to pass. The adjusted result requires a teacher check against the full
@@ -157,6 +156,19 @@ right guard has no interior padding. Uneven side guides need a continuous
 endpoint, strong full-width evidence and a registered interior baseline at
 144 dpi or higher. Denser guides can establish that baseline with two
 equally spaced neighbours in four columns after the usual page checks.
+
+When the ordinary cut fails at a side or the bottom, a registered space
+of at least three lines at 144 dpi or higher with a verified raised last
+guide can retain connected ink. Never extend the top. Trace eight-connected
+components from the edge into a white canvas, requiring evidence at least
+1.5 points inside and clearance from corners and the outer limit. Allow
+8 points on either side, 5 below, or 18 below when no next answer fits
+on the page. Only connected pixels can leave the rectangle. Hold ambiguous
+crossings. A separate mark beyond the cut is not part of the recovered stroke.
+These are physical bounds, not handwriting recognition or anonymization.
+The same confidence and disagreement rules apply. Overflow alone does not
+require confirmation. Successful original crops keep the same bytes and draft
+keys. The reader, prompts and grading semantics have not changed.
 
 For an already selected page with no decoded QR, the server can
 retry the existing decoder at seven shifted sampling origins on upright

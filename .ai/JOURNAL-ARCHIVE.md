@@ -55061,3 +55061,8 @@ Replayed the exact synthetic six-page scan through local teacher intake. Added c
 ## 2026-12-12 — Java and Python paper copier benchmark
 
 Added a six-sheet fictional copier pilot with writer instructions, an independent synthetic PDF and separate development/held-out booklets. The local benchmark counts unsafe multiple-choice singles, item and roster review, and raw/contrast transcription fidelity. Java operators and Python indentation remain visible for adjudication. No grades or provider calls. Physical copier evidence and teacher-adjudicated marks are outstanding before grading automation.
+
+<!-- pika-session-log-archive-batch:0da1141631c09bce22782e51f7a1b5c007347d4bc1674aa086e23fdd18c61a61 -->
+## 2026-12-12 — Mark and return confirmed paper Tests
+
+Added a teacher-confirmed import that binds each booklet to its student and issued questions. Tests and Gradebook use the normal response and attempt records. Returned students can open only their own confirmed scan pages. Local browser runs exercised two synthetic students, manual score and feedback changes, Gradebook totals, Return and copied-link denials. Applied migrations 341 and 342 only in the isolated local replay.
