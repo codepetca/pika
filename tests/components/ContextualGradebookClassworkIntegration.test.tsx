@@ -85,7 +85,6 @@ function installBackend(tamper?: 'assignment-peer' | 'marks-peer') {
     const select = url.searchParams.get('select') ?? ''
     if (url.pathname.endsWith('/classroom_enrollments')) return json(membership[0])
     expect(url.pathname).toBe('/rest/v1/classrooms')
-    if (select === 'id,teacher_id,archived_at') return json(root)
     if (select.includes('materials:')) return json({ ...root, membership, materials: [] })
     const base = { ...root, feature_visibility: visibility, membership }
     if (!select.includes('assignments:')) return json(base)

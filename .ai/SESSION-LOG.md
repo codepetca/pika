@@ -178,6 +178,10 @@ Rebased #1782 onto 0d9045537 after the student recovery and paper review updates
 
 Paper writing v5 checks a narrow Python digit membership pattern, isolated light flecks at the top cut and pairs of uncertain matching code readings. All three new cases require teacher review and two matching positive marks. Keep previous scores and blank holds. Reopening a draft never calls providers. Retry eligible prior holds only on explicit request. No migration or changes to online grading, grade writes or Return. Risk profile async-grading.
 
+## 2026-12-16 — Reduce Classwork reads for admitted classrooms
+
+Owners prove access on the first assignment page. Members still check membership and visibility before fetching assignments. A missing first root permits only an ID lookup for 403 versus 404. Keep the remaining page and final checks. Teacher and student survey lists and student gradebook items use the existing request-scoped session and admission lookup. Regression coverage includes short pages, revoked access, malformed responses, rollback and unchanged write paths. No schema, logging configuration or production changes.
+
 ## 2026-12-16 Production Classwork migration 356
 
 The [production preview](https://github.com/codepetca/pika/actions/runs/49883552329) found only `356_classwork_authoring_drafts.sql` pending at [9e1e19c](https://github.com/codepetca/pika/commit/9e1e19cb045309dee06d7a6d5243759f8e019df8).
@@ -192,3 +196,7 @@ PR #1943 on `codex/calendar-assignment-reads` synced with main 621657509 and the
 ## 2026-12-16 Review partial handwritten Python loops
 
 Allow provisional partial credit on matching accumulator loops with uncertain indentation or an incomplete return. Separate digit membership filtering from indentation. Keep the original code for review and require both grader passes to agree. Python coding v6 preserves v5 scores, blank holds and explicit one-time retry for eligible holds. No schema or official grading changes. Risk profile async-grading.
+
+## 2026-12-17 — Integrate Calendar assignment reads with classroom access checks
+
+PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner reads prove access on the first page. Member reads check Classwork visibility before fetching content. Invalid modes verify access without fetching assignments, and losing access on the final check discards all results.

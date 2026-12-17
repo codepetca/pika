@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export const GET = withErrorHandler('GetStudentReturnedGradebookItems', async (_request, context) => {
-  const access = await authorizeSharedGradebookActor()
+  const access = await authorizeSharedGradebookActor({ classroomAdmission: true })
   const user = access.mode === 'shared' ? access.user : await requireRole('student')
   const { id } = studentGradebookItemsParamsSchema.parse(await context.params)
   const response = access.mode === 'shared' ? await readContextualGradebookMember({ actorId: user.id, classroomId: id, view: 'items', signal: _request.signal }) : await getStudentReturnedGradebookItems(user.id, id)

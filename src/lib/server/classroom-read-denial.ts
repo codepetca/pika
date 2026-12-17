@@ -10,9 +10,11 @@ export async function classifyClassroomReadDenial(
   supabase: ReturnType<typeof getServiceRoleClient>,
   classroomId: string,
   unavailable: () => ApiError,
+  bounds?: { signal: AbortSignal; execute: (query: PromiseLike<unknown>) => Promise<unknown> },
 ): Promise<ApiError> {
   try {
-    const result = await supabase.from('classrooms').select('id').eq('id', classroomId).maybeSingle()
+    const query = supabase.from('classrooms').select('id').eq('id', classroomId)
+    const result = bounds ? await bounds.execute(query.abortSignal(bounds.signal).maybeSingle()) : await query.maybeSingle()
     const probe = classroomExistenceEnvelopeSchema.safeParse(result)
     if (!probe.success) return unavailable()
     if (probe.data.data === null) return new ApiError(404, 'Classroom not found')

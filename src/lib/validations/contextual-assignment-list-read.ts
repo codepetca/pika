@@ -88,8 +88,8 @@ function envelope<T extends z.ZodType>(data: T) {
       status: z.number().int().min(200).max(299).optional(), statusText: z.string().optional(),
     }).strict())
 }
-export const contextualAssignmentListClassroomEnvelopeSchema = envelope(contextualAssignmentListClassroomSchema)
-export const contextualAssignmentListPayloadEnvelopeSchema = envelope(contextualAssignmentListPayloadSchema)
+// A normalized SDK 204 must never be treated as an absent classroom.
+export const contextualAssignmentListPayloadEnvelopeSchema = envelope(contextualAssignmentListPayloadSchema).refine(result => result.status === 200)
 
 const assignmentListCount = z.number().int().min(0).max(ASSIGNMENT_LIST_COLLECTION_LIMIT)
 export const assignmentListOwnerSummaryEnvelopeSchema = envelope(z.object({

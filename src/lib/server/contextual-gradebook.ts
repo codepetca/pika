@@ -32,9 +32,9 @@ const rpcEnvelope = z.object({
   status: z.number().int(), statusText: z.string().optional(), count: z.number().int().nullable().optional(),
 }).strict()
 
-export async function authorizeSharedGradebookActor() {
+export async function authorizeSharedGradebookActor(options?: { classroomAdmission: true }) {
   if (!isClassroomExperienceAdmissionConfigured()) return { mode: 'existing' as const }
-  const user = await requireAuth()
+  const user = await requireAuth(options)
   return (await resolveClassroomExperienceAdmission(user)).status === 'admitted'
     ? { mode: 'shared' as const, user } : { mode: 'existing' as const }
 }
