@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import { projectAssignmentReleaseStates } from '@/lib/server/billing/assignment-release-state'
+import { classifyClassroomReadDenial } from '@/lib/server/classroom-read-denial'
 import { ApiError } from '@/lib/api-error'
 import { requireAuth } from '@/lib/auth'
 import type { getServiceRoleClient } from '@/lib/supabase'
@@ -11,7 +12,7 @@ import { courseGuideReadJsonFingerprint } from '@/lib/validations/contextual-cou
 import {
   ASSIGNMENT_LIST_BATCH_SIZE, ASSIGNMENT_LIST_CHILD_PAGE_SIZE, ASSIGNMENT_LIST_COLLECTION_LIMIT, ASSIGNMENT_LIST_DEADLINE_MS,
   ASSIGNMENT_LIST_DTO_BYTES, ASSIGNMENT_LIST_PAGE_SIZE, ASSIGNMENT_LIST_STATEMENT_LIMIT,
-  boundedAssignmentListJson, contextualAssignmentListIdentitySchema, contextualAssignmentListClassroomEnvelopeSchema,
+  boundedAssignmentListJson, contextualAssignmentListIdentitySchema,
   contextualAssignmentListPayloadEnvelopeSchema, contextualAssignmentListAssignmentSchema, contextualAssignmentListRequirementSchema,
   contextualAssignmentListStatsDocSchema, contextualAssignmentListMemberDocSchema, contextualAssignmentListReturnedGradeSchema,
   contextualAssignmentListReleasedFeedbackSchema, assignmentListOwnerSummaryEnvelopeSchema, missingAssignmentListOwnerSummarySchema,
@@ -68,13 +69,6 @@ export async function readContextualAssignmentList(input: {
     } catch { throw unavailable() }
   }
   try {
-    const preflight = contextualAssignmentListClassroomEnvelopeSchema.safeParse(await execute(input.supabase.from('classrooms')
-      .select('id,teacher_id,archived_at').eq('id', classroomId).abortSignal(controller.signal).maybeSingle()))
-    if (!preflight.success) throw unavailable()
-    const classroom = preflight.data.data
-    if (classroom === null) throw new ApiError(404, 'Classroom not found')
-    if (classroom.id !== classroomId) throw unavailable()
-    if (member ? classroom.teacher_id === actorId || classroom.archived_at !== null : classroom.teacher_id !== actorId) throw new ApiError(403, 'Forbidden')
     let featureFingerprint: string | undefined
     let featureSnapshot: Payload['feature_visibility']
     function queryFor(extra: string) {
@@ -88,7 +82,10 @@ export async function readContextualAssignmentList(input: {
       const result = contextualAssignmentListPayloadEnvelopeSchema.safeParse(await execute(query))
       if (!result.success) throw unavailable()
       const row = result.data.data
-      if (row === null) throw new ApiError(403, 'Forbidden')
+      if (row === null) {
+        if (statements > 1) throw new ApiError(403, 'Forbidden')
+        throw await classifyClassroomReadDenial(input.supabase, classroomId, unavailable, { signal: controller.signal, execute })
+      }
       const expected = ['id', 'teacher_id', 'archived_at', 'feature_visibility', ...(member ? ['membership'] : []), ...selected].sort()
       if (JSON.stringify(Object.keys(row).sort()) !== JSON.stringify(expected) || row.id !== classroomId
         || (member ? row.teacher_id === actorId || row.archived_at !== null || row.membership?.length !== 1
@@ -97,8 +94,13 @@ export async function readContextualAssignmentList(input: {
       if (member && featureFingerprint !== undefined && courseGuideReadJsonFingerprint(row.feature_visibility) !== featureFingerprint) throw unavailable()
       return row
     }
-    const control = await decode(queryFor('').maybeSingle(), [])
-    featureSnapshot = control.feature_visibility; featureFingerprint = courseGuideReadJsonFingerprint(featureSnapshot)
+    // Owners prove access on the first assignment page. Members must pin
+    // Classwork visibility before any assignment content is requested.
+    if (member) {
+      const control = await decode(queryFor('').maybeSingle(), [])
+      featureSnapshot = control.feature_visibility
+      featureFingerprint = courseGuideReadJsonFingerprint(featureSnapshot)
+    }
     function published<Q extends ReturnType<typeof queryFor>>(query: Q): Q {
       return (member ? query.eq('assignments.is_draft', false).or(`released_at.is.null,released_at.lt.${releaseExclusive}`, { referencedTable: 'assignments' }) : query) as Q
     }

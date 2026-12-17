@@ -103,7 +103,7 @@ describe('isolated assignment-list fixture source contracts', () => {
         instructions_markdown: 'Synthetic', rich_instructions: null, artifact_id: a.id, source_artifact_id: null, source_blueprint_version_id: null,
         blueprint_archived_at: null, points_possible: 30, gradebook_category_id: null, gradebook_maximum_override: null, gradebook_score_scale: 1,
         gradebook_weight: 1, include_in_final: true, track_authenticity: true }))
-      const body = revoked ? null : select === 'id,teacher_id,archived_at' ? root : { ...root, feature_visibility: {}, ...(select.includes('assignments:') ? { assignments } : {}) }
+      const body = select === 'id' ? { id: root.id } : revoked ? null : { ...root, feature_visibility: {}, ...(select.includes('assignments:') ? { assignments } : {}) }
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as typeof fetch
     const transition = vi.fn(async (sql: string) => { revoked = sql === plan.revokeSql })
@@ -115,7 +115,8 @@ describe('isolated assignment-list fixture source contracts', () => {
     expect(transition).toHaveBeenNthCalledWith(1, plan.revokeSql)
     expect(transition).toHaveBeenNthCalledWith(2, plan.restoreSql)
     expect(verifyRestoration).toHaveBeenCalledTimes(1)
-    expect(calls.length).toBe(boundary === 'first' ? 3 : boundary === 'later' ? 4 : 5)
+    expect(calls).toHaveLength(boundary === 'terminal' ? 3 : 2)
+    expect(calls.filter(url => url.searchParams.get('select') === 'id')).toHaveLength(boundary === 'first' ? 1 : 0)
   })
   it.each([
     ['owner-transfer', 'first', false], ['owner-transfer', 'first', true],
@@ -140,7 +141,7 @@ describe('isolated assignment-list fixture source contracts', () => {
             artifact_id: a.id, source_artifact_id: null, source_blueprint_version_id: null, blueprint_archived_at: null,
             points_possible: 30, gradebook_category_id: null, gradebook_maximum_override: null, gradebook_score_scale: 1,
             gradebook_weight: 1, include_in_final: true, track_authenticity: true }))
-        const body = select === 'id,teacher_id,archived_at' ? root : { ...root, feature_visibility: {},
+        const body = { ...root, feature_visibility: {},
           ...(plan.permission === 'member' ? { membership: [{ classroom_id: root.id, student_id: plan.actorId }] } : {}),
           ...(select.includes('assignments:') ? { assignments } : {}) }
         return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })

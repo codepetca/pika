@@ -38,9 +38,25 @@ describe('assignment-list proof contracts (no commands, database or network)', (
     signal, method: 'POST', body: JSON.stringify({ p_actor_id: owner.actorId, p_classroom_id: owner.classroomId, p_assignment_ids: batch }),
   }] as const
   const classroom = (select: string) => `${target().API_URL}/rest/v1/classrooms?id=eq.${owner.classroomId}&teacher_id=eq.${owner.actorId}&select=${select}`
+  it('requires first-page authority and limits ID-only probes to a denied second request', async () => {
+    const transport = vi.fn<typeof fetch>(async () => Response.json([]))
+    const first = classroom('id,teacher_id,assignments:assignments(id)')
+    const probe = `${target().API_URL}/rest/v1/classrooms?id=eq.${owner.classroomId}&select=id`
+    const init = { signal, method: 'GET' }
+    await expect(assignmentListProofRequests(owner, transport).send(first.replace('teacher_id=eq.', 'teacher_id=neq.'), init)).rejects.toThrow()
+    await expect(assignmentListProofRequests(owner, transport).send(classroom('id,teacher_id'), init)).rejects.toThrow()
+    const denial = () => assignmentListProofRequests({ ...owner, expectedStatus: '403', assignmentIds: [] }, transport)
+    await expect(denial().send(probe, init)).rejects.toThrow()
+    expect(transport).not.toHaveBeenCalled()
+    const proof = denial()
+    await proof.send(first, init)
+    await proof.send(probe, init)
+    await expect(proof.send(first, init)).rejects.toThrow('Unexpected retry after denial probe')
+    expect(transport).toHaveBeenCalledTimes(2)
+  })
   it('requires every successful summary batch in discovery order and a terminal classroom check', async () => {
     const proof = assignmentListProofRequests(owner, async () => Response.json({}))
-    await proof.send(classroom('id,teacher_id'), { signal })
+    await proof.send(classroom('id,teacher_id,assignments:assignments(id)'), { signal })
     expect(proof.verifyComplete).toThrow('Missing owner assignment summary batches')
     await proof.send(...summaryRequest(ids.slice(0, 50)))
     await proof.send(classroom('id,teacher_id'), { signal })

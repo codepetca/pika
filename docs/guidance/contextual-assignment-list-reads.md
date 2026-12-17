@@ -17,7 +17,12 @@ Every payload statement is rooted in the requested classroom and proves its
 current owner, or current active nonowner membership with an unarchived classroom
 and unchanged Classwork visibility. The final empty control read also proves that
 relationship. Global account-role labels do not grant classroom authority.
-Preflight selects only classroom control fields, never assignment/document data.
+Owners prove ownership on the first assignment page. Members first prove active
+membership and check Classwork visibility in a separate control read before
+requesting any assignments. A missing first authorized root triggers an ID-only
+lookup to distinguish 403 from 404 within the same deadline and statement budget.
+This lookup never retries the read or authorizes access. Losing access on any
+later page, including the final control read, discards the entire result.
 
 Explicit columns and strict response schemas reject uncertain responses, duplicate
 identities, incomplete parents, stalled cursors and overflow. Assignments and

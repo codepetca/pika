@@ -31,9 +31,9 @@ export function createContextualSurveyRetryBudget(): SurveyRetryBudget {
   return { deadline: performance.now() + 100, retriesRemaining: 1 }
 }
 
-export async function authorizeSharedSurveyActor(): Promise<{ mode: 'existing' } | { mode: 'shared'; user: AuthenticatedUser }> {
+export async function authorizeSharedSurveyActor(options?: { classroomAdmission: true }): Promise<{ mode: 'existing' } | { mode: 'shared'; user: AuthenticatedUser }> {
   if (!isClassroomExperienceAdmissionConfigured()) return { mode: 'existing' }
-  const user = await requireAuth()
+  const user = await requireAuth(options)
   return (await resolveClassroomExperienceAdmission(user)).status === 'admitted' ? { mode: 'shared', user } : { mode: 'existing' }
 }
 
