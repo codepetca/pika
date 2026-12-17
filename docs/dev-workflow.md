@@ -243,7 +243,8 @@ identifiers, or environment values.
    when its source tree, dependencies, configuration, environment, and relevant
    base are unchanged, and record the checked commit/tree and command. Do not
    rerun solely for a newer timestamp. Verified cloud evidence can satisfy only
-   the focused command [before the first push](#cloud-verification-before-the-first-push)
+   the focused command [before the first push](#cloud-verification-before-the-first-push),
+   [between pushes](#cloud-verification-between-pushes)
    or [on a published feature commit](#cloud-verification-of-a-published-feature-commit).
    Every new commit still needs its own CI gate.
    Start local tracking with `pnpm record:ai-pr-lifecycle event --pr <PR>
@@ -340,6 +341,34 @@ or discard a test failure. Investigate test failures locally.
 
 All routed local checks, independent review, the draft-first lifecycle and
 `PR Gate` on the final reviewed SHA still apply.
+
+### Cloud verification between pushes
+
+For an existing same-repository `codex/…` feature targeting `main` with local
+changes, only an explicitly enabled check-only route proven on a partially
+published branch can satisfy the focused command. Never push for eligibility.
+Apply all [first-push safeguards](#cloud-verification-before-the-first-push)
+including isolation, patch review, synthetic inputs, coverage, retries and
+outgoing history review, with these changes to the base and ref checks.
+
+1. Pin both live commits. Require current `origin/main` and the published
+   feature tip to be ancestors of local HEAD (equality allowed). Use the
+   published tip as the patch base. Reject missing, stale, divergent or
+   ambiguous refs. Review the complete candidate against main as well as
+   every byte of the outgoing patch. Reject changes to verification controls.
+2. Install frozen dependencies on clean pinned main in the disposable clone.
+   Verify the public feature tip and reconstruct the candidate from that tip
+   and the reviewed text patch. Require the exact local candidate tree before
+   running checks. Keep HEAD at pinned main and stage the complete tree so
+   the comparison includes previously published work. Match the full local
+   plan, resolved test selection, counts and results against main.
+3. Recheck both live refs, the owning checkout and the exact candidate at
+   dispatch and acceptance. Before pushing, verify the clean final commit,
+   its ancestry, tree and plan against the same pinned inputs. Reject drift
+   even if only the public feature ref moved. Record both SHAs with the run.
+
+Use local checks if any condition fails or equivalence is uncertain. Keep
+all other local gates, independent review and final CI unchanged.
 
 ### Cloud verification of a published feature commit
 
