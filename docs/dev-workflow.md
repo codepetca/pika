@@ -221,7 +221,7 @@ waiting; partial measurements do not establish total PR effort or cost. A prior
 rewriting the append-only log. Never record prompts, source, secrets, personal
 identifiers, or environment values.
 
-1. Run risk-matched checks locally before publishing changes.
+1. Run risk-matched checks before publishing changes. The default is local.
    ```bash
    pnpm check:focused -- --base origin/main
    ```
@@ -242,9 +242,10 @@ identifiers, or environment values.
    During iteration, run the affected tests. Reuse a successful local check only
    when its source tree, dependencies, configuration, environment, and relevant
    base are unchanged, and record the checked commit/tree and command. Do not
-   rerun solely for a newer timestamp. If a focused check is due on an already
-   published feature commit, [verified cloud evidence](#cloud-verification-of-a-published-feature-commit)
-   can satisfy that command alone. Every new commit still needs its own CI gate.
+   rerun solely for a newer timestamp. Verified cloud evidence can satisfy only
+   the focused command [before the first push](#cloud-verification-before-the-first-push)
+   or [on a published feature commit](#cloud-verification-of-a-published-feature-commit).
+   Every new commit still needs its own CI gate.
    Start local tracking with `pnpm record:ai-pr-lifecycle event --pr <PR>
    --event started` as soon as the PR number is known. This timestamp is only
    the start of tracking, not a proxy for active development time. After implementation,
@@ -288,11 +289,52 @@ identifiers, or environment values.
    before changing it, batch the correction, target the re-review, and mark it
    ready again only after the new SHA is stable.
 
+### Cloud verification before the first push
+
+For a new feature branch targeting `main` in public `codepetca/pika`, the owning
+agent may use an enabled, verified check-only route before the first push.
+Never push to enable a check. Run locally unless all these conditions hold.
+
+1. Pin the live `origin/main` commit, confirm it is an ancestor of the branch
+   and verify the remote feature ref is absent. Build an immutable candidate
+   Git tree outside the working checkout without changing its files, index or
+   refs. Include unpublished commits, staged and unstaged changes and all
+   relevant new files. Resolve any ambiguity about the intended commit locally.
+2. Review the entire patch from the pinned base. Allow only trusted regular
+   text changes on an explicit path allowlist, safe for public release. Reject
+   the entire transfer for credentials, private data, local configuration,
+   changes to the toolchain or verification controls, or unknown inputs.
+   Send only the reviewed patch. Never upload a checkout or local history.
+3. In a clean public clone, verify the patch SHA-256, apply it to the pinned
+   base and match the candidate tree ID. Require identical lockfile SHA-256,
+   frozen dependencies and the repository's pinned Node and pnpm versions.
+   Use synthetic inputs without live services. Match the local classification
+   and SHA-256 of the full output of this command on both snapshots.
+   ```sh
+   node scripts/run-focused-checks.mjs --base origin/main --max-workers 2 --dry-run
+   ```
+4. Inspect original output from `pnpm check:focused -- --base origin/main --max-workers 2`.
+   Require exit code zero, every selected stage passing and the same files,
+   tests and counts as locally, with no skips or omissions on any platform.
+   Reject worker edits. Record the run ID, base, tree, patch and plan digests,
+   command and results. Keep all attempts, including failures.
+5. Before accepting evidence and again before pushing, recheck the live refs,
+   local snapshot and check plan. Verify the final commit's tree is exactly the
+   checked tree. Any drift or uncertainty requires fresh verification.
+
+For an expensive retry, first confirm the previous run has stopped, reconcile
+its evidence and diagnose the failure. Retry in the cloud only for a confirmed
+infrastructure failure on the same eligible snapshot. Run the complete command
+from a clean clone with unchanged limits. Never overlap attempts, filter tests
+or discard a test failure. Investigate test failures locally.
+
+All routed local checks, independent review, the draft-first lifecycle and
+`PR Gate` on the final reviewed SHA still apply.
+
 ### Cloud verification of a published feature commit
 
-Run the focused command locally before pushing new work. Never push to enable
-a cloud check. For an already published feature branch targeting `main`, the
-owning agent may count a remote run of
+Never push to enable a cloud check. For an already published feature branch
+targeting `main`, the owning agent may count a remote run of
 `pnpm check:focused -- --base origin/main --max-workers 2` only after these checks.
 
 1. Use an enabled, verified check-only route for the public `codepetca/pika`
