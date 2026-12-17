@@ -1,5 +1,6 @@
 'use client'
 
+import { assignmentLabel } from '@/lib/assignment-labels'
 import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -448,7 +449,7 @@ export function StudentAssignmentsTab({
                         <div className="flex items-start justify-between gap-4">
                           <div className="min-w-0">
                             <h3 className="flex items-center gap-2 text-base font-semibold text-text-default">
-                              <ClassworkTypeIcon type="assignment" /><span className="truncate">{assignment.title}</span>
+                              <ClassworkTypeIcon type="assignment" /><span className="line-clamp-2 break-words sm:line-clamp-none sm:truncate">{assignmentLabel(assignment.title, assignment.gradebook_code)}</span>
                             </h3>
                             <p className="mt-1 text-sm text-text-muted">
                               {formatDueDate(assignment.due_at)}
@@ -504,6 +505,7 @@ export function StudentAssignmentsTab({
                 ref={editorRef}
                 classroomId={classroom.id}
                 assignmentId={selectedAssignment.id}
+                gradebookCode={selectedAssignment.gradebook_code}
                 variant="embedded"
                 onExit={() => navigate({ assignmentId: null })}
                 onStateChange={setEditorState}
@@ -515,7 +517,7 @@ export function StudentAssignmentsTab({
         isOpen={showInstructions && !!selectedAssignment}
         onClose={handleCloseInstructions}
         title="Instructions"
-        subtitle={selectedAssignment?.title}
+        subtitle={selectedAssignment ? assignmentLabel(selectedAssignment.title, selectedAssignment.gradebook_code) : undefined}
         maxWidth="max-w-4xl"
         showFooterClose={false}
       >

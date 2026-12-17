@@ -11,14 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-12 — Java and Python paper copier benchmark
-
-Added a six-sheet fictional copier pilot with writer instructions, an independent synthetic PDF and separate development/held-out booklets. The local benchmark counts unsafe multiple-choice singles, item and roster review, and raw/contrast transcription fidelity. Java operators and Python indentation remain visible for adjudication. No grades or provider calls. Physical copier evidence and teacher-adjudicated marks are outstanding before grading automation.
-
-## 2026-12-12 — Mark and return confirmed paper Tests
-
-Added a teacher-confirmed import that binds each booklet to its student and issued questions. Tests and Gradebook use the normal response and attempt records. Returned students can open only their own confirmed scan pages. Local browser runs exercised two synthetic students, manual score and feedback changes, Gradebook totals, Return and copied-link denials. Applied migrations 341 and 342 only in the isolated local replay.
-
 ## 2026-12-12 — Paper Test roster corrections, Unsubmit and scan transfer
 
 Extended the teacher’s scan review so an unimported booklet can be reassigned even after an exact roster match. Imported paper attempts retain marks and feedback during single and mixed Unsubmit requests. Migrations 343 and 344 protect that transition and store a compact page index on each private scan batch. Import and authorized scan delivery read the selected image ranges from the original PDF, with a lazy index for earlier batches. Teacher review links can read a single page. Migration 345 preserves immutable decisions for previously imported students who leave the roster so other booklets can still be resolved. Previously confirmed scans that require the historical pixel renderer retain that delivery path. The changes are verified on the disposable paper stack and collected in PR 1906 for main.
@@ -169,6 +161,14 @@ PR #1943 on `codex/calendar-assignment-reads` synced with main 621657509 and the
 
 Allow provisional partial credit on matching accumulator loops with uncertain indentation or an incomplete return. Separate digit membership filtering from indentation. Keep the original code for review and require both grader passes to agree. Python coding v6 preserves v5 scores, blank holds and explicit one-time retry for eligible holds. No schema or official grading changes. Risk profile async-grading.
 
+## 2026-12-17 — Match Classwork assignment numbers to Gradebook
+
+Use the Gradebook position, title and ID order for teacher and student Classwork. Keep codes out of editable titles. Hidden work reserves a number server-side and only released rows reach students. Verified both roles on desktop and mobile in light and dark themes using Playwright fixtures, including old prefixes and a draft gap.
+
+## 2026-12-17 — Integrate Calendar assignment reads with classroom access checks
+
+PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner reads prove access on the first page. Member reads check Classwork visibility before fetching content. Invalid modes verify access without fetching assignments, and losing access on the final check discards all results.
+
 ## 2026-12-17 Prototype shorter student assignment reads
 
 Isolated experiment on 11f867c34. Migration 357 adds service-only page and document reads. Keep the initial, terminal, release and final checks. On 200 paired ten-assignment runs, six Supabase calls produced 6,218 → 1,806 local gateway bytes and 34,009 → 33,185 response bytes. All 290 paired API responses matched across four fixtures. Disposable database permission transitions, diagnostics, SDK and 370 targeted tests passed. No hosted access, rollout or billing claim. Recheck the migration number and calendar read overlap before adopting.
@@ -177,10 +177,10 @@ Isolated experiment on 11f867c34. Migration 357 adds service-only page and docum
 
 Two independent reviews found the same missing migration 357 replay coverage. Pin its digest and filename, retain accepted historical chains, reject an unknown 358 and add rollback-only access, cutoff, ownership and batch checks. The fresh disposable replay and SQL proof passed with zero fixture users remaining. No runtime changes in the review batch.
 
-## 2026-12-17 — Integrate Calendar assignment reads with classroom access checks
-
-PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner reads prove access on the first page. Member reads check Classwork visibility before fetching content. Invalid modes verify access without fetching assignments, and losing access on the final check discards all results.
-
 ## 2026-12-17 Keep Calendar reads narrow after #1943
 
 Synced the student assignment query branch with 9269c5d3c. Use migration 357 only for full student lists. Calendar keeps the narrow projection, publication filters and final permission check. The combined reader and teacher and student API rehearsal passed 164 tests. Full-list savings do not apply to the narrow Today or Calendar paths.
+
+## 2026-12-17 Preserve final Gradebook authorization after #1960
+
+Synced the student assignment branch with c3dab8de7. Reproduced a stale proof assertion on the final membership query and pinned the Gradebook ordering fields, cutoff, cursor and role filters. All 267 targeted reader, API and proof tests passed, including empty lists, 1,001 hidden rows, visibility and rejection of extra fields. No production changes.

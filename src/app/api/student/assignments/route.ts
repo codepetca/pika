@@ -1,3 +1,4 @@
+import { assignmentCodes } from '@/lib/assignment-labels'
 import { NextRequest, NextResponse } from 'next/server'
 import { logServerError } from '@/lib/server/diagnostics'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -112,6 +113,16 @@ export const GET = withErrorHandler('GetStudentAssignments', async (request, con
 
   const docMap = new Map(docs?.map((doc) => [doc.assignment_id, doc]) || [])
 
+  // The legacy list already contains scheduled releases but excludes drafts.
+  // Keep draft ordering keys server-side, separate from the visible projection.
+  const { data: drafts, error: orderError } = await supabase
+    .from('assignments')
+    .select('id,position,title')
+    .eq('classroom_id', classroomId)
+    .eq('is_draft', true)
+  if (orderError || !drafts) throw new ApiError(503, 'Unable to verify assignment order')
+  const codes = assignmentCodes([...(assignments ?? []), ...drafts])
+
   const assignmentsWithStatus = (assignments || [])
     .filter((assignment) => isAssignmentVisibleToStudents(assignment))
     .map((assignment) => {
@@ -119,6 +130,7 @@ export const GET = withErrorHandler('GetStudentAssignments', async (request, con
 
       return {
         ...assignment,
+        gradebook_code: codes.get(assignment.id),
         status: calculateStudentAssignmentStatus(assignment, doc),
         doc: doc ? sanitizeDocForStudent(doc) : null,
       }

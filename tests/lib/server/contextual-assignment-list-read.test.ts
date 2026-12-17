@@ -32,7 +32,7 @@ const summary = (ids: string[]) => ({ classroom_id: classroomId, teacher_id: act
 
 const offlineClient = (fetcher: typeof fetch) => createClient<Database>('http://127.0.0.1:54321', 'fake-key', { global: { fetch: fetcher }, auth: { persistSession: false, autoRefreshToken: false } })
 
-function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[]) => Response; member?: boolean; archived?: string | null; feature?: unknown; assignments?: unknown[]; requirements?: unknown[]; docs?: unknown[]; grades?: unknown[]; feedback?: unknown[];
+function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[]) => Response; member?: boolean; unreleased?: unknown[]; archived?: string | null; feature?: unknown; assignments?: unknown[]; requirements?: unknown[]; docs?: unknown[]; grades?: unknown[]; feedback?: unknown[];
   intercept?: (row: unknown, url: URL, index: number) => unknown } = {}) {
   const urls: URL[] = []
   const root = { id: classroomId, teacher_id: options.member ? otherId : actorId, archived_at: options.archived ?? null }
@@ -57,7 +57,9 @@ function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[
       || url.searchParams.get('archived_at') === 'is.null' && root.archived_at !== null) row = []
     else {
       const base = { ...root, feature_visibility: options.feature ?? {}, ...(options.member ? { membership } : {}) }
-      if (memberPage) {
+      if (select.includes('unreleased:')) {
+        row = { ...base, unreleased: (options.unreleased ?? []).filter((a: any) => a.id > after('unreleased.id')).slice(0, 1000) }
+      } else if (memberPage) {
         row = { ...base, assignments: assignments.filter((a: any) => a.id > (args.p_after_id ?? '')).slice(0, 1000) }
       } else if (!memberDocs && !select.includes('assignments:')) {
         row = select.includes('enrollments:') ? { ...base, enrollments: (options.docs ?? []).filter((d: any) => d.student_id > after('enrollments.student_id')).slice(0, 1000).map((d: any) => ({ classroom_id: classroomId, student_id: d.student_id })) } : base
@@ -81,6 +83,19 @@ function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[
 }
 
 describe('current assignment list statements using the installed SDK offline', () => {
+  it('reserves Gradebook numbers without exposing unreleased work', async () => {
+    const hidden = { id: id(2), classroom_id: classroomId, position: 0, title: 'Private draft' }
+    const f = fixture({ member: true, unreleased: [hidden] })
+    const result = await f.read()
+    expect(result.assignments).toMatchObject([{ id: id(1), gradebook_code: 'A2' }])
+    expect(JSON.stringify(result)).not.toContain(hidden.title)
+    expect(JSON.stringify(result)).not.toContain(hidden.id)
+    const query = f.urls.find(url => url.searchParams.has('unreleased.or'))!
+    expect(query.searchParams.get('unreleased.or')).toBe('(is_draft.eq.true,released_at.gte.2026-10-03T12:00:00.124Z)')
+    expect(query.searchParams.get('feature_visibility')).toBe('eq.{}')
+    await expect(fixture({ member: true, unreleased: [{ ...hidden, classroom_id: otherId }] }).read()).rejects.toMatchObject({ statusCode: 503 })
+  })
+
   it.each([false, true])('proves root authority on every payload and terminal query (member=%s)', async member => {
     const f = fixture({ member, docs: [doc(1, member)] })
     const result = await f.read()
@@ -263,9 +278,28 @@ describe('current assignment list statements using the installed SDK offline', (
     expect(result.assignments[0]).toMatchObject({ stats: { total_students: 1001, submitted: 1001 }, submission_requirements: expect.any(Array) })
     expect((result.assignments[0] as any).submission_requirements).toHaveLength(1001)
   })
+  it('pins every Gradebook page and returns only visible work through the member proof', async () => {
+    const unreleased = Array.from({ length: 1001 }, (_, n) => ({
+      id: id(n + 2), classroom_id: classroomId, position: 0, title: 'Hidden draft',
+    }))
+    const f = fixture({ member: true, unreleased })
+    const proof = assignmentListProofRequests({
+      actorId, classroomId, permission: 'member', expectedStatus: '200', label: 'member_student', assignmentIds: [id(1)],
+    }, f.fetcher, now.toISOString())
+    const result = await readContextualAssignmentList({ supabase: offlineClient(proof.send), actorId, classroomId, permission: 'member', now })
+    proof.verifyComplete()
+    expect(result.assignments.map(row => row.id)).toEqual([id(1)])
+    expect(JSON.stringify(result)).not.toContain('Hidden draft')
+    expect(f.urls.at(-1)?.searchParams.get('unreleased.id')).toBe('gt.' + id(1001))
+  })
   it('checks the empty member page and final authority without a document request', async () => {
     const f = fixture({ member: true, assignments: [] })
-    expect(await f.read()).toStrictEqual({ assignments: [] })
+    const proof = assignmentListProofRequests({
+      actorId, classroomId, permission: 'member', expectedStatus: '200', label: 'member_student', assignmentIds: [],
+    }, f.fetcher, now.toISOString())
+    const result = await readContextualAssignmentList({ supabase: offlineClient(proof.send), actorId, classroomId, permission: 'member', now })
+    proof.verifyComplete()
+    expect(result).toStrictEqual({ assignments: [] })
     expect(f.urls.map(url => url.pathname)).toEqual(['/rest/v1/classrooms', memberPagePath, '/rest/v1/classrooms'])
     expect(f.rpcBodies(memberPagePath)).toStrictEqual([memberScope])
   })
@@ -559,7 +593,7 @@ describe('assignment calendar projection', () => {
     expect(f.urls[0].searchParams.get('select')?.includes('assignments:')).toBe(!member)
     for (const url of f.urls) {
       expect(url.pathname).toBe('/rest/v1/classrooms')
-      expect(url.searchParams.get('select')).not.toMatch(/instructions|description|docs:|requirements:|enrollments:/)
+      expect(url.searchParams.get('select')).not.toMatch(/instructions|description|docs:|requirements:|enrollments:|unreleased:/)
       if (member) expect(url.searchParams.get('membership.student_id')).toBe('eq.' + actorId)
       else expect(url.searchParams.get('teacher_id')).toBe('eq.' + actorId)
     }

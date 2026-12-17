@@ -118,6 +118,7 @@ function memberProofRequests(scope: ProofCase, safeFetch: typeof fetch, now: str
   let visibility: unknown
   let discovered = 0; let completed = 0
   let terminal = false; let finished = false
+  let hiddenCursor: string | undefined
   let grades: string[] = []; let feedback: string[] = []
   const send: typeof fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
@@ -189,6 +190,24 @@ function memberProofRequests(scope: ProofCase, safeFetch: typeof fetch, now: str
         if (docs[0]?.returned_at || docs[0]?.feedback_returned_at) feedback.push(id)
       }
       completed += batch.length
+      return response
+    }
+    // Nonempty full lists finish with the Gradebook ordering read. Keep
+    // the authorization filters on every page and allow only ordering keys.
+    if (expected.length) {
+      get({
+        ...pinned,
+        select: `${memberControl},unreleased:assignments!assignments_classroom_id_fkey(id,classroom_id,position,title)`,
+        'unreleased.or': `(is_draft.eq.true,released_at.gte.${cutoff})`,
+        'unreleased.order': 'id.asc', 'unreleased.limit': '1000',
+        ...(hiddenCursor ? { 'unreleased.id': `gt.${hiddenCursor}` } : {}),
+      })
+      const response = await run()
+      const body = await response.clone().json()
+      const rows = (Array.isArray(body) ? body[0] : body)?.unreleased
+      assert(Array.isArray(rows) && rows.length <= 1000)
+      finished = rows.length < 1000
+      if (!finished) hiddenCursor = uuid.parse(rows.at(-1)?.id)
       return response
     }
     get({ ...pinned, select: memberControl })

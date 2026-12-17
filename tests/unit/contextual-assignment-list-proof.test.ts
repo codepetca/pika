@@ -95,6 +95,11 @@ describe('assignment-list proof contracts (no commands, database or network)', (
   control.searchParams.set('membership.classroom_id', `eq.${member.classroomId}`)
   const final = new URL(control)
   final.searchParams.set('feature_visibility', `eq.${JSON.stringify(visibility)}`)
+  const controlOnly = new URL(final)
+  final.searchParams.set('select', final.searchParams.get('select') + ',unreleased:assignments!assignments_classroom_id_fkey(id,classroom_id,position,title)')
+  final.searchParams.set('unreleased.or', '(is_draft.eq.true,released_at.gte.2026-10-03T12:00:00.001Z)')
+  final.searchParams.set('unreleased.order', 'id.asc')
+  final.searchParams.set('unreleased.limit', '1000')
   const get = { signal, method: 'GET' }
   const page = target().API_URL + '/rest/v1/rpc/get_assignment_page_for_member_v1'
   const docs = target().API_URL + '/rest/v1/rpc/get_assignment_docs_for_member_v1'
@@ -108,6 +113,7 @@ describe('assignment-list proof contracts (no commands, database or network)', (
         const batch = JSON.parse(String(init?.body)).p_assignment_ids as string[]
         return Response.json({ assignments: batch.map(id => ({ id, docs: [] })) })
       }
+      if (String(request) === String(final)) return Response.json([{ feature_visibility: visibility, unreleased: [] }])
       return Response.json([{ feature_visibility: visibility }])
     })
     return { ...assignmentListProofRequests(member, transport, manifest().now), transport }
@@ -122,6 +128,15 @@ describe('assignment-list proof contracts (no commands, database or network)', (
     expect(proof.verifyComplete).toThrow()
     await proof.send(docs, post({ p_assignment_ids: ids.slice(50) }))
     expect(proof.verifyComplete).toThrow()
+    await expect(proof.send(controlOnly, get)).rejects.toThrow()
+    for (const key of ['membership.student_id', 'feature_visibility', 'unreleased.or', 'unreleased.limit']) {
+      const drift = new URL(final)
+      drift.searchParams.delete(key)
+      await expect(proof.send(drift, get)).rejects.toThrow()
+    }
+    const extra = new URL(final)
+    extra.searchParams.set('select', extra.searchParams.get('select')!.replace('position,title', 'position,title,description'))
+    await expect(proof.send(extra, get)).rejects.toThrow()
     await proof.send(final, get)
     expect(proof.verifyComplete).not.toThrow()
     await expect(proof.send(final, get)).rejects.toThrow()

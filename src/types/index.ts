@@ -356,6 +356,7 @@ export type AssignmentStatus =
 
 // Extended types for UI display
 export interface AssignmentWithStatus extends Assignment {
+  gradebook_code?: string
   status: AssignmentStatus
   doc?: AssignmentDoc
 }
