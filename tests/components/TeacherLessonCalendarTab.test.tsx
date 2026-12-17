@@ -1,3 +1,4 @@
+import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import * as timezone from '@/lib/timezone'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -129,7 +130,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(classroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${classroom.id}`)
     invalidateCachedJSON(`teacher-materials:${classroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+    invalidateAssignmentLists('teacher', classroom.id)
     invalidateCachedJSON(`teacher-announcements:${classroom.id}`)
     sidebarState.isOpen = false
     sidebarState.toggle.mockReset()
@@ -148,7 +149,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(classroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${classroom.id}`)
     invalidateCachedJSON(`teacher-materials:${classroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${classroom.id}`)
+    invalidateAssignmentLists('teacher', classroom.id)
     invalidateCachedJSON(`teacher-announcements:${classroom.id}`)
     vi.useRealTimers()
     vi.unstubAllGlobals()
@@ -279,7 +280,9 @@ describe('TeacherLessonCalendarTab', () => {
 
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
     expect(urls.filter((url) => url.includes('/lesson-plans?'))).toHaveLength(1)
-    expect(urls.filter((url) => url.includes('/assignments'))).toHaveLength(1)
+    expect(urls.filter((url) => url.includes('/assignments'))).toEqual([
+      `/api/teacher/assignments?classroom_id=${classroom.id}&calendar=1`,
+    ])
     expect(urls.filter((url) => url.includes('/announcements'))).toHaveLength(1)
   })
 
@@ -457,7 +460,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('teacher', secondClassroom.id)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
 
     fetchMock.mockImplementation((url: string) => {
@@ -570,7 +573,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('teacher', secondClassroom.id)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
 
     fetchMock.mockImplementation((url: string) => {
@@ -655,7 +658,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('teacher', secondClassroom.id)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
 
     fetchMock.mockImplementation((url: string) => {
@@ -737,7 +740,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('teacher', secondClassroom.id)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
 
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
@@ -827,7 +830,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('teacher', secondClassroom.id)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
 
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
@@ -890,7 +893,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('teacher', secondClassroom.id)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
 
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
@@ -947,7 +950,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('teacher', secondClassroom.id)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
 
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
@@ -1031,7 +1034,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('teacher', secondClassroom.id)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
 
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
@@ -1140,7 +1143,7 @@ describe('TeacherLessonCalendarTab', () => {
     invalidateTeacherLessonPlansForClassroom(secondClassroom.id)
     invalidateCachedJSON(`teacher-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`teacher-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`teacher-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('teacher', secondClassroom.id)
     invalidateCachedJSON(`teacher-announcements:${secondClassroom.id}`)
 
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
