@@ -10,6 +10,7 @@ import {
 import { buildPaperScanReview } from '@/lib/paper-scan'
 import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess, type PaperScanContext } from '@/lib/server/paper-scan-store'
 import { readWritingCrops, writingRegions, type WritingPageReuse } from '@/lib/server/paper-writing-crops'
+import { PaperPageCodeConflict } from '@/lib/server/paper-submission-pdf'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 import {
   PAPER_PROVISIONAL_REASON, PAPER_WRITING_GRADER_VERSION, PYTHON_LOOP_REASON,
@@ -103,6 +104,9 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingInpu
     // Only the outer request releases results, after one final binding check.
     const result = await reviewAnswer(access, { studentId, version, questionId, cacheOnly: true }, current, reuse)
       .catch(error => {
+        // A conflicting QR on a continuation sheet invalidates that answer.
+        // Other 409s (binding, version or range integrity) invalidate the batch.
+        if (error instanceof PaperPageCodeConflict) return { error: error.message }
         if (error instanceof ApiError && [422, 503].includes(error.statusCode)) return { error: error.message }
         throw error
       })

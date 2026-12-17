@@ -8,6 +8,9 @@ type ResponseBody = { error: string } | { uncached: true; images: string[] } | {
   responseText: string; score: number | null; feedback: string; reason: string | null; retryable?: boolean; images: string[]
 }
 
+// Never paint an earlier group if access was lost while opening the panel.
+class SavedWritingUnavailable extends Error {}
+
 function failure(cause: unknown): Result {
   return { reading: { reason: cause instanceof Error ? cause.message : 'Could not read this answer.', images: [], resolved: false, failed: true } }
 }
@@ -30,10 +33,14 @@ function post(url: string, body: object, signal?: AbortSignal) {
 export async function fetchWriting(url: string, version: number, studentId: string, questionId: string, mode: { cacheOnly: true; signal: AbortSignal } | { cacheOnly: false }): Promise<Result> {
   try {
     const response = await post(url, { version, studentId, questionId, ...(mode.cacheOnly && { cacheOnly: true }) }, mode.cacheOnly ? mode.signal : undefined)
+    if (mode.cacheOnly && [401, 403, 404].includes(response.status)) {
+      throw new SavedWritingUnavailable('Reload the grading roster to see this submission.')
+    }
     const body = await response.json()
     if (!response.ok) throw new Error(body.error || 'Could not read this answer.')
     return decode(body)
   } catch (cause) {
+    if (cause instanceof SavedWritingUnavailable) throw cause
     return failure(cause)
   }
 }
@@ -63,6 +70,9 @@ export async function loadSavedWriting(url: string, version: number, studentId: 
     if (questionIds.length > 1) {
       try {
         const response = await post(url, { version, studentId, questionIds, cacheOnly: true }, signal)
+        if ([401, 403, 404, 409].includes(response.status)) {
+          throw new SavedWritingUnavailable('Reload the grading roster to see this submission.')
+        }
         // A large set of crops can exceed the combined response budget.
         if (response.status !== 413) {
           const body = await response.json()
@@ -74,6 +84,7 @@ export async function loadSavedWriting(url: string, version: number, studentId: 
           continue
         }
       } catch (cause) {
+        if (cause instanceof SavedWritingUnavailable) throw cause
         for (const id of questionIds) saved.set(id, failure(cause))
         continue
       }

@@ -186,6 +186,17 @@ describe('opening saved writing', () => {
     expect(screen.getByLabelText('Score for question 1')).toHaveValue(2)
   })
 
+  it.each([403, 409])('withholds earlier groups when a later batch loses its binding (%i)', async status => {
+    const more = questions.map(q => ({ ...q, id: q.id + 'next', pageOrdinals: [8] }))
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ questions: [...questions, ...more], handwritingEnabled: true }))
+      .mockResolvedValueOnce(batch(3)).mockResolvedValueOnce(Response.json({ error: 'Unavailable' }, { status }))
+    vi.stubGlobal('fetch', fetcher)
+    render(panel('a'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reload the grading roster')
+    expect(screen.queryByLabelText('Score for question 1')).toBeNull()
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
   it('retries oversized groups as cache-only singles', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(initial()).mockResolvedValueOnce(new Response(null, { status: 413 }))
       .mockResolvedValueOnce(Response.json(hit)).mockResolvedValueOnce(Response.json(miss))

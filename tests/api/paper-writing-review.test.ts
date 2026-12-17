@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/booklets/[booklet]/writing/route'
 import { authorizePaperTestActor } from '@/lib/server/paper-test-source'
 import { getPaperScanBatch, getPaperScanContext } from '@/lib/server/paper-scan-store'
+import { PaperPageCodeConflict } from '@/lib/server/paper-submission-pdf'
 import { readWritingCrops } from '@/lib/server/paper-writing-crops'
 import { PAPER_PROVISIONAL_REASON, PYTHON_LOOP_REASON, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
 import { ApiError } from '@/lib/api-error'
@@ -706,6 +707,30 @@ describe('saved writing batches', () => {
       { questionId: second, result: { error: 'Manual review' } },
       { questionId, result: { score: 3 } },
     ] })
+  })
+
+  it('keeps the first reading when only a split answer has a conflicting continuation QR', async () => {
+    const split = { ...snapshot, regions: [...snapshot.regions, { ...snapshot.regions[0], page: 2, firstLine: 10 }] }
+    rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { suggestion: mark } })
+      .mockResolvedValueOnce({ data: split })
+    vi.mocked(readWritingCrops).mockImplementation(async (_, _batch, _booklet, regions) => {
+      if (regions.some(region => region.page === 2)) throw new PaperPageCodeConflict()
+      return { images: [Buffer.from('crop')], adjustedCrop: false }
+    })
+    const response = await post(lookup)
+    expect(response.status).toBe(200)
+    const { readings } = await response.json()
+    expect(readings[0]).toMatchObject({ questionId, result: { score: 3, images: ['data:image/png;base64,Y3JvcA=='] } })
+    expect(readings[1]).toEqual({ questionId: second, result: { error: new PaperPageCodeConflict().message } })
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it('rejects the entire batch on a range integrity conflict', async () => {
+    vi.mocked(readWritingCrops).mockResolvedValueOnce({ images: [Buffer.from('crop')], adjustedCrop: false })
+      .mockRejectedValueOnce(new ApiError(409, 'Scan changed'))
+    const response = await post(lookup)
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'Scan changed' })
   })
 
   it('discards every result on revocation or a change during the batch', async () => {

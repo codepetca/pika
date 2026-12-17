@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import qrcode from 'qrcode-generator'
 import { PDFDocument } from 'pdf-lib'
-import { buildPaperPageIndex, observeIndexedPaperPage, scanImageProcessor, validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
+import { PaperPageCodeConflict, buildPaperPageIndex, observeIndexedPaperPage, scanImageProcessor, validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
 import { recoverSelectedPageQr } from '@/lib/server/paper-selected-page-qr'
 import { cropPaperWriting, readWritingCrops } from '@/lib/server/paper-writing-crops'
 
@@ -103,7 +103,7 @@ describe('selected page QR recovery', () => {
     faintQr(data)
     const { read, validate } = await indexed(data)
     const wrong = expected.replace('001', '002')
-    await expect(read(true, wrong)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(read(true, wrong)).rejects.toBeInstanceOf(PaperPageCodeConflict)
     await expect(validate(wrong)).rejects.toMatchObject({ statusCode: 409 })
   })
   it('does not infer a missing code from the selected booklet or process oversized retries', { timeout: 15000 }, async () => {
