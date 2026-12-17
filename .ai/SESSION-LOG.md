@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-12 — Paper scan simulation and compact QR intake
-
-Replayed the exact synthetic six-page scan through local teacher intake. Added compact QR recognition, bounded grayscale ICC decoding, and an offline suite for optical marks, handwritten Python and grading comparisons. In local browser verification the revised reader grouped both booklets and required two roster choices. Reimport reused the same private evidence. Synthetic OCR and reference grading suggestions stayed separate from the staged upload. The two faded erasures and transcription changes remain reasons to hold grade saves.
-
 ## 2026-12-12 — Java and Python paper copier benchmark
 
 Added a six-sheet fictional copier pilot with writer instructions, an independent synthetic PDF and separate development/held-out booklets. The local benchmark counts unsafe multiple-choice singles, item and roster review, and raw/contrast transcription fidelity. Java operators and Python indentation remain visible for adjudication. No grades or provider calls. Physical copier evidence and teacher-adjudicated marks are outstanding before grading automation.
@@ -184,3 +180,7 @@ PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner re
 ## 2026-12-17 — Verify focused checks on published feature commits
 
 Documented when a cloud run can count for an existing feature commit. The owning agent verifies both live refs, dependencies, the complete check plan and actual results. New work still needs local checks before publication. Routed local verification, independent review and PR Gate are unchanged.
+
+## 2026-12-17 — Verify a feature tree before its first push
+
+Documented how the owner of a new branch can verify a reviewed public patch in a clean cloud clone. The final commit must match the checked tree. Only confirmed infrastructure failures qualify for a cloud retry. Routed local checks, independent review and PR Gate still apply.
