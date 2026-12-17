@@ -587,5 +587,42 @@ describe('paper writing grader', () => {
     expect(await suggestPaperWriting({ ...input, language:'java', question:javaQuestion }))
       .toMatchObject({score:3,reason:expect.stringContaining('scan')})
   })
+  it.each([
+    ['retun', 'return', 'uncertain'], ['return', 'retrun', 'clear'],
+    ['retrn', 'retrn', 'clear'], ['retur', 'return', 'uncertain'],
+  ] as const)('keeps the literal final keyword %s / %s provisional (%s)', async (a,b,status) => {
+    const first = shifted.replace('return n', a+' n')
+    const second = (a === b ? shifted : loop).replace('return n', b+' n')
+    request.mockResolvedValueOnce(read(first,status)).mockResolvedValueOnce(read(second,status))
+      .mockResolvedValueOnce(grade(4)).mockResolvedValueOnce(grade(4))
+    const result = await suggestPaperWriting(input)
+    expect(result).toMatchObject({responseText:first,score:4,reason:expect.stringMatching(/return.*scan/i)})
+    for (const [i,text] of [first,second].entries()) {
+      expect(request.mock.calls[i+2][1].body).toContain(JSON.stringify(text).slice(1,-1))
+    }
+  })
+  it.each(['retun x','retun n + 1','retun','returning n','yield n','turn n','retun(n)','retun = n'])(
+    'keeps a different final operation or value on hold (%s)', async tail => {
+      request.mockResolvedValueOnce(read(loop,'uncertain'))
+        .mockResolvedValueOnce(read(shifted.replace('return n',tail),'uncertain'))
+      expect(await suggestPaperWriting(input)).toMatchObject({score:null})
+      expect(request).toHaveBeenCalledTimes(2)
+    })
+  it.each([
+    [loop,shifted.replace('+=','-=').replace('return','retun')],
+    [loop.replace('word','retun'),loop.replace('word','retun').replace('return','retun')],
+    [loop,loop.replace('if c','if not c').replace('return','retun')],
+    [loop,loop.replace('return','retun').replace('1','[unknown]')],
+  ])('does not combine spelling with a second discrepancy or identifier collision', async (a,b) => {
+    request.mockResolvedValueOnce(read(a,'uncertain')).mockResolvedValueOnce(read(b,'uncertain'))
+    expect(await suggestPaperWriting(input)).toMatchObject({score:null})
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+  it('requires equal positive grades after a spelling discrepancy', async () => {
+    request.mockResolvedValueOnce(read(loop)).mockResolvedValueOnce(read(loop.replace('return','retun')))
+      .mockResolvedValueOnce(grade(3)).mockResolvedValueOnce(grade(4))
+    expect(await suggestPaperWriting(input)).toMatchObject({score:null,reason:expect.stringContaining('marks differ')})
+    expect(request).toHaveBeenCalledTimes(4)
+  })
 
 })
