@@ -42,15 +42,17 @@ for (const surface of ['classwork', 'tests'] as const) {
       return route.fulfill({ json: surface === 'classwork' ? { assignment: row, students: [] } : { test: row, questions: [], has_draft: false } })
     })
     const modeName = surface === 'classwork' ? 'Edit classwork' : 'Edit Tests'
-    const deleteButton = (title: string) => page.getByRole('button', { name: `Delete ${title}`, exact: true })
+    // Each delete promotes the next assignment to A1. Test titles stay unchanged.
+    const firstTitle = (title: string) => surface === 'classwork' ? `A1: ${title}` : title
+    const deleteButton = (title: string) => page.getByRole('button', { name: `Delete ${firstTitle(title)}`, exact: true })
     await page.goto(`/e2e-fixtures/teacher-student-tables?tab=${surface === 'classwork' ? 'assignments' : 'tests'}`)
-    await expect(page.getByRole('button', { name: 'Practice 1', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: firstTitle('Practice 1'), exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'More actions', exact: true }).click()
     await page.getByRole('menuitemcheckbox', { name: modeName }).click()
     await expect(deleteButton('Practice 1')).toBeVisible()
 
     if (surface === 'classwork') {
-      await page.getByRole('button', { name: 'Edit Practice 1', exact: true }).click()
+      await page.getByRole('button', { name: 'Edit A1: Practice 1', exact: true }).click()
       await expect(page.getByRole('dialog')).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -83,7 +85,7 @@ for (const surface of ['classwork', 'tests'] as const) {
     const handle = surface === 'classwork'
       ? page.getByRole('button', { name: 'Drag to reorder', exact: true }).first()
       : page.getByRole('button', { name: 'Drag to reorder Practice 3', exact: true })
-    const orderBeforeDrag = await page.getByRole('button', { name: /^(Edit )?Practice [123]$/ }).allTextContents()
+    const orderBeforeDrag = await page.getByRole('button', { name: /^(Edit )?(A1: )?Practice [123]$/ }).allTextContents()
     const box = (await handle.boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
@@ -94,7 +96,7 @@ for (const surface of ['classwork', 'tests'] as const) {
     await expect(handle).not.toHaveAttribute('aria-pressed', 'true')
     await expect(deleteButton('Practice 3')).toBeVisible()
     expect(reorderRequests).toEqual([])
-    expect(await page.getByRole('button', { name: /^(Edit )?Practice [123]$/ }).allTextContents()).toEqual(orderBeforeDrag)
+    expect(await page.getByRole('button', { name: /^(Edit )?(A1: )?Practice [123]$/ }).allTextContents()).toEqual(orderBeforeDrag)
     await page.keyboard.press('Escape')
     await expect(deleteButton('Practice 3')).toHaveCount(0)
     await page.screenshot({ path: info.outputPath(`${surface}-regular-after-escape.png`), animations: 'disabled' })

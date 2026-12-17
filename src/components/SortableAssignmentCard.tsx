@@ -1,5 +1,6 @@
 'use client'
 
+import { assignmentLabel } from '@/lib/assignment-labels'
 import { useId } from 'react'
 import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { useSortable } from '@dnd-kit/sortable'
@@ -15,6 +16,7 @@ interface AssignmentWithStats extends Assignment {
 }
 
 interface SortableAssignmentCardProps {
+  code?: string
   assignment: AssignmentWithStats
   isReadOnly: boolean
   isDragDisabled?: boolean
@@ -41,6 +43,7 @@ function formatScheduledRelease(iso: string): string {
 
 export function SortableAssignmentCard({
   assignment,
+  code,
   isReadOnly,
   isDragDisabled = false,
   countsUnavailable = false,
@@ -50,6 +53,7 @@ export function SortableAssignmentCard({
   onEdit,
   onDelete,
 }: SortableAssignmentCardProps) {
+  const displayTitle = assignmentLabel(assignment.title, code)
   const descriptionId = useId()
   const showEditActions = editMode && !isReadOnly
   const {
@@ -121,7 +125,7 @@ export function SortableAssignmentCard({
             handleCardAction()
           }}
           className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-left"
-          aria-label={editMode ? `Edit ${assignment.title}` : assignment.title}
+          aria-label={editMode ? `Edit ${displayTitle}` : displayTitle}
           aria-describedby={descriptionId}
           disabled={pending}
         >
@@ -134,7 +138,7 @@ export function SortableAssignmentCard({
               'flex items-center gap-2 font-medium',
               isDraft || scheduledAt ? 'text-text-muted' : 'text-text-default'
             ].join(' ')}>
-              <ClassworkTypeIcon type="assignment" /><span className="truncate">{assignment.title}</span>
+              <ClassworkTypeIcon type="assignment" /><span className="truncate">{displayTitle}</span>
             </span>
             {scheduledAt && (
               <span className="block text-xs text-warning">{formatScheduledRelease(scheduledAt)}</span>
@@ -167,7 +171,7 @@ export function SortableAssignmentCard({
               variant="ghost"
               size="sm"
               className="p-1.5 text-danger hover:bg-danger-bg"
-              aria-label={`Delete ${assignment.title}`}
+              aria-label={`Delete ${displayTitle}`}
               disabled={isReadOnly}
               onClick={(e) => {
                 e.stopPropagation()

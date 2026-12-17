@@ -89,11 +89,11 @@ export async function verifyWorkspaceMotion(page: Page, testInfo: TestInfo,
         type: 'paragraph', content: [{ type: 'text', text: `Draft paragraph ${index + 1}` }] })) },
       is_submitted: false, viewed_at: '2026-01-01T12:00:00Z', updated_at: '2026-01-01T12:00:00Z' }
     await page.route('**/api/student/classrooms/*/gradebook-items', route => route.fulfill({ json: { items: [] } }))
-    await page.route('**/api/student/assignments?**', route => route.fulfill({ json: { assignments: [{ ...assignment, doc }] } }))
+    await page.route('**/api/student/assignments?**', route => route.fulfill({ json: { assignments: [{ ...assignment, gradebook_code: 'A1', doc }] } }))
     await page.route(`**/api/assignment-docs/${assignmentId}`, route => route.fulfill({ json: { assignment, doc, feedback_entries: [] } }))
   }
   await page.goto(`/e2e-fixtures/teacher-student-tables?role=${role}&tab=${surface === 'test' ? 'tests' : 'assignments'}`, { waitUntil: 'domcontentloaded' })
-  const title = surface === 'test' ? 'Long roster test' : surface === 'student' ? 'Motion assignment' : 'Long roster assignment'
+  const title = surface === 'test' ? 'Long roster test' : surface === 'student' ? 'A1: Motion assignment' : 'A1: Long roster assignment'
   const trigger = page.getByText(title, { exact: true }).first()
   await expect(trigger).toBeVisible()
   const artifactDir = process.env.MOTION_ARTIFACT_DIR
