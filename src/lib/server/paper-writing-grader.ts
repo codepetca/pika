@@ -14,7 +14,7 @@ import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 export { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
 export const PAPER_WRITING_GRADER_VERSION = 'paper-writing-v5'
-export const PYTHON_WRITING_GRADER_VERSION = 'paper-writing-v6'
+export const PYTHON_WRITING_GRADER_VERSION = 'paper-writing-v7'
 export const PYTHON_LOOP_REASON = 'Check the indentation and return value against the scan before confirming the suggested mark.'
 export const PAPER_PROVISIONAL_REASON = 'Check the transcription, suggested mark and comment against the scan before confirming.'
 
@@ -246,20 +246,37 @@ function agreeingAlgorithm(language: Language, first: string, second: string, a:
   return isDeepStrictEqual(left, right) || consistentVariable(left, right)
 }
 
+// One missing letter or adjacent transposition. Used for comparison only.
+const returnSpellings = new Set([
+  'eturn', 'rturn', 'reurn', 'retrn', 'retun', 'retur',
+  'erturn', 'rteurn', 'reutrn', 'retrun', 'retunr',
+])
+
 // Only compare layout loosely for a straight-line accumulation loop. A
 // misplaced return can change execution, so grade both ORIGINAL layouts,
 // require matching marks, and always bring this path back to the teacher.
 function pythonLoopReview(first: string, second: string, digits: boolean) {
+  let spelling = false
   function outline(text: string) {
     if (unreadablePython.test(text) || /[^\x20-\x7e\r\n]|[#;]|\r(?!\n)/.test(text)) return null
     const lines = writingSignature('python', text.replace(/^ +/gm, ''))
     if (!Array.isArray(lines) || lines.length < 3) return null
-    return lines.map(({ tokens }) => {
+    const rows = lines.map(({ tokens }) => {
       const parts = /^(?:def|for|while|if)$/.test(tokens[0]) && tokens.at(-1) === ':'
         ? tokens.slice(0, -1) : tokens
       // The privacy check already proved the sequence and exact context.
       return digits ? parts.map(t => /^'0?123456789'$/.test(t) ? '"' + t.slice(1,-1) + '"' : t) : parts
     })
+    const tail = rows[rows.length - 1]
+    const initial = rows[rows[0][0] === 'def' ? 1 : 0]
+    // Require a bare accumulator as the result and exclude potential
+    // identifiers. The full loop, including its update, is checked below.
+    if (tail.length === 2 && returnSpellings.has(tail[0]) && tail[1] === initial[0] &&
+        !rows.slice(0, -1).some(row => row.includes(tail[0]))) {
+      spelling = true
+      rows[rows.length - 1] = ['return', tail[1]]
+    }
+    return rows
   }
   const a = outline(first), b = outline(second)
   if (!a || !b || !isDeepStrictEqual(a,b)) return null
@@ -274,7 +291,22 @@ function pythonLoopReview(first: string, second: string, digits: boolean) {
   if (!update || update[0] !== name || !['=', '+=', '-=', '*=', '/='].includes(update[1]) || update.length < 3) return null
   const last = a[i]
   if (i < a.length - 1 || (last && last[0] !== 'return')) return null
-  return { incomplete: !last || last.length === 1 }
+  return { incomplete: !last || last.length === 1, spelling }
+}
+
+function supportsCodeComparison(question: PaperWritingQuestion, language: Language) {
+  // The reader hint can include the test title. Require independent
+  // evidence in the issued coding question before grading a disputed read.
+  const evidence = [question.questionText, question.sampleSolution].join('\n')
+  return question.responseMonospace === true && language !== 'other' &&
+    writingLanguage(evidence) === language &&
+    !/\b(?:javascript|typescript|js|ts|ruby|php|kotlin|swift|rust|pseudocode)\b|\bC(?:\+\+|#)/i.test(evidence)
+}
+
+export function canRetryPythonLoop(question: PaperWritingQuestion, text: string) {
+  // Only the first reading is stored. Require visible evidence of a
+  // misspelling before offering another pair of reads on a v6 hold.
+  return supportsCodeComparison(question, 'python') && pythonLoopReview(text, text, false)?.spelling === true
 }
 
 // Only simple prose with at most one different word. Leave numbers,
@@ -366,12 +398,7 @@ export async function suggestPaperWriting(input: {
   const [first, second] = readings.map(result => result.status === 'fulfilled' ? result.value : null)
   const readerModel = first?.model ?? second?.model
   const source = readerModel ? { provenance: { readerModel, gradingModel: null } } : {}
-  // The reader hint can include the test title. Require independent
-  // evidence in the issued coding question before grading a disputed read.
-  const evidence = [input.question.questionText, input.question.sampleSolution].join('\n')
-  const canCheckDraft = question.responseMonospace === true && language !== 'other' &&
-    writingLanguage(evidence) === language &&
-    !/\b(?:javascript|typescript|js|ts|ruby|php|kotlin|swift|rust|pseudocode)\b|\bC(?:\+\+|#)/i.test(evidence)
+  const canCheckDraft = supportsCodeComparison(input.question, language)
   const changed = (text: string) => sanitizeAiText(text, sanitizationContext) !== text
   let gradingCopies: [string, string] | undefined
   if ([first, second].some(reading => reading && changed(reading.text))) {
@@ -404,7 +431,7 @@ export async function suggestPaperWriting(input: {
   const different = !isDeepStrictEqual(signature, secondSignature)
   const loop = canCheckDraft && language === 'python'
     ? pythonLoopReview(first.text, second.text, !!gradingCopies) : null
-  const loopReview = !!loop && (loop.incomplete || different || !signature || !secondSignature)
+  const loopReview = !!loop && (loop.incomplete || loop.spelling || different || !signature || !secondSignature)
   const bothUncertain = first.status === 'uncertain' && second.status === 'uncertain'
   if (!loopReview && (signature === null || secondSignature === null)) {
     return held('The two reads differ. Check the transcription.', draft)

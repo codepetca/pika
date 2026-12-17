@@ -55056,3 +55056,8 @@ Added teacher scan intake against issued print forms. Local pixel decoding group
 ## 2026-12-12 — Paper scan simulation and compact QR intake
 
 Replayed the exact synthetic six-page scan through local teacher intake. Added compact QR recognition, bounded grayscale ICC decoding, and an offline suite for optical marks, handwritten Python and grading comparisons. In local browser verification the revised reader grouped both booklets and required two roster choices. Reimport reused the same private evidence. Synthetic OCR and reference grading suggestions stayed separate from the staged upload. The two faded erasures and transcription changes remain reasons to hold grade saves.
+
+<!-- pika-session-log-archive-batch:2ea428558dc0a2b2a4cc8c665f8b77b66a7f33c7ae1cd61df27b23cb11517b5b -->
+## 2026-12-12 — Java and Python paper copier benchmark
+
+Added a six-sheet fictional copier pilot with writer instructions, an independent synthetic PDF and separate development/held-out booklets. The local benchmark counts unsafe multiple-choice singles, item and roster review, and raw/contrast transcription fidelity. Java operators and Python indentation remain visible for adjudication. No grades or provider calls. Physical copier evidence and teacher-adjudicated marks are outstanding before grading automation.
