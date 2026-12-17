@@ -55886,3 +55886,8 @@ Replayed the exact synthetic six-page scan through local teacher intake. Added c
 ## 2026-12-12 — Java and Python paper copier benchmark
 
 Added a six-sheet fictional copier pilot with writer instructions, an independent synthetic PDF and separate development/held-out booklets. The local benchmark counts unsafe multiple-choice singles, item and roster review, and raw/contrast transcription fidelity. Java operators and Python indentation remain visible for adjudication. No grades or provider calls. Physical copier evidence and teacher-adjudicated marks are outstanding before grading automation.
+
+<!-- pika-session-log-archive-batch:a354735e96eb4d3130d597a77c6f1f079663f840fb39a5308b7e9592d0cfbfd3 -->
+## 2026-12-01 — Production email-code backoff migration
+
+Production Supabase applied migration 336 from main `baa08fb7a`. The workflow verified all 336 migration versions, and a read-only check matched the installed limiter function to the reviewed source and confirmed its service-role grant and browser-role denials. The production release PR carries the app change that raises the cap to ten. [Migration apply](https://github.com/codepetca/pika/actions/runs/46650442622) · [Release PR](https://github.com/codepetca/pika/pull/1874)
