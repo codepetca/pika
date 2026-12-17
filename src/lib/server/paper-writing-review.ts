@@ -11,7 +11,10 @@ import { buildPaperScanReview } from '@/lib/paper-scan'
 import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess, type PaperScanContext } from '@/lib/server/paper-scan-store'
 import { readWritingCrops, writingRegions } from '@/lib/server/paper-writing-crops'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
-import { PAPER_PROVISIONAL_REASON, PAPER_WRITING_GRADER_VERSION, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
+import {
+  PAPER_PROVISIONAL_REASON, PAPER_WRITING_GRADER_VERSION, PYTHON_LOOP_REASON,
+  PYTHON_WRITING_GRADER_VERSION, suggestPaperWriting,
+} from '@/lib/server/paper-writing-grader'
 import { paperWritingExamples, writingLanguage } from '@/lib/server/paper-writing-materials'
 import type { PaperWritingRequest } from '@/lib/validations/paper-test-import'
 import type { Json } from '@/types/database.generated'
@@ -133,7 +136,9 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     const parsed = draftSchema.safeParse(result)
     if (!parsed.success) throw new ApiError(503,'Review this answer manually. Its suggested mark could not be verified.')
     const { responseText, score, feedback, reason, retryable } = parsed.data
-    if (score !== null && (score > question.maxPoints || (reason !== null && reason !== PAPER_PROVISIONAL_REASON) ||
+    const reviewReason = reason === null || reason === PAPER_PROVISIONAL_REASON ||
+      (language === 'python' && question.responseMonospace && reason === PYTHON_LOOP_REASON)
+    if (score !== null && (score > question.maxPoints || !reviewReason ||
         retryable || !responseText.trim() || responseText.length > (question.responseMaxChars ?? 5000) || !feedback.trim())) {
       throw new ApiError(503,'Review this answer manually. Its suggested mark could not be verified.')
     }
@@ -162,7 +167,8 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
   if (!student) throw stale()
   // Keep this distinct from a legacy roster containing just one student.
   const identity = { matchedStudent: { id: student.id, name: student.name } }
-  const key = cacheKey(PAPER_WRITING_GRADER_VERSION, identity)
+  const python = language === 'python' && question.responseMonospace
+  const key = cacheKey(python ? PYTHON_WRITING_GRADER_VERSION : PAPER_WRITING_GRADER_VERSION, identity)
   const leases: Key[] = []
   async function read(candidate: Key) {
     const lookupOnly = !!input.cacheOnly
@@ -187,7 +193,10 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
   }
 
   async function previousDraft() {
-    if (PAPER_WRITING_GRADER_VERSION !== 'paper-writing-v5') return null
+    if (python) {
+      const prior = await read(cacheKey('paper-writing-v5', identity))
+      if (prior) return prior
+    }
     const recent = await read(cacheKey('paper-writing-v4', identity)) ?? await legacyDraft(current.roster)
     if (recent !== undefined) return recent
     for (const roster of await previousRosters(access, classroomId, current.batch.createdAt, current.roster)) {
@@ -199,7 +208,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
 
   try {
     const cached = await read(key)
-    // Retry only v4 holds affected by this reader change. A historical
+    // Retry only earlier holds affected by this reader change. A historical
     // positive (including a provisional) or blank stays intact.
     const previous = cached ? null : await previousDraft()
     let reusable = cached ?? previous
