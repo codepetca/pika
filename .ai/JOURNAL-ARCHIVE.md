@@ -55057,12 +55057,16 @@ Added teacher scan intake against issued print forms. Local pixel decoding group
 
 Replayed the exact synthetic six-page scan through local teacher intake. Added compact QR recognition, bounded grayscale ICC decoding, and an offline suite for optical marks, handwritten Python and grading comparisons. In local browser verification the revised reader grouped both booklets and required two roster choices. Reimport reused the same private evidence. Synthetic OCR and reference grading suggestions stayed separate from the staged upload. The two faded erasures and transcription changes remain reasons to hold grade saves.
 
-<!-- pika-session-log-archive-batch:3d79dd168a3a778fd4d4c4c6645b91baecf1f34d22602d0a40f21bce06154b8b -->
+<!-- pika-session-log-archive-batch:2ea428558dc0a2b2a4cc8c665f8b77b66a7f33c7ae1cd61df27b23cb11517b5b -->
 ## 2026-12-12 — Java and Python paper copier benchmark
 
 Added a six-sheet fictional copier pilot with writer instructions, an independent synthetic PDF and separate development/held-out booklets. The local benchmark counts unsafe multiple-choice singles, item and roster review, and raw/contrast transcription fidelity. Java operators and Python indentation remain visible for adjudication. No grades or provider calls. Physical copier evidence and teacher-adjudicated marks are outstanding before grading automation.
 
-<!-- pika-session-log-archive-batch:273b67e89af1ecf3fd03964b6448c2a457d07589c0adcb0f61fd293c051a7d00 -->
+<!-- pika-session-log-archive-batch:5aa5ef5905de606d98b7bf7cae0910049620656f8f368ac4beea14c79cd21a6b -->
 ## 2026-12-12 — Mark and return confirmed paper Tests
 
 Added a teacher-confirmed import that binds each booklet to its student and issued questions. Tests and Gradebook use the normal response and attempt records. Returned students can open only their own confirmed scan pages. Local browser runs exercised two synthetic students, manual score and feedback changes, Gradebook totals, Return and copied-link denials. Applied migrations 341 and 342 only in the isolated local replay.
+
+## 2026-12-12 — Paper Test roster corrections, Unsubmit and scan transfer
+
+Extended the teacher’s scan review so an unimported booklet can be reassigned even after an exact roster match. Imported paper attempts retain marks and feedback during single and mixed Unsubmit requests. Migrations 343 and 344 protect that transition and store a compact page index on each private scan batch. Import and authorized scan delivery read the selected image ranges from the original PDF, with a lazy index for earlier batches. Teacher review links can read a single page. Migration 345 preserves immutable decisions for previously imported students who leave the roster so other booklets can still be resolved. Previously confirmed scans that require the historical pixel renderer retain that delivery path. The changes are verified on the disposable paper stack and collected in PR 1906 for main.
