@@ -55025,3 +55025,12 @@ Eligible Pro and Max teachers can use 100 analyses per workspace per UTC day wit
 ## 2026-12-10 — Include late RepoLight commits in private drafts
 
 Teacher Analyze collects through the current late submission and keeps the original due marker. The comment adds a separate late histogram and can be copied from the Repository section. A current revision can append privately after Return while preserving prior feedback and grades. Migration 338 binds late resubmissions to their source snapshot. Risk profile workspace-state. Targeted tests and desktop/mobile light/dark teacher checks cover the late-only case, previous draft text, returned feedback and exact clipboard text. The isolated 001–338 replay verified the rollback contract for draft-only writes and same-link resubmission.
+
+<!-- pika-session-log-archive-batch:254ba53bd5cac2d889a8b922cd719984c589987024a7910ce2fe5660a5056366 -->
+## 2026-12-11 — Explore paper Tests and scan return
+
+Design only at 7d603c7a3. Recommended a frozen form and private scan review before a revision-checked paper import into Tests. Preserve teacher closure, partial Return and existing Gradebook projections. Two Terra medium source traces covered grading and disclosure. Verified 30 unique digital Code 128 page payloads across ten Letter sets and three after splitting the folded two-side rehearsal. Targeted synthetic baseline passed 252 tests across 14 files at the same revision. Physical scanner performance and Python grading calibration remain open. Risk profiles for future work are workspace-state, async-grading, exam-mode and runtime-platform.
+
+## 2026-12-11 — Issue paper Test booklets
+
+Teachers can generate a Letter question booklet and a batch of uniquely coded answer sets from a published Test. Migration 339 saves the issued source, portable-to-row question identities and page regions privately. Verified with 45 synthetic MC questions and three written responses worth 65 marks, 30 individually decoded pages in a ten-booklet batch, denied foreign ownership, a stale question edit and zero attempt/grade writes. Replayed 001–339 on an owned disposable database. Review fixes preserve Python lines, identify every question page and protect issued forms from cold compaction. Rechecked legacy role revocation and shared ownership on a fresh replay. The 159 online Tests and Gradebook regression checks passed. Paper capture and grading are later phases. Risk profiles workspace-state and runtime-platform.
