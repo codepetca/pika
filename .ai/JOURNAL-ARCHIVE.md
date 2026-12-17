@@ -55052,7 +55052,12 @@ Assignment URL attachments save after an edit or when focus leaves the row. Subm
 
 Added teacher scan intake against issued print forms. Local pixel decoding groups shuffled pages by booklet. Exact roster matches clear automatically, and teachers resolve missing pages, duplicates and uncertain names. A six-page synthetic rehearsal exercised signed private upload, retry, review, download and cross-account denial. Paper imports created zero attempts and responses. A spare-booklet conflict, undo, same-file reimport, physical file removal through the local cleanup worker and classroom purge were rehearsed on disposable data. Physical scanner verification remains open.
 
-<!-- pika-session-log-archive-batch:6a8ec11e1fa7112bf14ecfbebd6ab341a2d34d648f15e784add1b6ff30432967 -->
+<!-- pika-session-log-archive-batch:4d69c33f03084b026e4483a95b255e19d193f256e050d109784d12507c1ef91d -->
 ## 2026-12-12 — Paper scan simulation and compact QR intake
 
 Replayed the exact synthetic six-page scan through local teacher intake. Added compact QR recognition, bounded grayscale ICC decoding, and an offline suite for optical marks, handwritten Python and grading comparisons. In local browser verification the revised reader grouped both booklets and required two roster choices. Reimport reused the same private evidence. Synthetic OCR and reference grading suggestions stayed separate from the staged upload. The two faded erasures and transcription changes remain reasons to hold grade saves.
+
+<!-- pika-session-log-archive-batch:2ea428558dc0a2b2a4cc8c665f8b77b66a7f33c7ae1cd61df27b23cb11517b5b -->
+## 2026-12-12 — Java and Python paper copier benchmark
+
+Added a six-sheet fictional copier pilot with writer instructions, an independent synthetic PDF and separate development/held-out booklets. The local benchmark counts unsafe multiple-choice singles, item and roster review, and raw/contrast transcription fidelity. Java operators and Python indentation remain visible for adjudication. No grades or provider calls. Physical copier evidence and teacher-adjudicated marks are outstanding before grading automation.
