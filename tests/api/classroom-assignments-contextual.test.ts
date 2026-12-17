@@ -34,6 +34,25 @@ describe('assignment list shared admission and existing exact-pair routing', () 
   })
   afterEach(() => vi.unstubAllEnvs())
 
+  it.each(routes)('binds the calendar projection to the same $permission reader', async ({ get, permission }) => {
+    for (const shared of [true, false]) {
+      vi.stubEnv('PIKA_CLASSROOM_EXPERIENCE_ADMISSION', shared ? admission() : undefined)
+      vi.mocked(authorizeClassroomAssignmentRequest).mockResolvedValue({ mode: 'contextual', user: user('student'), context: {} } as any)
+      const calendar = new NextRequest(request().url + '&calendar=1')
+      expect((await get(calendar)).status).toBe(200)
+      expect(readContextualAssignmentList).toHaveBeenLastCalledWith(expect.objectContaining({ actorId, classroomId, permission, calendarOnly: true }))
+      for (const suffix of ['&calendar=0', '&calendar=1&calendar=1', '&calendar=1&summary=1']) {
+        const malformed = new NextRequest(request().url + suffix)
+        expect((await get(malformed)).status).toBe(400)
+        expect(readContextualAssignmentList).toHaveBeenLastCalledWith(expect.objectContaining({ permission, authorizeOnly: true }))
+        vi.mocked(readContextualAssignmentList).mockRejectedValueOnce(new ApiError(403, 'Forbidden'))
+        expect((await get(malformed)).status).toBe(403)
+      }
+      vi.mocked(readContextualAssignmentList).mockRejectedValueOnce(new ApiError(403, 'Forbidden'))
+      expect((await get(calendar)).status).toBe(403)
+    }
+  })
+
   it.each(routes)('uses the bound $permission list reader for both role labels in the admitted cohort', async ({ get, permission }) => {
     vi.stubEnv('PIKA_CLASSROOM_EXPERIENCE_ADMISSION', admission())
     for (const role of ['student', 'teacher'] as const) {

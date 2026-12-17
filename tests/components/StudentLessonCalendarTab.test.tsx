@@ -1,3 +1,4 @@
+import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import * as timezone from '@/lib/timezone'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
@@ -68,12 +69,12 @@ describe('StudentLessonCalendarTab', () => {
     invalidateCachedJSON(`student-lesson-plans:${classroom.id}:2025-01-01:2025-06-30`)
     invalidateCachedJSON(`student-calendar-tests:${classroom.id}`)
     invalidateCachedJSON(`student-materials:${classroom.id}`)
-    invalidateCachedJSON(`student-assignments:${classroom.id}`)
+    invalidateAssignmentLists('student', classroom.id)
     invalidateCachedJSON(`student-announcements:${classroom.id}`)
     invalidateCachedJSON(`student-lesson-plans:${secondClassroom.id}:2025-01-01:2025-06-30`)
     invalidateCachedJSON(`student-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`student-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`student-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('student', secondClassroom.id)
     invalidateCachedJSON(`student-announcements:${secondClassroom.id}`)
     classDaysState.classDays = []
     classDaysState.error = null
@@ -88,12 +89,12 @@ describe('StudentLessonCalendarTab', () => {
     invalidateCachedJSON(`student-lesson-plans:${classroom.id}:2025-01-01:2025-06-30`)
     invalidateCachedJSON(`student-calendar-tests:${classroom.id}`)
     invalidateCachedJSON(`student-materials:${classroom.id}`)
-    invalidateCachedJSON(`student-assignments:${classroom.id}`)
+    invalidateAssignmentLists('student', classroom.id)
     invalidateCachedJSON(`student-announcements:${classroom.id}`)
     invalidateCachedJSON(`student-lesson-plans:${secondClassroom.id}:2025-01-01:2025-06-30`)
     invalidateCachedJSON(`student-calendar-tests:${secondClassroom.id}`)
     invalidateCachedJSON(`student-materials:${secondClassroom.id}`)
-    invalidateCachedJSON(`student-assignments:${secondClassroom.id}`)
+    invalidateAssignmentLists('student', secondClassroom.id)
     invalidateCachedJSON(`student-announcements:${secondClassroom.id}`)
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -287,7 +288,9 @@ describe('StudentLessonCalendarTab', () => {
 
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
     expect(urls.filter((url) => url.includes('lesson-plans'))).toHaveLength(1)
-    expect(urls.filter((url) => url.includes('assignments'))).toHaveLength(1)
+    expect(urls.filter((url) => url.includes('/assignments'))).toEqual([
+      `/api/student/assignments?classroom_id=${classroom.id}&calendar=1`,
+    ])
     expect(urls.filter((url) => url.includes('announcements'))).toHaveLength(1)
   })
 

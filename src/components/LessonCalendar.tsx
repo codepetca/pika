@@ -13,14 +13,14 @@ import { getLessonPlanMarkdown } from '@/lib/lesson-plan-content'
 import { useKeyboardShortcutHint } from '@/hooks/use-keyboard-shortcut-hint'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { Button, DialogPanel, IconButton, SegmentedControl, Tooltip } from '@/ui'
-import type { Announcement, Assignment, ClassDay, Classroom, ClassworkMaterial, LessonPlan, CalendarTest } from '@/types'
+import type { Announcement, CalendarAssignment, ClassDay, Classroom, ClassworkMaterial, LessonPlan, CalendarTest } from '@/types'
 
 export type CalendarViewMode = 'list' | 'grid'
 
 interface LessonCalendarProps {
   classroom: Classroom
   lessonPlans: LessonPlan[]
-  assignments?: Assignment[]
+  assignments?: CalendarAssignment[]
   tests?: CalendarTest[]
   materials?: ClassworkMaterial[]
   announcements?: Announcement[]
@@ -37,7 +37,7 @@ interface LessonCalendarProps {
   onDateChange: (date: Date) => void
   onViewModeChange: (mode: CalendarViewMode) => void
   onContentChange?: (date: string, contentMarkdown: string) => void
-  onAssignmentClick?: (assignment: Assignment) => void
+  onAssignmentClick?: (assignment: CalendarAssignment) => void
   onTestClick?: (test: CalendarTest) => void
   onMaterialClick?: (material: ClassworkMaterial) => void
   onAnnouncementClick?: () => void
@@ -138,7 +138,7 @@ export function LessonCalendar({
 
   // Build a map of date -> assignments for quick lookup
   const assignmentsByDate = useMemo(() => {
-    const map = new Map<string, Assignment[]>()
+    const map = new Map<string, CalendarAssignment[]>()
     assignments.forEach((assignment) => {
       const dueDate = getCalendarAssignmentDate(assignment)
       if (!dueDate) return

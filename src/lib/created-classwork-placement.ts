@@ -1,10 +1,12 @@
+import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { buildOrderedClassworkItems, placeCreatedClasswork } from '@/lib/classwork-order'
 import { fetchCachedJSON, fetchJSON, invalidateCachedJSON } from '@/lib/request-cache'
 import type { Assignment, ClassworkMaterial, Survey } from '@/types'
 
 export function invalidateClassworkLists(classroomId: string) {
-  for (const role of ['teacher', 'student']) {
-    for (const kind of ['assignments', 'materials', 'surveys']) {
+  for (const role of ['teacher', 'student'] as const) {
+    invalidateAssignmentLists(role, classroomId)
+    for (const kind of ['materials', 'surveys']) {
       invalidateCachedJSON(`${role}-${kind}:${classroomId}`)
     }
   }

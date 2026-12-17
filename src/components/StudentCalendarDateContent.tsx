@@ -5,13 +5,13 @@ import { RichTextViewer } from '@/components/editor'
 import { getAnnouncementCalendarLabel, normalizeAnnouncementTitle } from '@/lib/announcements'
 import { isCalendarAnnouncementScheduled } from '@/lib/calendar-items'
 import { Button } from '@/ui'
-import type { Announcement, Assignment, LessonPlan } from '@/types'
+import type { Announcement, CalendarAssignment, LessonPlan } from '@/types'
 
 interface StudentCalendarDateContentProps {
   lessonPlan: LessonPlan | null
-  assignments: Assignment[]
+  assignments: CalendarAssignment[]
   announcements: Announcement[]
-  onAssignmentClick?: (assignment: Assignment) => void
+  onAssignmentClick?: (assignment: CalendarAssignment) => void
   onAnnouncementClick?: () => void
 }
 

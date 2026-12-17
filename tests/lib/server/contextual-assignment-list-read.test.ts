@@ -432,3 +432,66 @@ describe('current assignment list statements using the installed SDK offline', (
     expect(f.fetcher).not.toHaveBeenCalled()
   })
 })
+
+describe('assignment calendar projection', () => {
+  const item = { id: id(1), classroom_id: classroomId, position: 1, title: 'Essay', due_at: stamp,
+    updated_at: stamp, is_draft: false, released_at: null }
+  const calendar = (f: ReturnType<typeof fixture>, member = true) => readContextualAssignmentList({
+    supabase: f.supabase, actorId, classroomId, permission: member ? 'member' : 'owner', now, calendarOnly: true,
+  })
+
+  it.each([true, false])('authorizes malformed modes without fetching assignments (member=%s)', async member => {
+    const read = (f: ReturnType<typeof fixture>) => readContextualAssignmentList({
+      supabase: f.supabase, actorId, classroomId, permission: member ? 'member' : 'owner', authorizeOnly: true,
+    })
+    const f = fixture({ member })
+    expect(await read(f)).toEqual({ assignments: [] })
+    expect(f.urls).toHaveLength(1)
+    expect(f.urls[0].searchParams.get('select')).not.toContain('assignments:')
+    expect(f.urls[0].searchParams.get(member ? 'membership.student_id' : 'teacher_id')).toBe('eq.' + actorId)
+    for (const [probe, statusCode] of [[[{ id: classroomId }], 403], [[], 404]] as const) {
+      const denied = fixture({ member, intercept: (_row, _url, i) => i === 0 ? [] : probe })
+      await expect(read(denied)).rejects.toMatchObject({ statusCode })
+      expect(denied.urls).toHaveLength(2)
+      expect(denied.urls[0].searchParams.get('select')).not.toContain('assignments:')
+      expect(denied.urls[1].searchParams.get('select')).toBe('id')
+    }
+  })
+
+  it.each([true, false])('keeps the bound read and sorting without fetching student work (member=%s)', async member => {
+    const second = { ...item, id: id(2), title: 'First due', due_at: '2026-09-26T12:00:00Z', is_draft: !member, position: 2 }
+    const f = fixture({ member, assignments: [item, second] })
+    const firstRow = { id: item.id, title: item.title, due_at: stamp, is_draft: false }
+    const secondRow = { id: second.id, title: second.title, due_at: second.due_at, is_draft: !member }
+    expect((await calendar(f, member)).assignments).toEqual(member ? [secondRow, firstRow] : [firstRow, secondRow])
+    expect(f.urls).toHaveLength(member ? 4 : 3)
+    expect(f.urls[0].searchParams.get('select')?.includes('assignments:')).toBe(!member)
+    for (const url of f.urls) {
+      expect(url.pathname).toBe('/rest/v1/classrooms')
+      expect(url.searchParams.get('select')).not.toMatch(/instructions|description|docs:|requirements:|enrollments:/)
+      if (member) expect(url.searchParams.get('membership.student_id')).toBe('eq.' + actorId)
+      else expect(url.searchParams.get('teacher_id')).toBe('eq.' + actorId)
+    }
+    expect(f.urls[member ? 2 : 1].searchParams.get('assignments.id')).toBe('gt.' + second.id)
+    if (member) expect(f.urls[1].searchParams.get('assignments.is_draft')).toBe('eq.false')
+  })
+  it.each([{ is_draft: true }, { released_at: '2027-01-01T00:00:00Z' }, { classroom_id: otherId }, { content: 'extra' }])(
+    'rejects inaccessible or unexpected rows %j', async overrides => {
+      await expect(calendar(fixture({ member: true, assignments: [{ ...item, ...overrides }] }))).rejects.toMatchObject({ statusCode: 503 })
+    })
+  it.each([true, false])('discards calendar rows on final revocation without probing (member=%s)', async member => {
+    const finalIndex = member ? 3 : 2
+    const f = fixture({ member, assignments: [item], intercept: (row, _url, i) => i === finalIndex ? [] : row })
+    await expect(calendar(f, member)).rejects.toMatchObject({ statusCode: 403 })
+    expect(f.urls).toHaveLength(finalIndex + 1)
+  })
+  it('rejects hidden Classwork before requesting assignment content', async () => {
+    const f = fixture({ member: true, feature: { classwork: false }, assignments: [item] })
+    await expect(calendar(f)).rejects.toMatchObject({ statusCode: 403 })
+    expect(f.urls).toHaveLength(1)
+    expect(f.urls[0].searchParams.get('select')).not.toContain('assignments:')
+  })
+  it('rejects a narrow row on a full read', async () => {
+    await expect(fixture({ member: true, assignments: [item] }).read()).rejects.toMatchObject({ statusCode: 503 })
+  })
+})
