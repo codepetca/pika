@@ -225,14 +225,14 @@ function consistentVariable(a: CodeLine[], b: CodeLine[]): boolean {
   return occurrences >= 2
 }
 
-const unreadableCode = /[?…\\]|\.\.\.|[\[\(]\s*(?:unclear|illegible|unknown)\s*[\]\)]/i
+const unreadablePython = /[?…\\]|\.\.\.|[\[\(]\s*(?:unclear|illegible|unknown|unreadable)\s*[\]\)]/i
 
 // A two-pass best guess is only useful when both passes contain substantive
 // code. Never repair either transcript. A missing Python header colon can be
 // ignored for comparison only; keep block depth and every expression token.
 function agreeingAlgorithm(language: Language, first: string, second: string, a: CodeLine[], b: CodeLine[]) {
   if (a.length < 2 || a.length !== b.length || [first, second].some(text =>
-    unreadableCode.test(text) ||
+    /[?…\\]|\.\.\.|[\[\(](?:unclear|illegible|unknown)[\]\)]/i.test(text) ||
     (language === 'python' ? /#/ : /\/[/*]/).test(text))) return false
   const compare = (lines: CodeLine[]) => lines.map(({ depth, tokens }) => ({
     depth,
@@ -251,7 +251,7 @@ function agreeingAlgorithm(language: Language, first: string, second: string, a:
 // require matching marks, and always bring this path back to the teacher.
 function pythonLoopReview(first: string, second: string, digits: boolean) {
   function outline(text: string) {
-    if (unreadableCode.test(text) || /[^\x20-\x7e\r\n]|[#;]|\r(?!\n)/.test(text)) return null
+    if (unreadablePython.test(text) || /[^\x20-\x7e\r\n]|[#;]|\r(?!\n)/.test(text)) return null
     const lines = writingSignature('python', text.replace(/^ +/gm, ''))
     if (!Array.isArray(lines) || lines.length < 3) return null
     return lines.map(({ tokens }) => {
@@ -395,7 +395,7 @@ export async function suggestPaperWriting(input: {
   if (first.status === 'blank' && second.status === 'blank') return held('Confirm whether the answer is blank.', draft)
   const uncertain = first.status !== 'clear' || second.status !== 'clear'
   if ((uncertain && !canCheckDraft) ||
-      (pythonCoding && uncertain && [first, second].some(reading => unreadableCode.test(reading.text))) ||
+      (pythonCoding && uncertain && [first, second].some(reading => unreadablePython.test(reading.text))) ||
       [first, second].some(reading => !reading.text.trim() || !isUsableDraft(reading.text) || reading.text.includes('\t'))) {
     return held('Some writing is unclear. Compare the draft with the scan.', draft)
   }

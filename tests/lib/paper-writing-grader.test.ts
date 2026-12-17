@@ -564,7 +564,7 @@ describe('paper writing grader', () => {
     expect(await suggestPaperWriting(input)).toMatchObject({score:null,reason:expect.stringContaining('marks differ')})
     expect(request).toHaveBeenCalledTimes(4)
   })
-  it.each(['[unclear]', '(illegible)', '[unknown]', '[ unclear ]', '...', '?'])(
+  it.each(['[unclear]', '(illegible)', '[unknown]', '[ unclear ]', '[unreadable]', '( Unreadable )', '...', '?'])(
     'blocks unreadable %s in otherwise matching Python loops', async marker => {
       const text = loop.replace('+= 1', '+= ' + marker).replace('return n','return')
       request.mockResolvedValueOnce(read(text,'uncertain')).mockResolvedValueOnce(read(text.replace('return','  return'),'uncertain'))
@@ -578,6 +578,14 @@ describe('paper writing grader', () => {
       expect(JSON.parse(opts.body).input[0].content.includes('any missing return value')).toBe(responseMonospace)
     }
     expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('preserves Java v5 comparison of spaced array indices', async () => {
+    const code = 'int n = array[ unknown ];\nreturn n;'
+    request.mockResolvedValueOnce(read(code,'uncertain')).mockResolvedValueOnce(read(code,'uncertain'))
+      .mockResolvedValueOnce(grade(3)).mockResolvedValueOnce(grade(3))
+    expect(await suggestPaperWriting({ ...input, language:'java', question:javaQuestion }))
+      .toMatchObject({score:3,reason:expect.stringContaining('scan')})
   })
 
 })
