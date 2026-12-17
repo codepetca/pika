@@ -131,6 +131,19 @@ describe('connected handwriting at the cut', () => {
     }
   })
 
+  it.each([-0.006, 0.006])('rejects an outside stroke carried by a sloping rule at skew %s', async skew => {
+    for (const side of ['left', 'right']) {
+      const page = fixture({ ...cases[1], skew })
+      const { first, left, right, width, data } = page
+      const x = side === 'left' ? left - 4 : right
+      for (let i = -7; i <= 7; i++) {
+        const start = (first + 52 + i) * width + x
+        data.fill(23, start, start + 4)
+      }
+      await expect(rawCrop(page)).rejects.toMatchObject({ statusCode: 422 })
+    }
+  })
+
   it('keeps a copied rule inside the cut without exporting its light tip', async () => {
     const page = fixture(cases[1])
     const { first, left, right, width, data } = page

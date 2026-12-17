@@ -62,6 +62,21 @@ export function captureWritingOverflow(
       support.set(i, hits)
       return hits
     }
+    // A registered line can slope up to four points between opposite
+    // anchors. Veto export near even a faint or partly obscured line.
+    // Do not use a fixed background sample: it can land on the rule.
+    function nearRule(low: number, high: number) {
+      const margin = Math.ceil(5 * sy)
+      let hits = 0
+      for (let j = 1; j <= 100; j++) {
+        const d = -Math.round(j * span / 101)
+        for (let i = low - margin; i <= high + margin; i++) {
+          if (tone(i, d) < 242) { hits++; break }
+        }
+        if (hits >= 40) return true
+      }
+      return false
+    }
     for (let start = 0; start < length; start++) {
       const seed = start * depth + inset - 1
       if (seen[seed] || tone(start, -1) >= 210) continue
@@ -101,7 +116,7 @@ export function captureWritingOverflow(
         verifiedTip = true
         continue
       }
-      if (extent < 0) return false
+      if (extent < 0 || (vertical && nearRule(low, high))) return false
       for (let next = 0; next < count; next++) {
         const i = Math.floor(queue[next] / depth), d = queue[next] % depth - inset
         if (d >= 0) out[dest + i * destAlong + d * destOut] = tone(i, d)
