@@ -164,7 +164,10 @@ components from the edge into a white canvas, requiring evidence at least
 1.5 points inside and clearance from corners and the outer limit. Allow
 8 points on either side, 5 below, or 18 below when no next answer fits
 on the page. Only connected pixels can leave the rectangle. Hold ambiguous
-crossings. A separate mark beyond the cut is not part of the recovered stroke.
+crossings and detached dark marks in the original guard, even alongside
+a valid crossing. Printed rules cannot anchor overflow. A thin rule with
+strong full-width support can keep its original crop with at most a light
+one-pixel bleed, which is never exported.
 These are physical bounds, not handwriting recognition or anonymization.
 The same confidence and disagreement rules apply. Overflow alone does not
 require confirmation. Successful original crops keep the same bytes and draft

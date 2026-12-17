@@ -201,7 +201,7 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
         columns.filter(x => anchor(x, bottom - 7)).length < 3) throw manual()
     const recovered = captureWritingOverflow(pixels, { left, right, top: first, bottom: end }, space.y <= 128)
     if (!recovered) throw manual()
-    return recovered
+    return recovered === true ? first : recovered
   }
   let cropTop = first
   for (let y = first; y <= Math.round((bottom + 4) * sy); y++) {

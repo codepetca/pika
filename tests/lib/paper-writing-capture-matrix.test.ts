@@ -98,7 +98,7 @@ describe('connected handwriting at the cut', () => {
     // Unrelated ink inside the search band, near but detached from the strokes.
     data[(row + 4) * width + left - 6] = 11
     data[(row + 4) * width + right + 6] = 12
-    data[(end + 5) * width + left + 216] = 13
+    data[(end + Math.ceil(4 * scale) + 1) * width + left + 216] = 13
     return { ...page, row }
   }
 
@@ -117,6 +117,46 @@ describe('connected handwriting at the cut', () => {
     expected.fill(52, edge + right - left, edge + right - left + 7)
     for (let i = 0; i <= 5; i++) expected[(end - first + i) * info.width + side + 200 + i] = 53
     expect(data.equals(expected)).toBe(true)
+  })
+
+  it.each([166, 85])('never exports margin writing attached to a guide of tone %i', async tone => {
+    for (const side of ['left', 'right']) {
+      const page = crossing()
+      const { first, left, right, width, data } = page
+      const line = first + 52
+      data.fill(tone, line * width + left, line * width + right)
+      const x = side === 'left' ? left - 4 : right
+      for (let i = -7; i <= 7; i++) data.fill(23, (line + i) * width + x, (line + i) * width + x + 4)
+      await expect(rawCrop(page)).rejects.toMatchObject({ statusCode: 422 })
+    }
+  })
+
+  it('keeps a copied rule inside the cut without exporting its light tip', async () => {
+    const page = fixture(cases[1])
+    const { first, left, right, width, data } = page
+    const line = first + 52
+    data.fill(92, line * width + left, line * width + right)
+    data[line * width + right] = 155
+    const image = await rawCrop(page)
+    expect(image.info.width).toBe(right - left)
+    expect(image.data.includes(155)).toBe(false)
+    expect(image.data.includes(92)).toBe(true)
+  })
+
+  it.each([false, true])('holds a split equals sign even with another crossing: %s', async other => {
+    const page = other ? crossing() : fixture(cases[1])
+    for (const y of [-5, -4, 3, 4]) {
+      const start = (page.end + y) * page.width + 220
+      page.data.fill(45, start, start + 30)
+    }
+    await expect(rawCrop(page)).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('holds writing ending on the cut without a crossing or a printed rule', async () => {
+    const page = fixture(cases[1])
+    const finish = (page.first + 33) * page.width + page.right
+    page.data.fill(51, finish - 10, finish)
+    await expect(rawCrop(page)).rejects.toMatchObject({ statusCode: 422 })
   })
 
   it('uses the deeper gutter only when no next question fits', async () => {
