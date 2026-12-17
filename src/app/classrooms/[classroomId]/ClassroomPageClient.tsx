@@ -1016,6 +1016,7 @@ function ClassroomPageContent({
   const [teacherTestPreview, setTeacherTestPreview] = useState<{
     testId: string
     title: string | null
+    gradebookCode?: string
   } | null>(null)
   const [testsTabClickToken, setTestsTabClickToken] = useState(0)
 
@@ -2528,6 +2529,7 @@ function ClassroomPageContent({
         <TeacherTestPreviewPage
           classroomId={classroom.id}
           testId={teacherTestPreview.testId}
+          gradebookCode={teacherTestPreview.gradebookCode}
           embedded
           listenForUpdates
           onClose={() => {

@@ -1021,6 +1021,8 @@ export interface SurveyQuestionResult {
 export type CalendarTest = Pick<TestAssessment, 'id' | 'title' | 'status' | 'test_date'>
 
 export interface TestAssessment {
+  /** Original tie-breaker when a teacher draft overlays the saved title. */
+  gradebook_title?: string
   /** Optional classroom calendar date; has no effect on learner access. */
   test_date?: string | null
   questions_locked_at?: string | null
@@ -1180,6 +1182,7 @@ export interface AssessmentWorkspaceSummaryPatch extends Partial<AssessmentEdito
 export type StudentTestStatus = 'not_started' | 'responded' | 'can_view_results'
 
 export interface StudentTestView extends TestAssessment {
+  gradebook_code?: string
   student_status: StudentTestStatus
   access_state?: 'open' | 'closed' | null
   effective_access?: 'open' | 'closed'

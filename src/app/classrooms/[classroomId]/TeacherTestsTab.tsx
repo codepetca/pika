@@ -63,6 +63,7 @@ import {
 import { invalidateGradebookForClassroom } from '@/lib/gradebook-cache'
 import { getTestExitCount } from '@/lib/tests'
 import { compareTestGradingStatusGroups, getTestGradingStatusGroup, type TestGradingStatusGroup, type TestGradingStatusSort } from '@/lib/test-grading-status-sort'
+import { testCodes, testLabel } from '@/lib/assignment-labels'
 import { getDisplayAssessmentTitle, isGeneratedAssessmentTitle } from '@/lib/assessment-titles'
 import { fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
 import { createTestResultsReader } from '@/lib/test-results-reader'
@@ -140,7 +141,7 @@ interface Props {
     studentId: string | null
     studentName: string | null
   }) => void
-  onRequestTestPreview?: (preview: { testId: string; title: string }) => void
+  onRequestTestPreview?: (preview: { testId: string; title: string; gradebookCode?: string }) => void
   onRequestDelete?: () => void
 }
 
@@ -662,6 +663,10 @@ export function TeacherTestsTab({
     })
   )
 
+  const codes = useMemo(
+    () => testCodes(hasTestsSnapshot ? visibleTests : summaryTests ?? []),
+    [hasTestsSnapshot, visibleTests, summaryTests],
+  )
   const displayedTests = useMemo(
     () => reverseTestOrder ? visibleTests : [...visibleTests].reverse(),
     [reverseTestOrder, visibleTests]
@@ -1579,7 +1584,7 @@ export function TeacherTestsTab({
 
   function handleOpenSavedTestPreview(preview: { testId: string; title: string }) {
     if (onRequestTestPreview) {
-      onRequestTestPreview(preview)
+      onRequestTestPreview({ ...preview, gradebookCode: codes.get(preview.testId) })
       return
     }
 
@@ -1696,7 +1701,7 @@ export function TeacherTestsTab({
       const isCurrentRequest = () => unpublishMountedRef.current && reorderRequestIdRef.current === requestId
         && currentClassroomIdRef.current === requestedClassroomId && currentTestExperienceModeRef.current === requestedMode
       reorderPendingRef.current = true
-      setTests(reordered)
+      setTests(reordered.map((test, index) => ({ ...test, position: reordered.length - 1 - index })))
       setIsReorderingTests(true)
       try {
         const response = await fetch(`${apiBasePath}/${requestedMode === 'shared' ? 'reorder/atomic' : 'reorder'}`, {
@@ -2939,19 +2944,22 @@ export function TeacherTestsTab({
     </div>
   ) : null
 
+  const selectedLabel = selectedTestWorkspace
+    ? testLabel(getDisplayAssessmentTitle(selectedTestWorkspace.title, 'Untitled Test'), codes.get(selectedTestWorkspace.id))
+    : ''
   const selectedTestContext = selectedTestWorkspace ? (
     <div className="flex w-full min-w-0 items-center gap-2">
       <Button
         type="button"
         variant="ghost"
         size="sm"
-        aria-label={`Edit ${getDisplayAssessmentTitle(selectedTestWorkspace.title, 'Untitled Test')}`}
-        title={getDisplayAssessmentTitle(selectedTestWorkspace.title, 'Untitled Test')}
+        aria-label={`Edit ${selectedLabel}`}
+        title={selectedLabel}
         disabled={isReadOnly}
         onClick={() => openSelectedTestEditor()}
         className="group/title h-11 min-h-11 min-w-11 flex-1 justify-start px-2 text-left text-lg font-medium text-text-default sm:text-xl"
       >
-        <span className="min-w-0 truncate">{getDisplayAssessmentTitle(selectedTestWorkspace.title, 'Untitled Test')}</span>
+        <span className="min-w-0 truncate">{selectedLabel}</span>
         {!isReadOnly && (
           <Pencil className="ml-auto h-4 w-4 shrink-0 text-text-muted opacity-0 transition-opacity duration-fast ease-standard group-hover/title:opacity-100 group-focus-visible/title:opacity-100 motion-reduce:transition-none" aria-hidden="true" />
         )}
@@ -3144,6 +3152,7 @@ export function TeacherTestsTab({
             <TeacherTestCard
               key={test.id}
               test={test}
+              gradebookCode={codes.get(test.id)}
               isReadOnly={isReadOnly}
               isDragDisabled={isReorderingTests}
               editMode={testEditMode}
@@ -3169,7 +3178,7 @@ export function TeacherTestsTab({
         <SortableContext items={(displayedSummaryTests ?? []).map(test => test.id)} strategy={verticalListSortingStrategy}>
           <TeacherWorkItemList>
             {(displayedSummaryTests ?? []).map(test => (
-              <TeacherTestCard key={test.id} test={test} statsPending statsUnavailable={!!testsLoadError} isReadOnly editMode={false}
+              <TeacherTestCard key={test.id} test={test} gradebookCode={codes.get(test.id)} statsPending statsUnavailable={!!testsLoadError} isReadOnly editMode={false}
                 onSelect={() => {}} onRequestPreview={() => handleOpenSavedTestPreview({ testId: test.id, title: test.title })}
                 onRequestDelete={() => {}} />
             ))}
@@ -3412,7 +3421,7 @@ export function TeacherTestsTab({
                 setShowEditModal(true)
               }}
             >
-              {test.title}
+              {testLabel(test.title, codes.get(test.id))}
             </Button>
           ))}
         </div>

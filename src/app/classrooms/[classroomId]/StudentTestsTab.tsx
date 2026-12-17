@@ -18,6 +18,7 @@ import { fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
 import { StudentTestForm } from '@/components/StudentTestForm'
 import { StudentTestResults } from '@/components/StudentTestResults'
 import { Button, Card, ConfirmDialog, PageContent, PageHeading, PageLayout, PageStack, PageState } from '@/ui'
+import { testLabel } from '@/lib/assignment-labels'
 import { StudentTestListItem } from '@/components/StudentTestListItem'
 import { getStudentTestPresentation } from '@/lib/student-test-presentation'
 import { readTestFromPayload, readTestsFromPayload } from '@/lib/test-api-contract'
@@ -346,6 +347,9 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
     () => hasCurrentTestsSnapshot ? listVisibleStudentTests(tests, today) : [],
     [hasCurrentTestsSnapshot, tests, today],
   )
+  const selectedLabel = selectedTest && hasCurrentTestsSnapshot
+    ? testLabel(selectedTest.test.title, tests.find(test => test.id === selectedTest.test.id)?.gradebook_code)
+    : ''
   const scheduledSelection = hasCurrentTestsSnapshot
     ? tests.find(test => test.id === scheduledSelectionId && isTestScheduledForFuture(test, today))
     : undefined
@@ -1237,7 +1241,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
           classroomId: classroom.id,
           active: focusEnabled,
           testId: focusEnabled ? selectedTestIdRef.current : null,
-          testTitle: focusEnabled ? selectedTest?.test.title || null : null,
+          testTitle: focusEnabled ? selectedLabel || null : null,
           exitsCount: focusEnabled ? exitsCount : 0,
           awayTotalSeconds: focusEnabled ? awayTotalSeconds : 0,
         },
@@ -1258,7 +1262,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
         })
       )
     }
-  }, [classroom.id, focusEnabled, focusSummary, selectedTest?.test.title])
+  }, [classroom.id, focusEnabled, focusSummary, selectedLabel])
 
   useEffect(() => {
     const handleRouteExitAttemptEvent = (event: Event) => {
@@ -1502,7 +1506,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
   const windowUnmaximizeAttempts = focusSummary?.window_unmaximize_attempts ?? 0
   const showNotMaximizedWarning =
     EXAM_LOCK_OVERLAY_ENABLED && showCurrentTestInfoPanel && !isWindowCompliantStable
-    const selectedTestTitle = hasSelectedTest ? selectedTest.test.title : ''
+    const selectedTestTitle = hasSelectedTest ? selectedLabel : ''
     const selectedTestPanelTitle = isViewingResults
       ? `${selectedTestTitle} Results`
       : selectedTestTitle
@@ -1738,7 +1742,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
             ) : scheduledSelection ? (
                 <PageState
                   kind="empty"
-                  title={scheduledSelection.title}
+                  title={testLabel(scheduledSelection.title, scheduledSelection.gradebook_code)}
                   description={`This test is scheduled for ${scheduledSelection.test_date}. Your teacher will open access.`}
                   action={<Button type="button" onClick={() => setScheduledSelectionId(null)}>Back to tests</Button>}
                 />

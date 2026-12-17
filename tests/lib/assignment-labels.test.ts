@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignmentCodes, assignmentLabel, stripAssignmentPrefix } from '@/lib/assignment-labels'
+import { assignmentCodes, assignmentLabel, stripAssignmentPrefix, testCodes, testLabel } from '@/lib/assignment-labels'
 
 describe('Gradebook assignment labels', () => {
   const rows = [
@@ -13,6 +13,14 @@ describe('Gradebook assignment labels', () => {
     expect(assignmentCodes(rows).get('c')).toBe('A3')
     expect(assignmentCodes([{ ...rows[0], position: 0 }, ...rows.slice(1)]).get('c')).toBe('A1')
     expect(rows[0].id).toBe('c')
+  })
+
+  it('numbers tests independently using canonical titles for draft ties', () => {
+    const overlay = { ...rows[2], title: 'ZZZ', gradebook_title: 'Apple' }
+    expect([...testCodes([rows[0], rows[1], overlay])]).toEqual([['a', 'T1'], ['b', 'T2'], ['c', 'T3']])
+    expect(testLabel('T4: T2: Geometry', 'T1')).toBe('T1: Geometry')
+    expect(testLabel('T4 slip', 'T1')).toBe('T1: T4 slip')
+    expect(testLabel('A1: Practice', 'T1')).toBe('T1: A1: Practice')
   })
 
   it('replaces manual codes without eating meaningful title text', () => {

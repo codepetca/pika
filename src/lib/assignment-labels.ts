@@ -8,10 +8,26 @@ export function assessmentCode(prefix: 'A' | 'T' | 'G', index: number): string {
   return `${prefix}${index + 1}`
 }
 
-/** Rank only assignments, before reversing, mixing in materials or filtering by release. */
-export function assignmentCodes(assignments: readonly OrderedAssessment[]): Map<string, string> {
-  return new Map([...assignments].sort(comparePositionThenTitle)
-    .map((assignment, index) => [assignment.id, assessmentCode('A', index)]))
+// Rank each type before reversing, mixing in materials or filtering by release.
+function codesFor(prefix: 'A' | 'T', rows: readonly OrderedAssessment[]): Map<string, string> {
+  return new Map([...rows].sort(comparePositionThenTitle)
+    .map((row, index) => [row.id, assessmentCode(prefix, index)]))
+}
+
+export function assignmentCodes(assignments: readonly OrderedAssessment[]) {
+  return codesFor('A', assignments)
+}
+
+export function testCodes(tests: readonly (OrderedAssessment & { gradebook_title?: string })[]) {
+  return codesFor('T', tests.map(test => test.gradebook_title === undefined
+    ? test
+    : { ...test, title: test.gradebook_title }))
+}
+
+export function testLabel(title: string, code?: string): string {
+  if (!code) return title
+  const name = title.replace(/^\s*(?:T[0-9]+:\s*)+(?=\S)/i, '')
+  return `${code}: ${name}`
 }
 
 // Only the old "A12: Title" convention. Keep titles such as "A4 paper" intact.

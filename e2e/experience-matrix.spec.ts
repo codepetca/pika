@@ -3105,11 +3105,11 @@ test('shows teacher test list status from effective student access', async ({ pa
   })
 
   await page.goto('/e2e-fixtures/teacher-test-grading?view=list', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByText('Reopened for one student')).toBeVisible()
-  await expect(page.getByText('Closed for everyone')).toBeVisible()
+  await expect(page.getByText('T2: Reopened for one student', { exact: true })).toBeVisible()
+  await expect(page.getByText('T1: Closed for everyone', { exact: true })).toBeVisible()
   await expect(page.getByText('Open', { exact: true })).toBeVisible()
   await expect(page.getByText('Closed', { exact: true })).toBeVisible()
-  await expect(page.getByText('Scheduled draft')).toBeVisible()
+  await expect(page.getByText('T3: Scheduled draft', { exact: true })).toBeVisible()
   await expect(page.getByText('Nov 10, 2099')).toBeVisible()
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
   await page.screenshot({
@@ -3144,6 +3144,7 @@ test('shows published closed Tests to students without opening them', async ({ p
             id: '30000000-0000-4000-8000-000000000023',
             classroom_id: '30000000-0000-4000-8000-000000000021',
             title: 'Functions and Graphs Test',
+            gradebook_code: 'T2',
             assessment_type: 'test',
             status: 'closed',
             show_results: false,
@@ -3157,6 +3158,7 @@ test('shows published closed Tests to students without opening them', async ({ p
             id: '30000000-0000-4000-8000-000000000025',
             classroom_id: '30000000-0000-4000-8000-000000000021',
             title: 'Individually Closed Test',
+            gradebook_code: 'T1',
             assessment_type: 'test',
             status: 'active',
             show_results: false,
@@ -3169,6 +3171,7 @@ test('shows published closed Tests to students without opening them', async ({ p
           {
             id: '30000000-0000-4000-8000-000000000026',
             title: 'Submitted Closed Test',
+            gradebook_code: 'T3',
             status: 'closed',
             student_status: 'responded',
             effective_access: 'closed',
@@ -3176,6 +3179,7 @@ test('shows published closed Tests to students without opening them', async ({ p
           {
             id: '30000000-0000-4000-8000-000000000027',
             title: 'Submitted Open Test',
+            gradebook_code: 'T4',
             status: 'active',
             student_status: 'responded',
             effective_access: 'open',
@@ -3183,6 +3187,7 @@ test('shows published closed Tests to students without opening them', async ({ p
           {
             id: '30000000-0000-4000-8000-000000000028',
             title: 'Returned Test',
+            gradebook_code: 'T5',
             status: 'closed',
             student_status: 'can_view_results',
             effective_access: 'closed',
@@ -3191,6 +3196,7 @@ test('shows published closed Tests to students without opening them', async ({ p
             id: '30000000-0000-4000-8000-000000000024',
             classroom_id: '30000000-0000-4000-8000-000000000021',
             title: 'Practice Test',
+            gradebook_code: 'T6',
             assessment_type: 'test',
             status: 'active',
             show_results: false,
@@ -3224,7 +3230,7 @@ test('shows published closed Tests to students without opening them', async ({ p
 
   await page.goto('/e2e-fixtures/student-test-list', { waitUntil: 'domcontentloaded' })
 
-  const closedTest = page.getByRole('button', { name: /Functions and Graphs Test/ })
+  const closedTest = page.getByRole('button', { name: /T2: Functions and Graphs Test/ })
   await expect(closedTest).toBeVisible()
   await expect(closedTest).toBeDisabled()
   await expect(closedTest).toContainText('This test is closed')
@@ -3234,7 +3240,7 @@ test('shows published closed Tests to students without opening them', async ({ p
   await expect(individuallyClosedTest).toContainText('This test is closed')
   await expect(page.getByRole('button', { name: /Practice Test/ })).toBeEnabled()
   await expect(page.getByText(/Unpublished|Published/, { exact: false })).toHaveCount(0)
-  const submittedClosed = page.getByRole('button', { name: /Submitted Closed Test/ })
+  const submittedClosed = page.getByRole('button', { name: /T3: Submitted Closed Test/ })
   await expect(submittedClosed).toBeEnabled()
   await expect(submittedClosed).toContainText('Submitted')
   await expect(submittedClosed).toContainText('Access closed')
@@ -4540,7 +4546,7 @@ test('shows teacher Tests before statistics finish', async ({ page }, testInfo) 
   })
   const startedAt = Date.now()
   await page.goto('/e2e-fixtures/teacher-test-grading?view=list', { waitUntil: 'domcontentloaded' })
-  const pending = page.getByRole('button', { name: 'Synthetic Unit Test', exact: true })
+  const pending = page.getByRole('button', { name: 'T1: Synthetic Unit Test', exact: true })
   await expect(pending).toBeVisible()
   await expect(pending).toBeDisabled()
   await expect(page.getByLabel('Submitted count loading')).toBeVisible()
@@ -4580,7 +4586,7 @@ test('keeps teacher Tests visible when statistics fail', async ({ page }, testIn
   await expect(page.getByRole('button', { name: 'Retry' })).toBeEnabled()
   await page.screenshot({ path: testInfo.outputPath('progressive-tests-failed.png'), animations: 'disabled' })
   await page.getByRole('button', { name: 'Retry' }).click()
-  await expect(page.getByRole('button', { name: 'Synthetic Unit Test', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'T1: Synthetic Unit Test', exact: true })).toBeVisible()
   await expect(page.getByLabel('Submitted count loading')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('progressive-tests-retry.png'), animations: 'disabled' })
   releaseRetry()

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { testLabel } from '@/lib/assignment-labels'
 import { Maximize } from 'lucide-react'
 import { Button, DialogCloseButton, ModalLayer, PageState } from '@/ui'
 import {
@@ -17,6 +18,7 @@ import type { TestAssessmentQuestion, TestDocument } from '@/types'
 interface Props {
   classroomId: string
   testId: string
+  gradebookCode?: string
   embedded?: boolean
   listenForUpdates?: boolean
   onClose?: () => void
@@ -71,6 +73,7 @@ function extractAllowedDocLinks(questions: TestAssessmentQuestion[]): ExamDocume
 export function TeacherTestPreviewPage({
   classroomId,
   testId,
+  gradebookCode,
   embedded = false,
   listenForUpdates = false,
   onClose,
@@ -356,7 +359,7 @@ export function TeacherTestPreviewPage({
   }
 
   const isLoadingCurrentPreview = !draftPreview && (loading || loadedTestId !== testId)
-  const previewTitle = draftPreview?.title ?? title
+  const previewTitle = testLabel(draftPreview?.title ?? title, gradebookCode)
   const previewQuestions = draftPreview?.questions ?? questions
 
   const isPreviewMaximized = isFullscreen || allowWindowMaximizedFallback

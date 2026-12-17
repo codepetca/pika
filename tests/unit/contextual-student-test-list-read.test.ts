@@ -61,6 +61,8 @@ function fixture(options: { rpcReply?: (call: number, batch: Row[]) => unknown; 
         }
         const row: Row = { ...classroom }
         if (call.select.includes('membership:')) { row.feature_visibility = {}; row.membership = [{ classroom_id: classroomId, student_id: actorId }] }
+        if (call.select.includes('drafts:')) row.drafts = page('drafts', tests.filter(t => t.status === 'draft'))
+          .map(({ id, classroom_id, position, title }) => ({ id, classroom_id, position, title }))
         if (call.select.includes('tests:')) {
           const ids = call.ops.find(o => o[0] === 'in' && o[1] === 'tests.id')?.[2]
           const batch = Array.isArray(ids) ? tests.filter(t => ids.includes(t.id)) : page('tests', tests.filter(t => t.status === 'active' || t.status === 'closed'))
@@ -97,10 +99,27 @@ function fixture(options: { rpcReply?: (call: number, batch: Row[]) => unknown; 
 }
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 describe('bounded contextual member Test list', () => {
+  it('reserves draft numbers without returning hidden keys or changing active-first order', async () => {
+    const f = fixture({ tests: [test(30), { ...test(20), status: 'draft', title: 'Private' }, { ...test(10), status: 'closed' }] })
+    const result = await f.read()
+    expect(result.tests.map(t => t.gradebook_code)).toEqual(['T3', 'T1'])
+    expect(JSON.stringify(result)).not.toContain('Private')
+    expect(f.calls.at(-1)?.ops).toContainEqual(['eq', 'drafts.status', 'draft'])
+  })
+
+  it.each([
+    { id: uuid(10), classroom_id: classroomId, position: 0, title: 'Already visible' },
+    { id: uuid(11), classroom_id: uuid(999), position: 0, title: 'Foreign' },
+    { id: uuid(11), classroom_id: classroomId, position: 0, title: 'Extra fields', documents: [] },
+  ])('rejects unsafe draft ordering keys %#', async draft => {
+    const f = fixture({ intercept: (row, call) => call.select.includes('drafts:') ? { ...row, drafts: [draft] } : row })
+    await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+  })
+
   it('preserves exact learner DTO and binds every payload, child and final statement', async () => {
     const f = fixture({ responses: [{ ...response(), selected_option: 0 }] })
     const result = await f.read()
-    expect(result.tests[0]).toEqual({ ...test(), assessment_type: 'test', student_status: 'responded', access_state: null, effective_access: 'open' })
+    expect(result.tests[0]).toEqual({ ...test(), gradebook_code: 'T1', assessment_type: 'test', student_status: 'responded', access_state: null, effective_access: 'open' })
     for (const call of f.calls.slice(1)) {
       expect(call.select).toContain('membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey!inner(classroom_id,student_id)')
       expect(call.ops).toContainEqual(['eq', 'id', classroomId]); expect(call.ops).toContainEqual(['neq', 'teacher_id', actorId])
@@ -112,7 +131,12 @@ describe('bounded contextual member Test list', () => {
         expect(call.ops).toContainEqual(['or', `and(id.eq.${uuid(10)},status.eq.active,updated_at.eq.${time})`, { referencedTable: 'tests' }])
       }
       for (const kind of ['attempts', 'responses', 'availability']) if (call.select.includes(`${kind}:`)) expect(call.ops).toContainEqual(['eq', `tests.${kind}.student_id`, actorId])
-      expect(call.select).not.toMatch(/question|answer_key|feedback|grade_completion|drafts:|participant:|\*/)
+      expect(call.select).not.toMatch(/question|answer_key|feedback|grade_completion|assessment_drafts|participant:|\*/)
+      if (call.select.includes('drafts:')) {
+        expect(call.select.split('drafts:')[1]).toBe('tests!tests_classroom_id_fkey(id,classroom_id,position,title)')
+        expect(call.ops).toContainEqual(['eq', 'drafts.classroom_id', classroomId])
+        expect(call.ops).toContainEqual(['eq', 'drafts.status', 'draft'])
+      }
     }
     expect(f.calls.slice(2).every(c => c.ops.some(o => o[0] === 'filter' && o[1] === 'feature_visibility'))).toBe(true)
     expect(JSON.stringify(result)).not.toMatch(/student_id|response_text|is_submitted|returned_at/)

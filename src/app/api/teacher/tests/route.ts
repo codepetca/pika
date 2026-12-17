@@ -356,6 +356,7 @@ export const GET = withErrorHandler('GetTeacherTests', async (request) => {
 
     return {
       ...test,
+      ...(draft && { gradebook_title: test.title }),
       title: draft?.title ?? test.title,
       show_results: draft?.show_results ?? test.show_results,
       assessment_type: 'test' as const,

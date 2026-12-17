@@ -1,5 +1,6 @@
 'use client'
 
+import { testLabel } from '@/lib/assignment-labels'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { CheckCircle2, Eye, GripVertical, Trash2 } from 'lucide-react'
@@ -16,6 +17,7 @@ import type { TestAssessment, TestAssessmentWithStats } from '@/types'
 
 interface TeacherTestCardProps {
   test: TestAssessment | TestAssessmentWithStats
+  gradebookCode?: string
   statsPending?: boolean
   statsUnavailable?: boolean
   isReadOnly: boolean
@@ -29,6 +31,7 @@ interface TeacherTestCardProps {
 
 export function TeacherTestCard({
   test,
+  gradebookCode,
   statsPending = false,
   statsUnavailable = false,
   isReadOnly,
@@ -39,6 +42,7 @@ export function TeacherTestCard({
   onRequestPreview,
   onRequestDelete,
 }: TeacherTestCardProps) {
+  const label = testLabel(test.title, gradebookCode)
   const showEditActions = editMode && !isReadOnly
   const showDeleteButton = showEditActions && showDeleteAction
   const {
@@ -91,7 +95,7 @@ export function TeacherTestCard({
             ].join(' ')}
             {...attributes}
             {...listeners}
-            aria-label={`Drag to reorder ${test.title}`}
+            aria-label={`Drag to reorder ${label}`}
             disabled={isDragDisabled}
             onClick={(event) => event.stopPropagation()}
           >
@@ -104,10 +108,10 @@ export function TeacherTestCard({
           onClick={onSelect}
           disabled={statsPending}
           className={`min-w-0 text-left row-start-1 sm:row-auto sm:col-auto ${showEditActions ? 'col-start-2' : 'col-start-1'}`}
-          aria-label={`${editMode ? `Open ${test.title}` : test.title}${futureDate ? `, test date ${format(futureDate, 'MMMM d, yyyy')}` : ''}`}
+          aria-label={`${editMode ? `Open ${label}` : label}${futureDate ? `, test date ${format(futureDate, 'MMMM d, yyyy')}` : ''}`}
         >
           <h3 className={['truncate font-medium', isDraft ? 'text-text-muted' : 'text-text-default'].join(' ')}>
-            {test.title}
+            {label}
           </h3>
           {futureDate ? <span className="mt-1 block text-xs text-text-muted">{format(futureDate, 'MMM d, yyyy')}</span> : null}
         </button>
@@ -127,7 +131,7 @@ export function TeacherTestCard({
         <div className={`row-start-1 flex items-center justify-end gap-1 sm:row-auto sm:col-auto ${showEditActions ? 'col-start-3' : 'col-start-2'}`}>
           <IconButton
             icon={Eye}
-            label={`Preview ${test.title}`}
+            label={`Preview ${label}`}
             variant="ghost"
             onClick={(event) => {
               event.stopPropagation()
@@ -140,7 +144,7 @@ export function TeacherTestCard({
                 variant="ghost"
                 size="sm"
                 className="p-1.5 text-danger hover:bg-danger-bg"
-                aria-label={`Delete ${test.title}`}
+                aria-label={`Delete ${label}`}
                 disabled={isReadOnly}
                 onClick={(event) => {
                   event.stopPropagation()
