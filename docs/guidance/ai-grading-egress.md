@@ -99,7 +99,11 @@ For simple Python accumulation loops, a narrower comparison also permits
 different indentation or an agreed bare or missing final return. Require
 matching initialization, loop, optional condition, update of the same
 variable and final return tokens if present. Ignore only layout, optional
-header colons and quote style for verified digit membership. Each grader
+header colons and quote style for verified digit membership, with one
+spelling exception. A final return of just the accumulator can omit one
+letter in the keyword or transpose adjacent letters if the spelling is
+unused elsewhere as an identifier. Compare only, keep both original
+spellings and require confirmation even for identical misspellings. Each grader
 sees its own layout and any missing code stays missing. Require matching
 positive scores and teacher confirmation against the scan. A difference
 in return values or a missing line in only one reading still blocks this path.
@@ -116,11 +120,13 @@ reason keeps a provisional answer out of individual and bulk approval until
 the teacher confirms it. Different operators, unsupported uncertain reads or disputed
 marks still require manual grading. Both reads can share a transcription error.
 
-Python coding questions use paper-writing-v6 and check the matching v5
-student key on a miss. Other questions retain v5. Both paths fall back to
+Python coding questions use paper-writing-v7 and check matching v6 and v5
+student keys on a miss. For v6, only unclear or differing reads showing
+a loop that returns its accumulator qualify for an explicit retry. Preserve
+all other v6 results, including privacy holds. Other questions retain v5. Both paths fall back to
 the student and whole-roster v4 keys, then the compatible whole-roster v3
 key. Keep v4 and v5 blank holds and scored drafts. Only explicit reads can
-retry prior unclear or differing code and Python digit-task transcription
+retry v4/v5 unclear or differing code and Python digit-task transcription
 privacy holds. A saved result in the current version stops retries.
 For v3 compatibility, check the same whole-roster fingerprint before
 calling providers. This upgrade explicitly preserves compatible positive

@@ -13,7 +13,7 @@ import { readWritingCrops, writingRegions } from '@/lib/server/paper-writing-cro
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 import {
   PAPER_PROVISIONAL_REASON, PAPER_WRITING_GRADER_VERSION, PYTHON_LOOP_REASON,
-  PYTHON_WRITING_GRADER_VERSION, suggestPaperWriting,
+  PYTHON_WRITING_GRADER_VERSION, canRetryPythonLoop, suggestPaperWriting,
 } from '@/lib/server/paper-writing-grader'
 import { paperWritingExamples, writingLanguage } from '@/lib/server/paper-writing-materials'
 import type { PaperWritingRequest } from '@/lib/validations/paper-test-import'
@@ -210,12 +210,14 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     const cached = await read(key)
     // Retry only earlier holds affected by this reader change. A historical
     // positive (including a provisional) or blank stays intact.
-    const previous = cached ? null : await previousDraft()
+    const v6 = !cached && python ? await read(cacheKey('paper-writing-v6', identity)) : null
+    const previous = cached ? null : v6 ?? await previousDraft()
     let reusable = cached ?? previous
     if (!cached && reusable?.score === null && question.responseMonospace && language !== 'other' &&
+        (!v6 || canRetryPythonLoop(v6.responseText)) &&
         (reusable.reason === 'Some writing is unclear. Compare the draft with the scan.' ||
          reusable.reason === 'The two reads differ. Check the transcription.' ||
-         (language === 'python' && /\bdigits?\b/i.test(question.questionText) &&
+         (!v6 && language === 'python' && /\bdigits?\b/i.test(question.questionText) &&
           reusable.reason === 'Privacy filtering changes the transcription. Read the scan and enter a mark.'))) {
       // Opening a student keeps the old transcription available and enables
       // the existing explicit retry control. Never call providers on open.

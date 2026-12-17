@@ -379,6 +379,44 @@ describe('teacher cached paper writing review', () => {
     expect(suggestPaperWriting).toHaveBeenCalledTimes(retry ? 1 : 0)
   })
 
+  it.each([
+    ['Some writing is unclear. Compare the draft with the scan.', true],
+    ['The two reads differ. Check the transcription.', true, 'return total'],
+    ['The two reads differ. Check the transcription.', false, 'return total + 1'],
+    ['The two reads differ. Check the transcription.', false, 'retun other'],
+    ['Privacy filtering changes the transcription. Read the scan and enter a mark.',false],
+    [PYTHON_LOOP_REASON,false],
+    ['Confirm whether the answer is blank.', false],
+    ['The two marks differ. Check the rubric.', false],
+    [PAPER_PROVISIONAL_REASON, false],
+    [null,false],
+  ] as const)('treats v6 Python results as a one-time retry only for eligible holds (%s)', async (reason, retry, tail = 'retun total') => {
+    const source = { ...snapshot, questionText:'Write a Python function that counts digits' }
+    const prior = createHash('sha256').update(JSON.stringify([
+      'paper-writing-v6', 'test', null, 'python', actorId, 'existing', id, batchId, form, 1, studentId, 1, questionId,
+      batch.sha256, [{page:1,ordinals:[1],selected:1,missingAccepted:false}], { matchedStudent:context.roster[0] }, source,
+    ])).update('crop').digest('hex')
+    const score = reason === null || reason === PAPER_PROVISIONAL_REASON || reason === PYTHON_LOOP_REASON ? 3 : null
+    const responseText = 'total = 0\n  for n in nums:\n    total += n\n  ' + tail
+    savedDraft(prior, { ...mark, responseText, reason, score })
+    rpc.mockResolvedValueOnce({data:source})
+    const open = await (await post(cacheRequest)).json()
+    expect(open).toMatchObject({reason,score})
+    expect(Boolean(open.retryable)).toBe(retry)
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+    rpc.mockResolvedValueOnce({data:source})
+    if (retry) vi.mocked(suggestPaperWriting).mockResolvedValueOnce({ ...mark, reason, score:null })
+    expect(await (await post()).json()).toMatchObject({reason,score})
+    const saved = rpc.mock.calls.find(([,args]) => args.p_operation === 'finish')![1].p_input
+    expect(saved.fingerprint).not.toBe(prior)
+    savedDraft(saved.fingerprint, saved.suggestion)
+    rpc.mockResolvedValueOnce({data:source})
+    expect((await (await post(cacheRequest)).json()).retryable).toBeUndefined()
+    rpc.mockResolvedValueOnce({data:source})
+    expect(await (await post()).json()).toMatchObject({reason,score})
+    expect(suggestPaperWriting).toHaveBeenCalledTimes(retry ? 1 : 0)
+  })
+
   it('keeps a new Python loop mark provisional on save and reopen', async () => {
     const source = { ...snapshot, questionText:'Write a Python function for a running total' }
     savedDraft('unrelated',mark)

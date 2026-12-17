@@ -55051,3 +55051,8 @@ Assignment URL attachments save after an edit or when focus leaves the row. Subm
 ## 2026-12-12 — Paper Test scan intake
 
 Added teacher scan intake against issued print forms. Local pixel decoding groups shuffled pages by booklet. Exact roster matches clear automatically, and teachers resolve missing pages, duplicates and uncertain names. A six-page synthetic rehearsal exercised signed private upload, retry, review, download and cross-account denial. Paper imports created zero attempts and responses. A spare-booklet conflict, undo, same-file reimport, physical file removal through the local cleanup worker and classroom purge were rehearsed on disposable data. Physical scanner verification remains open.
+
+<!-- pika-session-log-archive-batch:6a8ec11e1fa7112bf14ecfbebd6ab341a2d34d648f15e784add1b6ff30432967 -->
+## 2026-12-12 — Paper scan simulation and compact QR intake
+
+Replayed the exact synthetic six-page scan through local teacher intake. Added compact QR recognition, bounded grayscale ICC decoding, and an offline suite for optical marks, handwritten Python and grading comparisons. In local browser verification the revised reader grouped both booklets and required two roster choices. Reimport reused the same private evidence. Synthetic OCR and reference grading suggestions stayed separate from the staged upload. The two faded erasures and transcription changes remain reasons to hold grade saves.
