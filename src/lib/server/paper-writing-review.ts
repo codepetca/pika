@@ -214,7 +214,7 @@ export async function reviewPaperWriting(access: Access, input: PaperWritingRequ
     const previous = cached ? null : v6 ?? await previousDraft()
     let reusable = cached ?? previous
     if (!cached && reusable?.score === null && question.responseMonospace && language !== 'other' &&
-        (!v6 || canRetryPythonLoop(v6.responseText)) &&
+        (!v6 || canRetryPythonLoop(question, v6.responseText)) &&
         (reusable.reason === 'Some writing is unclear. Compare the draft with the scan.' ||
          reusable.reason === 'The two reads differ. Check the transcription.' ||
          (!v6 && language === 'python' && /\bdigits?\b/i.test(question.questionText) &&

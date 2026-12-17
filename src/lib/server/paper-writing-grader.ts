@@ -291,15 +291,22 @@ function pythonLoopReview(first: string, second: string, digits: boolean) {
   if (!update || update[0] !== name || !['=', '+=', '-=', '*=', '/='].includes(update[1]) || update.length < 3) return null
   const last = a[i]
   if (i < a.length - 1 || (last && last[0] !== 'return')) return null
-  return {
-    incomplete: !last || last.length === 1,
-    spelling,
-    returnsAccumulator: last?.length === 2 && last[1] === name,
-  }
+  return { incomplete: !last || last.length === 1, spelling }
 }
 
-export function canRetryPythonLoop(text: string) {
-  return pythonLoopReview(text, text, false)?.returnsAccumulator === true
+function supportsCodeComparison(question: PaperWritingQuestion, language: Language) {
+  // The reader hint can include the test title. Require independent
+  // evidence in the issued coding question before grading a disputed read.
+  const evidence = [question.questionText, question.sampleSolution].join('\n')
+  return question.responseMonospace === true && language !== 'other' &&
+    writingLanguage(evidence) === language &&
+    !/\b(?:javascript|typescript|js|ts|ruby|php|kotlin|swift|rust|pseudocode)\b|\bC(?:\+\+|#)/i.test(evidence)
+}
+
+export function canRetryPythonLoop(question: PaperWritingQuestion, text: string) {
+  // Only the first reading is stored. Require visible evidence of a
+  // misspelling before offering another pair of reads on a v6 hold.
+  return supportsCodeComparison(question, 'python') && pythonLoopReview(text, text, false)?.spelling === true
 }
 
 // Only simple prose with at most one different word. Leave numbers,
@@ -391,12 +398,7 @@ export async function suggestPaperWriting(input: {
   const [first, second] = readings.map(result => result.status === 'fulfilled' ? result.value : null)
   const readerModel = first?.model ?? second?.model
   const source = readerModel ? { provenance: { readerModel, gradingModel: null } } : {}
-  // The reader hint can include the test title. Require independent
-  // evidence in the issued coding question before grading a disputed read.
-  const evidence = [input.question.questionText, input.question.sampleSolution].join('\n')
-  const canCheckDraft = question.responseMonospace === true && language !== 'other' &&
-    writingLanguage(evidence) === language &&
-    !/\b(?:javascript|typescript|js|ts|ruby|php|kotlin|swift|rust|pseudocode)\b|\bC(?:\+\+|#)/i.test(evidence)
+  const canCheckDraft = supportsCodeComparison(input.question, language)
   const changed = (text: string) => sanitizeAiText(text, sanitizationContext) !== text
   let gradingCopies: [string, string] | undefined
   if ([first, second].some(reading => reading && changed(reading.text))) {

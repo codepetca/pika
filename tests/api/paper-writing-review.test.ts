@@ -381,7 +381,10 @@ describe('teacher cached paper writing review', () => {
 
   it.each([
     ['Some writing is unclear. Compare the draft with the scan.', true],
-    ['The two reads differ. Check the transcription.', true, 'return total'],
+    ['The two reads differ. Check the transcription.', true, 'retun total'],
+    ['The two reads differ. Check the transcription.', false, 'return total'],
+    ['Some writing is unclear. Compare the draft with the scan.', false, 'retun total', 'Count digits'],
+    ['Some writing is unclear. Compare the draft with the scan.', false, 'retun total', 'Write Python or JavaScript'],
     ['The two reads differ. Check the transcription.', false, 'return total + 1'],
     ['The two reads differ. Check the transcription.', false, 'retun other'],
     ['Privacy filtering changes the transcription. Read the scan and enter a mark.',false],
@@ -390,8 +393,10 @@ describe('teacher cached paper writing review', () => {
     ['The two marks differ. Check the rubric.', false],
     [PAPER_PROVISIONAL_REASON, false],
     [null,false],
-  ] as const)('treats v6 Python results as a one-time retry only for eligible holds (%s)', async (reason, retry, tail = 'retun total') => {
-    const source = { ...snapshot, questionText:'Write a Python function that counts digits' }
+  ] as const)('treats v6 Python results as a one-time retry only for eligible holds (%s)', async (
+    reason, retry, tail = 'retun total', questionText = 'Write a Python function that counts digits',
+  ) => {
+    const source = { ...snapshot, testTitle:'Python', questionText }
     const prior = createHash('sha256').update(JSON.stringify([
       'paper-writing-v6', 'test', null, 'python', actorId, 'existing', id, batchId, form, 1, studentId, 1, questionId,
       batch.sha256, [{page:1,ordinals:[1],selected:1,missingAccepted:false}], { matchedStudent:context.roster[0] }, source,

@@ -122,7 +122,8 @@ marks still require manual grading. Both reads can share a transcription error.
 
 Python coding questions use paper-writing-v7 and check matching v6 and v5
 student keys on a miss. For v6, only unclear or differing reads showing
-a loop that returns its accumulator qualify for an explicit retry. Preserve
+a misspelled return of the accumulator qualify for an explicit retry.
+Require Python evidence in the question or sample solution. Preserve
 all other v6 results, including privacy holds. Other questions retain v5. Both paths fall back to
 the student and whole-roster v4 keys, then the compatible whole-roster v3
 key. Keep v4 and v5 blank holds and scored drafts. Only explicit reads can
