@@ -86,7 +86,11 @@ describe('private answer PDF reconstruction', () => {
     const wrong = qr.barcode.replace('|002|', '|001|')
     expect(wrong).not.toBe(qr.barcode)
     await expect(validateIndexedPaperPages([page], fetchRange(bytes), [wrong])).rejects.toMatchObject({ statusCode: 409 })
-    await expect(validateIndexedPaperPages([page], fetchRange(bytes), [qr.barcode])).resolves.toBeUndefined()
+    const read = fetchRange(bytes)
+    await expect(validateIndexedPaperPages([page], read, [qr.barcode])).resolves.toBeUndefined()
+    await expect(validateIndexedPaperPages([page], read, [qr.barcode])).resolves.toBeUndefined()
+    await expect(validateIndexedPaperPages([page], read, [wrong])).rejects.toMatchObject({ statusCode: 409 })
+    expect(read).toHaveBeenCalledTimes(3)
   })
 
   it('refuses a clipped or visually annotated page and invalid selections', async () => {
