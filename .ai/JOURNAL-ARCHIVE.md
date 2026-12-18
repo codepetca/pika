@@ -55162,7 +55162,7 @@ Branch `codex/paper-scan-registration`. Retry a missing compact QR against the a
 
 Branch `codex/paper-writing-recovery` from 9231363da. Risk profile async-grading. Reuse teacher confirmation for identical low-confidence code with a clear second read and for a final Java return semicolon difference. Preserve both privacy checks and literal grading inputs. The v3 cache can repeat prior work on an explicit reread. Check clean inset cuts and closely spaced guides at high resolution without widening crops. Local comparison kept earlier accepted images byte-identical and recovered two more regions. Synthetic grading, review and registration tests passed. No live grading, schema, online scoring or Return changes.
 
-<!-- pika-session-log-archive-batch:99dcd1104c8d27ca7a788293d8ab8b5ad87bb70d7ee9231af0a89c1780b48742 -->
+<!-- pika-session-log-archive-batch:9dc8179209335556b958461f6acdf8b855fe84eba4307f4f7302ef671f1807c6 -->
 ## 2026-12-15 — Narrow assignment reads for Calendar and Today
 
 Branch `codex/calendar-assignment-reads` from 02c469536. Risk profile workspace-state. Calendar and student Today request only assignment identity, title, due date and draft state. Reuse full Classwork reads in one direction, invalidate both variants and defer the idle full list until Classwork intent on these views. Offline synthetic owner/member comparison preserved order and fields and reduced assignment-reader JSON by 88.5%/91.6%. Immediate Classwork navigation can cost more, including a teacher summary and calendar refresh. No schema, production or UI changes.

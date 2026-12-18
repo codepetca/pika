@@ -1,7 +1,7 @@
 import { StudentPalAmbientSurfaces } from '@/integrations/pal'
 import { getPalApiUrl } from '@/lib/server/pal-config'
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/auth'
+import { getClassroomRenderUser } from '@/lib/server/classroom-render-user'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { getUserDisplayInfo } from '@/lib/user-profile'
 import { listActiveTeacherClassrooms } from '@/lib/server/classroom-order'
@@ -27,7 +27,7 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export default async function ClassroomsIndexPage() {
-  const user = await getCurrentUser()
+  const user = await getClassroomRenderUser()
 
   if (!user) {
     redirect(await getServerLoginRedirectPath())
