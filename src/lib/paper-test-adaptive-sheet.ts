@@ -13,6 +13,11 @@ export function hasCompactPaperSheetIds(formId: string, bookletIds: string[]): b
     && bookletIds.every(id => id.length === 3 && /^[0-9]{3}$/.test(id) && id !== '000')
 }
 
+/** A paper label only. Scanning and storage use the full, case-sensitive form ID. */
+export function printedFormLabel(formId: string): string {
+  return formId.replace(/[-_]/g, '').slice(0, 4).toUpperCase().padEnd(4, 'X')
+}
+
 function compactPayload(formId: string, booklet: string, page: number, count: number): string {
   let form = BigInt(0)
   for (const char of formId) form = (form << BigInt(6)) | BigInt(BASE64URL.indexOf(char))
@@ -55,7 +60,9 @@ function drawQr(page: PDFPage, value: string) {
 
 export function drawAdaptivePaperSheetChrome(page: PDFPage, fonts: Fonts, title: string, formId: string, booklet: string, pageNumber: number, count: number) {
   const displayTitle = title.trim().replace(/\s+/g, ' ')
-  const shortTitle = fit(displayTitle, fonts.bold, 13, 49)
+  // Keep the course code intact inside the scanner's fixed title area.
+  const courseCode = displayTitle.match(/^[A-Z]{3}[1-4][A-Z]\b/i)?.[0]
+  const shortTitle = fit(courseCode ?? displayTitle, fonts.bold, 13, 49)
   text(page, shortTitle, PAPER_GRID_LEFT, 50.5, fonts.bold, 13)
   text(page, 'First', 89, 50.5, fonts.regular, 10.5)
   line(page, 113, 52, 80)
@@ -65,13 +72,17 @@ export function drawAdaptivePaperSheetChrome(page: PDFPage, fonts: Fonts, title:
   line(page, 338, 36.5, 114)
   line(page, 338, 56.5, 114)
   for (let box = 0; box <= 9; box++) line(page, 338 + box * 114 / 9, 36.5, 0, 20)
-  text(page, `Booklet ${booklet}`, 521, 43, fonts.bold, 11.5, 1)
-  text(page, `${pageNumber} of ${count}`, 521, 57, fonts.regular, 10, 1)
+  const bookletCenter = (452 + PAPER_GRID_QR.x) / 2
+  // Keep wide labels and three-digit page counts clear of the ID grid and QR.
+  const bookletLine = (value: string, y: number, font: PDFFont, maxSize: number) => {
+    const size = Math.min(maxSize, 60 / font.widthOfTextAtSize(value, 1))
+    text(page, value, bookletCenter, y, font, size, 0.5)
+  }
+  bookletLine(`${printedFormLabel(formId)}-${booklet}`, 44, fonts.bold, 13)
+  bookletLine(`Page ${pageNumber} of ${count}`, 58, fonts.regular, 10)
   drawQr(page, compactPayload(formId, booklet, pageNumber, count))
   line(page, PAPER_GRID_LEFT, 73, PAPER_GRID_WIDTH, 0, 0.7, 0.25)
-  const form = `Form ${formId}`
-  const footer = displayTitle === shortTitle ? form : `${form}   /   ${displayTitle}`
-  text(page, fit(footer, fonts.regular, 8, 410), PAPER_GRID_LEFT, 766, fonts.regular, 8, 0, 0.35)
+  text(page, fit(displayTitle, fonts.regular, 8, 410), PAPER_GRID_LEFT, 766, fonts.regular, 8, 0, 0.35)
   text(page, 'Letter    /    Print at 100%', RIGHT, 766, fonts.regular, 8, 1, 0.35)
 }
 

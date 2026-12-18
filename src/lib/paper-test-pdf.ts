@@ -2,7 +2,7 @@ import { PDFDocument, StandardFonts, Duplex, PrintScaling, rgb as pdfRgb, type P
 import { renderCode128 } from 'pdfnative'
 import { findNextInlineToken, parseLimitedMarkdownBlocks } from '@/lib/limited-markdown'
 import { layoutPaperBubblePages, paperChoiceLabels, PAPER_GRID_BUBBLE_RADIUS, type PaperBubblePage, type PaperGrid } from '@/lib/paper-grid'
-import { drawAdaptivePaperBubbles, drawAdaptivePaperSheetChrome, hasCompactPaperSheetIds } from '@/lib/paper-test-adaptive-sheet'
+import { drawAdaptivePaperBubbles, drawAdaptivePaperSheetChrome, hasCompactPaperSheetIds, printedFormLabel } from '@/lib/paper-test-adaptive-sheet'
 import { isSafeLinkHref } from '@/lib/tiptap-content'
 
 /** Only student-visible content belongs in this contract. */
@@ -420,7 +420,8 @@ async function renderQuestionBooklet(input: PaperTestPrintInput, adaptive: boole
   })
   flushColumns()
   for (const reference of remainingReferences) writeReference(reference, false)
-  pdf.getPages().forEach((sheet, i) => text(sheet, `Form ${input.formId} - Questions - Page ${i + 1} of ${pdf.getPageCount()}`, LEFT, 30, fonts.regular, 9))
+  const formLabel = adaptive ? printedFormLabel(input.formId) : input.formId
+  pdf.getPages().forEach((sheet, i) => text(sheet, `Form ${formLabel} - Questions - Page ${i + 1} of ${pdf.getPageCount()}`, LEFT, 30, fonts.regular, 9))
   return pdf
 }
 
