@@ -1,6 +1,6 @@
 import { isBaraRoomAttendanceConfigured } from '@/lib/server/bara-attendance-client'
 import { redirect, notFound } from 'next/navigation'
-import { getCurrentUser } from '@/lib/auth'
+import { getClassroomRenderUser } from '@/lib/server/classroom-render-user'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { getUserDisplayInfo } from '@/lib/user-profile'
 import { listActiveTeacherClassrooms } from '@/lib/server/classroom-order'
@@ -46,7 +46,7 @@ export default async function ClassroomPage({ params, searchParams }: PageProps)
   const tab = initialSearchParams.tab
 
   // 1. Auth check - runs on server
-  const user = await getCurrentUser()
+  const user = await getClassroomRenderUser()
   if (!user) {
     redirect(await getServerLoginRedirectPath())
   }
