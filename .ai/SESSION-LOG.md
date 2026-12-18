@@ -175,4 +175,4 @@ Require two adjacent failed monitoring checks per condition. Keep recovery error
 
 ## 2026-12-18 — Paper answer headers
 
-Show the leading course code and centre the three-digit booklet number above the page count beside the QR. Checked both course headers, the full footer title and QR identity across bubble and written pages. PDF and scan-reader tests passed (70).
+Show the leading course code and centre a four-character form label and three-digit booklet number above the page count. Use the same short form label in the question footer and keep the full form ID in the QR. Checked both course headers, the full footer title and QR identity across bubble and written pages.

@@ -13,6 +13,11 @@ export function hasCompactPaperSheetIds(formId: string, bookletIds: string[]): b
     && bookletIds.every(id => id.length === 3 && /^[0-9]{3}$/.test(id) && id !== '000')
 }
 
+/** A paper label only. Scanning and storage use the full, case-sensitive form ID. */
+export function printedFormLabel(formId: string): string {
+  return formId.replace(/[-_]/g, '').slice(0, 4).toUpperCase().padEnd(4, 'X')
+}
+
 function compactPayload(formId: string, booklet: string, page: number, count: number): string {
   let form = BigInt(0)
   for (const char of formId) form = (form << BigInt(6)) | BigInt(BASE64URL.indexOf(char))
@@ -68,13 +73,14 @@ export function drawAdaptivePaperSheetChrome(page: PDFPage, fonts: Fonts, title:
   line(page, 338, 56.5, 114)
   for (let box = 0; box <= 9; box++) line(page, 338 + box * 114 / 9, 36.5, 0, 20)
   const bookletCenter = (452 + PAPER_GRID_QR.x) / 2
-  text(page, booklet, bookletCenter, 44, fonts.bold, 16, 0.5)
+  const label = `${printedFormLabel(formId)}-${booklet}`
+  // Reserve clear space on both sides, even for wide labels like WWWW-001.
+  const labelSize = Math.min(13, 60 / fonts.bold.widthOfTextAtSize(label, 1))
+  text(page, label, bookletCenter, 44, fonts.bold, labelSize, 0.5)
   text(page, `${pageNumber} of ${count}`, bookletCenter, 58, fonts.regular, 10, 0.5)
   drawQr(page, compactPayload(formId, booklet, pageNumber, count))
   line(page, PAPER_GRID_LEFT, 73, PAPER_GRID_WIDTH, 0, 0.7, 0.25)
-  const form = `Form ${formId}`
-  const footer = displayTitle === shortTitle ? form : `${form}   /   ${displayTitle}`
-  text(page, fit(footer, fonts.regular, 8, 410), PAPER_GRID_LEFT, 766, fonts.regular, 8, 0, 0.35)
+  text(page, fit(displayTitle, fonts.regular, 8, 410), PAPER_GRID_LEFT, 766, fonts.regular, 8, 0, 0.35)
   text(page, 'Letter    /    Print at 100%', RIGHT, 766, fonts.regular, 8, 1, 0.35)
 }
 
