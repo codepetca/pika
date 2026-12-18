@@ -55142,3 +55142,8 @@ Branch `codex/paper-printed-version`. Migration 352 reads the issued questions a
 ## 2026-12-14 — Package the paper handwriting processor
 
 Branch `codex/trace-paper-handwriting`, runtime-platform. In a production build the booklet import trace carried Sharp and its native dependencies, while the writing trace omitted them. An isolated synthetic PNG crop from only the traced files worked for import and failed to load Sharp for writing. Include the existing platform-specific files on the writing route too. Regression coverage checks both routes. No change to marking criteria, scan boundaries, provider input or database schema.
+
+<!-- pika-session-log-archive-batch:c060eb389ca86f55283e84161e00c95f67f2dadc141d7176a5383529a0c4113c -->
+## 2026-12-14 — Distinguish copied writing guides and code examples
+
+Branch `codex/paper-reading-recovery`. Paper handwriting review checks dark rule endpoints without widening the issued crop or relaxing QR, alignment or horizontal cuts. Rephrase two teacher code examples before sanitization and version only affected drafts. Synthetic regressions cover boundary ink, privacy, provider payloads and draft reuse. No change to student text, online grading, import, Return or schema.

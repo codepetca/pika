@@ -228,11 +228,11 @@ describe('AppHeader classroom theme', () => {
 
     expect(logoSource).toContain('pika-logo')
     expect(logoSource).not.toContain('dark:')
-    expect(tokens).toContain('background-color: var(--color-text-default);')
-    expect(tokens).toContain('--pika-logo-mask-image: url("data:image/png;base64,')
-    expect(tokens).toContain('mask: var(--pika-logo-mask-image) center / contain no-repeat;')
-    expect(tokens).not.toContain("mask: url('/pika.png')")
-    expect(tokens).not.toContain('--pika-logo-filter')
+    expect(tokens).toMatch(/\.pika-logo\s*\{\s*color: var\(--color-text-default\);/)
+    render(<AppHeader initialNow={Date.now()} />, { wrapper: Wrapper })
+    const logo = screen.getByRole('img', { name: 'Pika' })
+    expect(logo).toHaveAttribute('fill', 'currentColor')
+    expect(logo.querySelector('image')).toBeNull()
   })
 
   it('keeps appbar classroom theme to the gradient without an accent underline', () => {
