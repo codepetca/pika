@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { captureWritingOverflow } from '@/lib/server/paper-writing-overflow'
 import { ApiError } from '@/lib/api-error'
 import { PAPER_GRID_QR } from '@/lib/paper-grid'
 import type { ScanBooklet } from '@/lib/paper-scan'
@@ -174,7 +175,7 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
   const first = Math.round(top * sy), end = Math.round(bottom * sy)
   // A stroke in the inset guard band can be fully inside a high-resolution
   // crop. Require a paper-white row on the inside of the actual cut and
-  // a clean outer strip. Never extend the image or excuse ink at the cut.
+  // a clean outer strip for the unchanged rectangular crop.
   const cleanCut = (row: number, direction: -1 | 1) => {
     if (Math.min(sx, sy) < 2) return false
     for (let n = 0; n <= Math.ceil(4 * sy); n++) {
@@ -193,6 +194,15 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
     }
     return true
   }
+  function recover() {
+    // A lifted final baseline distinguishes supported layouts from
+    // legacy sheets where a printed rule coincides with the bottom cut.
+    if (cropTop !== first || space.lineCount < 3 ||
+        columns.filter(x => anchor(x, bottom - 7)).length < 3) throw manual()
+    const recovered = captureWritingOverflow(pixels, { left, right, top: first, bottom: end }, space.y <= 128)
+    if (!recovered) throw manual()
+    return recovered === true ? first : recovered
+  }
   let cropTop = first
   for (let y = first; y <= Math.round((bottom + 4) * sy); y++) {
     const hasInk = (start: number, end: number) => {
@@ -206,9 +216,12 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
         y = cropTop - 1
         continue
       }
-      if (y >= end - 1) throw manual()
+      if (y >= end - 1) return recover()
       const clear = y <= top * sy + 1 ? cleanCut(first, -1) : cleanCut(end - 1, 1)
-      if (!clear) throw manual()
+      if (!clear) {
+        if (y <= top * sy + 1) throw manual()
+        return recover()
+      }
       // A horizontal guard is too close to the cut to infer a printed
       // rule at either corner. Keep both sides clear, including faint ink.
       const pad = Math.ceil(3 * sx)
@@ -218,10 +231,10 @@ function checkWritingArea(pixels: PaperQrObservation['pixels'], space: Region) {
       continue
     }
     const registered = () => registeredGuide(y / sy)
-    if (hasInk(left - 1, left + 1) && !clearLeftCut(y) && !isCopiedGuide(pixels, y, left, 1, right - left, registered)) throw manual()
+    if (hasInk(left - 1, left + 1) && !clearLeftCut(y) && !isCopiedGuide(pixels, y, left, 1, right - left, registered)) return recover()
     // Sharp excludes the right column. Measure both tips from the first
     // pixel inside the crop, keeping the outside ink check conservative.
-    if (hasInk(right - 1, right + 1) && !isCopiedGuide(pixels, y, right - 1, -1, right - left, registered)) throw manual()
+    if (hasInk(right - 1, right + 1) && !isCopiedGuide(pixels, y, right - 1, -1, right - left, registered)) return recover()
   }
   return cropTop
 }
@@ -241,7 +254,13 @@ async function extractWritingCrop({ pixels, corners }: PaperQrObservation, space
   if (Math.min(sx, sy) < 1 || Math.abs(sx / sy - 1) > 0.013 ||
       !aligned(corners.topLeft, x, y) || !aligned(corners.topRight, x + size, y) ||
       !aligned(corners.bottomLeft, x, y + size) || !aligned(corners.bottomRight, x + size, y + size)) throw manual()
-  const top = checkWritingArea(pixels, space)
+  const crop = checkWritingArea(pixels, space)
+  if (typeof crop !== 'number') {
+    const image = await scanImageProcessor()(crop.data, { raw: { width: crop.width, height: crop.height, channels: 1 } })
+      .greyscale().png().toBuffer()
+    return { image, adjusted: false }
+  }
+  const top = crop
   const adjusted = top !== Math.round((792 - space.y - space.height) * sy)
   const left = Math.round(space.x * sx)
   const image = await scanImageProcessor()(pixels.data, { raw: { width: pixels.width, height: pixels.height, channels: 1 } })
