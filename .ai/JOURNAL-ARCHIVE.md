@@ -55075,3 +55075,32 @@ Extended the teacher’s scan review so an unimported booklet can be reassigned 
 ## 2026-12-12 — One action for repository analysis and Comments
 
 Analyze repository starts analysis, resumes an eligible saved report, or retries a failed comment draft save. The Repository section keeps the repository URL and displays the result of the single action. A saved import receipt and the existing draft check protect previous feedback. Playwright exercised the teacher action, keyboard retry, private draft, and student sent comment on desktop and mobile in both themes using synthetic fixtures.
+
+<!-- pika-session-log-archive-batch:d882ad1d2cb6bca81e63f17ba1857280a28c38412e8e11bcd1e78863861fac2c -->
+## 2026-12-13 — Student review of returned paper Tests
+
+Replaced student PDF links with a desktop dialog that fetches one watermarked page at a time. The server rechecks the returned attempt before sending the JPEG. Phones and tablets keep scores, answers and feedback. Teacher PDFs, grading, storage and Return are unchanged. API and component tests cover direct requests, identity, release changes, navigation, retries and mobile results. Device hints and watermarks discourage casual sharing but cannot prevent screenshots.
+
+## 2026-12-13 — Control review of returned paper exams
+
+Teachers can enable detailed paper review in Tests grading. Default returned paper results contain marks and feedback only. Eligible computers can fetch questions, responses and individually watermarked pages after opt-in. Mixed online attempts keep their results. Apply the paper review migration before releasing the application. Verified on an isolated local stack with synthetic accounts, replayed import, checked Gradebook, blocked cross-student access, tested desktop-mode tablets and closed review again. No production rollout.
+
+## 2026-12-13 — Production paper review policy and completed report recovery
+
+Production migration 346 from 79d96b25f is applied and verified ([preview](https://github.com/codepetca/pika/actions/runs/49121634841), [apply](https://github.com/codepetca/pika/actions/runs/49121845720)). History is complete through 346. Both installed function bodies match source. The settings table is private with RLS, the RPC grants are restricted, and PostgREST recognizes the review RPC and denies anonymous access. No tests were opted in. Promotion PR #1914 remains separate.
+
+Release review found that plan expiry hid saved RepoLight summaries. The assignment inspector now offers Add saved summary for an eligible existing report after access ends. It uses the private comment draft and cannot start new analysis. Regression coverage includes a preserved draft, a single import and an already imported summary.
+
+## 2026-12-13 — Paper and PDF test coverage timing
+
+Both coverage attempts on promotion #1914 exceeded five seconds for three scan cases. Four more scan or PDF cases reached 4.5–4.9 seconds. Allow ten seconds for these seven cases, matching the existing full-page scan test. Fixtures, assertions, application code and the suite default stay unchanged.
+
+## 2026-12-13 — Teacher assignment statistics and requirements
+
+PR #1913 batches statistics and submission requirements for up to 50 assignments per owner read. The existing release projection, final ownership check and debugging logs remain in place. Rebased onto d62bc6a6c and preserved the applied paper Test review migration 346. The unchanged summary function is now migration 347. Only the first batch can fall back to the previous reader when PostgREST reports that the function is missing. Local replay and PR checks cover both migration boundaries. No production changes.
+
+## 2026-12-13 — Adaptive paper Tests and marked review
+
+- New forms use compact QR codes, positioned name fields and versioned MC grids. Existing forms keep manual review. Only confident marks prefill the teacher’s review and import still requires approval.
+- Migration 348 provides a service-only lookup of issued geometry. Teacher and authorized returned student viewers use saved answers and per-page geometry, keeping original evidence unchanged.
+- Local synthetic shuffled 45-MC plus written Test and three online lifecycle scenarios passed. Exercise grayscale copier output before relying on synthetic recognition rates. Image-only names need teacher selection.
