@@ -34,6 +34,7 @@ interface AppShellProps {
   allowShortViewportOverflow?: boolean
   examModeHeader?: {
     testTitle: string
+    gradebookCode?: string
     exitsCount: number
     awayTotalSeconds: number
   } | null

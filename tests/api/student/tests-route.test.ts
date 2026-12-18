@@ -640,6 +640,7 @@ describe('GET /api/student/tests', () => {
     expect(orderCalls).toEqual([
       { status: 'active', column: 'position', ascending: false },
       { status: 'closed', column: 'position', ascending: false },
+      { status: 'draft', column: 'id', ascending: true },
     ])
     expect((data.tests as Array<{ id: string }>).map((test) => test.id)).toEqual([
       'test-active-new',
@@ -665,7 +666,7 @@ describe('GET /api/student/tests', () => {
           }),
           order: vi.fn(() => builder),
           then: vi.fn((resolve: any) => {
-            if (statusFilter === 'closed') {
+            if (statusFilter !== 'active') {
               resolve({ data: [], error: null })
               return
             }
@@ -735,7 +736,8 @@ describe('GET /api/student/tests', () => {
     const data = await response.json()
 
     expect(response.status).toBe(200)
-    expect(testSelects).toHaveLength(2)
+    expect(testSelects).toHaveLength(3)
+    expect(testSelects[2]).toBe('id,position,title')
     expect(testSelects).not.toContain('*')
     expect(data.tests).toEqual([
       expect.objectContaining({
@@ -840,7 +842,7 @@ describe('student Test calendar date list payload', () => {
           order: vi.fn(() => query),
           then: (resolve: any) => {
             const row = { id: `test-${status}`, classroom_id: 'classroom-1', title: status, status, show_results: false,
-              test_date: status === 'active' ? '2026-10-20' : '2026-10-21', position: 0, documents: [] }
+              test_date: status === 'active' ? '2026-10-20' : '2026-10-21', position: status === 'closed' ? 4 : 0, documents: [] }
             // Match PostgREST projection: an omitted select field must disappear.
             resolve({ data: [Object.fromEntries(Object.entries(row).filter(([key]) => columns.includes(key)))], error: null })
           },
@@ -854,7 +856,9 @@ describe('student Test calendar date list payload', () => {
     expect(response.status).toBe(200)
     const { tests } = await response.json()
     expect(tests.map((test: any) => [test.status, test.test_date])).toEqual([['active', '2026-10-20'], ['closed', '2026-10-21']])
-    expect(selected).toHaveLength(2)
-    expect(selected.every(columns => columns.split(',').map(column => column.trim()).includes('test_date'))).toBe(true)
+    expect(selected).toHaveLength(3)
+    expect(selected[2]).toBe('id,position,title')
+    expect(tests.map((test: any) => test.gradebook_code)).toEqual(['T1', 'T3'])
+    expect(selected.slice(0, 2).every(columns => columns.split(',').map(column => column.trim()).includes('test_date'))).toBe(true)
   })
 })

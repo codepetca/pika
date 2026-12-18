@@ -82,8 +82,8 @@ describe('SortableAssignmentCard', () => {
     render(<TooltipProvider><SortableAssignmentCard
       assignment={item as any} code="A9" isReadOnly={false} editMode
       onOpen={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} /></TooltipProvider>)
-    expect(screen.getByRole('button', { name: 'Edit A9: Arrays' })).toHaveTextContent('A9: Arrays')
-    expect(screen.getByRole('button', { name: 'Delete A9: Arrays' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Edit A9 Arrays' })).toHaveTextContent('A9 Arrays')
+    expect(screen.getByRole('button', { name: 'Delete A9 Arrays' })).toBeVisible()
     expect(item.title).toBe('A12: Arrays')
   })
 

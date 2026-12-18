@@ -71,13 +71,14 @@ describe('StudentTestsTab exam mode', () => {
     return { ok, json: async () => body } as Response
   }
 
-  function queueTestList() {
+  function queueTestList(gradebook_code?: string) {
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
         tests: [{
           id: 'test-1',
           title: 'Midterm Test',
+          gradebook_code,
           assessment_type: 'test',
           status: 'active',
           show_results: false,
@@ -121,10 +122,11 @@ describe('StudentTestsTab exam mode', () => {
   }
 
   it('opens a permitted calendar deep link without starting the test', async () => {
-    queueTestList()
+    queueTestList('T4')
     queueTestDetail()
     render(<StudentTestsTab classroom={classroom} selectedTestId="test-1" />)
     expect(await screen.findByRole('button', { name: 'Start the Test' })).toBeInTheDocument()
+    expect(screen.getByText('Midterm Test').parentElement).toHaveTextContent(/^T4\s*Midterm Test$/)
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true)
   })
@@ -162,12 +164,13 @@ describe('StudentTestsTab exam mode', () => {
 
   it('explains a scheduled Calendar selection without fetching locked detail', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ tests: [{
-      id: 'future', title: 'Scheduled Test', assessment_type: 'test', status: 'closed',
+      id: 'future', title: 'Scheduled Test', gradebook_code: 'T6', assessment_type: 'test', status: 'closed',
       test_date: '9999-10-20', show_results: false, position: 0,
       student_status: 'not_started', effective_access: 'closed',
     }] }))
     render(<StudentTestsTab classroom={classroom} selectedTestId="future" />)
     expect(await screen.findByText(/This test is scheduled for 9999-10-20/)).toBeInTheDocument()
+    expect(screen.getByText('Scheduled Test').parentElement).toHaveTextContent(/^T6\s*Scheduled Test$/)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Test unavailable')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Back to tests' }))

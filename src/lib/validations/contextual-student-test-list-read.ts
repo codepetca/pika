@@ -31,6 +31,9 @@ export const contextualStudentTestListParentSchema = contextualStudentTestListCo
 export const contextualStudentTestListRootSchema = contextualTestListClassroomSchema.extend({
   feature_visibility: z.unknown().refine(value => boundedAssignmentListJson(value, 4096)).pipe(z.json()),
   membership: z.array(contextualTestListEnrollmentSchema).length(1),
+  drafts: z.array(contextualStudentTestListTestSchema.pick({
+    id: true, classroom_id: true, title: true, position: true,
+  })).max(TEST_LIST_PAGE_SIZE).optional(),
   tests: z.array(z.union([contextualStudentTestListTestSchema, contextualStudentTestCalendarSchema, contextualStudentTestListParentSchema])).max(TEST_LIST_PAGE_SIZE).optional(),
 }).strict()
 export const contextualStudentTestListEnvelopeSchema = contextualTestListEnvelopeSchema(contextualStudentTestListRootSchema)

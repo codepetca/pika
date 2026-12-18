@@ -1,5 +1,6 @@
 'use client'
 
+import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { forwardRef } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Button, cn } from '@/ui'
@@ -35,7 +36,7 @@ export const StudentTestListItem = forwardRef<HTMLButtonElement, Props>(function
       <span className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <span className="min-w-0">
           <span role="heading" aria-level={3} className="block break-words text-base font-semibold text-text-default">
-            {test.title}
+            <AssessmentTitle title={test.title} code={test.gradebook_code} wrap />
           </span>
           <span className="mt-1 block text-sm font-normal text-text-muted">{state.description}</span>
         </span>

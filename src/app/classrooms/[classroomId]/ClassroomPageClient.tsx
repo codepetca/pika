@@ -136,6 +136,7 @@ interface StudentTestExamModeDetail {
   active?: boolean
   testId?: string | null
   testTitle?: string | null
+  gradebookCode?: string
   exitsCount?: number
   awayTotalSeconds?: number
 }
@@ -762,6 +763,7 @@ function ClassroomPageContent({
     active: boolean
     testId: string | null
     testTitle: string | null
+    gradebookCode?: string
     exitsCount: number
     awayTotalSeconds: number
   }>({
@@ -893,6 +895,7 @@ function ClassroomPageContent({
       setStudentTestExamMode({
         active: detail?.active === true,
         testId: detail?.testId || null,
+        gradebookCode: detail?.active === true ? detail.gradebookCode : undefined,
         testTitle: detail?.active === true ? (detail?.testTitle || null) : null,
         exitsCount: detail?.active === true ? Math.max(0, Number(detail?.exitsCount || 0)) : 0,
         awayTotalSeconds:
@@ -1016,6 +1019,7 @@ function ClassroomPageContent({
   const [teacherTestPreview, setTeacherTestPreview] = useState<{
     testId: string
     title: string | null
+    gradebookCode?: string
   } | null>(null)
   const [testsTabClickToken, setTestsTabClickToken] = useState(0)
 
@@ -1811,6 +1815,7 @@ function ClassroomPageContent({
 
     return {
       testTitle: studentTestExamMode.testTitle,
+      gradebookCode: studentTestExamMode.gradebookCode,
       exitsCount: studentTestExamMode.exitsCount,
       awayTotalSeconds: studentTestExamMode.awayTotalSeconds,
     }
@@ -1821,6 +1826,7 @@ function ClassroomPageContent({
     studentTestExamMode.awayTotalSeconds,
     studentTestExamMode.exitsCount,
     studentTestExamMode.testTitle,
+    studentTestExamMode.gradebookCode,
   ])
   const pageDensity = isTeacher ? 'teacher' : 'student'
   const currentStudentCalendarSources = studentCalendarSources.classroomId === classroom.id
@@ -2528,6 +2534,7 @@ function ClassroomPageContent({
         <TeacherTestPreviewPage
           classroomId={classroom.id}
           testId={teacherTestPreview.testId}
+          gradebookCode={teacherTestPreview.gradebookCode}
           embedded
           listenForUpdates
           onClose={() => {
