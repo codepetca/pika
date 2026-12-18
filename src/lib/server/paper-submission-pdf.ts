@@ -22,8 +22,10 @@ export function scanImageProcessor(): ReturnType<typeof getSharp> {
 
 type ObserveQr = (page: PaperQrObservation) => void
 
-function codeConflict() {
-  return new ApiError(409, 'The printed code conflicts with the selected page. Check the booklet and page number before importing.')
+export class PaperPageCodeConflict extends ApiError {
+  constructor() {
+    super(409, 'The printed code conflicts with the selected page. Check the booklet and page number before importing.')
+  }
 }
 
 function confirmedPageReader(bytes: Uint8Array, ordinals: number[]) {
@@ -39,7 +41,7 @@ function confirmedPageReader(bytes: Uint8Array, ordinals: number[]) {
         .greyscale().raw().toBuffer(),
       orientByCode, observeQr, expectedCode,
     ).catch(error => {
-      if (error instanceof PaperCodeConflict) throw codeConflict()
+      if (error instanceof PaperCodeConflict) throw new PaperPageCodeConflict()
       return null
     })
     if (!pixels) throw new ApiError(422, 'This page needs a flattened image scan before it can be shared.')
@@ -87,7 +89,7 @@ async function checkedIndexedPage(
   const direct = observed
   if (!observed && retryMissingQr) {
     const recovered = await recoverSelectedPageQr(pixels, expectedCode)
-    if (recovered === 'conflict') throw codeConflict()
+    if (recovered === 'conflict') throw new PaperPageCodeConflict()
     observed = recovered
   }
   return { pixels, observed, direct }

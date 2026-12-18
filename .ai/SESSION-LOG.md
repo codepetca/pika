@@ -11,22 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-14 — Grade paper Tests from the issued version
-
-Branch `codex/paper-printed-version`. Migration 352 reads the issued questions and writing rubric, preserves compatibility checks on approval, and projects printed labels for authorized full returned results. Risk profiles async-grading, exam-mode and runtime-platform. An isolated synthetic replay reproduced the stale-form failure at 349 and passed the rollback-only import, Return and cross-student checks before resequencing the same SQL to 352 after the statistics migrations. Both learner result routes and paper grading API checks passed (92 tests). No real scans or roster data in the fixtures. Production rollout requires its own reviewed preview.
-
-## 2026-12-14 — Package the paper handwriting processor
-
-Branch `codex/trace-paper-handwriting`, runtime-platform. In a production build the booklet import trace carried Sharp and its native dependencies, while the writing trace omitted them. An isolated synthetic PNG crop from only the traced files worked for import and failed to load Sharp for writing. Include the existing platform-specific files on the writing route too. Regression coverage checks both routes. No change to marking criteria, scan boundaries, provider input or database schema.
-
-## 2026-12-14 — Distinguish copied writing guides and code examples
-
-Branch `codex/paper-reading-recovery`. Paper handwriting review checks dark rule endpoints without widening the issued crop or relaxing QR, alignment or horizontal cuts. Rephrase two teacher code examples before sanitization and version only affected drafts. Synthetic regressions cover boundary ink, privacy, provider payloads and draft reuse. No change to student text, online grading, import, Return or schema.
-
-## 2026-12-14 — Combine session and registry reads for classroom APIs
-
-Migration 353 and eleven eligible readers use one fresh lookup, retaining separate provider, resource and bootstrap checks. Verified all 353 migrations, generated types, revocation, permissions, missing-function fallback and rollback on disposable local Supabase. Local gateway logs dropped from 522 to 121 bytes per lookup across 96 pairs. No hosted changes.
-
 ## 2026-12-14 — Recover missing page codes during handwriting review
 
 Branch `codex/paper-scan-registration`. Retry a missing compact QR against the already selected writing page using shifted full-page decoder origins, then validate the original raster. Require clean margins and stronger evidence for uneven high-resolution writing rules at expected baselines. Recheck for contrary codes before manual import. Regression coverage includes faint duplicates, conflicting codes, unchanged crop coordinates, missing stroke segments and pencil marks. No schema, dependency, grade-write, intake or student-view changes.
@@ -154,6 +138,14 @@ Classwork and Tests show the Gradebook code beside the title for teachers and st
 
 Keep valid crops unchanged. On registered high-resolution sheets, trace connected side and bottom strokes onto a white margin. Preserve the upper cut and existing review rules. The synthetic capture matrix covers varied layouts, shifts, scale, contrasting ink, masking and unsafe cuts. No migration or grader change.
 
+## 2026-12-17 — Paper scan repeat investigation
+
+At 383fffa79 the inline grader checks saved writing per question, fetching page pixels before lookup. Local synthetic PDF experiments with one verified page per action reduced Storage bytes 35.6% across open, explicit grading and save for six 9-line questions plus a bubble page. Separate-page answers saved 0%. Start with bounded saved-reading batches, retain fresh checks on preview and save. No app or production changes. Two orderings, matching outputs and 173 targeted tests passed.
+
+## 2026-12-17 — Batch saved paper readings on panel open
+
+Group up to six neighboring answers sharing a page. Keep one verified raster per request, check each issued question and recheck the booklet before returning any crops. A synthetic six-answer scan plus bubble sheet went from 7 to 4 range reads on open (43.3% fewer bytes), or 17.8% fewer bytes through explicit grading and save. Matching results in both run orders. Explicit grading, preview and import remain separate. No migrations or live data.
+
 ## 2026-12-17 Teacher Daily idle reads
 
 Teacher Daily now warms assignments and waits for Classwork or Announcements intent or use before fetching materials or announcements. The real-cache regression with mocked HTTP went from three idle reads to one. All 369 targeted tests and changed-file lint passed. Compare first-use timing separately before rollout.
@@ -169,6 +161,14 @@ Verified detached marks stay held, copied rules cannot carry ink outside the ans
 ## 2026-12-18 — Billing recovery alert timing
 
 Require two adjacent failed monitoring checks per condition. Keep recovery errors immediate, including catch-up and partial analytics failures. Verified the alert and scheduler suites. Cloudflare rollout is separate.
+
+## 2026-12-18 — Preserve saved answers across page-local QR failures
+
+A conflicting continuation QR withholds only the affected reading. Access loss or a stale booklet stops the full panel load, including single-answer retries after oversized batches. Synthetic QR substitution and 189 targeted tests covered these paths. No live data or provider calls.
+
+## 2026-12-18 — Paper scan integration
+
+Combined request-scoped page reuse with bounded handwriting overflow. Each answer still gets its own crop after page verification. Saved reads do not change marks or initiate grading.
 
 ## 2026-12-18 — Daily read timing integration
 

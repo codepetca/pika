@@ -5,6 +5,7 @@ export interface PaperScanForm { code: string; copies: number; pageCount: number
 export interface PaperScanStudent { id: string; name: string }
 export const PAPER_SCAN_MAX_BYTES = 50 * 1024 * 1024
 export const PAPER_SCAN_MAX_PAGES = 600
+export const SAVED_WRITING_BATCH_LIMIT = 6
 export type ScanDecision =
   | { kind: 'student'; form: string; booklet: number; studentId: string }
   | { kind: 'duplicate'; form: string; booklet: number; page: number; ordinal: number }
