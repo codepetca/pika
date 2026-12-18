@@ -204,3 +204,7 @@ Rebuilt the rolling log and archive from 383fffa79 and the four student assignme
 ## 2026-12-17 — Verify focused checks between pushes
 
 - Documented how to verify a local change on an existing public feature branch. Pin main and the published feature commit, review the outgoing delta and compare the complete candidate against main. Keep all other local checks, review and final CI.
+
+## 2026-12-17 Teacher Daily idle reads
+
+Teacher Daily now warms assignments and waits for Classwork or Announcements intent or use before fetching materials or announcements. The real-cache regression with mocked HTTP went from three idle reads to one. All 369 targeted tests and changed-file lint passed. Compare first-use timing separately before rollout.
