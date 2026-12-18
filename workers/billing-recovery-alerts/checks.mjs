@@ -48,14 +48,21 @@ export async function checkRecoveryAlerts(analytics, window, expectedLanes, scri
     end: new Date(window.end).toISOString(),
     script,
   }
+  // Keep confirmed errors actionable even if heartbeat analytics fail.
   const [errors, receipts] = await Promise.all([
     analytics.query({ query: errorQuery, params: { ...params, start: new Date(window.errorStart ?? window.start).toISOString() } }),
-    analytics.query({ query: receiptQuery, params }),
+    readReceipts(analytics, params, expectedLanes).catch(() => null),
   ])
-  if (!Array.isArray(errors.data) || errors.data.length !== 1 || !Array.isArray(receipts.data)) {
+  if (!Array.isArray(errors.data) || errors.data.length !== 1) {
     throw new Error('Invalid recovery alert analytics result')
   }
   const errorCount = count(errors.data[0]?.value)
+  return receipts === null ? { errorCount, queryFailed: true } : { errorCount, missingLanes: receipts }
+}
+
+async function readReceipts(analytics, params, expectedLanes) {
+  const receipts = await analytics.query({ query: receiptQuery, params })
+  if (!Array.isArray(receipts.data)) throw new Error('Invalid recovery alert analytics result')
   const observed = new Set()
   for (const row of receipts.data) {
     if (!lanes.includes(row.lane) || observed.has(row.lane) || count(row.value) === 0) {
@@ -63,13 +70,13 @@ export async function checkRecoveryAlerts(analytics, window, expectedLanes, scri
     }
     observed.add(row.lane)
   }
-  return { errorCount, missingLanes: expectedLanes.filter(lane => !observed.has(lane)) }
+  return expectedLanes.filter(lane => !observed.has(lane))
 }
 
 export function alertConditions(result) {
-  if (result.queryFailed) return ['analytics_unavailable']
   const conditions = result.errorCount > 0 ? ['recovery_errors'] : []
   if (result.coverageGap) conditions.push('monitoring_gap')
+  if (result.queryFailed) return [...conditions, 'analytics_unavailable']
   for (const lane of result.missingLanes) conditions.push(`missing_${lane}`)
   return conditions
 }
@@ -81,16 +88,25 @@ export function nextAlertState(previous, window, result, now, id) {
   const expired = state.pending.filter(alert => now - alert.createdAt >= deliveryRetryMs)
   state.pending = state.pending.filter(alert => now - alert.createdAt < deliveryRetryMs)
   if (expired.length) state.unconfirmedDelivery = true
+  // The cursor tracks the error query independently of heartbeat availability.
+  const readErrors = result?.errorCount !== undefined
   const accepted = result !== null && window.end >= state.latestEnd && (
-    result.queryFailed ? window.end > state.latestEnd : window.end > (state.observedThrough ?? 0)
+    readErrors ? window.end > (state.observedThrough ?? 0) : window.end > state.latestEnd
   )
+  const previousEnd = state.latestEnd
+  const previousActive = state.active
+  // Log every coverage gap, but only email about genuinely skipped checks.
+  // A query outage already has its own condition and catch-up must stay quiet.
+  const skippedChecks = previousEnd > 0 && window.start - previousEnd >= 2 * windowMs
+  const conditions = accepted ? alertConditions({ ...result, coverageGap: skippedChecks }) : []
   if (accepted) {
     state.latestEnd = window.end
-    if (result.queryFailed) {
-      if (!state.active.includes('analytics_unavailable')) state.active.push('analytics_unavailable')
-    } else {
+    state.active = [...conditions]
+    if (readErrors) {
       state.observedThrough = window.end
-      state.active = alertConditions(result)
+    } else if (previousActive.includes('recovery_errors')) {
+      // An unreadable error log cannot resolve a previously reported incident.
+      state.active.push('recovery_errors')
     }
     state.notified = Object.fromEntries(Object.entries(state.notified).filter(([condition]) => state.active.includes(condition)))
   }
@@ -102,11 +118,15 @@ export function nextAlertState(previous, window, result, now, id) {
       if (state.active.includes(condition)) state.notified[condition] = state.latestEnd
     }
   }
-  const due = accepted ? alertConditions(result).filter(condition => {
+  const due = conditions.filter(condition => {
+    // Compare scheduled windows, never delivery attempts or wall-clock time.
+    if (condition !== 'monitoring_gap' && condition !== 'recovery_errors') {
+      if (previousEnd !== window.start || !previousActive.includes(condition)) return false
+    }
     const last = state.notified[condition]
     return (last === undefined || window.end - last >= repeatMs)
       && !state.pending.some(alert => alert.conditions.includes(condition))
-  }) : []
+  })
   if (state.unconfirmedDelivery && !state.pending.some(alert => alert.conditions.includes('delivery_unconfirmed'))) {
     due.push('delivery_unconfirmed')
   }

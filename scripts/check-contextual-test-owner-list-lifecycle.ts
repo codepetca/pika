@@ -298,7 +298,7 @@ export async function testOwnerListLifecycleMain(args = process.argv.slice(2)) {
         const result = await read()
         const expected = f.tests.filter(t => t.classroom_id === proofCase.classroomId).sort((a, b) => b.position - a.position || Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id)).map(t => {
           const persisted = rows['public.tests'].find(r => r.id === t.id)!; const index = f.tests.indexOf(t); const overlay = index === 0 ? f.drafts[0].content : undefined
-          return { ...persisted, title: overlay?.title ?? t.title, show_results: overlay?.show_results ?? t.show_results, assessment_type: 'test',
+          return { ...persisted, ...(overlay && { gradebook_title: t.title }), title: overlay?.title ?? t.title, show_results: overlay?.show_results ?? t.show_results, assessment_type: 'test',
             documents: index === 1 ? [{ id: t.documents[0].id, title: 'Instructions', source: 'text', content: 'Synthetic instructions.' }] : [], stats: f.stats[index] }
         })
         step = 'matrix-expected'; assert.deepEqual(result, { tests: expected })

@@ -11,69 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-12 — Paper Test roster corrections, Unsubmit and scan transfer
-
-Extended the teacher’s scan review so an unimported booklet can be reassigned even after an exact roster match. Imported paper attempts retain marks and feedback during single and mixed Unsubmit requests. Migrations 343 and 344 protect that transition and store a compact page index on each private scan batch. Import and authorized scan delivery read the selected image ranges from the original PDF, with a lazy index for earlier batches. Teacher review links can read a single page. Migration 345 preserves immutable decisions for previously imported students who leave the roster so other booklets can still be resolved. Previously confirmed scans that require the historical pixel renderer retain that delivery path. The changes are verified on the disposable paper stack and collected in PR 1906 for main.
-
-## 2026-12-12 — One action for repository analysis and Comments
-
-Analyze repository starts analysis, resumes an eligible saved report, or retries a failed comment draft save. The Repository section keeps the repository URL and displays the result of the single action. A saved import receipt and the existing draft check protect previous feedback. Playwright exercised the teacher action, keyboard retry, private draft, and student sent comment on desktop and mobile in both themes using synthetic fixtures.
-
-## 2026-12-13 — Student review of returned paper Tests
-
-Replaced student PDF links with a desktop dialog that fetches one watermarked page at a time. The server rechecks the returned attempt before sending the JPEG. Phones and tablets keep scores, answers and feedback. Teacher PDFs, grading, storage and Return are unchanged. API and component tests cover direct requests, identity, release changes, navigation, retries and mobile results. Device hints and watermarks discourage casual sharing but cannot prevent screenshots.
-
-## 2026-12-13 — Control review of returned paper exams
-
-Teachers can enable detailed paper review in Tests grading. Default returned paper results contain marks and feedback only. Eligible computers can fetch questions, responses and individually watermarked pages after opt-in. Mixed online attempts keep their results. Apply the paper review migration before releasing the application. Verified on an isolated local stack with synthetic accounts, replayed import, checked Gradebook, blocked cross-student access, tested desktop-mode tablets and closed review again. No production rollout.
-
-## 2026-12-13 — Production paper review policy and completed report recovery
-
-Production migration 346 from 79d96b25f is applied and verified ([preview](https://github.com/codepetca/pika/actions/runs/49121634841), [apply](https://github.com/codepetca/pika/actions/runs/49121845720)). History is complete through 346. Both installed function bodies match source. The settings table is private with RLS, the RPC grants are restricted, and PostgREST recognizes the review RPC and denies anonymous access. No tests were opted in. Promotion PR #1914 remains separate.
-
-Release review found that plan expiry hid saved RepoLight summaries. The assignment inspector now offers Add saved summary for an eligible existing report after access ends. It uses the private comment draft and cannot start new analysis. Regression coverage includes a preserved draft, a single import and an already imported summary.
-
-## 2026-12-13 — Paper and PDF test coverage timing
-
-Both coverage attempts on promotion #1914 exceeded five seconds for three scan cases. Four more scan or PDF cases reached 4.5–4.9 seconds. Allow ten seconds for these seven cases, matching the existing full-page scan test. Fixtures, assertions, application code and the suite default stay unchanged.
-
-## 2026-12-13 — Teacher assignment statistics and requirements
-
-PR #1913 batches statistics and submission requirements for up to 50 assignments per owner read. The existing release projection, final ownership check and debugging logs remain in place. Rebased onto d62bc6a6c and preserved the applied paper Test review migration 346. The unchanged summary function is now migration 347. Only the first batch can fall back to the previous reader when PostgREST reports that the function is missing. Local replay and PR checks cover both migration boundaries. No production changes.
-
-## 2026-12-13 — Adaptive paper Tests and marked review
-
-- New forms use compact QR codes, positioned name fields and versioned MC grids. Existing forms keep manual review. Only confident marks prefill the teacher’s review and import still requires approval.
-- Migration 348 provides a service-only lookup of issued geometry. Teacher and authorized returned student viewers use saved answers and per-page geometry, keeping original evidence unchanged.
-- Local synthetic shuffled 45-MC plus written Test and three online lifecycle scenarios passed. Exercise grayscale copier output before relying on synthetic recognition rates. Image-only names need teacher selection.
-
-## 2026-12-13 — Handwriting proposals in teacher paper review
-
-- Branch `codex/paper-handwriting-review` starts at 0c92150fd. Teacher scan review checks selected QR pages against issued writing spaces before sending answer crops. The AI image gate defaults off. Accepted readings use the existing Test grader. Approval uses the existing paper receipt, response and Return path.
-- Migration 349 adds service-only geometry and leased drafts tied to scan deletion. No production changes. Real handwriting, skew and scanner performance still need validation.
-- Sol high owned reading and the local Java/Python browser scenario. Terra high owned the dialog extension and sealed profile checks. The coordinator integrated the server and added retry, access and review checks. Work began with 66% account weekly usage remaining. Individual worker costs are unknown.
-
-## 2026-12-14 — Print from the teacher Test dialog
-
-Extended the existing dialog on `codex/paper-print-actions`. Teachers can open native print preview from either generated PDF and still download the same files. Print one question booklet per student and one complete coded answer batch. A blocked viewer leaves downloads available. No change to publication, issued forms, grading or student access.
-
-The teacher-only Pattern Lab rehearsal used two synthetic booklets. Chrome opened native print preview for the question booklet and answer sheets. WebKit opened both PDFs. Playwright verified downloads against both files and exercised the desktop and mobile dialog in light and dark themes. No physical job was sent.
-
-## 2026-12-14 — Synthetic practice handwriting benchmark
-
-The opt-in Java and Python pilot in scripts/paper-scan-sim/practice compares two readings of each fixed synthetic crop and grades through the existing Test adapter. In the original December 13 rehearsal, 25 of 36 answers matched the expected transcript and mark, two were blank and nine needed review. The benchmark has no classroom writes. Physical scans and independent teacher calibration remain unverified.
-
-## 2026-12-14 — Paper Tests release verification
-
-[Production record](../docs/guidance/paper-tests-rollout.md) consolidates the checks for migrations 339–346, 348 and 349 and confirms deployment of the direct print controls in #1928. The Java and Python benchmark from #1922 is on main. Physical copier validation with a synthetic booklet remains pending.
-
-## 2026-12-14 — Reduce Tests list and calendar reads
-
-- Branch `codex/test-read-volume-dec14` from 74cb6c7f9. Migrations 350 and 351 summarize member and owner state for authenticated server reads. Calendar requests use separate keys and only return date, title, ID and status. Outbound parent batches are 30 because 50 exceeded the isolated gateway URI limit.
-- Local SQL contracts passed. Twenty Tests took 134 → 10 student requests and 94 → 10 teacher requests, with identical results. Both roles loaded 51 Tests. No hosted DB changes or restart. Retain separate session expiry checks.
-- Astra high owned both reader slices, Terra high assessed session freshness. Coordinator integrated calendar, migration inventories, replay and measurements. Started 08:31 Toronto at 57% weekly remaining. Per-task usage unavailable.
-- PR #1927 passed the initial gate after the browser fixture correction. Synced with the three paper Test PRs through d3bb41444, preserving both session histories. Migrations 350 and 351 remain unapplied on production. Archiving continues separately.
-
 ## 2026-12-14 — Grade paper Tests from the issued version
 
 Branch `codex/paper-printed-version`. Migration 352 reads the issued questions and writing rubric, preserves compatibility checks on approval, and projects printed labels for authorized full returned results. Risk profiles async-grading, exam-mode and runtime-platform. An isolated synthetic replay reproduced the stale-form failure at 349 and passed the rollback-only import, Return and cross-student checks before resequencing the same SQL to 352 after the statistics migrations. Both learner result routes and paper grading API checks passed (92 tests). No real scans or roster data in the fixtures. Production rollout requires its own reviewed preview.
@@ -205,6 +142,34 @@ Rebuilt the rolling log and archive from 383fffa79 and the four student assignme
 
 - Documented how to verify a local change on an existing public feature branch. Pin main and the published feature commit, review the outgoing delta and compare the complete candidate against main. Keep all other local checks, review and final CI.
 
+## 2026-12-17 — Number Tests from Gradebook order
+
+Teacher and student Tests use the same T numbers as Gradebook across reversed lists, progressive loading and selected work. Teacher draft overlays retain the canonical title for ties. Published student rows receive the derived code while draft ordering keys stay server-side. Calendar and test access are unchanged. Checked desktop/mobile light and dark lists, submitted detail, loading and retry, keyboard navigation, deleting, drag cancellation and unpublishing. No schema or saved-title changes.
+
+## 2026-12-17 — Share assessment number chips
+
+Classwork and Tests show the Gradebook code beside the title for teachers and students. The Gradebook matrix stacks the same chip above a separately fading title and keeps code-only compact columns. The inspector shares the chip. Stored titles and marks are unchanged. Checked light and dark desktop and mobile layouts, keyboard focus, editor actions, and the forced-colours fallback.
+
+## 2026-12-17 — Recover connected strokes on paper answers
+
+Keep valid crops unchanged. On registered high-resolution sheets, trace connected side and bottom strokes onto a white margin. Preserve the upper cut and existing review rules. The synthetic capture matrix covers varied layouts, shifts, scale, contrasting ink, masking and unsafe cuts. No migration or grader change.
+
 ## 2026-12-17 Teacher Daily idle reads
 
 Teacher Daily now warms assignments and waits for Classwork or Announcements intent or use before fetching materials or announcements. The real-cache regression with mocked HTTP went from three idle reads to one. All 369 targeted tests and changed-file lint passed. Compare first-use timing separately before rollout.
+
+## 2026-12-18 — Production migration 357 and assessment labels
+
+Production [rollout 50291551453](https://github.com/codepetca/pika/actions/runs/50291551453) applied and verified only migration 357 from a0d4299ed. Confirmed history through 357, both SQL bodies, service-role execution, denial for anon and authenticated roles, and rejection of absent membership. Integrated the student assignment reader with the assessment chip changes in #1965.
+
+## 2026-12-18 — Paper capture review
+
+Verified detached marks stay held, copied rules cannot carry ink outside the answer and sloped rules stop side recovery. Expressed the unchanged scan stride by edge to clear the design policy check. Preserved main’s journal history during sync.
+
+## 2026-12-18 — Billing recovery alert timing
+
+Require two adjacent failed monitoring checks per condition. Keep recovery errors immediate, including catch-up and partial analytics failures. Verified the alert and scheduler suites. Cloudflare rollout is separate.
+
+## 2026-12-18 — Daily read timing integration
+
+Kept assignment warmup on Teacher Daily while deferring materials and announcements to intent or demand. Classwork and Tests retain the shared assessment labels.

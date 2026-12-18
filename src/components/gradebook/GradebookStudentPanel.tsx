@@ -1,5 +1,7 @@
 'use client'
 
+import { AssessmentCodeChip } from './AssessmentTitle'
+import { assessmentTitle } from '@/lib/assignment-labels'
 import type { GradebookAssessmentColumn, GradebookStudentSummary } from '@/types'
 import { Button, Tooltip, cn } from '@/ui'
 import { AssessmentStatusIndicator, getGradebookAssessmentStatusDisplay } from '@/components/AssessmentStatusIndicator'
@@ -96,9 +98,7 @@ export function GradebookStudentPanel({
                   <div className={cn('flex justify-between gap-3', compactZero ? 'min-h-11 items-center' : 'items-start')}>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className={cn('rounded-sm bg-surface-2 px-1.5 py-0.5 text-xs font-normal tabular-nums', compactZero ? 'text-text-muted' : 'text-text-default')}>
-                          {column.code}
-                        </span>
+                        <AssessmentCodeChip code={column.code} />
                         {column.assessment_type === 'item' && onItemOpen ? (
                           <Button
                             type="button" variant="ghost" size="sm"
@@ -109,7 +109,7 @@ export function GradebookStudentPanel({
                             <span className="min-w-0 truncate">{column.title}</span>
                           </Button>
                         ) : (
-                          <span className={cn('truncate text-sm font-normal', compactZero ? 'text-text-muted' : 'text-text-default')} title={column.title}>{column.title}</span>
+                          <span className={cn('truncate text-sm font-normal', compactZero ? 'text-text-muted' : 'text-text-default')} title={assessmentTitle(column.title, column.code)}>{assessmentTitle(column.title, column.code)}</span>
                         )}
                       </div>
                       <div className={compactZero ? 'sr-only' : 'mt-1 flex min-w-0 items-center gap-1.5 text-xs text-text-muted'}>

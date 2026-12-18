@@ -1,3 +1,4 @@
+import { testCodes } from '@/lib/assignment-labels'
 import { NextRequest, NextResponse } from 'next/server'
 import { testCalendarViewSchema } from '@/lib/validations/test-calendar-date'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -225,9 +226,19 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
   }
 
   // Publication controls visibility; per-student access controls whether the
-  // published Test can be opened. Draft Tests never reach this list query.
+  // published Test can be opened. Draft Tests never enter the student projection.
   const allTests = [...(activeTests || []), ...(closedTests || [])]
 
+  if (!allTests.length) return NextResponse.json({ tests: [] })
+  // Only the server needs ordering keys for drafts. Reserve their Gradebook
+  // numbers even when published rows have gaps or tied positions.
+  const { data: draftKeys, error: orderError } = await supabase.from('tests')
+    .select('id,position,title').eq('classroom_id', classroomId).eq('status', 'draft').order('id', { ascending: true })
+  if (orderError || !draftKeys || !allTests.every((test): test is typeof test & { position: number } =>
+    'position' in test && typeof test.position === 'number')) {
+    return NextResponse.json({ error: 'Failed to verify test order' }, { status: 503 })
+  }
+  const codes = testCodes([...allTests, ...draftKeys])
   const testsWithStatus = allTests.map((test) => {
     const hasResponded = respondedTestIds.has(test.id)
     const isReturned = returnedTestIds.has(test.id)
@@ -247,6 +258,7 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
 
     return {
       ...test,
+      gradebook_code: codes.get(test.id),
       assessment_type: 'test' as const,
       documents: access.can_start_or_continue
         ? normalizeTestDocuments((test as { documents?: unknown }).documents)

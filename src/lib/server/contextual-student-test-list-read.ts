@@ -1,3 +1,4 @@
+import { testCodes } from '@/lib/assignment-labels'
 import type { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
 import { requireAuth } from '@/lib/auth'
@@ -24,7 +25,7 @@ type Test = z.infer<typeof contextualStudentTestListTestSchema>
 type CalendarTest = z.infer<typeof contextualStudentTestCalendarSchema>
 type Input = { supabase: Client; actorId: string; classroomId: string; calendarOnly?: boolean; memberSummary?: boolean }
 type CalendarResult = { tests: Pick<CalendarTest, 'id' | 'title' | 'status' | 'test_date'>[] }
-type ListResult = { tests: ReturnType<typeof studentTest>[] }
+type ListResult = { tests: (ReturnType<typeof studentTest> & { gradebook_code: string })[] }
 type Root = NonNullable<z.infer<typeof contextualStudentTestListEnvelopeSchema>['data']>
 type Kind = 'attempts' | 'responses' | 'availability'
 const rootFields = 'id,teacher_id,archived_at,feature_visibility,membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey!inner(classroom_id,student_id)'
@@ -257,8 +258,34 @@ export async function readContextualStudentTestList(input: Input) {
       if (JSON.stringify(await ownState(batch)) !== JSON.stringify(state)) throw unavailable()
       parents(await decode(batchQuery(batch).maybeSingle(), ['tests']), batch)
     }
-    await decode(queryFor().maybeSingle(), [])
-    return finish(result.sort(orderTests))
+    if (!tests.length) {
+      await decode(queryFor().maybeSingle(), [])
+      return finish([])
+    }
+    // Fold the draft ordering keys into the final scoped membership check.
+    // These rows never participate in child reads or the response.
+    const drafts: NonNullable<Root['drafts']> = []
+    const visible = new Set(tests.map(test => test.id))
+    let cursor: string | undefined
+    for (;;) {
+      let query = queryFor('drafts:tests!tests_classroom_id_fkey(id,classroom_id,position,title)')
+        .eq('drafts.classroom_id', classroomId).eq('drafts.status', 'draft')
+        .order('id', { ascending: true, referencedTable: 'drafts' })
+        .limit(TEST_LIST_PAGE_SIZE, { referencedTable: 'drafts' })
+      if (cursor) query = query.gt('drafts.id', cursor)
+      const page = (await decode(query.maybeSingle(), ['drafts'])).drafts
+      if (!page) throw unavailable()
+      for (const row of page) {
+        if (row.classroom_id !== classroomId || visible.has(row.id) || (cursor && row.id <= cursor)
+          || tests.length + drafts.length >= TEST_LIST_COLLECTION_LIMIT) throw unavailable()
+        collect()
+        drafts.push(row)
+        cursor = row.id
+      }
+      if (page.length < TEST_LIST_PAGE_SIZE) break
+    }
+    const codes = testCodes([...tests, ...drafts])
+    return finish(result.sort(orderTests).map(test => ({ ...test, gradebook_code: codes.get(test.id)! })))
   } catch (error) {
     if (error instanceof ApiError && safeErrors.has(error)) throw error
     throw unavailable()

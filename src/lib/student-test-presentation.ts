@@ -1,6 +1,6 @@
 import type { StudentTestView } from '@/types'
 
-export type StudentTestSummary = Pick<StudentTestView, 'title' | 'status' | 'student_status' | 'effective_access'>
+export type StudentTestSummary = Pick<StudentTestView, 'title' | 'gradebook_code' | 'status' | 'student_status' | 'effective_access'>
 
 /** Presentation only: access and progress remain owned by the student API. */
 export function getStudentTestPresentation(test: StudentTestSummary) {

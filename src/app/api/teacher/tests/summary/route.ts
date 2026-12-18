@@ -42,7 +42,8 @@ export const GET = withErrorHandler('GetTeacherTestSummary', async (request) => 
   }
   return NextResponse.json({ tests: (tests || []).map(test => {
     const draft = drafts.get(test.id)
-    return { ...test, title: draft?.title ?? test.title, show_results: draft?.show_results ?? test.show_results,
+    return { ...test, ...(draft && { gradebook_title: test.title }),
+      title: draft?.title ?? test.title, show_results: draft?.show_results ?? test.show_results,
       assessment_type: 'test', documents: normalizeTestDocuments(test.documents) }
   }) })
 })

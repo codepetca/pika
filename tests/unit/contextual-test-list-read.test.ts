@@ -122,7 +122,7 @@ describe('compact owner Test list', () => {
   })
   it('overlays only valid draft titles, visibility and question counts', async () => {
     const f = fixture({ tests: [{ ...test(), status: 'draft' }], drafts: [draft], summary: ids => summary(ids, { status: 'draft' }) })
-    expect((await f.read()).tests[0]).toMatchObject({ title: 'Overlay', show_results: true, stats: { questions_count: 1 } })
+    expect((await f.read()).tests[0]).toMatchObject({ title: 'Overlay', gradebook_title: test().title, show_results: true, stats: { questions_count: 1 } })
   })
   it('splits large lists before parent filters exceed the gateway URI limit', async () => {
     const tests = Array.from({ length: 51 }, (_, i) => test(10 + i))

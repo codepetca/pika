@@ -176,7 +176,7 @@ describe('StudentAssignmentsTab', () => {
   it('uses the Gradebook code even when earlier assignments are hidden', async () => {
     mockFetchClasswork([makeAssignment({ title: 'A14: Game Jam', gradebook_code: 'A10' })])
     render(<StudentAssignmentsTab classroom={classroom} />)
-    expect(await screen.findByTestId('assignment-card')).toHaveTextContent('A10: Game Jam')
+    expect(await screen.findByTestId('assignment-card')).toHaveTextContent(/A10\s*Game Jam/)
   })
 
   it('includes returned standalone marks in an empty Classwork summary', async () => {

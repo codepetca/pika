@@ -23,7 +23,7 @@ for (const mode of ['immediate', 'keyboard', 'failed-prefetch'] as const) {
     if (mode === 'keyboard') { await tab.focus(); await page.waitForTimeout(650); await page.keyboard.press('Enter') }
     else if (mode === 'failed-prefetch') { await tab.hover(); await page.waitForTimeout(650); await tab.click() }
     else await tab.click()
-    const title = page.getByRole('button', { name: 'Synthetic Unit Test', exact: true })
+    const title = page.getByRole('button', { name: 'T1 Synthetic Unit Test', exact: true })
     await expect(title).toBeVisible()
     await expect(title).toBeEnabled()
     expect(full).toBe(1)
