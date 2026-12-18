@@ -398,6 +398,34 @@ describe('paper test printing', () => {
     expect(regular[0]).toMatch(/Multiple choice: 1 mark.*Written response: 4 marks.*What is/)
   })
 
+  it('centers a closing cover card without shifting individual lines of the code artwork', async () => {
+    const content = '# Question Booklet\n\nRoom 101\n\n1. Wait.\n\n~~~\nABCD\n  Z\n~~~\n\n**One line**\nAnother line'
+    const { questionsPdf } = await generatePaperTestPdfs({ ...adaptiveInput, references: [{ title: 'Instructions', content }] })
+    const [cover, questions] = extractText(questionsPdf, { includeRuns: true })
+    // Stroke the closed card outline without filling its interior.
+    expect(pageOperators(await PDFDocument.load(questionsPdf), 0)).toMatch(/\nh\s+S\s/)
+    const runs = cover.runs!
+    const top = runs.find(run => run.text === 'ABCD')!
+    const second = runs.find(run => run.text === '  Z')!
+    expect(top.x).toBeCloseTo(306 - 12)
+    expect(second.x).toBeCloseTo(top.x)
+    const bold = runs.find(run => run.text === 'One line')!
+    expect(bold.fontName).toMatch(/Bold/)
+    expect(bold.x).toBeGreaterThan(runs.find(run => run.text === 'Another line')!.x)
+    expect(questions.text).toContain('What is')
+    expect(questions.text).not.toContain('Another line')
+  })
+
+  it('keeps wide or long cover notes in normal flow without dropping text or changing code', async () => {
+    const wide = 'x'.repeat(92)
+    const content = '# Question Booklet\n\n~~~\n' + wide + '\n~~~\n\n' + 'Line of text.\n'.repeat(55) + 'Last note'
+    const { questionsPdf } = await generatePaperTestPdfs({ ...adaptiveInput, references: [{ title: 'Instructions', content }] })
+    const pages = extractText(questionsPdf)
+    expect(pages[0].text).toContain(wide)
+    expect(pages.at(-2)?.text).toContain('Last note')
+    expect(pages.at(-1)?.text).toContain('What is')
+  })
+
   it('keeps long instructions intact before starting questions on the next page', async () => {
     const { questionsPdf } = await generatePaperTestPdfs({ ...adaptiveInput, references: [
       { title: 'Instructions', content: '# Question Booklet\n\n' + 'Read carefully.\n'.repeat(60) + 'LastDirection' },

@@ -148,7 +148,7 @@ Teacher Daily now warms assignments and waits for Classwork or Announcements int
 
 ## 2026-12-18 — Optional paper exam cover
 
-Start the first Instructions reference with `# Question Booklet` for a separate cover with centered details, calculated marks and authored sections. Other tests retain the compact layout. Verified the first question on page two of three Letter previews and unchanged answer sheets. PDF and scan tests passed. Risk profile none.
+Start the first Instructions reference with `# Question Booklet` for a separate cover with centered details, calculated marks and authored sections. A closing code block and caption share a centered card when space allows. Other tests retain the compact layout. Verified the first question on page two of three Letter previews and unchanged answer sheets. PDF and scan tests passed. Risk profile none.
 
 ## 2026-12-18 — Production migration 357 and assessment labels
 
