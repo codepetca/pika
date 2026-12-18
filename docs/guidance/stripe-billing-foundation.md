@@ -811,15 +811,20 @@ age. Resolve and document those checks before opening paid admission.
 If the account has no custom monitor quota, deploy the private
 `pika-billing-recovery-alerts` Worker separately. It checks ten-minute
 windows of recovery logs after allowing two minutes for ingestion. It emails
-the operations recipient on a failed invocation, a recovery error log, a
-missing expected lane receipt, or an Analytics SQL outage. A Durable Object
+operations immediately on observing a failed invocation or recovery error log,
+even if the heartbeat query fails. A failed analytics check or a missing
+expected lane receipt needs two adjacent ten-minute windows with the same
+condition. Each lane is tracked separately. Replays do not count twice.
+The observer logs catch-up gaps without a second email for a query outage.
+If the observer itself skips two or more scheduled checks, it alerts on resumption.
+A Durable Object
 keeps a bounded log catch-up cursor, retries pending emails for up to 25
 minutes, and repeats ongoing conditions after an hour. When an alert remains
 unconfirmed beyond the provider's retry window, the observer retains a delivery
 warning to send when email service recovers. The observer checks
 the latest window for heartbeats and up to an hour of missed error logs
-after a failed query or skipped tick. It reports any missed window as a
-coverage gap because historical heartbeat expectations may have changed.
+after a failed error query or skipped tick. A successful error query advances
+the cursor even when heartbeat data is unavailable.
 
 Use Wrangler 4.145 or later for the Analytics SQL binding. Pin the same
 Cloudflare account as the recovery Worker and configure `BREVO_API_KEY` and

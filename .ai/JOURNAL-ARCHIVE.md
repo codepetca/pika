@@ -55117,3 +55117,8 @@ PR #1913 batches statistics and submission requirements for up to 50 assignments
 Extended the existing dialog on `codex/paper-print-actions`. Teachers can open native print preview from either generated PDF and still download the same files. Print one question booklet per student and one complete coded answer batch. A blocked viewer leaves downloads available. No change to publication, issued forms, grading or student access.
 
 The teacher-only Pattern Lab rehearsal used two synthetic booklets. Chrome opened native print preview for the question booklet and answer sheets. WebKit opened both PDFs. Playwright verified downloads against both files and exercised the desktop and mobile dialog in light and dark themes. No physical job was sent.
+
+<!-- pika-session-log-archive-batch:3cda3d5fa7c9f0006e8a855298e04c5d7e8182e8ea44dad31bfef7180cbd8c03 -->
+## 2026-12-14 — Synthetic practice handwriting benchmark
+
+The opt-in Java and Python pilot in scripts/paper-scan-sim/practice compares two readings of each fixed synthetic crop and grades through the existing Test adapter. In the original December 13 rehearsal, 25 of 36 answers matched the expected transcript and mark, two were blank and nine needed review. The benchmark has no classroom writes. Physical scans and independent teacher calibration remain unverified.
