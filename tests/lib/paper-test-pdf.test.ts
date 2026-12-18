@@ -199,7 +199,7 @@ describe('paper test printing', () => {
       expect(page.text).toContain(`XXXX-${booklet}`)
       expect(page.text).not.toContain('_----------_')
       expect(page.text).not.toContain('Booklet')
-      expect(page.text).toContain(`${pageNumber} of 3`)
+      expect(page.text).toContain(`Page ${pageNumber} of 3`)
       expect(page.text).toMatch(/First\s+Last\s+ID/)
       expect(await readCompactPaperQr(rasterQrRectangles(pdf, index))).toMatchObject({
         barcode: `P1|_----------_|${booklet}|${pageNumber}|3`,

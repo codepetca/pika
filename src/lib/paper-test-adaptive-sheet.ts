@@ -73,11 +73,13 @@ export function drawAdaptivePaperSheetChrome(page: PDFPage, fonts: Fonts, title:
   line(page, 338, 56.5, 114)
   for (let box = 0; box <= 9; box++) line(page, 338 + box * 114 / 9, 36.5, 0, 20)
   const bookletCenter = (452 + PAPER_GRID_QR.x) / 2
-  const label = `${printedFormLabel(formId)}-${booklet}`
-  // Reserve clear space on both sides, even for wide labels like WWWW-001.
-  const labelSize = Math.min(13, 60 / fonts.bold.widthOfTextAtSize(label, 1))
-  text(page, label, bookletCenter, 44, fonts.bold, labelSize, 0.5)
-  text(page, `${pageNumber} of ${count}`, bookletCenter, 58, fonts.regular, 10, 0.5)
+  // Keep wide labels and three-digit page counts clear of the ID grid and QR.
+  const bookletLine = (value: string, y: number, font: PDFFont, maxSize: number) => {
+    const size = Math.min(maxSize, 60 / font.widthOfTextAtSize(value, 1))
+    text(page, value, bookletCenter, y, font, size, 0.5)
+  }
+  bookletLine(`${printedFormLabel(formId)}-${booklet}`, 44, fonts.bold, 13)
+  bookletLine(`Page ${pageNumber} of ${count}`, 58, fonts.regular, 10)
   drawQr(page, compactPayload(formId, booklet, pageNumber, count))
   line(page, PAPER_GRID_LEFT, 73, PAPER_GRID_WIDTH, 0, 0.7, 0.25)
   text(page, fit(displayTitle, fonts.regular, 8, 410), PAPER_GRID_LEFT, 766, fonts.regular, 8, 0, 0.35)
