@@ -1897,7 +1897,7 @@ describe('standalone Gradebook item calculations', () => {
     expect(data.students[0].assessment_scores.find((cell: any) => cell.assessment_id === 'i1').is_manual_override).toBeUndefined()
     expect(data.students[0].assessment_scores.find((cell: any) => cell.assessment_id === 'blank').earned).toBeNull()
     expect(data.assessment_columns.filter((column: any) => column.assessment_type === 'item').map((column: any) => column.code))
-      .toEqual(['G1', 'G2', 'G3'])
+      .toEqual(['X1', 'X2', 'X3'])
     expect(data.assessment_columns.find((column: any) => column.assessment_id === 'i1')).toMatchObject({ scored_count: 1, returned_count: 0 })
     expect(data.class_summary.items[0]).toMatchObject({ item_id: 'i1', average_percent: 50, scored_count: 1 })
   })

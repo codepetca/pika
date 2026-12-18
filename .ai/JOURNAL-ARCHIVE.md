@@ -55156,3 +55156,8 @@ Migration 353 and eleven eligible readers use one fresh lookup, retaining separa
 ## 2026-12-14 — Recover missing page codes during handwriting review
 
 Branch `codex/paper-scan-registration`. Retry a missing compact QR against the already selected writing page using shifted full-page decoder origins, then validate the original raster. Require clean margins and stronger evidence for uneven high-resolution writing rules at expected baselines. Recheck for contrary codes before manual import. Regression coverage includes faint duplicates, conflicting codes, unchanged crop coordinates, missing stroke segments and pencil marks. No schema, dependency, grade-write, intake or student-view changes.
+
+<!-- pika-session-log-archive-batch:7cb70d9b74270898c00bb98760bff5bb663360fca8db65a16eae26c73ec6b5f8 -->
+## 2026-12-14 — Provisional paper coding marks and inset strokes
+
+Branch `codex/paper-writing-recovery` from 9231363da. Risk profile async-grading. Reuse teacher confirmation for identical low-confidence code with a clear second read and for a final Java return semicolon difference. Preserve both privacy checks and literal grading inputs. The v3 cache can repeat prior work on an explicit reread. Check clean inset cuts and closely spaced guides at high resolution without widening crops. Local comparison kept earlier accepted images byte-identical and recovered two more regions. Synthetic grading, review and registration tests passed. No live grading, schema, online scoring or Return changes.
