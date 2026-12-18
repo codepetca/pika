@@ -55122,3 +55122,8 @@ The teacher-only Pattern Lab rehearsal used two synthetic booklets. Chrome opene
 ## 2026-12-14 — Synthetic practice handwriting benchmark
 
 The opt-in Java and Python pilot in scripts/paper-scan-sim/practice compares two readings of each fixed synthetic crop and grades through the existing Test adapter. In the original December 13 rehearsal, 25 of 36 answers matched the expected transcript and mark, two were blank and nine needed review. The benchmark has no classroom writes. Physical scans and independent teacher calibration remain unverified.
+
+<!-- pika-session-log-archive-batch:3eafa5feda35f7208a7bfced1e90ca8454578807b5fae1c1ed5fc3b19ff38b3b -->
+## 2026-12-14 — Paper Tests release verification
+
+[Production record](../docs/guidance/paper-tests-rollout.md) consolidates the checks for migrations 339–346, 348 and 349 and confirms deployment of the direct print controls in #1928. The Java and Python benchmark from #1922 is on main. Physical copier validation with a synthetic booklet remains pending.

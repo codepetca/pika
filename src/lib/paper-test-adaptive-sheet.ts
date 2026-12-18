@@ -55,7 +55,9 @@ function drawQr(page: PDFPage, value: string) {
 
 export function drawAdaptivePaperSheetChrome(page: PDFPage, fonts: Fonts, title: string, formId: string, booklet: string, pageNumber: number, count: number) {
   const displayTitle = title.trim().replace(/\s+/g, ' ')
-  const shortTitle = fit(displayTitle, fonts.bold, 13, 49)
+  // Keep the course code intact inside the scanner's fixed title area.
+  const courseCode = displayTitle.match(/^[A-Z]{3}[1-4][A-Z]\b/i)?.[0]
+  const shortTitle = fit(courseCode ?? displayTitle, fonts.bold, 13, 49)
   text(page, shortTitle, PAPER_GRID_LEFT, 50.5, fonts.bold, 13)
   text(page, 'First', 89, 50.5, fonts.regular, 10.5)
   line(page, 113, 52, 80)
@@ -65,8 +67,9 @@ export function drawAdaptivePaperSheetChrome(page: PDFPage, fonts: Fonts, title:
   line(page, 338, 36.5, 114)
   line(page, 338, 56.5, 114)
   for (let box = 0; box <= 9; box++) line(page, 338 + box * 114 / 9, 36.5, 0, 20)
-  text(page, `Booklet ${booklet}`, 521, 43, fonts.bold, 11.5, 1)
-  text(page, `${pageNumber} of ${count}`, 521, 57, fonts.regular, 10, 1)
+  const bookletCenter = (452 + PAPER_GRID_QR.x) / 2
+  text(page, booklet, bookletCenter, 44, fonts.bold, 16, 0.5)
+  text(page, `${pageNumber} of ${count}`, bookletCenter, 58, fonts.regular, 10, 0.5)
   drawQr(page, compactPayload(formId, booklet, pageNumber, count))
   line(page, PAPER_GRID_LEFT, 73, PAPER_GRID_WIDTH, 0, 0.7, 0.25)
   const form = `Form ${formId}`

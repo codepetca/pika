@@ -172,6 +172,15 @@ describe('paper test printing', () => {
     }
   })
 
+  it.each(['ICS3C', 'ICS3U'])('prints the complete %s header and keeps the full exam title in the footer', async course => {
+    const title = `${course} Final Exam - January 2027`
+    const result = await generatePaperTestPdfs({ ...adaptiveInput, title, bookletIds: ['001'] })
+    for (const page of extractText(result.answerBookletsPdf, { includeRuns: true })) {
+      expect(page.runs?.[0].text).toBe(course)
+      expect(page.text).toContain(title)
+    }
+  })
+
   it('encodes the form, booklet and continuing page count in every compact QR, including written pages', async () => {
     const result = await generatePaperTestPdfs({ ...adaptiveInput, formId: '_----------_' })
     const pdf = await PDFDocument.load(result.answerBookletsPdf)
@@ -180,7 +189,8 @@ describe('paper test printing', () => {
     for (const [index, page] of pages.entries()) {
       const booklet = index < 3 ? '001' : '002'
       const pageNumber = index % 3 + 1
-      expect(page.text).toContain(`Booklet ${booklet}`)
+      expect(page.text).toContain(booklet)
+      expect(page.text).not.toContain('Booklet')
       expect(page.text).toContain(`${pageNumber} of 3`)
       expect(page.text).toMatch(/First\s+Last\s+ID/)
       expect(await readCompactPaperQr(rasterQrRectangles(pdf, index))).toMatchObject({
