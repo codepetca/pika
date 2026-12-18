@@ -1,13 +1,21 @@
 export type PikaSeason = 'everyday' | 'christmas' | 'new-year'
 
+function sundayOnOrBefore(year: number, month: number, day: number): number {
+  return day - new Date(Date.UTC(year, month - 1, day)).getUTCDay()
+}
+
 /** A Toronto calendar date (yyyy-MM-dd), independent of the device's time zone. */
 export function getPikaSeason(today: string): PikaSeason {
-  const monthDay = today.slice(5)
-  if (monthDay >= '12-27' || monthDay <= '01-02') return 'new-year'
-  if (monthDay < '12-18') return 'everyday'
+  const [year, month, day] = today.split('-').map(Number)
 
-  // The Sunday strictly before Christmas, even when the 25th itself is Sunday.
-  const christmas = new Date(Date.UTC(Number(today.slice(0, 4)), 11, 25))
-  const firstDay = 25 - (christmas.getUTCDay() || 7)
-  return Number(today.slice(8)) >= firstDay ? 'christmas' : 'everyday'
+  if (month === 1) {
+    // The first Sunday starts the first full Monday–Friday week after January 1.
+    const friday = sundayOnOrBefore(year, 1, 7) + 5
+    return day <= friday ? 'new-year' : 'everyday'
+  }
+  if (month !== 12) return 'everyday'
+  if (day >= 27) return 'new-year'
+
+  // December 19 is six days before Christmas.
+  return day >= sundayOnOrBefore(year, 12, 19) ? 'christmas' : 'everyday'
 }
