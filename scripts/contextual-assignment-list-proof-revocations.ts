@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createClient } from '@supabase/supabase-js'
 import { readContextualAssignmentList } from '../src/lib/server/contextual-assignment-list-read'
 import { ApiError } from '../src/lib/api-error'
-import { isAssignmentListProofSummary, containedAssignmentListProofFetch, validateAssignmentListProofTarget } from './check-contextual-assignment-list-reads'
+import { assignmentListProofRequests, memberPagePath, containedAssignmentListProofFetch, validateAssignmentListProofTarget } from './check-contextual-assignment-list-reads'
 import type { AssignmentListProofFixture } from './contextual-assignment-list-proof-fixture'
 import type { Database } from '../src/types/database'
 
@@ -94,7 +94,10 @@ export async function observeAssignmentListRevocation(input: {
   const { fixture, plan } = input
   const project = `pika_assignment_list_${fixture.manifest.syntheticTag.slice(-12)}`
   const target = validateAssignmentListProofTarget(input.target, project)
-  const all = fixture.assignments.filter(a => a.classroom === plan.classroomId && (plan.permission === 'owner' || (!a.isDraft && a.releasedAt === null))).map(a => a.id).sort()
+  const scope = fixture.manifest.cases.find(c => c.actorId === plan.actorId && c.classroomId === plan.classroomId
+    && c.permission === plan.permission && c.expectedStatus === '200')
+  assert(scope)
+  const lastId = [...scope.assignmentIds].sort().at(-1)
   const safeFetch = containedAssignmentListProofFetch(input.originalFetch, project)
   let fired = false; let attempted = false
   const startedAt = Date.now()
@@ -102,36 +105,61 @@ export async function observeAssignmentListRevocation(input: {
   let pendingRevocation: Promise<void> | undefined
   let revokeStartedAt: number | undefined; let revokeSettledAt: number | undefined
   let revokeState: 'none' | 'pending' | 'settled' | 'failed' = 'none'
-  const client = createClient<Database>(target.API_URL, target.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: {
-    fetch: async (request, init) => {
-      readSignal = init?.signal ?? (request instanceof Request ? request.signal : undefined)
-      const url = new URL(request instanceof Request ? request.url : String(request)); const select = url.searchParams.get('select') ?? ''
-      if (isAssignmentListProofSummary(url, init, { ...plan, assignmentIds: all })) return safeFetch(request, init)
-      assert.equal(url.pathname, '/rest/v1/classrooms'); assert.equal(url.searchParams.get('id'), `eq.${plan.classroomId}`)
-      const list = select.includes('assignments:') && select.includes('instructions_markdown')
-      const cursor = url.searchParams.getAll('assignments.id').find(v => v.startsWith('gt.'))?.slice(3)
-      const boundary = plan.boundary === 'first' ? list && cursor === undefined
-        : plan.boundary === 'later' ? list && cursor !== undefined && cursor !== all.at(-1)
-        : plan.boundary === 'terminal' ? list && cursor === all.at(-1)
-        : plan.boundary === 'returned-grade' ? select.includes('score_completion')
-        : select.includes(',feedback)')
-      if (!fired && boundary) {
-        attempted = true; revokeStartedAt = Date.now(); revokeState = 'pending'
-        // Capture even a synchronous throw as a settled rejection. The read's
-        // abort race must not let finally restore ahead of this mutation.
-        pendingRevocation = Promise.resolve().then(() => input.transition(plan.revokeSql)).then(
-          () => { revokeState = 'settled'; revokeSettledAt = Date.now() },
-          error => { revokeState = 'failed'; revokeSettledAt = Date.now(); throw error },
-        )
-        await pendingRevocation; fired = true
+  let witnessed = false
+  const observe: typeof fetch = async (request, init) => {
+    readSignal = init?.signal
+    const url = new URL(request instanceof Request ? request.url : String(request))
+    const select = url.searchParams.get('select') ?? ''
+    const memberPage = url.pathname === memberPagePath
+    const list = memberPage || (select.includes('assignments:') && select.includes('instructions_markdown'))
+    const cursor = memberPage ? JSON.parse(String(init?.body)).p_after_id
+      : url.searchParams.getAll('assignments.id').find(v => v.startsWith('gt.'))?.slice(3)
+    const boundary = plan.boundary === 'first' ? list && cursor === undefined
+      : plan.boundary === 'later' ? list && cursor !== undefined && cursor !== lastId
+      : plan.boundary === 'terminal' ? list && cursor === lastId
+      : plan.boundary === 'returned-grade' ? select.includes('score_completion')
+      : select.includes(',feedback)')
+    if (!fired && boundary) {
+      attempted = true; revokeStartedAt = Date.now(); revokeState = 'pending'
+      // Capture even a synchronous throw as a settled rejection. The read's
+      // abort race must not let finally restore ahead of this mutation.
+      pendingRevocation = Promise.resolve().then(() => input.transition(plan.revokeSql)).then(
+        () => { revokeState = 'settled'; revokeSettledAt = Date.now() },
+        error => { revokeState = 'failed'; revokeSettledAt = Date.now(); throw error },
+      )
+      await pendingRevocation; fired = true
+    }
+    const response = await safeFetch(request, init)
+    if (boundary && fired && response.status === 200) {
+      // A transport or decoding failure must not pass a withdrawal case expecting 503.
+      if (plan.expectedStatus === 503) {
+        const body = await response.clone().json()
+        const row = Array.isArray(body) ? body[0] : body
+        const returned = fixture.docs.find(d => d.returned && d.student === plan.actorId)
+        assert(returned)
+        const [parent] = row.assignments
+        assert.equal(parent.id, returned.assignment)
+        if (plan.boundary === 'returned-grade') assert.deepEqual(parent.docs, [])
+        else {
+          assert.equal(parent.docs[0].id, returned.id)
+          assert.equal(parent.docs[0].feedback_returned_at, null)
+          assert.equal(parent.docs[0].feedback, null)
+        }
       }
-      return safeFetch(request, init)
-    },
-  } })
+      witnessed = true
+    }
+    return response
+  }
+  // Only a first-page owner transfer denies the initial authority check.
+  const firstOwner = plan.permission === 'owner' && plan.boundary === 'first'
+  const requests = assignmentListProofRequests(firstOwner ? { ...scope, expectedStatus: '403' } : scope, observe, fixture.manifest.now)
+  const client = createClient<Database>(target.API_URL, target.SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: requests.send },
+  })
   try {
     await assert.rejects(() => readContextualAssignmentList({ supabase: client, actorId: plan.actorId, classroomId: plan.classroomId,
       permission: plan.permission, now: new Date(fixture.manifest.now) }), error => error instanceof ApiError && error.statusCode === plan.expectedStatus)
-    assert(fired, 'Required live revocation boundary not reached')
+    assert(fired && witnessed, 'Required live revocation boundary not reached')
   } catch (error) {
     if (error !== null && typeof error === 'object') {
       const elapsed = (from: number, to = Date.now()) => Math.min(900_000, Math.max(0, Math.floor(to - from)))

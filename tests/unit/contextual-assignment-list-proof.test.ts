@@ -86,6 +86,90 @@ describe('assignment-list proof contracts (no commands, database or network)', (
       expect(transport).not.toHaveBeenCalled()
     },
   )
+  const member = { ...owner, permission: 'member' as const, label: 'member_student' as const }
+  const visibility = { classwork: true, attendance: false }
+  const control = new URL(classroom('id,teacher_id,archived_at,feature_visibility,membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey!inner(classroom_id,student_id)'))
+  control.searchParams.set('teacher_id', `neq.${member.actorId}`)
+  control.searchParams.set('archived_at', 'is.null')
+  control.searchParams.set('membership.student_id', `eq.${member.actorId}`)
+  control.searchParams.set('membership.classroom_id', `eq.${member.classroomId}`)
+  const final = new URL(control)
+  final.searchParams.set('feature_visibility', `eq.${JSON.stringify(visibility)}`)
+  const controlOnly = new URL(final)
+  final.searchParams.set('select', final.searchParams.get('select') + ',unreleased:assignments!assignments_classroom_id_fkey(id,classroom_id,position,title)')
+  final.searchParams.set('unreleased.or', '(is_draft.eq.true,released_at.gte.2026-10-03T12:00:00.001Z)')
+  final.searchParams.set('unreleased.order', 'id.asc')
+  final.searchParams.set('unreleased.limit', '1000')
+  const get = { signal, method: 'GET' }
+  const page = target().API_URL + '/rest/v1/rpc/get_assignment_page_for_member_v1'
+  const docs = target().API_URL + '/rest/v1/rpc/get_assignment_docs_for_member_v1'
+  const post = (args = {}) => ({ signal, method: 'POST', body: JSON.stringify({
+    p_actor_id: member.actorId, p_classroom_id: member.classroomId, p_feature_visibility: visibility,
+    p_release_exclusive: '2026-10-03T12:00:00.001Z', ...args,
+  }) })
+  function memberProof() {
+    const transport = vi.fn<typeof fetch>(async (request, init) => {
+      if (String(request) === docs) {
+        const batch = JSON.parse(String(init?.body)).p_assignment_ids as string[]
+        return Response.json({ assignments: batch.map(id => ({ id, docs: [] })) })
+      }
+      if (String(request) === String(final)) return Response.json([{ feature_visibility: visibility, unreleased: [] }])
+      return Response.json([{ feature_visibility: visibility }])
+    })
+    return { ...assignmentListProofRequests(member, transport, manifest().now), transport }
+  }
+  it('requires a member control, empty terminal page, every document batch and a final pinned check', async () => {
+    const proof = memberProof()
+    await proof.send(control, get)
+    await proof.send(page, post())
+    expect(proof.verifyComplete).toThrow()
+    await proof.send(page, post({ p_after_id: ids.at(-1) }))
+    await proof.send(docs, post({ p_assignment_ids: ids.slice(0, 50) }))
+    expect(proof.verifyComplete).toThrow()
+    await proof.send(docs, post({ p_assignment_ids: ids.slice(50) }))
+    expect(proof.verifyComplete).toThrow()
+    await expect(proof.send(controlOnly, get)).rejects.toThrow()
+    for (const key of ['membership.student_id', 'feature_visibility', 'unreleased.or', 'unreleased.limit']) {
+      const drift = new URL(final)
+      drift.searchParams.delete(key)
+      await expect(proof.send(drift, get)).rejects.toThrow()
+    }
+    const extra = new URL(final)
+    extra.searchParams.set('select', extra.searchParams.get('select')!.replace('position,title', 'position,title,description'))
+    await expect(proof.send(extra, get)).rejects.toThrow()
+    await proof.send(final, get)
+    expect(proof.verifyComplete).not.toThrow()
+    await expect(proof.send(final, get)).rejects.toThrow()
+  })
+  it('rejects member RPC drift or a legacy page before transport', async () => {
+    await expect(memberProof().send(page, post())).rejects.toThrow()
+    for (const [url, init] of [
+      [page, { ...post(), method: 'GET' }], [page, { ...post(), signal: undefined }], [page + '?select=id', post()],
+      [page, post({ p_actor_id: uuid(99) })], [page, post({ p_classroom_id: uuid(99) })],
+      [page, post({ p_feature_visibility: { classwork: true } })], [page, post({ p_release_exclusive: manifest().now })],
+      [page, post({ p_after_id: null })], [page, post({ extra: true })], [docs, post({ p_assignment_ids: ids })],
+      [control + '&select=assignments:assignments(id)', get],
+    ] as const) {
+      const proof = memberProof()
+      await proof.send(control, get)
+      await expect(proof.send(url, init)).rejects.toThrow()
+      expect(proof.transport).toHaveBeenCalledTimes(1)
+    }
+  })
+  it('rejects a skipped or repeated cursor, early document read, and incomplete, oversized or reordered batches', async () => {
+    const proof = memberProof()
+    await proof.send(control, get)
+    await proof.send(page, post())
+    await expect(proof.send(page, post())).rejects.toThrow()
+    await expect(proof.send(page, post({ p_after_id: ids[1] }))).rejects.toThrow()
+    await expect(proof.send(docs, post({ p_assignment_ids: ids.slice(0, 50) }))).rejects.toThrow()
+    await proof.send(page, post({ p_after_id: ids.at(-1) }))
+    for (const batch of [ids, ids.slice(0, 49), ids.slice(1), ids.slice(0, 50).reverse(), Array(50).fill(ids[0])]) {
+      await expect(proof.send(docs, post({ p_assignment_ids: batch }))).rejects.toThrow()
+    }
+    await expect(proof.send(final, get)).rejects.toThrow()
+    expect(proof.transport).toHaveBeenCalledTimes(3)
+  })
   it('accepts only the exact local target and demo service identity', () => {
     expect(validateAssignmentListProofTarget(target())).toMatchObject({ API_URL: 'http://127.0.0.1:54321' })
   })

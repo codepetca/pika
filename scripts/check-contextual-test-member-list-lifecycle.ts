@@ -44,6 +44,7 @@ const root = 'id,teacher_id,archived_at,feature_visibility,membership:classroom_
 const relation = 'tests:tests!tests_classroom_id_fkey'
 const controls = 'id,classroom_id,status,updated_at'
 export const TEST_MEMBER_LIST_PROJECTIONS = Object.freeze({ preflight, root, tests: `${root},${relation}(${TEST_MEMBER_LIST_TEST_FIELDS})`,
+  drafts: `${root},drafts:tests!tests_classroom_id_fkey(id,classroom_id,position,title)`,
   attempts: `${root},${relation}!inner(${controls},attempts:test_attempts!test_attempts_test_id_fkey(id,test_id,student_id,is_submitted,returned_at,closed_for_grading_at))`,
   responses: `${root},${relation}!inner(${controls},responses:test_responses!test_responses_test_id_fkey(id,test_id,student_id,selected_option,response_text))`,
   availability: `${root},${relation}!inner(${controls},availability:test_student_availability!test_student_availability_test_id_fkey(id,test_id,student_id,state))`,
@@ -67,7 +68,7 @@ export function testMemberListCanonicalCatalog(input: { rowDigests: string }) {
 /** Exact complete source profiles for this proof; future additions need review. */
 export function validateTestMemberListReviewedMigrations(migrations: Parameters<typeof classroomTestQuotaProofCatalog>[1]) {
   validateAssignmentListMigrationChain(migrations)
-  assert([253, 254, 255, 256, 257, 258, 259, 260, 261, 262,263, 264, 265, 266, 267, 268, 269,270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356].includes(migrations.length), 'Unreviewed member-list migration profile')
+  assert([253, 254, 255, 256, 257, 258, 259, 260, 261, 262,263, 264, 265, 266, 267, 268, 269,270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357].includes(migrations.length), 'Unreviewed member-list migration profile')
   disposableClassroomTestQuotaProofCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, migrations)
   if (migrations.length >= 254) {
     const addition = migrations[253]
@@ -151,7 +152,7 @@ export function createTestMemberListProofTransport(f: TestMemberListFixture, raw
   let context: TestMemberListFixture['cases'][number] | undefined, stage: 'none' | 'preflight' | 'control' | 'payload' = 'none'
   const stamps = new Map<string, string>()
   const counts = { network: 0, storage: 0, rpc: 0, exchangeBytes: 0 }
-  const evidence = { testsEmpty: 0, attemptsEmpty: 0, responsesEmpty: 0, availabilityEmpty: 0, final: 0, rootFinal: 0 }
+  const evidence = { testsEmpty: 0, attemptsEmpty: 0, responsesEmpty: 0, availabilityEmpty: 0, final: 0, rootFinal: 0, draftOrder: 0 }
   let phase = 'idle', projection: keyof typeof TEST_MEMBER_LIST_PROJECTIONS | 'unknown' = 'unknown', caseIndex = -1
   let started = 0, guardStarted = 0, guardMs = 0, http = 0, failure: 'none' | 'aborted' | 'timeout' | 'rejected' = 'none', frozen: string | undefined
   const boundedMs = (n: number) => Math.max(0, Math.min(60000, Math.trunc(n)))
@@ -179,6 +180,10 @@ export function createTestMemberListProofTransport(f: TestMemberListFixture, raw
         assert(c.feature_visibility.tests)
         Object.assign(expected, { 'tests.classroom_id': `eq.${classroomId}`, 'tests.status': 'in.(active,closed)', 'tests.order': 'id.asc', 'tests.limit': '1000' })
         cursor('tests.id', batch.map(t => t.id))
+      } else if (select === TEST_MEMBER_LIST_PROJECTIONS.drafts) {
+        assert(c.feature_visibility.tests && batch.length && batch.every(t => stamps.has(t.id)))
+        Object.assign(expected, { 'drafts.classroom_id': `eq.${classroomId}`, 'drafts.status': 'eq.draft', 'drafts.order': 'id.asc', 'drafts.limit': '1000' })
+        cursor('drafts.id', f.tests.filter(t => t.classroom_id === classroomId && t.status === 'draft').map(t => t.id))
       } else if (select !== root) {
         assert(c.feature_visibility.tests && batch.length && batch.every(t => stamps.has(t.id)))
         Object.assign(expected, { 'tests.classroom_id': `eq.${classroomId}`, 'tests.status': 'in.(active,closed)', 'tests.id': `in.(${batch.map(t => t.id).join(',')})`,
@@ -240,6 +245,11 @@ export function createTestMemberListProofTransport(f: TestMemberListFixture, raw
           for (const kind of kinds) if (select === TEST_MEMBER_LIST_PROJECTIONS[kind] && Array.isArray(value.tests)
             && value.tests.length > 0 && value.tests.every(p => p && typeof p === 'object' && Array.isArray(p[kind]) && !p[kind].length)) evidence[`${kind}Empty`]++
           if (select === TEST_MEMBER_LIST_PROJECTIONS.final) evidence.final++
+          if (select === TEST_MEMBER_LIST_PROJECTIONS.drafts) {
+            assert.deepEqual(value.drafts, f.tests.filter(t => t.classroom_id === context!.classroomId && t.status === 'draft')
+              .map(({ id, classroom_id, position, title }) => ({ id, classroom_id, position, title })))
+            evidence.draftOrder++
+          }
           if (select === root && url.searchParams.has('feature_visibility')) evidence.rootFinal++
         }
       }

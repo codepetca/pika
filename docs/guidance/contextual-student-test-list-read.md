@@ -8,8 +8,8 @@ capacity decision does not block this read-only boundary.
 ## Boundary and compatibility
 
 Only GET `/api/student/tests?classroom_id=...` receives dormant shared admission.
-Absent/nonadmitted configuration preserves its legacy role guard, queries, DTO
-and missing-schema compatibility. A present configuration is authenticated and
+Absent/nonadmitted configuration preserves its legacy role guard and missing-schema compatibility.
+The full legacy list also looks up draft ordering keys to calculate the same codes. A present configuration is authenticated and
 strictly decoded before parameters or service-client construction; malformed
 configuration fails closed. Use the existing single admission contract, not a
 new per-route switch.
@@ -29,8 +29,12 @@ Child pages also bind Test id/Class/status/updated timestamp and the actor's own
 rows; no roster-wide participant data is fetched.
 
 Preserve the legacy thirteen Test fields, active-before-closed position ordering,
-normalized documents and student/effective-access status calculation. Draft Tests
-never enter the read. Blueprint-retired published rows retain legacy visibility.
+normalized documents and student/effective-access status calculation.
+For full, nonempty lists, the final membership check also reads the classroom's
+draft ordering keys (id, classroom_id, position, title) with a separate, scoped
+relation. Drafts reserve Gradebook numbers. Only published Tests receive a
+derived `gradebook_code` in the response. No draft keys or draft content are
+returned. Calendar keeps its four-field projection. Blueprint-retired published rows retain legacy visibility.
 Submitted/returned/closed-for-grading attempt controls, meaningful option zero,
 repeated responses and availability overrides retain their existing semantics.
 Documents are empty unless effective access allows start/continue or viewing

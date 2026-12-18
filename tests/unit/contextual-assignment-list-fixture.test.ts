@@ -87,23 +87,30 @@ describe('isolated assignment-list fixture source contracts', () => {
     expect(removals[0].restoreSql).toContain("state='removed'")
     expect(removals[0].restoreSql).toContain("state='active'")
   })
-  it.each(['first', 'later', 'terminal'] as const)('installed SDK offline observer fires %s owner revocation and restoration', async boundary => {
+  const revocations = (['first', 'later', 'terminal'] as const).flatMap(boundary =>
+    (['owner-transfer', 'member-remove'] as const).map(kind => ({ kind, boundary })))
+  it.each(revocations)('installed SDK offline observer fires $boundary $kind revocation and restoration', async ({ kind, boundary }) => {
     const f = newAssignmentListProofFixture(new Date('2026-10-03T12:00:00Z'))
-    const plan = assignmentListRevocationPlans(f).find(p => p.transition === 'owner-transfer' && p.boundary === boundary)!
+    const plan = assignmentListRevocationPlans(f).find(p => p.transition === kind && p.boundary === boundary)!
+    const member = plan.permission === 'member'
     let revoked = false
     const calls: URL[] = []
-    const originalFetch = vi.fn(async (request: RequestInfo | URL) => {
+    const originalFetch = vi.fn(async (request: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(request)); calls.push(url)
       const select = url.searchParams.get('select') ?? ''
       const root = { id: f.classes[0].id, teacher_id: f.classes[0].owner, archived_at: null }
-      const cursor = url.searchParams.get('assignments.id')?.slice(3) ?? ''
-      const rows = f.assignments.filter(a => a.classroom === root.id && a.id > cursor).sort((a, b) => a.id.localeCompare(b.id)).slice(0, 1000)
+      const memberPage = url.pathname === '/rest/v1/rpc/get_assignment_page_for_member_v1'
+      const cursor = (memberPage ? JSON.parse(String(init?.body)).p_after_id : url.searchParams.get('assignments.id')?.slice(3)) ?? ''
+      const rows = f.assignments.filter(a => a.classroom === root.id && a.id > cursor && (!member || (!a.isDraft && a.releasedAt === null)))
+        .sort((a, b) => a.id.localeCompare(b.id)).slice(0, 1000)
       const assignments = rows.map(a => ({ id: a.id, classroom_id: a.classroom, created_by: a.owner, title: a.title, description: '', due_at: f.manifest.now,
         position: a.position, created_at: f.manifest.now, updated_at: f.manifest.now, is_draft: a.isDraft, released_at: a.releasedAt,
         instructions_markdown: 'Synthetic', rich_instructions: null, artifact_id: a.id, source_artifact_id: null, source_blueprint_version_id: null,
         blueprint_archived_at: null, points_possible: 30, gradebook_category_id: null, gradebook_maximum_override: null, gradebook_score_scale: 1,
         gradebook_weight: 1, include_in_final: true, track_authenticity: true }))
-      const body = select === 'id' ? { id: root.id } : revoked ? null : { ...root, feature_visibility: {}, ...(select.includes('assignments:') ? { assignments } : {}) }
+      const body = select === 'id' ? { id: root.id } : revoked ? null : { ...root, feature_visibility: {},
+        ...(member ? { membership: [{ classroom_id: root.id, student_id: plan.actorId }] } : {}),
+        ...(memberPage || select.includes('assignments:') ? { assignments } : {}) }
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as typeof fetch
     const transition = vi.fn(async (sql: string) => { revoked = sql === plan.revokeSql })
@@ -115,8 +122,13 @@ describe('isolated assignment-list fixture source contracts', () => {
     expect(transition).toHaveBeenNthCalledWith(1, plan.revokeSql)
     expect(transition).toHaveBeenNthCalledWith(2, plan.restoreSql)
     expect(verifyRestoration).toHaveBeenCalledTimes(1)
-    expect(calls).toHaveLength(boundary === 'terminal' ? 3 : 2)
-    expect(calls.filter(url => url.searchParams.get('select') === 'id')).toHaveLength(boundary === 'first' ? 1 : 0)
+    if (member) {
+      const pages = boundary === 'first' ? 1 : boundary === 'later' ? 2 : 3
+      expect(calls.map(url => url.pathname)).toEqual(['/rest/v1/classrooms', ...Array(pages).fill('/rest/v1/rpc/get_assignment_page_for_member_v1')])
+    } else {
+      expect(calls).toHaveLength(boundary === 'terminal' ? 3 : 2)
+    }
+    expect(calls.filter(url => url.searchParams.get('select') === 'id')).toHaveLength(!member && boundary === 'first' ? 1 : 0)
   })
   it.each([
     ['owner-transfer', 'first', false], ['owner-transfer', 'first', true],
@@ -130,10 +142,11 @@ describe('isolated assignment-list fixture source contracts', () => {
     try {
       const f = newAssignmentListProofFixture(new Date('2026-10-03T12:00:00Z'))
       const plan = assignmentListRevocationPlans(f).find(p => p.transition === kind && p.boundary === boundary)!
-      const originalFetch = vi.fn(async (request: RequestInfo | URL) => {
+      const originalFetch = vi.fn(async (request: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(request)); const select = url.searchParams.get('select') ?? ''
+        const memberPage = url.pathname === '/rest/v1/rpc/get_assignment_page_for_member_v1'
         const root = { id: f.classes[0].id, teacher_id: f.classes[0].owner, archived_at: null }
-        const cursor = url.searchParams.get('assignments.id')?.slice(3) ?? ''
+        const cursor = (memberPage ? JSON.parse(String(init?.body)).p_after_id : url.searchParams.get('assignments.id')?.slice(3)) ?? ''
         const assignments = f.assignments.filter(a => a.classroom === root.id && a.id > cursor && (plan.permission === 'owner' || (!a.isDraft && a.releasedAt === null)))
           .sort((a, b) => a.id.localeCompare(b.id)).slice(0, 1000).map(a => ({ id: a.id, classroom_id: a.classroom, created_by: a.owner, title: a.title,
             description: '', due_at: f.manifest.now, position: a.position, created_at: f.manifest.now, updated_at: f.manifest.now,
@@ -143,7 +156,7 @@ describe('isolated assignment-list fixture source contracts', () => {
             gradebook_weight: 1, include_in_final: true, track_authenticity: true }))
         const body = { ...root, feature_visibility: {},
           ...(plan.permission === 'member' ? { membership: [{ classroom_id: root.id, student_id: plan.actorId }] } : {}),
-          ...(select.includes('assignments:') ? { assignments } : {}) }
+          ...(memberPage || select.includes('assignments:') ? { assignments } : {}) }
         return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
       }) as typeof fetch
       const transition = vi.fn(async (sql: string) => {

@@ -43,7 +43,9 @@ for one student are legitimate. Teacher-valued enrolled members count; the owner
 does not count as their own learner, and removed membership history is excluded.
 
 Preserve effective availability overrides. Draft-only validated overlays affect
-title, show-results and question count; closed Tests use canonical questions.
+title, show-results and question count. For these teacher rows, `gradebook_title`
+retains the saved title as the Gradebook tie-breaker when positions match.
+Closed Tests use canonical questions.
 Drafts join the Classroom FK with exact type/assessment identity, not a nonexistent
 Test-to-draft FK. Question-count reads select identity fields only, never answers
 or cache content. Raw participant IDs, responses and draft content stay internal.

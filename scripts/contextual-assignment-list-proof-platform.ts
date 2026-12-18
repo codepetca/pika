@@ -311,7 +311,7 @@ export function createAssignmentListNativeAdapters(fixture: AssignmentListProofF
     },
     async runCase({ proofCase, target }) {
       assert(proofCase.expectedStatus === '200' || proofCase.expectedStatus === '403')
-      const requests = assignmentListProofRequests(proofCase, containedAssignmentListProofFetch(fetch, projectId))
+      const requests = assignmentListProofRequests(proofCase, containedAssignmentListProofFetch(fetch, projectId), fixture.manifest.now)
       const client = createClient<Database>(target.API_URL, target.SERVICE_ROLE_KEY, {
         auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: requests.send },
       })
