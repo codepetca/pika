@@ -55170,3 +55170,12 @@ Branch `codex/calendar-assignment-reads` from 02c469536. Risk profile workspace-
 ## 2026-12-15 Paper writing continuity
 
 Paper writing v4 independently marks bounded variations in code and prose for teacher confirmation. Carry forward matching scored v3 drafts with their review status and retry unscored holds on request. New writing rules leave clearance inside unchanged scan regions. Synthetic provider tests and 18 digital crop checks at 150–300 dpi passed. Physical copier impact and live grading yield remain unmeasured. No migration or online grader change.
+
+<!-- pika-session-log-archive-batch:78e0bb28b0016dfd8570354ce67f633779b2c690dcf79b799b51ebe2f6ebf5e3 -->
+## 2026-12-15 — Combine classroom access and content reads
+
+On codex/classroom-load-trace, traced teacher Daily and student Today, Calendar, direct Classwork and navigation to Classwork on isolated local Supabase. For admitted users, every materials, announcements and lesson plan page checks the current classroom relationship in the content query. Only a missing first classroom requires an ID-only read to distinguish 404 from 403. All three local PostgREST contracts passed, including permission loss before later and terminal pages. One teacher or two student requests saved per successful read. No rollout, schema or production changes.
+
+## 2026-12-15 Grade paper drafts in Tests
+
+Branch `codex/paper-grade-in-place`. Matched booklets open in the grading roster with scoped edits, printed choices, cached writing and a private student preview. Save grades uses the existing import transaction. Return and detailed review remain separate. Apply 354 before the app. The disposable SQL contract verified the original key and read-only lookup. The local synthetic browser rehearsal exercised teacher edits, student isolation, Gradebook and returned desktop and mobile views.
