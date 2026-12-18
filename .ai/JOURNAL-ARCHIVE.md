@@ -55075,3 +55075,8 @@ Extended the teacher’s scan review so an unimported booklet can be reassigned 
 ## 2026-12-12 — One action for repository analysis and Comments
 
 Analyze repository starts analysis, resumes an eligible saved report, or retries a failed comment draft save. The Repository section keeps the repository URL and displays the result of the single action. A saved import receipt and the existing draft check protect previous feedback. Playwright exercised the teacher action, keyboard retry, private draft, and student sent comment on desktop and mobile in both themes using synthetic fixtures.
+
+<!-- pika-session-log-archive-batch:ed7ead7da0b6cbe64944122bea68b328ebdc004e7eabf735e8a825de53c527ea -->
+## 2026-12-13 — Student review of returned paper Tests
+
+Replaced student PDF links with a desktop dialog that fetches one watermarked page at a time. The server rechecks the returned attempt before sending the JPEG. Phones and tablets keep scores, answers and feedback. Teacher PDFs, grading, storage and Return are unchanged. API and component tests cover direct requests, identity, release changes, navigation, retries and mobile results. Device hints and watermarks discourage casual sharing but cannot prevent screenshots.

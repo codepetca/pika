@@ -197,6 +197,32 @@ describe('opening saved writing', () => {
     expect(fetcher).toHaveBeenCalledTimes(3)
   })
 
+  it.each([true, false])('keeps earlier grades only on a page-local single conflict (QR %s)', async qr => {
+    const last = { ...questions[0], id: 'last', pageOrdinals: [8] }
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ questions: [...questions, last], handwritingEnabled: true }))
+      .mockResolvedValueOnce(batch(3)).mockResolvedValueOnce(Response.json({ error: 'Conflicting page' }, {
+        status: 409, headers: qr ? { 'X-Pika-Paper-Conflict': 'page-code' } : {},
+      }))
+    vi.stubGlobal('fetch', fetcher)
+    render(panel('a'))
+    if (qr) {
+      expect(await screen.findByLabelText('Score for question 1')).toHaveValue(3)
+      expect(screen.getByLabelText('Score for question 3')).toHaveValue(null)
+    } else {
+      expect(await screen.findByRole('alert')).toHaveTextContent('Reload the grading roster')
+      expect(screen.queryByLabelText('Score for question 1')).toBeNull()
+    }
+  })
+
+  it('discards earlier results when a single fallback lookup detects a stale version', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(initial()).mockResolvedValueOnce(new Response(null, { status: 413 }))
+      .mockResolvedValueOnce(Response.json(hit)).mockResolvedValueOnce(Response.json({ error: 'Stale' }, { status: 409 }))
+    vi.stubGlobal('fetch', fetcher)
+    render(panel('a'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reload the grading roster')
+    expect(screen.queryByLabelText('Score for question 1')).toBeNull()
+  })
+
   it('retries oversized groups as cache-only singles', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(initial()).mockResolvedValueOnce(new Response(null, { status: 413 }))
       .mockResolvedValueOnce(Response.json(hit)).mockResolvedValueOnce(Response.json(miss))

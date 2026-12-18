@@ -725,6 +725,20 @@ describe('saved writing batches', () => {
     expect(suggestPaperWriting).not.toHaveBeenCalled()
   })
 
+  it('tags only page-local conflicts on a saved single, preserving its status and message', async () => {
+    const conflict = new PaperPageCodeConflict()
+    vi.mocked(readWritingCrops).mockRejectedValue(conflict)
+    const response = await post({ ...request, cacheOnly: true })
+    expect(response.status).toBe(409)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(response.headers.get('X-Pika-Paper-Conflict')).toBe('page-code')
+    expect(await response.json()).toEqual({ error: conflict.message })
+    expect((await post()).headers.has('X-Pika-Paper-Conflict')).toBe(false)
+    const stale = await post({ ...request, cacheOnly: true, version: 2 })
+    expect(stale.status).toBe(409)
+    expect(stale.headers.has('X-Pika-Paper-Conflict')).toBe(false)
+  })
+
   it('rejects the entire batch on a range integrity conflict', async () => {
     vi.mocked(readWritingCrops).mockResolvedValueOnce({ images: [Buffer.from('crop')], adjustedCrop: false })
       .mockRejectedValueOnce(new ApiError(409, 'Scan changed'))
