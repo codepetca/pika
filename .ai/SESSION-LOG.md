@@ -154,6 +154,10 @@ At 383fffa79 the inline grader checks saved writing per question, fetching page 
 
 Group up to six neighboring answers sharing a page. Keep one verified raster per request, check each issued question and recheck the booklet before returning any crops. A synthetic six-answer scan plus bubble sheet went from 7 to 4 range reads on open (43.3% fewer bytes), or 17.8% fewer bytes through explicit grading and save. Matching results in both run orders. Explicit grading, preview and import remain separate. No migrations or live data.
 
+## 2026-12-18 — Optional paper exam cover
+
+Start the first Instructions reference with `# Question Booklet` for a separate cover with centered details, calculated marks and authored sections. Other tests retain the compact layout. Verified the first question on page two of three Letter previews and unchanged answer sheets. PDF and scan tests passed. Risk profile none.
+
 ## 2026-12-18 — Production migration 357 and assessment labels
 
 Production [rollout 50291551453](https://github.com/codepetca/pika/actions/runs/50291551453) applied and verified only migration 357 from a0d4299ed. Confirmed history through 357, both SQL bodies, service-role execution, denial for anon and authenticated roles, and rejection of absent membership. Integrated the student assignment reader with the assessment chip changes in #1965.

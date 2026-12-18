@@ -344,6 +344,53 @@ describe('paper test printing', () => {
     expect(all).toMatch(/WeightedPrompt\s*\(3 marks\)/)
   })
 
+  it.each(['multiple_choice', 'open_response'] as const)('starts %s on a fresh page after an authored question booklet cover', async type => {
+    const questions = adaptiveInput.questions.filter(q => q.questionType === type)
+    const { questionsPdf, answerPageMap } = await generatePaperTestPdfs({ ...adaptiveInput, questions, references: [
+      { title: 'Formula sheet', content: 'LaterReference' },
+      { title: 'Instructions', content: '# Question Booklet\r\n\r\n**Sample School**\nRoom 101\n\n1. Wait to begin.\n\n> A little humor.' },
+      { title: 'Marking scheme', content: 'MarkingDetails' },
+    ] })
+    const pages = extractText(questionsPdf).map(page => page.text.replace(/\s+/g, ' '))
+    expect(pages).toHaveLength(2)
+    for (const value of ['Synthetic Test', 'Question Booklet', 'Sample School', 'Room 101', 'Wait to begin.', 'A little humor.', 'MarkingDetails', 'Page 1 of 2']) {
+      expect(pages[0]).toContain(value)
+      expect(pages[1]).not.toContain(value)
+    }
+    expect(pages[0]).not.toMatch(/What is|Write code|LaterReference/)
+    expect(pages[1]).toMatch(type === 'multiple_choice' ? /Multiple choice.*What is/ : /Written response.*Write code/)
+    expect(pages[1]).toContain('LaterReference')
+    expect(pages[1]).toContain('Page 2 of 2')
+    expect(answerPageMap).toEqual((await generatePaperTestPdfs({ ...adaptiveInput, questions })).answerPageMap)
+  })
+
+  it('uses calculated totals with authored sections and leaves ordinary exams compact', async () => {
+    const exam = { ...adaptiveInput, title: 'Final Exam' }
+    const render = async (content: string) => {
+      const { questionsPdf } = await generatePaperTestPdfs({ ...exam, references: [{ title: 'Instructions', content }] })
+      return extractText(questionsPdf).map(page => page.text.replace(/\s+/g, ' '))
+    }
+    const [cover, questions] = await render('# Question Booklet\n\n## Sections\n\nPart A and Part B')
+    expect(cover).toContain('5 marks total')
+    expect(cover).toContain('Part A and Part B')
+    expect(cover).not.toMatch(/Multiple choice|Written response/)
+    expect(questions).toMatch(/Multiple choice.*What is.*Written response.*Write code/)
+    const regular = await render('# Instructions\n\nKeep your Question Booklet closed.')
+    expect(regular).toHaveLength(1)
+    expect(regular[0]).toMatch(/Multiple choice: 1 mark.*Written response: 4 marks.*What is/)
+  })
+
+  it('keeps long instructions intact before starting questions on the next page', async () => {
+    const { questionsPdf } = await generatePaperTestPdfs({ ...adaptiveInput, references: [
+      { title: 'Instructions', content: '# Question Booklet\n\n' + 'Read carefully.\n'.repeat(60) + 'LastDirection' },
+    ] })
+    const pages = extractText(questionsPdf).map(page => page.text)
+    const last = pages.findIndex(page => page.includes('LastDirection'))
+    expect(last).toBeGreaterThan(0)
+    expect(pages[last]).not.toContain('What is')
+    expect(pages[last + 1]).toContain('What is')
+  })
+
   it('keeps each question number on the first prompt baseline including code-first questions', async () => {
     const questions: PaperTestPrintInput['questions'] = [
       ...Array.from({ length: 20 }, (_, index) => ({ id: `n-${index}`, questionType: 'multiple_choice' as const, text: `Marker${String(index + 1).padStart(2, '0')}`, options: ['Yes', 'No'], points: 1 })),

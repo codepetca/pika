@@ -191,6 +191,15 @@ to that question. Do not repeat shared directions or add navigation hints such
 as “see the Question 1 image” or “follow Instructions.” If using a particular
 reference is itself assessed, state that requirement in the prompt.
 
+For a separate paper exam cover, start the first `Instructions` document with
+`# Question Booklet`. Put the school, course, section, date, room and duration
+in one paragraph below it, with one line per row. Leave a blank line before
+numbered instructions. Add the section breakdown and an optional quotation
+below them. Print centers the details, calculates the total marks and adds
+answer sheet directions. Questions start on the next page after all front
+matter. Preview the PDF to check that the cover fits on one page. Other tests
+keep the compact layout.
+
 For an `Instructions` document, start from this general Markdown outline and
 adapt it to the assessment:
 
