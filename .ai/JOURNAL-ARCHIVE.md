@@ -55123,7 +55123,22 @@ The teacher-only Pattern Lab rehearsal used two synthetic booklets. Chrome opene
 
 The opt-in Java and Python pilot in scripts/paper-scan-sim/practice compares two readings of each fixed synthetic crop and grades through the existing Test adapter. In the original December 13 rehearsal, 25 of 36 answers matched the expected transcript and mark, two were blank and nine needed review. The benchmark has no classroom writes. Physical scans and independent teacher calibration remain unverified.
 
-<!-- pika-session-log-archive-batch:3eafa5feda35f7208a7bfced1e90ca8454578807b5fae1c1ed5fc3b19ff38b3b -->
+<!-- pika-session-log-archive-batch:b7cc3f03d64ae0e4e8050013faf01c7f024bb85452791d63e3f5262330f5d7c1 -->
 ## 2026-12-14 — Paper Tests release verification
 
 [Production record](../docs/guidance/paper-tests-rollout.md) consolidates the checks for migrations 339–346, 348 and 349 and confirms deployment of the direct print controls in #1928. The Java and Python benchmark from #1922 is on main. Physical copier validation with a synthetic booklet remains pending.
+
+## 2026-12-14 — Reduce Tests list and calendar reads
+
+- Branch `codex/test-read-volume-dec14` from 74cb6c7f9. Migrations 350 and 351 summarize member and owner state for authenticated server reads. Calendar requests use separate keys and only return date, title, ID and status. Outbound parent batches are 30 because 50 exceeded the isolated gateway URI limit.
+- Local SQL contracts passed. Twenty Tests took 134 → 10 student requests and 94 → 10 teacher requests, with identical results. Both roles loaded 51 Tests. No hosted DB changes or restart. Retain separate session expiry checks.
+- Astra high owned both reader slices, Terra high assessed session freshness. Coordinator integrated calendar, migration inventories, replay and measurements. Started 08:31 Toronto at 57% weekly remaining. Per-task usage unavailable.
+- PR #1927 passed the initial gate after the browser fixture correction. Synced with the three paper Test PRs through d3bb41444, preserving both session histories. Migrations 350 and 351 remain unapplied on production. Archiving continues separately.
+
+## 2026-12-14 — Grade paper Tests from the issued version
+
+Branch `codex/paper-printed-version`. Migration 352 reads the issued questions and writing rubric, preserves compatibility checks on approval, and projects printed labels for authorized full returned results. Risk profiles async-grading, exam-mode and runtime-platform. An isolated synthetic replay reproduced the stale-form failure at 349 and passed the rollback-only import, Return and cross-student checks before resequencing the same SQL to 352 after the statistics migrations. Both learner result routes and paper grading API checks passed (92 tests). No real scans or roster data in the fixtures. Production rollout requires its own reviewed preview.
+
+## 2026-12-14 — Package the paper handwriting processor
+
+Branch `codex/trace-paper-handwriting`, runtime-platform. In a production build the booklet import trace carried Sharp and its native dependencies, while the writing trace omitted them. An isolated synthetic PNG crop from only the traced files worked for import and failed to load Sharp for writing. Include the existing platform-specific files on the writing route too. Regression coverage checks both routes. No change to marking criteria, scan boundaries, provider input or database schema.
