@@ -5,6 +5,7 @@ import { ApiError } from '@/lib/api-error'
 import { openPaperScanPdf } from '@/lib/paper-scan-pdf'
 import { openIndexedPaperImage } from '@/lib/server/paper-page-range'
 import { paperPageRangeSchema, type PaperPageRange } from '@/lib/validations/paper-page-index'
+import { readExpectedPaperQr } from '@/lib/server/paper-qr-geometry'
 import { recoverSelectedPageQr } from '@/lib/server/paper-selected-page-qr'
 import type { PaperScanPixels } from '@/lib/paper-scan-qr'
 import { PaperCodeConflict, readVisiblePaperPage, type PaperQrObservation } from '@/lib/paper-scan-read'
@@ -39,7 +40,7 @@ function confirmedPageReader(bytes: Uint8Array, ordinals: number[]) {
     const pixels = await readVisiblePaperPage(reader, ordinal, async ({ jpeg, width, height }) =>
       sharp(jpeg, { limitInputPixels: 20_000_000, failOn: 'warning' }).resize(width, height, { fit: 'fill' })
         .greyscale().raw().toBuffer(),
-      orientByCode, observeQr, expectedCode,
+      orientByCode, observeQr, expectedCode, readExpectedPaperQr,
     ).catch(error => {
       if (error instanceof PaperCodeConflict) throw new PaperPageCodeConflict()
       return null

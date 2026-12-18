@@ -378,6 +378,7 @@ export async function readVisiblePaperPage(
   reader: PdfReader, ordinal: number, decodeJpeg: PaperScanJpegDecoder, orientByCode = false,
   observeQr?: (page: PaperQrObservation) => void,
   expectedCode?: string,
+  readExpectedQr?: (pixels: PaperScanPixels, expected: string) => ReturnType<typeof readCompactPaperQr>,
 ) {
   const source = getVisiblePaperImage(reader, ordinal)
   if (!source) return null
@@ -388,7 +389,9 @@ export async function readVisiblePaperPage(
 
   // Some feeders bake the wrong orientation into an otherwise valid full-page image.
   // An unreadable/conflicting code keeps the angle the original PDF displays.
-  const qr = await readCompactPaperQr(visible)
+  const qr = expectedCode && readExpectedQr
+    ? await readExpectedQr(visible, expectedCode)
+    : await readCompactPaperQr(visible)
   const linear = readCode128(visible)
   if (qr === 'unresolved' || linear === 'unresolved' ||
       (qr && linear && (qr.barcode !== linear.barcode || (linear.singleOrientation && qr.turns !== linear.turns)))) {
