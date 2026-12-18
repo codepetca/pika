@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, Duplex, PrintScaling, rgb as pdfRgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { renderCode128 } from 'pdfnative'
-import { findNextInlineToken, parseLimitedMarkdownBlocks } from '@/lib/limited-markdown'
+import { findNextInlineToken, parseLimitedMarkdownBlocks, type MarkdownBlock } from '@/lib/limited-markdown'
 import { layoutPaperBubblePages, paperChoiceLabels, PAPER_GRID_BUBBLE_RADIUS, type PaperBubblePage, type PaperGrid } from '@/lib/paper-grid'
 import { drawAdaptivePaperBubbles, drawAdaptivePaperSheetChrome, hasCompactPaperSheetIds, printedFormLabel } from '@/lib/paper-test-adaptive-sheet'
 import { isSafeLinkHref } from '@/lib/tiptap-content'
@@ -96,14 +96,14 @@ function expandCodeTabs(value: string): string {
   return result
 }
 
-function markdownLines(source: string): Line[] {
+function markdownLines(blocks: MarkdownBlock[]): Line[] {
   const lines: Line[] = []
   const add = (value: string, indent = 0, bold = false, italic = false) => {
     for (const part of value.split('\n')) {
       lines.push({ text: part, font: 'regular', size: bold ? 12 : 10, indent, spans: inlineSpans(part, bold, italic) })
     }
   }
-  for (const block of parseLimitedMarkdownBlocks(source)) {
+  for (const block of blocks) {
     if (block.type === 'code') {
       for (const code of block.code.split('\n')) lines.push({ text: expandCodeTabs(code), font: 'mono', size: 9, indent: 12, preserve: true })
     } else if (block.type === 'heading') add(block.text, 0, true)
@@ -201,9 +201,9 @@ const PAGE_BOTTOM = 55
 const QUESTION_GAP = 10
 const SECTION_HEIGHT = 17
 
-function contentLines(source: string, context: string): Line[] {
+function contentLines(source: string | MarkdownBlock[], context: string): Line[] {
   try {
-    return markdownLines(source).map(line => ({ ...line, context }))
+    return markdownLines(typeof source === 'string' ? parseLimitedMarkdownBlocks(source) : source).map(line => ({ ...line, context }))
   } catch (error) {
     if (error instanceof PaperTestPrintError) throw new PaperTestPrintError(`${context}: ${error.message}`)
     throw error
@@ -241,7 +241,7 @@ function questionLines(question: PaperTestPrintInput['questions'][number], numbe
   return lines
 }
 
-function bookletDirections(questions: PaperTestPrintInput['questions'], adaptive: boolean): Line[] {
+function bookletDirections(questions: PaperTestPrintInput['questions'], adaptive: boolean, cover: boolean): Line[] {
   const multipleChoice = questions.filter(q => q.questionType === 'multiple_choice')
   const written = questions.filter(q => q.questionType === 'open_response')
   // Stored point values have two decimal places. Sum in hundredths so the
@@ -251,7 +251,8 @@ function bookletDirections(questions: PaperTestPrintInput['questions'], adaptive
   const mcPoints = sum(multipleChoice)
   const writtenPoints = sum(written)
   const summary = [`${marks(mcPoints + writtenPoints)} total`]
-  if (multipleChoice.length && written.length) {
+  // An authored cover can divide the same responses into different sections.
+  if (!cover && multipleChoice.length && written.length) {
     summary.push(`Multiple choice: ${marks(mcPoints)}`, `Written response: ${marks(writtenPoints)}`)
   }
   const directions = [adaptive ? 'Write your first and last name and student ID on every answer page.' : 'Write your first and last name on every answer page.']
@@ -321,7 +322,10 @@ async function renderQuestionBooklet(input: PaperTestPrintInput, adaptive: boole
   }
   const fit = (lines: Line[], width: number, context: string) =>
     lines.flatMap(line => wrap(line, fonts, line.context ?? context, width))
-  const writeFull = (lines: Line[], number?: number) => {
+  const lineWidth = (line: Line) => (line.spans ?? [{ text: line.text, font: line.font }]).reduce(
+    (sum, span) => sum + fonts[span.font].widthOfTextAtSize(span.text, line.size), 0)
+  const writeFull = (lines: Line[], options: { number?: number; centered?: boolean; leading?: number } = {}) => {
+    const { number, centered, leading = 4 } = options
     for (const line of lines) {
       if (y < PAGE_BOTTOM) {
         nextPage()
@@ -330,9 +334,44 @@ async function renderQuestionBooklet(input: PaperTestPrintInput, adaptive: boole
           y -= 18
         }
       }
-      draw(line, LEFT, y)
-      y -= line.size + 4
+      const width = centered ? lineWidth(line) : BODY_WIDTH
+      draw(line, LEFT + (BODY_WIDTH - width) / 2, y)
+      y -= line.size + leading
     }
+  }
+  const writeCoverBody = (body: MarkdownBlock[]) => {
+    const lines = (blocks: MarkdownBlock[]) => fit(contentLines(blocks, 'Reference Instructions'), BODY_WIDTH, 'Instructions')
+    // Only a closing code block and caption on a dedicated cover form a card.
+    // Validate at normal print width first so oversized notes can still flow.
+    if (body.at(-2)?.type !== 'code' || body.at(-1)?.type !== 'paragraph') {
+      writeFull(lines(body), { leading: 7 })
+      return
+    }
+    const intro = lines(body.slice(0, -2))
+    const code = lines(body.slice(-2, -1)).map(line => ({ ...line, indent: 0, size: 10 }))
+    const caption = lines(body.slice(-1))
+    const width = 456
+    const height = 36 + 14 * (code.length + caption.length)
+    const available = y - PAGE_BOTTOM - intro.reduce((sum, line) => sum + line.size + 7, 0)
+    const codeWidth = Math.max(...code.map(lineWidth))
+    if (height + 10 > available || codeWidth > width - 36 || caption.some(line => lineWidth(line) > width - 36)) {
+      writeFull(lines(body), { leading: 7 })
+      return
+    }
+
+    writeFull(intro, { leading: 7 })
+    const top = y - Math.min(28, (available - height) / 2)
+    const left = (WIDTH - width) / 2
+    const bottom = top - height
+    page.drawSvgPath(
+      `M8 0 H${width - 8} Q${width} 0 ${width} 8 V${height - 8} Q${width} ${height} ${width - 8} ${height} H8 Q0 ${height} 0 ${height - 8} V8 Q0 0 8 0 Z`,
+      { x: left, y: top, borderWidth: 0.8, borderColor: GREY })
+    // A single origin preserves the indentation and ASCII artwork.
+    code.forEach((line, i) => draw(line, (WIDTH - codeWidth) / 2, top - 20 - 14 * i))
+    const divider = top - 16 - 14 * code.length
+    page.drawLine({ start: { x: left + 20, y: divider }, end: { x: left + width - 20, y: divider }, thickness: 0.5, color: GREY })
+    caption.forEach((line, i) => draw(line, (WIDTH - lineWidth(line)) / 2, divider - 18 - 14 * i))
+    y = bottom - QUESTION_GAP
   }
   const beginSection = (bodyHeight: number) => {
     if (y - bodyHeight - (heading ? SECTION_HEIGHT : 0) < PAGE_BOTTOM) nextPage()
@@ -376,14 +415,42 @@ async function renderQuestionBooklet(input: PaperTestPrintInput, adaptive: boole
     writeFull(fit(lines, BODY_WIDTH, context))
     y -= QUESTION_GAP
   }
-  writeFull(fit([{ text: input.title, font: 'bold', size: 16, indent: 0 },
-    ...bookletDirections(input.questions, adaptive)], BODY_WIDTH, 'Test title'))
+  // Teachers opt in with a visible heading in Instructions. Regular tests
+  // keep their compact first page, regardless of the test title.
+  const instructions = input.references?.find(ref => ref.title.trim().toLowerCase() === 'instructions')
+  const blocks = parseLimitedMarkdownBlocks(instructions?.content ?? '')
+  const [first, details] = blocks
+  const cover = first?.type === 'heading' && first.level === 1 && /^question booklet$/i.test(first.text)
+  const [marks, ...directions] = bookletDirections(input.questions, adaptive, cover)
+  if (cover) {
+    const hasDetails = details?.type === 'paragraph'
+    const masthead: Line[] = [
+      { text: input.title, font: 'bold', size: 21, indent: 0 },
+      { text: first.text, font: 'bold', size: 14, indent: 0 },
+      { text: '', font: 'regular', size: 4, indent: 0 },
+      ...(hasDetails ? contentLines([details], 'Reference Instructions').map(line => ({ ...line, size: 11 })) : []),
+    ]
+    writeFull(fit(masthead, BODY_WIDTH, 'Test title'), { centered: true, leading: 7 })
+    y -= 10
+    writeFull(fit([marks], BODY_WIDTH, 'Marks'), { centered: true })
+    if (y >= PAGE_BOTTOM) page.drawLine({ start: { x: LEFT, y }, end: { x: RIGHT, y }, thickness: 0.6, color: GREY })
+    y -= 25
+    writeFull(fit(directions, BODY_WIDTH, 'Instructions'), { leading: 7 })
+    y -= 8
+    writeCoverBody(blocks.slice(hasDetails ? 2 : 1))
+    y -= QUESTION_GAP
+  } else {
+    writeFull(fit([{ text: input.title, font: 'bold', size: 16, indent: 0 },
+      marks, ...directions], BODY_WIDTH, 'Test title'))
+  }
   const remainingReferences = []
   for (const reference of input.references ?? []) {
+    if (cover && reference === instructions) continue
     if (isInstructionReference(reference.title)) writeReference(reference, true)
     else remainingReferences.push(reference)
   }
-  y -= QUESTION_GAP
+  if (cover) nextPage()
+  else y -= QUESTION_GAP
 
   let previousType: PaperTestPrintInput['questions'][number]['questionType'] | undefined
   input.questions.forEach((question, i) => {
@@ -415,7 +482,7 @@ async function renderQuestionBooklet(input: PaperTestPrintInput, adaptive: boole
     }
     flushColumns()
     beginSection(40)
-    writeFull(fit(lines, BODY_WIDTH, context), i + 1)
+    writeFull(fit(lines, BODY_WIDTH, context), { number: i + 1 })
     y -= QUESTION_GAP
   })
   flushColumns()

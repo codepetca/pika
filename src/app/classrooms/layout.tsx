@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/auth'
+import { getClassroomRenderUser } from '@/lib/server/classroom-render-user'
 import { getServerLoginRedirectPath } from '@/lib/server/auth-redirect'
 import { StudentPalExperience } from '@/integrations/pal'
 import { getPalApiUrl, isClassroomPalRequested } from '@/lib/server/pal-config'
@@ -14,7 +14,7 @@ export default async function ClassroomsLayout({
 }: {
   children: React.ReactNode
 }) {
-  const user = await getCurrentUser()
+  const user = await getClassroomRenderUser()
 
   if (!user) {
     redirect(await getServerLoginRedirectPath())
