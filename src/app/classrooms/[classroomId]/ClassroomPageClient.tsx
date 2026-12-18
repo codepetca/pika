@@ -1666,7 +1666,9 @@ function ClassroomPageContent({
             20_000,
           )
         }
-        if (idle && onToday && deferTodayMaterials) return
+        // Keep the full assignment list warm on Daily to avoid a second summary read.
+        const onTeacherDaily = isTeacher && prevActiveTabRef.current === 'daily'
+        if (idle && (onTeacherDaily || (onToday && deferTodayMaterials))) return
         prefetchJSON(
           `${role}-materials:${classroom.id}`,
           async () => {
@@ -1750,6 +1752,7 @@ function ClassroomPageContent({
   useEffect(() => {
     const warmIdleTabs = () => {
       prefetchTabData('assignments', true)
+      if (isTeacher && prevActiveTabRef.current === 'daily') return
       prefetchTabData('announcements')
     }
     const idleCallback = (window as any).requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => number) | undefined
@@ -1763,7 +1766,7 @@ function ClassroomPageContent({
 
     const timer = window.setTimeout(warmIdleTabs, 350)
     return () => window.clearTimeout(timer)
-  }, [prefetchTabData])
+  }, [isTeacher, prefetchTabData])
 
   const handleTabChange = useCallback(
     (tab: string) => {

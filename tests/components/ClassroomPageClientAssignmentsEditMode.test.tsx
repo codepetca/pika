@@ -177,7 +177,11 @@ vi.mock('@/components/layout', async () => {
         <button type="button" onMouseEnter={() => onTabIntent?.('roster')} onFocus={() => onTabIntent?.('roster')} onClick={() => onTabChange('roster')}>
           Go Roster
         </button>
-        <button type="button" onClick={() => onTabChange('announcements')}>
+        <button
+          type="button"
+          onFocus={() => onTabIntent?.('announcements')}
+          onClick={() => onTabChange('announcements')}
+        >
           Go Announcements
         </button>
         <button type="button" onClick={() => onTabChange('resources')}>
@@ -1526,20 +1530,82 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     }
   })
 
+  it('warms only assignments on Teacher Daily and accepts immediate Classwork hover and Announcements focus', async () => {
+    const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
+    const assignments = '/api/teacher/assignments?classroom_id=classroom-1'
+    const materials = '/api/teacher/classrooms/classroom-1/materials'
+    const announcements = '/api/teacher/classrooms/classroom-1/announcements'
+    const clearReads = () => {
+      for (const resource of ['assignments', 'materials', 'announcements']) {
+        cache.invalidateCachedJSON(`teacher-${resource}:classroom-1`)
+      }
+    }
+    clearReads()
+    const idle = vi.fn((_callback: () => void) => 1)
+    vi.stubGlobal('requestIdleCallback', idle)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({}))
+    const requests = () => fetchSpy.mock.calls.map(([input]) => input)
+    mockPrefetchJSON.mockImplementation(cache.prefetchJSON)
+    window.history.replaceState({}, '', '/classrooms/classroom-1?tab=daily')
+    const view = renderClient({ initialTab: 'daily' })
+    try {
+      await act(async () => idle.mock.calls[0][0]())
+      expect(requests()).toEqual([assignments])
+      fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
+      expect(requests()).toEqual([assignments, materials])
+      fireEvent.focus(screen.getByRole('button', { name: 'Go Announcements' }))
+      expect(requests()).toEqual([assignments, materials, announcements])
+
+      await cache.fetchCachedJSON('teacher-materials:classroom-1', materials, { ttlMs: 20_000 })
+      await cache.fetchCachedJSON('teacher-announcements:classroom-1', announcements, { ttlMs: 20_000 })
+      expect(requests()).toHaveLength(3)
+    } finally {
+      view.unmount()
+      clearReads()
+      fetchSpy.mockRestore()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each([
+    { initialTab: 'daily', target: 'Tests', onlyAssignments: false },
+    { initialTab: 'tests', target: 'Daily', onlyAssignments: true },
+  ])('uses the active teacher tab when switching from $initialTab to $target before idle', async ({ initialTab, target, onlyAssignments }) => {
+    const idle = vi.fn((_callback: () => void) => 1)
+    vi.stubGlobal('requestIdleCallback', idle)
+    window.history.replaceState({}, '', `/classrooms/classroom-1?tab=${initialTab}`)
+    const view = renderClient({ initialTab })
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Go ' + target }))
+      expect(idle).toHaveBeenCalledTimes(1)
+      await act(async () => idle.mock.calls[0][0]())
+      const reads = mockPrefetchJSON.mock.calls.map(([key]) => key)
+      expect(reads).toContain('teacher-assignments:classroom-1')
+      expect(reads.includes('teacher-materials:classroom-1')).toBe(!onlyAssignments)
+      expect(reads.includes('teacher-announcements:classroom-1')).toBe(!onlyAssignments)
+    } finally {
+      view.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('lets the teacher Classwork loader start Survey reads in its summary and count phases', () => {
     renderClient({ initialTab: 'daily' })
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
     expect(mockPrefetchJSON.mock.calls.some(([key]) => String(key).includes('teacher-surveys'))).toBe(false)
   })
 
-  it.each([401, 403, 404])('preserves teacher Classwork prefetch denial status %s', async (status) => {
+  it.each([401, 403, 404])('preserves teacher Classwork and Announcements prefetch denial status %s', async (status) => {
     renderClient({ initialTab: 'daily' })
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
+    fireEvent.focus(screen.getByRole('button', { name: 'Go Announcements' }))
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Denied', { status }))
     try {
-      for (const key of ['teacher-assignments:classroom-1', 'teacher-materials:classroom-1']) {
-        const prefetch = mockPrefetchJSON.mock.calls.find(([candidate]) => candidate === key)
-        expect(prefetch).toBeDefined()
+      for (const resource of ['assignments', 'materials', 'announcements']) {
+        const prefetch = mockPrefetchJSON.mock.calls.find(([key]) => key === `teacher-${resource}:classroom-1`)
+        expect(prefetch?.[2]).toBe(20_000)
         await expect(prefetch![1]()).rejects.toMatchObject({ name: 'ApiError', statusCode: status })
       }
     } finally { fetchSpy.mockRestore() }
