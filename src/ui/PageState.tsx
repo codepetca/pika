@@ -7,7 +7,7 @@ export type PageStateKind = 'loading' | 'error' | 'empty' | 'forbidden'
 
 export interface PageStateProps {
   kind: PageStateKind
-  title: string
+  title: ReactNode
   description?: ReactNode
   action?: ReactNode
   headingLevel?: 'h1' | 'h2' | 'h3'

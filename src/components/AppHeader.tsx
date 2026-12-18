@@ -1,5 +1,6 @@
 'use client'
 
+import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import Link from 'next/link'
 import { ClockAlert, LogOut, Maximize, Menu, Minimize } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -34,6 +35,7 @@ interface AppHeaderProps {
   onNavigateHome?: (href: string) => boolean
   examModeHeader?: {
     testTitle: string
+    gradebookCode?: string
     exitsCount: number
     awayTotalSeconds: number
   } | null
@@ -215,7 +217,7 @@ export function AppHeader({
         >
           {examModeHeader ? (
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-6 text-sm text-text-default">
-              <span className="truncate font-semibold">{examModeHeader.testTitle}</span>
+              <span className="min-w-0 font-semibold"><AssessmentTitle title={examModeHeader.testTitle} code={examModeHeader.gradebookCode} /></span>
               <div className="inline-flex items-center gap-3 whitespace-nowrap text-text-muted tabular-nums">
                 <span
                   className={[

@@ -287,6 +287,7 @@ export function testMemberListExpectedResult(f: TestMemberListFixture, c: TestMe
     const persisted = s['public.tests'].find(r => r.id === t.id)!; assert(persisted)
     const projected = Object.fromEntries(TEST_MEMBER_LIST_TEST_FIELDS.split(',').map(k => [k, persisted[k]]))
     return { ...projected, id: t.id, status: t.status, position: t.position, created_at: persisted.created_at as string,
+      gradebook_code: ['T7', 'T1', 'T2', 'T3', 'T4', 'T5'][i],
       assessment_type: 'test', documents: visibleDocs[i] ? [{ ...t.documents[0], title: 'Instructions' }] : [], student_status: statuses[i],
       access_state: f.availability.find(r => r.test_id === t.id && r.student_id === c.actorId)?.state ?? null, effective_access: effective[i] }
   })

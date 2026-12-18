@@ -53,7 +53,7 @@ describe('sealed 300 native source profiles (offline only)', () => {
   })
 
   it('checks exact reviewed member-list tails and the paper table fingerprints', () => {
-    expect(actual).toHaveLength(356)
+    expect(actual).toHaveLength(357)
     const expected = testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current)
     for (const count of [333, 334, 335, 336, 337, 338]) {
       const inventory = actual.slice(0, count)
@@ -73,14 +73,14 @@ describe('sealed 300 native source profiles (offline only)', () => {
     expect(() => testMemberListReviewedIsolatedCatalog(currentCatalog, actual.slice(0, 354))).toThrow()
     const scanCatalog = disposableClassroomTestQuotaProofCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, actual.slice(0, 340))
     expect(testMemberListReviewedIsolatedCatalog(scanCatalog, actual)).toEqual(currentCatalog)
-    for (const index of [332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355]) {
+    for (const index of [332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356]) {
       const changed = actual.map(migration => ({ ...migration }))
       changed[index].sql += '\n'
       changed[index].sha256 = hash(changed[index].sql)
       expect(() => validateTestMemberListReviewedMigrations(changed)).toThrow()
       expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, changed)).toThrow()
     }
-    const future = [...actual, { name: '357_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
+    const future = [...actual, { name: '358_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
     expect(() => validateTestMemberListReviewedMigrations(future)).toThrow()
     expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, future)).toThrow()
   }, 30_000)

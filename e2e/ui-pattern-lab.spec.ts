@@ -114,6 +114,22 @@ test('student Pattern Lab has no owner assignment release controls', async ({ pa
   await page.screenshot({ path: info.outputPath('student-without-owner-release-controls.png'), animations: 'disabled' })
 })
 
+test('Gradebook fades overflowing titles while codes and fitting titles stay visible', async ({ page }, info) => {
+  await openPatternLab(page, info, 'teacher')
+  const gradebook = page.locator('#gradebook-compact')
+  await gradebook.scrollIntoViewIfNeeded()
+  const long = gradebook.getByRole('button', { name: 'Edit A1: Research assignment 1', exact: true })
+  const short = gradebook.getByRole('button', { name: 'Edit T1: Unit test 1', exact: true })
+  const title = long.getByText('Research assignment 1', { exact: true })
+  await expect(title).toHaveCSS('mask-image', /linear-gradient/)
+  await expect(title).toHaveCSS('text-overflow', 'clip')
+  await expect(long.getByText('A1', { exact: true })).toHaveCSS('mask-image', 'none')
+  await expect(short.getByText('Unit test 1', { exact: true })).toHaveCSS('mask-image', 'none')
+  await long.focus()
+  await expect(long).toBeFocused()
+  await expect(long).toHaveCSS('mask-image', 'none')
+})
+
 for (const role of ['teacher', 'student'] as const) {
   test(`horizontal text fade applies only to overflowing labels for ${role}`, async ({ page }, info) => {
     await openPatternLab(page, info, role)

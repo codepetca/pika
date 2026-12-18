@@ -3,6 +3,8 @@
 import { useCallback, useRef, useState, type Ref } from 'react'
 import { useElementRect } from '@/hooks/use-element-rect'
 import { useComposedRef } from '@/hooks/use-composed-ref'
+import { AssessmentCodeChip } from './AssessmentTitle'
+import { assessmentTitle } from '@/lib/assignment-labels'
 import type { GradebookAssessmentColumn, GradebookStudentSummary } from '@/types'
 import {
   Button, DataTable, DataTableCell, DataTableHead,
@@ -158,15 +160,26 @@ export function GradebookTable({
                 />
               ))}
               {showStudentIds ? <SortableHeaderCell label="ID" isActive={sortColumn === 'id'} direction={sortDirection} onClick={() => onSort('id')} className="bg-surface-3" /> : null}
-              {columns.map((column) => (
-                <DataTableHeaderCell key={getAssessmentColumnKey(column)} align="center" data-compact-zero-weight={isCompactZero(column) || undefined} className="overflow-hidden bg-surface-3 !px-1">
-                  <Tooltip content={isCompactZero(column) ? `${column.title} · 0 weight` : column.title} side="bottom">
-                    <Button type="button" variant="ghost" size="xs" disabled={isReadOnly} onClick={() => onAssessmentOpen(column)} aria-label={`Edit ${column.code}: ${column.title}`} className={cn('w-full overflow-hidden px-1 font-normal', isCompactZero(column) ? 'text-text-muted' : 'text-text-default')}>
-                      <span className="line-clamp-2 min-w-0 whitespace-normal break-words text-center leading-tight hyphens-auto">{ultraCompact || isCompactZero(column) ? column.code : column.title}</span>
-                    </Button>
-                  </Tooltip>
-                </DataTableHeaderCell>
-              ))}
+              {columns.map((column) => {
+                const compactZero = isCompactZero(column)
+                const title = assessmentTitle(column.title, column.code)
+                return (
+                  <DataTableHeaderCell key={getAssessmentColumnKey(column)} align="center" data-compact-zero-weight={compactZero || undefined} className="overflow-hidden bg-surface-3 !px-1">
+                    <Tooltip content={compactZero ? `${title} · 0 weight` : title} side="bottom">
+                      <Button
+                        type="button" variant="ghost" size="xs" disabled={isReadOnly}
+                        onClick={() => onAssessmentOpen(column)} aria-label={`Edit ${column.code}: ${title}`}
+                        className={cn('w-full min-w-0 flex-col gap-0.5 overflow-hidden px-0 py-0.5 font-normal', compactZero ? 'text-text-muted' : 'text-text-default')}
+                      >
+                        <AssessmentCodeChip code={column.code} />
+                        {!ultraCompact && !compactZero && (
+                          <span className="block max-w-full truncate leading-tight">{title}</span>
+                        )}
+                      </Button>
+                    </Tooltip>
+                  </DataTableHeaderCell>
+                )
+              })}
               {filler ? <DataTableHeaderCell align="center" className="bg-surface-3">{columns.length ? <span className="sr-only">Unused assessment space</span> : 'Assessments'}</DataTableHeaderCell> : null}
               <DataTableHeaderCell align="right" className={cn('bg-surface-3', frozen && 'sticky right-0 z-sticky-table')}>Final</DataTableHeaderCell>
             </DataTableRow>

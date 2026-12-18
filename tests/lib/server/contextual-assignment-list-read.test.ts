@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { readContextualAssignmentList } from '@/lib/server/contextual-assignment-list-read'
 import type { Database } from '@/types/database'
+import { assignmentListProofRequests } from '../../../scripts/check-contextual-assignment-list-reads'
 
 const actorId = '11111111-1111-4111-8111-111111111111'
 const classroomId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -21,10 +22,15 @@ const doc = (n: number, member = false) => ({ id: id(n + 40000), assignment_id: 
     feedback_returned_at: null, github_username: null, repo_url: null, save_sequence: null, save_session_id: null } :
     { participant: { id: id(n + 50000), enrollment: [{ classroom_id: classroomId, student_id: id(n + 50000) }] } }) })
 
+const memberPagePath = '/rest/v1/rpc/get_assignment_page_for_member_v1'
+const memberDocsPath = '/rest/v1/rpc/get_assignment_docs_for_member_v1'
+const memberScope = { p_actor_id: actorId, p_classroom_id: classroomId, p_feature_visibility: {}, p_release_exclusive: '2026-10-03T12:00:00.124Z' }
 const summaryPath = '/rest/v1/rpc/get_assignment_list_summary_for_owner_v1'
 const missingFunction = { code: 'PGRST202', message: 'Could not find the function public.get_assignment_list_summary_for_owner_v1(p_actor_id, p_assignment_ids, p_classroom_id) in the schema cache' }
 const summaryRow = (assignmentId: string) => ({ id: assignmentId, updated_at: stamp, due_at: stamp, submitted: 0, late: 0, requirements: [], requirement_count: 0 })
 const summary = (ids: string[]) => ({ classroom_id: classroomId, teacher_id: actorId, total_students: 1, assignments: ids.map(summaryRow) })
+
+const offlineClient = (fetcher: typeof fetch) => createClient<Database>('http://127.0.0.1:54321', 'fake-key', { global: { fetch: fetcher }, auth: { persistSession: false, autoRefreshToken: false } })
 
 function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[]) => Response; member?: boolean; unreleased?: unknown[]; archived?: string | null; feature?: unknown; assignments?: unknown[]; requirements?: unknown[]; docs?: unknown[]; grades?: unknown[]; feedback?: unknown[];
   intercept?: (row: unknown, url: URL, index: number) => unknown } = {}) {
@@ -35,6 +41,9 @@ function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[
   const fetcher = vi.fn(async (request: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(request)); urls.push(url)
     const select = url.searchParams.get('select') ?? ''
+    const memberPage = url.pathname === memberPagePath
+    const memberDocs = url.pathname === memberDocsPath
+    const args = memberPage || memberDocs ? JSON.parse(String(init?.body)) : undefined
     const after = (key: string) => url.searchParams.getAll(key).find(value => value.startsWith('gt.'))?.slice(3) ?? ''
     let row: unknown
     if (url.pathname === summaryPath) {
@@ -50,22 +59,27 @@ function fixture(options: { oldSchema?: boolean; summaryResponse?: (ids: string[
       const base = { ...root, feature_visibility: options.feature ?? {}, ...(options.member ? { membership } : {}) }
       if (select.includes('unreleased:')) {
         row = { ...base, unreleased: (options.unreleased ?? []).filter((a: any) => a.id > after('unreleased.id')).slice(0, 1000) }
-      } else if (!select.includes('assignments:')) {
+      } else if (memberPage) {
+        row = { ...base, assignments: assignments.filter((a: any) => a.id > (args.p_after_id ?? '')).slice(0, 1000) }
+      } else if (!memberDocs && !select.includes('assignments:')) {
         row = select.includes('enrollments:') ? { ...base, enrollments: (options.docs ?? []).filter((d: any) => d.student_id > after('enrollments.student_id')).slice(0, 1000).map((d: any) => ({ classroom_id: classroomId, student_id: d.student_id })) } : base
-      } else if (select.includes('docs:') || select.includes('requirements:')) {
+      } else if (memberDocs || select.includes('docs:') || select.includes('requirements:')) {
         const kind = select.includes('requirements:') ? 'requirements' : 'docs'
         const collection = kind === 'requirements' ? options.requirements ?? [] : select.includes('score_completion') ? options.grades ?? [] : select.includes(',feedback)') ? options.feedback ?? [] : options.docs ?? []
-        const scoped = (url.searchParams.get('assignments.id') ?? '').slice(4, -1).split(',')
+        const scoped = memberDocs ? args.p_assignment_ids : (url.searchParams.get('assignments.id') ?? '').slice(4, -1).split(',')
         row = { ...base, assignments: assignments.filter((a: any) => scoped.includes(a.id)).map((a: any) => ({ id: a.id, classroom_id: a.classroom_id, is_draft: a.is_draft, released_at: a.released_at,
-          [kind]: collection.filter((d: any) => d.assignment_id === a.id && d.id > after(`assignments.${kind}.id`)).slice(0, Number(url.searchParams.get(`assignments.${kind}.limit`))) })) }
+          [kind]: collection.filter((d: any) => d.assignment_id === a.id && d.id > after(`assignments.${kind}.id`)).slice(0, memberDocs ? undefined : Number(url.searchParams.get(`assignments.${kind}.limit`))) })) }
       } else row = { ...base, assignments: assignments.filter((a: any) => a.id > after('assignments.id')).slice(0, 1000) }
     }
     if (options.intercept) row = options.intercept(row, url, urls.length - 1)
     if (row instanceof Response) return row
     return new Response(JSON.stringify(row), { status: 200, headers: { 'content-type': 'application/json' } })
   })
-  const supabase = createClient<Database>('http://127.0.0.1:54321', 'fake-key', { global: { fetch: fetcher }, auth: { persistSession: false, autoRefreshToken: false } })
-  return { supabase, urls, fetcher, read: () => readContextualAssignmentList({ supabase, actorId, classroomId, permission: options.member ? 'member' : 'owner', now }) }
+  const supabase = offlineClient(fetcher)
+  function rpcBodies(path: string) {
+    return fetcher.mock.calls.filter(([request]) => new URL(String(request)).pathname === path).map(([, init]) => JSON.parse(String(init?.body)))
+  }
+  return { supabase, urls, fetcher, rpcBodies, read: () => readContextualAssignmentList({ supabase, actorId, classroomId, permission: options.member ? 'member' : 'owner', now }) }
 }
 
 describe('current assignment list statements using the installed SDK offline', () => {
@@ -88,7 +102,20 @@ describe('current assignment list statements using the installed SDK offline', (
     expect(result.assignments).toHaveLength(1)
     expect(f.urls).toHaveLength(member ? 5 : 4)
     expect(f.urls[0].searchParams.get('select')?.includes('assignments:')).toBe(!member)
-    for (const url of f.urls) {
+    if (member) {
+      expect(f.urls.map(url => url.pathname)).toEqual(['/rest/v1/classrooms', memberPagePath, memberPagePath, memberDocsPath, '/rest/v1/classrooms'])
+      expect(f.rpcBodies(memberPagePath)).toStrictEqual([memberScope, { ...memberScope, p_after_id: id(1) }])
+      expect(f.rpcBodies(memberDocsPath)).toStrictEqual([{ ...memberScope, p_assignment_ids: [id(1)] }])
+    }
+    for (const [index, url] of f.urls.entries()) {
+      if (url.pathname === memberPagePath || url.pathname === memberDocsPath) {
+        expect(member).toBe(true)
+        expect(url.search).toBe('')
+        expect(f.fetcher.mock.calls[index][1]?.method).toBe('POST')
+        expect(f.fetcher.mock.calls[index][1]?.signal).toBeInstanceOf(AbortSignal)
+        expect(f.fetcher.mock.calls[index][1]?.signal).toBe(f.fetcher.mock.calls[0][1]?.signal)
+        continue
+      }
       if (url.pathname === summaryPath) {
         expect(member).toBe(false)
         continue
@@ -100,7 +127,7 @@ describe('current assignment list statements using the installed SDK offline', (
         expect(url.searchParams.get('membership.classroom_id')).toBe(`eq.${classroomId}`)
         expect(url.searchParams.get('membership.student_id')).toBe(`eq.${actorId}`)
         expect(url.searchParams.get('archived_at')).toBe('is.null')
-        if (url.searchParams.get('select')?.includes('assignments:')) expect(url.searchParams.get('feature_visibility')).toBe('eq.{}')
+        if (index > 0) expect(url.searchParams.get('feature_visibility')).toBe('eq.{}')
       }
     }
     if (member) expect(result.assignments[0]).toMatchObject({ status: 'submitted_on_time', doc: { score_completion: null, graded_at: null, feedback: null } })
@@ -150,13 +177,17 @@ describe('current assignment list statements using the installed SDK offline', (
   })
   it.each([false, true])('reads through short pages until an authorized empty page (member=%s)', async member => {
     const f = fixture({ member, assignments: [assignment(1), assignment(2)], intercept: (row, url) => {
-      if (!url.searchParams.get('select')?.includes('instructions_markdown')) return row
+      if (url.pathname !== memberPagePath && !url.searchParams.get('select')?.includes('instructions_markdown')) return row
       const page = row as { assignments: unknown[] }
       return { ...page, assignments: page.assignments.slice(0, 1) }
     } })
     expect((await f.read()).assignments.map(row => row.id)).toEqual([id(1), id(2)])
-    const pages = f.urls.filter(url => url.searchParams.get('select')?.includes('instructions_markdown'))
-    expect(pages.map(page => page.searchParams.get('assignments.id'))).toEqual([null, `gt.${id(1)}`, `gt.${id(2)}`])
+    if (member) {
+      expect(f.rpcBodies(memberPagePath)).toStrictEqual([memberScope, { ...memberScope, p_after_id: id(1) }, { ...memberScope, p_after_id: id(2) }])
+    } else {
+      const pages = f.urls.filter(url => url.searchParams.get('select')?.includes('instructions_markdown'))
+      expect(pages.map(page => page.searchParams.get('assignments.id'))).toEqual([null, `gt.${id(1)}`, `gt.${id(2)}`])
+    }
   })
   it('returns saved owner order without reading enrollments, documents, or requirements for a summary', async () => {
     const f = fixture({ assignments: [{ ...assignment(1), position: 5 }, { ...assignment(2), position: 1 }] })
@@ -247,6 +278,71 @@ describe('current assignment list statements using the installed SDK offline', (
     expect(result.assignments[0]).toMatchObject({ stats: { total_students: 1001, submitted: 1001 }, submission_requirements: expect.any(Array) })
     expect((result.assignments[0] as any).submission_requirements).toHaveLength(1001)
   })
+  it('pins every Gradebook page and returns only visible work through the member proof', async () => {
+    const unreleased = Array.from({ length: 1001 }, (_, n) => ({
+      id: id(n + 2), classroom_id: classroomId, position: 0, title: 'Hidden draft',
+    }))
+    const f = fixture({ member: true, unreleased })
+    const proof = assignmentListProofRequests({
+      actorId, classroomId, permission: 'member', expectedStatus: '200', label: 'member_student', assignmentIds: [id(1)],
+    }, f.fetcher, now.toISOString())
+    const result = await readContextualAssignmentList({ supabase: offlineClient(proof.send), actorId, classroomId, permission: 'member', now })
+    proof.verifyComplete()
+    expect(result.assignments.map(row => row.id)).toEqual([id(1)])
+    expect(JSON.stringify(result)).not.toContain('Hidden draft')
+    expect(f.urls.at(-1)?.searchParams.get('unreleased.id')).toBe('gt.' + id(1001))
+  })
+  it('checks the empty member page and final authority without a document request', async () => {
+    const f = fixture({ member: true, assignments: [] })
+    const proof = assignmentListProofRequests({
+      actorId, classroomId, permission: 'member', expectedStatus: '200', label: 'member_student', assignmentIds: [],
+    }, f.fetcher, now.toISOString())
+    const result = await readContextualAssignmentList({ supabase: offlineClient(proof.send), actorId, classroomId, permission: 'member', now })
+    proof.verifyComplete()
+    expect(result).toStrictEqual({ assignments: [] })
+    expect(f.urls.map(url => url.pathname)).toEqual(['/rest/v1/classrooms', memberPagePath, '/rest/v1/classrooms'])
+    expect(f.rpcBodies(memberPagePath)).toStrictEqual([memberScope])
+  })
+  it('pins raw visibility and the same cutoff across pages and 50-parent document batches', async () => {
+    const feature = { classwork: true, calendar: false }
+    const scope = { ...memberScope, p_feature_visibility: feature }
+    const assignments = Array.from({ length: 51 }, (_, i) => assignment(i + 1))
+    const f = fixture({ member: true, feature, assignments })
+    expect((await f.read()).assignments.map(row => row.id)).toEqual(assignments.map(a => a.id))
+    expect(f.rpcBodies(memberPagePath)).toStrictEqual([scope, { ...scope, p_after_id: id(51) }])
+    expect(f.rpcBodies(memberDocsPath)).toStrictEqual([
+      { ...scope, p_assignment_ids: assignments.slice(0, 50).map(a => a.id) },
+      { ...scope, p_assignment_ids: [id(51)] },
+    ])
+    expect(f.urls.at(-1)?.searchParams.get('feature_visibility')).toBe(`eq.${JSON.stringify(feature)}`)
+  })
+  it.each([memberPagePath, memberDocsPath])('never retries or falls back on missing, malformed or changed member evidence at %s', async path => {
+    const missing = Response.json({ code: 'PGRST202', message: `Could not find the function public.${path.split('/').at(-1)}()` }, { status: 404 })
+    for (const invalid of [missing, new Response(null, { status: 204 }), [], { feature_visibility: { calendar: false } }, { membership: [] }]) {
+      const f = fixture({ member: true, intercept: (row, url) => {
+        if (url.pathname !== path) return row
+        return invalid instanceof Response || Array.isArray(invalid) ? invalid : { ...Object(row), ...invalid }
+      } })
+      await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+      expect(f.urls.at(-1)?.pathname).toBe(path)
+      expect(f.rpcBodies(path)).toHaveLength(1)
+    }
+  })
+  it('discards the entire member list if a document batch loses a parent or its publication', async () => {
+    const parent = { id: id(1), classroom_id: classroomId, is_draft: false, released_at: null, docs: [] }
+    for (const assignments of [[], [{ ...parent, id: otherId }], [{ ...parent, is_draft: true }], [{ ...parent, released_at: memberScope.p_release_exclusive }]]) {
+      const f = fixture({ member: true, intercept: (row, url) => url.pathname === memberDocsPath ? { ...Object(row), assignments } : row })
+      await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+      expect(f.urls.at(-1)?.pathname).toBe(memberDocsPath)
+    }
+  })
+  it.each([{ student_id: otherId }, { feedback: 'private' }, { score_completion: 0 }, { authenticity_flags: [] }])(
+    'rejects peer or widened base documents before any released projection %#', async patch => {
+      const f = fixture({ member: true, docs: [{ ...doc(1, true), returned_at: stamp, ...patch }] })
+      await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
+      expect(f.urls.at(-1)?.pathname).toBe(memberDocsPath)
+    },
+  )
   it('reads 50 member documents and released projections once per batch', async () => {
     const assignments = Array.from({ length: 50 }, (_, n) => assignment(n + 1))
     const docs = assignments.map((a, n) => ({ ...doc(n + 1, true), assignment_id: a.id, returned_at: stamp }))
@@ -256,18 +352,25 @@ describe('current assignment list statements using the installed SDK offline', (
       returned_at: stamp, feedback_returned_at: null, feedback: 'Released' }))
     let documentCopies = 0
     const f = fixture({ member: true, assignments, docs, grades, feedback, intercept: (row, url) => {
-      if (url.searchParams.get('select')?.includes('docs:')) {
+      if (url.pathname === memberDocsPath || url.searchParams.get('select')?.includes('docs:')) {
         documentCopies += (row as { assignments: Array<{ docs: unknown[] }> }).assignments.reduce((sum, parent) => sum + parent.docs.length, 0)
       }
       return row
     } })
-    const result = await f.read()
+    const proof = assignmentListProofRequests({
+      actorId, classroomId, permission: 'member', expectedStatus: '200', label: 'member_student', assignmentIds: assignments.map(a => a.id),
+    }, f.fetcher, now.toISOString())
+    const result = await readContextualAssignmentList({ supabase: offlineClient(proof.send), actorId, classroomId, permission: 'member', now })
+    proof.verifyComplete()
     expect(result.assignments).toHaveLength(50)
     for (const [index, row] of result.assignments.entries()) {
       expect(row).toMatchObject({ id: assignments[index].id, doc: { id: docs[index].id, score_completion: 0, score_thinking: 2, feedback: 'Released' } })
     }
     const documentReads = f.urls.filter(url => url.searchParams.get('select')?.includes('docs:'))
-    expect(documentReads).toHaveLength(3)
+    expect(f.rpcBodies(memberDocsPath)).toStrictEqual([{ ...memberScope, p_assignment_ids: assignments.map(a => a.id) }])
+    expect(documentReads).toHaveLength(2)
+    expect(documentReads[0].searchParams.get('select')).toContain('score_completion')
+    expect(documentReads[1].searchParams.get('select')).toContain(',feedback)')
     expect(documentCopies).toBe(150)
     expect(documentReads.every(url => url.searchParams.get('assignments.docs.student_id') === `eq.${actorId}`)).toBe(true)
     expect(documentReads.every(url => !url.searchParams.has('assignments.docs.id'))).toBe(true)
@@ -295,7 +398,7 @@ describe('current assignment list statements using the installed SDK offline', (
     const f = fixture({ member: true })
     const result = await readContextualAssignmentList({ supabase: f.supabase, actorId, classroomId, permission: 'member', includeReleaseSchedule: true })
     expect(result.assignments).toHaveLength(1)
-    expect(f.urls.every(url => !url.pathname.includes('/rpc/'))).toBe(true)
+    expect(f.urls.filter(url => url.pathname.includes('/rpc/')).map(url => url.pathname)).toEqual([memberPagePath, memberPagePath, memberDocsPath])
   })
   it('rejects ownership transfer while the schedule lookup is in flight', async () => {
     let transferred = false
@@ -316,11 +419,12 @@ describe('current assignment list statements using the installed SDK offline', (
     transferred = true; resume()
     await expect(pending).rejects.toMatchObject({ statusCode: 403 })
   })
-  it.each([summaryPath, '/rest/v1/rpc/get_assignment_release_states_for_owner_v1'].flatMap(path =>
-    ['stalled', 'oversized'].map(mode => ({ path, mode }))))('bounds $mode owner requests to $path', async ({ path, mode }) => {
+  it.each([memberPagePath, memberDocsPath, summaryPath, '/rest/v1/rpc/get_assignment_release_states_for_owner_v1'].flatMap(path =>
+    ['stalled', 'oversized'].map(mode => ({ path, mode }))))('bounds $mode requests to $path', async ({ path, mode }) => {
     vi.useFakeTimers()
     try {
-      const f = fixture({ assignments: [{ ...assignment(1), is_draft: true }] })
+      const member = path === memberPagePath || path === memberDocsPath
+      const f = fixture({ member, assignments: [{ ...assignment(1), is_draft: !member }] })
       const baseFetch = f.fetcher.getMockImplementation()!
       let reached!: () => void
       const rpcReached = new Promise<void>(resolve => { reached = resolve })
@@ -333,13 +437,14 @@ describe('current assignment list statements using the installed SDK offline', (
         }
         return baseFetch(request, init)
       })
-      const pending = readContextualAssignmentList({ supabase: f.supabase, actorId, classroomId, permission: 'owner', includeReleaseSchedule: true })
+      const pending = member ? f.read() : readContextualAssignmentList({ supabase: f.supabase, actorId, classroomId, permission: 'owner', includeReleaseSchedule: true })
       const rejected = expect(pending).rejects.toMatchObject({ statusCode: 503 })
       await rpcReached
       if (mode === 'stalled') await vi.advanceTimersByTimeAsync(20_000)
       await rejected
       if (mode === 'stalled') expect(signal?.aborted).toBe(true)
-      expect(f.urls.length).toBeGreaterThan(1)
+      if (member) expect(f.urls).toHaveLength(path === memberPagePath ? 1 : 3)
+      else expect(f.urls.length).toBeGreaterThan(1)
     } finally { vi.useRealTimers() }
   })
   it('fails uncertain transport without retry or query fallback', async () => {
@@ -354,7 +459,12 @@ describe('current assignment list statements using the installed SDK offline', (
     const f = fixture({ member: true, docs: [base], grades: [grade], feedback: [feedback] })
     const result = await f.read()
     expect(result.assignments[0]).toMatchObject({ doc: { score_completion: returned ? 0 : null, score_thinking: null, feedback: returned ? 'Released' : null, authenticity_flags: null, ai_feedback_suggestion: null } })
-    for (const url of f.urls.filter(url => url.searchParams.get('select')?.includes('assignments:'))) {
+    expect(f.rpcBodies(memberPagePath)).toStrictEqual([memberScope, { ...memberScope, p_after_id: id(1) }])
+    expect(f.rpcBodies(memberDocsPath)).toStrictEqual([{ ...memberScope, p_assignment_ids: [id(1)] }])
+    const projections = f.urls.filter(url => url.searchParams.get('select')?.includes('assignments:'))
+    expect(projections).toHaveLength(returned ? 2 : 0)
+    for (const url of projections) {
+      expect(url.searchParams.get('feature_visibility')).toBe('eq.{}')
       expect(url.searchParams.get('assignments.is_draft')).toBe('eq.false')
       expect(url.searchParams.get('assignments.or')).toContain('released_at.lt.2026-10-03T12:00:00.124Z')
       if (url.searchParams.get('select')?.includes('score_completion')) expect(url.searchParams.get('assignments.docs.returned_at')).toBe('not.is.null')
@@ -421,9 +531,9 @@ describe('current assignment list statements using the installed SDK offline', (
     const bad = { ...doc(1), student_id: actorId, participant: { id: actorId, enrollment: [{ classroom_id: classroomId, student_id: actorId }] } }
     await expect(fixture({ oldSchema: true, docs: [bad] }).read()).rejects.toMatchObject({ statusCode: 503 })
   })
-  it('rejects same-page duplicate or backward assignment identities', async () => {
+  it.each([false, true])('rejects same-page duplicate or backward assignment identities (member=%s)', async member => {
     for (const rows of [[assignment(1), assignment(1)], [assignment(2), assignment(1)]]) {
-      await expect(fixture({ assignments: rows }).read()).rejects.toMatchObject({ statusCode: 503 })
+      await expect(fixture({ member, assignments: rows }).read()).rejects.toMatchObject({ statusCode: 503 })
     }
   })
   it('aborts transports ignoring cancellation at the bounded deadline', async () => {
