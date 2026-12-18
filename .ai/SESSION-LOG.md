@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-15 Paper writing continuity
-
-Paper writing v4 independently marks bounded variations in code and prose for teacher confirmation. Carry forward matching scored v3 drafts with their review status and retry unscored holds on request. New writing rules leave clearance inside unchanged scan regions. Synthetic provider tests and 18 digital crop checks at 150–300 dpi passed. Physical copier impact and live grading yield remain unmeasured. No migration or online grader change.
-
 ## 2026-12-15 — Combine classroom access and content reads
 
 On codex/classroom-load-trace, traced teacher Daily and student Today, Calendar, direct Classwork and navigation to Classwork on isolated local Supabase. For admitted users, every materials, announcements and lesson plan page checks the current classroom relationship in the content query. Only a missing first classroom requires an ID-only read to distinguish 404 from 403. All three local PostgREST contracts passed, including permission loss before later and terminal pages. One teacher or two student requests saved per successful read. No rollout, schema or production changes.
@@ -170,6 +166,10 @@ Changed the in-app logo to the happy closed eye. Toronto dates select Santa from
 
 Kept assignment warmup on Teacher Daily while deferring materials and announcements to intent or demand. Classwork and Tests retain the shared assessment labels.
 
-## 2026-12-18 — Classroom render CPU
+## 2026-12-18 — Seasonal Pika dates
 
-Share the layout and page session lookup within one React server render. Synthetic teacher and student Home and detail requests each fell from two database session reads to one. API and focus checks remain independent.
+Updated the shared Toronto schedule to start Santa on the last Sunday at least six days before Christmas (Dec 13–19). A Monday Christmas now starts Dec 17. New Year runs from Dec 27 through the Friday of the first full Monday–Friday week after Jan 1. Both the logo and student Daily follow this calendar rule.
+
+## 2026-12-18 — CPU measurements
+
+Tested two independent changes locally. Reusing matched QR geometry on identical page pixels cut median synthetic repeat CPU from 162 to 28 ms. Sharing the layout and page lookup within one render cut session queries from two to one on teacher and student Home and detail loads. Rolling 30-day production CPU remains unverified.
