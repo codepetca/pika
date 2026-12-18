@@ -36,7 +36,7 @@ export function captureWritingOverflow(
     const startY = vertical ? top : bottom
     const origin = startY * width + startX
     const dest = (startY - top) * stride + startX - left + side
-    const along = vertical ? width : 1
+    const along = edge === 'bottom' ? 1 : width
     const destAlong = vertical ? stride : 1
     const outward = vertical ? (edge === 'left' ? -1 : 1) : width
     const destOut = vertical ? outward : stride
