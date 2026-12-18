@@ -15,15 +15,15 @@ function emailText({ result, window, conditions }) {
   if (conditions.includes('delivery_unconfirmed')) {
     lines.push('Delivery of at least one earlier recovery alert could not be confirmed. Review the recovery Worker and alert Worker logs for the affected window.')
   }
-  if (conditions.includes('analytics_unavailable')) lines.push('Cloudflare could not read the recovery logs. Worker and heartbeat status are unknown.')
+  if (conditions.includes('analytics_unavailable')) lines.push('Cloudflare could not complete two consecutive recovery log checks. Check the recovery Worker logs.')
   if (conditions.includes('monitoring_gap')) {
-    lines.push('The observer missed an earlier window. It checked the latest heartbeats and searched missed error logs within its one-hour lookback.')
+    lines.push('The observer skipped at least two consecutive checks. Review the affected period in the recovery Worker logs.')
   }
   if (conditions.includes('recovery_errors')) {
     lines.push(`Cloudflare recorded ${result.errorCount} recovery errors since ${new Date(window.errorStart).toISOString()}.`)
   }
   for (const lane of lanes) {
-    if (conditions.includes(`missing_${lane}`)) lines.push(`No ${lane} recovery receipt appeared in the latest ten-minute window.`)
+    if (conditions.includes(`missing_${lane}`)) lines.push(`No ${lane} recovery receipt appeared in either of the last two ten-minute windows.`)
   }
   return lines.join('\n')
 }

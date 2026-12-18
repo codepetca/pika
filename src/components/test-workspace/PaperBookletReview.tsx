@@ -9,9 +9,9 @@ import { parsePaperReviewDraft } from '@/lib/paper-review-draft'
 import { summarizeTestQuestionScores } from '@/lib/test-result-summary'
 import { GradingScanPage, MarkedScanViewer } from '@/components/MarkedScanViewer'
 import { paperGradingPreview, type PaperReviewQuestion as Question, type PaperAnswerEdit as Draft } from '@/lib/paper-grading-preview'
-import { PaperDraftSession, type WritingReview } from '@/lib/paper-draft-session'
+import { PaperDraftSession } from '@/lib/paper-draft-session'
+import { fetchWriting, loadSavedWriting, type Writing } from '@/lib/paper-writing-client'
 
-type Writing = WritingReview & { images: string[] }
 export type BookletReviewHandle = { readWriting: () => Promise<void>; save: () => Promise<void>; isClean: () => boolean; isBusy: () => boolean }
 type Props = {
   base: string
@@ -37,25 +37,6 @@ type Props = {
   resolving: boolean
   onChangeStudent: (studentId: string) => Promise<boolean>
 })
-
-async function fetchWriting(url: string, version: number, studentId: string, questionId: string, mode: { cacheOnly: true; signal: AbortSignal } | { cacheOnly: false }):
-  Promise<{ answer?: Partial<Draft>; reading: Writing }> {
-  try {
-    const response = await fetch(url.replace(/\/import$/, '/writing'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: mode.cacheOnly ? mode.signal : undefined,
-      body: JSON.stringify({ version, studentId, questionId, ...(mode.cacheOnly ? { cacheOnly: true } : {}) }),
-    })
-    const body = await response.json()
-    if (!response.ok) throw new Error(body.error || 'Could not read this answer.')
-    if (body.uncached) return { reading: { reason: 'No saved reading. Grade by hand or read the writing.', images: body.images, resolved: false, uncached: true } }
-    return {
-      answer: { responseText: body.responseText, score: body.score == null ? '' : String(body.score), feedback: body.feedback },
-      reading: { reason: body.reason, images: body.images, resolved: !body.reason && body.score != null && !body.retryable, failed: Boolean(body.retryable) },
-    }
-  } catch (cause) {
-    return { reading: { reason: cause instanceof Error ? cause.message : 'Could not read this answer.', images: [], resolved: false, failed: true } }
-  }
-}
 
 export function PaperWritingDisclosure() {
   return <p className="text-sm text-text-muted">Only written answer crops are sent to AI for reading. Anything written there, including names, will be visible to OpenAI. Pika sends filtered text and grading materials to the configured AI grader (OpenAI or DeepSeek). You approve the marks.</p>
@@ -117,12 +98,15 @@ export const PaperBookletReview = forwardRef<BookletReviewHandle, Props>(functio
         const items: Question[] = body.questions
         const initial: Record<string, Draft> = {}
         const readings: Record<string, Writing> = {}
+        const saved = body.handwritingEnabled
+          ? await loadSavedWriting(url, version, booklet.studentId!, items, signal)
+          : undefined
+        if (signal.aborted) return
         for (const q of items) {
           const edit = edits?.get(q.id)
           initial[q.id] = { selectedOption: suggestedChoice(q), responseText: '', score: '', feedback: '' }
-          if (q.question_type === 'open_response' && body.handwritingEnabled) {
-            const result = await fetchWriting(url, version, booklet.studentId!, q.id, { cacheOnly: true, signal })
-            if (signal.aborted) return
+          const result = saved?.get(q.id)
+          if (result) {
             if (result.answer) Object.assign(initial[q.id], result.answer)
             readings[q.id] = result.reading
           }

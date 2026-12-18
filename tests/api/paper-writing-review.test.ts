@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '@/app/api/teacher/tests/[id]/paper/scans/[batchId]/booklets/[booklet]/writing/route'
 import { authorizePaperTestActor } from '@/lib/server/paper-test-source'
 import { getPaperScanBatch, getPaperScanContext } from '@/lib/server/paper-scan-store'
+import { PaperPageCodeConflict } from '@/lib/server/paper-submission-pdf'
 import { readWritingCrops } from '@/lib/server/paper-writing-crops'
 import { PAPER_PROVISIONAL_REASON, PYTHON_LOOP_REASON, suggestPaperWriting } from '@/lib/server/paper-writing-grader'
 import { ApiError } from '@/lib/api-error'
@@ -657,4 +658,112 @@ it.each([true,false])('resolves online references only for the same unkeyed grad
   expect(query.eq).toHaveBeenCalledWith('test_id',id)
   expect(query.eq).toHaveBeenCalledWith('id',questionId)
   expect(vi.mocked(suggestPaperWriting).mock.calls[0][0].question.referenceAnswers).toEqual(valid ? ['return 7;'] : null)
+})
+
+describe('saved writing batches', () => {
+  const second = '03490000-0000-4000-8000-00000000000a'
+  const lookup = { studentId, version: 1, cacheOnly: true, questionIds: [questionId, second] }
+  beforeEach(() => {
+    rpc.mockImplementation(async (_, { p_operation, p_question_id }) => ({
+      data: p_operation === 'source' ? snapshot : p_question_id === second ? { missing: true } : { suggestion: mark },
+    }))
+  })
+
+  it('rejects mixed, unbounded or non-lookup requests before accessing scans', async () => {
+    for (const change of [
+      { cacheOnly: undefined }, { cacheOnly: false }, { questionId }, { pages: [1] },
+      { questionIds: [questionId] }, { questionIds: [second, second.toUpperCase()] },
+      { questionIds: [questionId, 'invalid'] },
+      { questionIds: Array.from({ length: 7 }, (_, i) => questionId.slice(0, -1) + i) },
+    ]) expect((await post({ ...lookup, ...change })).status).toBe(400)
+    expect(getPaperScanBatch).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('returns only matching drafts and crops with the same single-answer fingerprints, without claims', async () => {
+    const single = await Promise.all(lookup.questionIds.map(async id =>
+      (await post({ ...request, questionId: id, cacheOnly: true })).json()))
+    const fingerprints = () => rpc.mock.calls.filter(([, a]) => a.p_operation === 'lookup')
+      .map(([, a]) => [a.p_question_id, a.p_input.fingerprint]).sort()
+    const expected = fingerprints()
+    rpc.mockClear()
+    vi.mocked(getPaperScanContext).mockClear()
+    const response = await post(lookup)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(await response.json()).toEqual({ readings: lookup.questionIds.map((id, i) => ({ questionId: id, result: single[i] })) })
+    expect(single[1]).toMatchObject({ uncached: true })
+    expect(fingerprints()).toEqual(expected)
+    expect(rpc.mock.calls.every(([, a]) => ['source', 'lookup'].includes(a.p_operation))).toBe(true)
+    expect(getPaperScanContext).toHaveBeenCalledTimes(2)
+    expect(getPaperScanContext).toHaveBeenLastCalledWith(expect.objectContaining({ gradingRead: true }))
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it('isolates an unreadable answer without losing its neighbor', async () => {
+    vi.mocked(readWritingCrops).mockRejectedValueOnce(new ApiError(422, 'Manual review'))
+    const response = await post({ ...lookup, questionIds: [second, questionId] })
+    expect(await response.json()).toMatchObject({ readings: [
+      { questionId: second, result: { error: 'Manual review' } },
+      { questionId, result: { score: 3 } },
+    ] })
+  })
+
+  it('keeps the first reading when only a split answer has a conflicting continuation QR', async () => {
+    const split = { ...snapshot, regions: [...snapshot.regions, { ...snapshot.regions[0], page: 2, firstLine: 10 }] }
+    rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { suggestion: mark } })
+      .mockResolvedValueOnce({ data: split })
+    vi.mocked(readWritingCrops).mockImplementation(async (_, _batch, _booklet, regions) => {
+      if (regions.some(region => region.page === 2)) throw new PaperPageCodeConflict()
+      return { images: [Buffer.from('crop')], adjustedCrop: false }
+    })
+    const response = await post(lookup)
+    expect(response.status).toBe(200)
+    const { readings } = await response.json()
+    expect(readings[0]).toMatchObject({ questionId, result: { score: 3, images: ['data:image/png;base64,Y3JvcA=='] } })
+    expect(readings[1]).toEqual({ questionId: second, result: { error: new PaperPageCodeConflict().message } })
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it('tags only page-local conflicts on a saved single, preserving its status and message', async () => {
+    const conflict = new PaperPageCodeConflict()
+    vi.mocked(readWritingCrops).mockRejectedValue(conflict)
+    const response = await post({ ...request, cacheOnly: true })
+    expect(response.status).toBe(409)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(response.headers.get('X-Pika-Paper-Conflict')).toBe('page-code')
+    expect(await response.json()).toEqual({ error: conflict.message })
+    expect((await post()).headers.has('X-Pika-Paper-Conflict')).toBe(false)
+    const stale = await post({ ...request, cacheOnly: true, version: 2 })
+    expect(stale.status).toBe(409)
+    expect(stale.headers.has('X-Pika-Paper-Conflict')).toBe(false)
+  })
+
+  it('rejects the entire batch on a range integrity conflict', async () => {
+    vi.mocked(readWritingCrops).mockResolvedValueOnce({ images: [Buffer.from('crop')], adjustedCrop: false })
+      .mockRejectedValueOnce(new ApiError(409, 'Scan changed'))
+    const response = await post(lookup)
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'Scan changed' })
+  })
+
+  it('discards every result on revocation or a change during the batch', async () => {
+    rpc.mockResolvedValueOnce({ data: snapshot }).mockResolvedValueOnce({ data: { suggestion: mark } })
+      .mockResolvedValueOnce({ error: { code: 'PT403' } })
+    const denied = await post(lookup)
+    expect(denied.status).toBe(403)
+    expect(await denied.text()).not.toContain('data:image')
+    vi.mocked(getPaperScanBatch).mockResolvedValueOnce(batch).mockResolvedValueOnce({ ...batch, storagePath: 'changed' })
+    const stale = await post(lookup)
+    expect(stale.status).toBe(409)
+    expect(await stale.text()).not.toContain(mark.responseText)
+    expect(suggestPaperWriting).not.toHaveBeenCalled()
+  })
+
+  it('rejects an oversized combined response before releasing images', async () => {
+    vi.mocked(readWritingCrops).mockResolvedValue({ images: [Buffer.alloc(1_510_000)], adjustedCrop: false })
+    const response = await post(lookup)
+    expect(response.status).toBe(413)
+    expect(await response.text()).not.toContain('data:image')
+  })
 })
