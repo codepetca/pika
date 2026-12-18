@@ -4,6 +4,7 @@ import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calen
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { CalendarDays, ChevronDown, ChevronUp } from 'lucide-react'
+import { PikaDailyDoodle } from '@/components/PikaLogo'
 import { AppShell } from '@/components/AppShell'
 import { ClassroomTabBranding } from '@/components/BrowserTabBranding'
 import { TeacherClassroomView, TeacherAssignmentsMarkdownEditor, type AssignmentViewMode } from './TeacherClassroomView'
@@ -455,11 +456,14 @@ function StudentTodayPlanSidebar({
       <section className={mobileCalendar
         ? `flex flex-col gap-1 rounded-lg bg-surface-selected px-6 pt-4 ${hasPreviousDays ? 'pb-2' : 'pb-4'}`
         : 'flex min-h-0 flex-1 flex-col gap-3 p-4'}>
-        <DateHeading className={mobileCalendar ? 'text-sm font-semibold text-primary' : 'text-sm font-semibold text-text-default'}>
-          {mobileCalendar
-            ? <time dateTime={todayDate} aria-current="date">{format(parseISO(todayDate), 'EEE MMM d')}</time>
-            : 'Today'}
-        </DateHeading>
+        <div className="flex items-center justify-between gap-2">
+          <DateHeading className={mobileCalendar ? 'text-sm font-semibold text-primary' : 'text-sm font-semibold text-text-default'}>
+            {mobileCalendar
+              ? <time dateTime={todayDate} aria-current="date">{format(parseISO(todayDate), 'EEE MMM d')}</time>
+              : 'Today'}
+          </DateHeading>
+          <PikaDailyDoodle today={todayDate} />
+        </div>
         <StudentAttendanceStatus
           state={attendanceState}
           refreshing={attendanceRefreshing}
