@@ -11,18 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-14 — Distinguish copied writing guides and code examples
-
-Branch `codex/paper-reading-recovery`. Paper handwriting review checks dark rule endpoints without widening the issued crop or relaxing QR, alignment or horizontal cuts. Rephrase two teacher code examples before sanitization and version only affected drafts. Synthetic regressions cover boundary ink, privacy, provider payloads and draft reuse. No change to student text, online grading, import, Return or schema.
-
-## 2026-12-14 — Combine session and registry reads for classroom APIs
-
-Migration 353 and eleven eligible readers use one fresh lookup, retaining separate provider, resource and bootstrap checks. Verified all 353 migrations, generated types, revocation, permissions, missing-function fallback and rollback on disposable local Supabase. Local gateway logs dropped from 522 to 121 bytes per lookup across 96 pairs. No hosted changes.
-
-## 2026-12-14 — Recover missing page codes during handwriting review
-
-Branch `codex/paper-scan-registration`. Retry a missing compact QR against the already selected writing page using shifted full-page decoder origins, then validate the original raster. Require clean margins and stronger evidence for uneven high-resolution writing rules at expected baselines. Recheck for contrary codes before manual import. Regression coverage includes faint duplicates, conflicting codes, unchanged crop coordinates, missing stroke segments and pencil marks. No schema, dependency, grade-write, intake or student-view changes.
-
 ## 2026-12-14 — Provisional paper coding marks and inset strokes
 
 Branch `codex/paper-writing-recovery` from 9231363da. Risk profile async-grading. Reuse teacher confirmation for identical low-confidence code with a clear second read and for a final Java return semicolon difference. Preserve both privacy checks and literal grading inputs. The v3 cache can repeat prior work on an explicit reread. Check clean inset cuts and closely spaced guides at high resolution without widening crops. Local comparison kept earlier accepted images byte-identical and recovered two more regions. Synthetic grading, review and registration tests passed. No live grading, schema, online scoring or Return changes.
@@ -154,6 +142,10 @@ At 383fffa79 the inline grader checks saved writing per question, fetching page 
 
 Group up to six neighboring answers sharing a page. Keep one verified raster per request, check each issued question and recheck the booklet before returning any crops. A synthetic six-answer scan plus bubble sheet went from 7 to 4 range reads on open (43.3% fewer bytes), or 17.8% fewer bytes through explicit grading and save. Matching results in both run orders. Explicit grading, preview and import remain separate. No migrations or live data.
 
+## 2026-12-17 Teacher Daily idle reads
+
+Teacher Daily now warms assignments and waits for Classwork or Announcements intent or use before fetching materials or announcements. The real-cache regression with mocked HTTP went from three idle reads to one. All 369 targeted tests and changed-file lint passed. Compare first-use timing separately before rollout.
+
 ## 2026-12-18 — Optional paper exam cover
 
 Start the first Instructions reference with `# Question Booklet` for a separate cover with centered details, calculated marks and authored sections. Other tests retain the compact layout. Verified the first question on page two of three Letter previews and unchanged answer sheets. PDF and scan tests passed. Risk profile none.
@@ -177,3 +169,11 @@ A conflicting continuation QR withholds only the affected reading. Access loss o
 ## 2026-12-18 — Paper scan integration
 
 Combined request-scoped page reuse with bounded handwriting overflow. Each answer still gets its own crop after page verification. Saved reads do not change marks or initiate grading.
+
+## 2026-12-18 — Seasonal Pika logo
+
+Changed the in-app logo to the happy closed eye. Toronto dates select Santa from the Sunday strictly before Christmas through Dec 26 and New Year through Jan 2, with matching holiday artwork on student Daily. Verified all seven Christmas weekdays and open-page midnight transitions.
+
+## 2026-12-18 — Daily read timing integration
+
+Kept assignment warmup on Teacher Daily while deferring materials and announcements to intent or demand. Classwork and Tests retain the shared assessment labels.
