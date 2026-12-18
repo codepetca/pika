@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { savedWritingGroups } from '@/lib/paper-writing-client'
 import { PaperDraftSession } from '@/lib/paper-draft-session'
 import { PaperBookletReview } from '@/components/test-workspace/PaperBookletReview'
 
@@ -133,4 +134,102 @@ it.each([200, 503, 409])('keeps a delayed save scoped across student switches (H
   }
   mounted.rerender(panel('b'))
   expect(await score()).toHaveValue(2)
+})
+
+describe('opening saved writing', () => {
+  const questions = ['first', 'second'].map(id => ({
+    id, question_text: id, question_type: 'open_response', options: [], points: 4, pageOrdinals: [7],
+  }))
+  const initial = () => Response.json({ questions, handwritingEnabled: true })
+  const hit = { responseText: 'sample', score: 3, feedback: 'good', reason: null, images: [] }
+  const miss = { uncached: true, images: [] }
+  const batch = (score: number) => Response.json({ readings: [
+    { questionId: 'first', result: { ...hit, score } }, { questionId: 'second', result: miss },
+  ] })
+  const panel = (id: string, session?: PaperDraftSession) =>
+    <PaperBookletReview key={id} inline base="/scans" batchId="batch" version={5} draftSession={session}
+      booklet={{ form: 'abc', booklet: 1, imported: false, studentId: id, pages: [] }} studentName="Synthetic" />
+
+  it('groups only overlapping neighbors, including split answers, with a bounded request size', () => {
+    const pages = [[1], [1, 2], [2], undefined, [3], [3], [3], [3], [3], [3], [3]]
+    expect(savedWritingGroups(pages.map((pageOrdinals, i) => ({
+      ...questions[0], question_type: 'open_response', id: String(i), pageOrdinals,
+    })))).toEqual([['0', '1', '2'], ['3'], ['4', '5', '6', '7', '8', '9'], ['10']])
+  })
+
+  it('keeps teacher edits and only explicitly grades an unread answer', async () => {
+    const session = new PaperDraftSession()
+    session.edits.set('first', { draft: { responseText: 'edited', score: '4', feedback: 'ok', selectedOption: '' } })
+    const fetcher = vi.fn().mockResolvedValueOnce(initial()).mockResolvedValueOnce(batch(3)).mockResolvedValueOnce(Response.json(hit))
+    vi.stubGlobal('fetch', fetcher)
+    render(panel('a', session))
+    expect(await screen.findByLabelText('Score for question 1')).toHaveValue(4)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ studentId: 'a', version: 5, questionIds: ['first', 'second'], cacheOnly: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Read and grade writing' }))
+    await waitFor(() => expect(screen.getByLabelText('Score for question 2')).toHaveValue(3))
+    expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({ studentId: 'a', version: 5, questionId: 'second' })
+  })
+
+  it('ignores a late batch after switching students', async () => {
+    let finish!: (response: Response) => void
+    const late = new Promise<Response>(resolve => { finish = resolve })
+    const fetcher = vi.fn().mockResolvedValueOnce(initial()).mockReturnValueOnce(late)
+      .mockResolvedValueOnce(initial()).mockResolvedValueOnce(batch(2))
+    vi.stubGlobal('fetch', fetcher)
+    const mounted = render(panel('a'))
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2))
+    mounted.rerender(panel('b'))
+    expect(fetcher.mock.calls[1][1].signal.aborted).toBe(true)
+    expect(await screen.findByLabelText('Score for question 1')).toHaveValue(2)
+    await act(async () => { finish(batch(4)); await late })
+    expect(screen.getByLabelText('Score for question 1')).toHaveValue(2)
+  })
+
+  it.each([403, 409])('withholds earlier groups when a later batch loses its binding (%i)', async status => {
+    const more = questions.map(q => ({ ...q, id: q.id + 'next', pageOrdinals: [8] }))
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ questions: [...questions, ...more], handwritingEnabled: true }))
+      .mockResolvedValueOnce(batch(3)).mockResolvedValueOnce(Response.json({ error: 'Unavailable' }, { status }))
+    vi.stubGlobal('fetch', fetcher)
+    render(panel('a'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reload the grading roster')
+    expect(screen.queryByLabelText('Score for question 1')).toBeNull()
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([true, false])('keeps earlier grades only on a page-local single conflict (QR %s)', async qr => {
+    const last = { ...questions[0], id: 'last', pageOrdinals: [8] }
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ questions: [...questions, last], handwritingEnabled: true }))
+      .mockResolvedValueOnce(batch(3)).mockResolvedValueOnce(Response.json({ error: 'Conflicting page' }, {
+        status: 409, headers: qr ? { 'X-Pika-Paper-Conflict': 'page-code' } : {},
+      }))
+    vi.stubGlobal('fetch', fetcher)
+    render(panel('a'))
+    if (qr) {
+      expect(await screen.findByLabelText('Score for question 1')).toHaveValue(3)
+      expect(screen.getByLabelText('Score for question 3')).toHaveValue(null)
+    } else {
+      expect(await screen.findByRole('alert')).toHaveTextContent('Reload the grading roster')
+      expect(screen.queryByLabelText('Score for question 1')).toBeNull()
+    }
+  })
+
+  it('discards earlier results when a single fallback lookup detects a stale version', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(initial()).mockResolvedValueOnce(new Response(null, { status: 413 }))
+      .mockResolvedValueOnce(Response.json(hit)).mockResolvedValueOnce(Response.json({ error: 'Stale' }, { status: 409 }))
+    vi.stubGlobal('fetch', fetcher)
+    render(panel('a'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reload the grading roster')
+    expect(screen.queryByLabelText('Score for question 1')).toBeNull()
+  })
+
+  it('retries oversized groups as cache-only singles', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(initial()).mockResolvedValueOnce(new Response(null, { status: 413 }))
+      .mockResolvedValueOnce(Response.json(hit)).mockResolvedValueOnce(Response.json(miss))
+    vi.stubGlobal('fetch', fetcher)
+    render(panel('a'))
+    expect(await screen.findByLabelText('Score for question 1')).toHaveValue(3)
+    expect(fetcher.mock.calls.slice(2).map(([, init]) => JSON.parse(init.body))).toEqual(
+      questions.map(q => ({ questionId: q.id, studentId: 'a', version: 5, cacheOnly: true })))
+  })
 })

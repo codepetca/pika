@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import qrcode from 'qrcode-generator'
 import { PDFDocument } from 'pdf-lib'
-import { buildPaperPageIndex, observeIndexedPaperPage, scanImageProcessor, validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
+import { PaperPageCodeConflict, buildPaperPageIndex, observeIndexedPaperPage, scanImageProcessor, validateIndexedPaperPages } from '@/lib/server/paper-submission-pdf'
 import { recoverSelectedPageQr } from '@/lib/server/paper-selected-page-qr'
-import { cropPaperWriting } from '@/lib/server/paper-writing-crops'
+import { cropPaperWriting, readWritingCrops } from '@/lib/server/paper-writing-crops'
 
 // One Letter point per pixel keeps the repeated real decoder passes small
 // under coverage. The guide cases below still use 144 dpi.
@@ -50,10 +50,40 @@ async function indexed(data: Uint8Array) {
   const validate = (barcode = expected) => validateIndexedPaperPages(
     [page], p => Promise.resolve(bytes.subarray(p.offset, p.offset + p.length)), [barcode],
   )
-  return { read, validate }
+  return { read, validate, bytes, page }
 }
 
 describe('selected page QR recovery', () => {
+  it('downloads one verified range for neighboring crops and reads it again in another request', { timeout: 15000 }, async () => {
+    const data = ruled()
+    faintQr(data)
+    const { bytes, page } = await indexed(data)
+    const rpc = vi.fn().mockResolvedValue({ data: { size: bytes.length, pages: [page] } })
+    const bucket = { createSignedUrl: async () => ({ data: { signedUrl: 'https://storage.invalid/scan' } }) }
+    const access = { testId: 'test', actorId: 'actor', actorMode: 'existing' as const,
+      supabase: { rpc, storage: { from: () => bucket } } as never }
+    const batch = { storagePath: 'synthetic', sha256: 'a'.repeat(64) } as Parameters<typeof readWritingCrops>[1]
+    const booklet = { form: 'xz7FOxz6SjzU', booklet: 1, pages: [1, 2, 3].map(n => ({ page: n, selected: n })) } as Parameters<typeof readWritingCrops>[2]
+    const range = vi.fn(async () => new Response(bytes.slice(page.offset, page.offset + page.length), {
+      status: 206, headers: { 'content-range': `bytes ${page.offset}-${page.offset + page.length - 1}/${bytes.length}` },
+    }))
+    vi.stubGlobal('fetch', range)
+    try {
+      const options = { indexedOnly: true, reuse: {} }
+      const first = await readWritingCrops(access, batch, booklet, [region], options)
+      const second = await readWritingCrops(access, batch, booklet, [region], options)
+      expect(second).toEqual(first)
+      expect(range).toHaveBeenCalledTimes(1)
+      await readWritingCrops(access, batch, booklet, [region], { indexedOnly: true, reuse: {} })
+      expect(range).toHaveBeenCalledTimes(2)
+      rpc.mockResolvedValueOnce({ data: { size: bytes.length, pages: [{ ...page, sha256: 'b'.repeat(64) }] } })
+      await expect(readWritingCrops(access, batch, booklet, [region], options)).rejects.toMatchObject({ statusCode: 409 })
+      expect(range).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('recovers the expected QR and keeps all answer pixels in original coordinates', { timeout: 15000 }, async () => {
     const data = ruled()
     faintQr(data)
@@ -73,7 +103,7 @@ describe('selected page QR recovery', () => {
     faintQr(data)
     const { read, validate } = await indexed(data)
     const wrong = expected.replace('001', '002')
-    await expect(read(true, wrong)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(read(true, wrong)).rejects.toBeInstanceOf(PaperPageCodeConflict)
     await expect(validate(wrong)).rejects.toMatchObject({ statusCode: 409 })
   })
   it('does not infer a missing code from the selected booklet or process oversized retries', { timeout: 15000 }, async () => {
