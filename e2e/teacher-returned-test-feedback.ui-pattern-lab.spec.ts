@@ -47,7 +47,7 @@ test('returned Test feedback stays visible beside an empty composer and a new lo
     await route.abort()
   })
   await page.goto('/e2e-fixtures/teacher-student-tables?role=teacher&tab=tests', { waitUntil: 'domcontentloaded' })
-  await page.getByText('Long roster test', { exact: true }).first().click()
+  await page.getByRole('heading', { name: 'T1 Long roster test', exact: true }).first().click()
   const students = page.getByTestId('test-grading-student-scroll-pane')
   await expect(students).toBeVisible()
   await students.getByText('Student 01', { exact: true }).first().click()

@@ -1,6 +1,6 @@
 'use client'
 
-import { assignmentLabel } from '@/lib/assignment-labels'
+import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useImperativeHandle, forwardRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, SaveStatus, Tooltip } from '@/ui'
@@ -1610,8 +1610,8 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
         <div className="p-4 border-b border-border">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <div className="line-clamp-2 break-words text-sm font-medium text-text-muted sm:line-clamp-none sm:truncate">
-                {assignmentLabel(assignment.title, gradebookCode)}
+              <div className="text-sm font-medium text-text-muted">
+                <AssessmentTitle title={assignment.title} code={gradebookCode} />
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -1942,8 +1942,8 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
                 >
                   Back to classroom
                 </button>
-                <div className="mt-2 text-sm font-medium text-text-default truncate">
-                  {assignmentLabel(assignment.title, gradebookCode)}
+                <div className="mt-2 text-sm font-medium text-text-default">
+                  <AssessmentTitle title={assignment.title} code={gradebookCode} />
                 </div>
                 <div className="text-xs text-text-muted truncate">
                   Due: {formatDueDate(assignment.due_at)} • {formatAssignmentTiming(assignment.due_at, doc)}

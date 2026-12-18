@@ -451,12 +451,12 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockReturnValue(new Promise(resolve => { finish = resolve }))
     renderTab()
     expect(await screen.findByText('Early Test')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Early Test' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'T1 Early Test' })).toBeDisabled()
     expect(screen.getByLabelText('Submitted count loading')).toHaveTextContent('—/—')
     expect(screen.getByText('Checking access')).toBeInTheDocument()
     expect(screen.getByText('Checking access')).toBeInTheDocument()
     await act(async () => { finish({ ok: true, json: async () => ({ tests: [test] }) }) })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Early Test' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'T1 Early Test' })).toBeEnabled())
     expect(screen.queryByLabelText('Submitted count loading')).not.toBeInTheDocument()
     expect(summaryFetchMock).toHaveBeenCalledTimes(1)
     expect(listFetchCalls(fetchMock)).toHaveLength(1)
@@ -471,7 +471,7 @@ describe('TeacherTestsTab', () => {
     await screen.findByText('Visible Test')
     await act(async () => { finish({ ok: false, json: async () => ({ error: 'Unavailable' }) }) })
     expect(await screen.findByRole('alert')).toHaveTextContent('Test statistics could not be loaded')
-    expect(screen.getByRole('button', { name: 'Visible Test' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'T1 Visible Test' })).toBeDisabled()
     expect(screen.getByLabelText('Submitted count unavailable')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled()
   })
@@ -490,7 +490,7 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Reverse order' }))
     expect(firstBeforeSecond()).toBe(false)
     await act(async () => { finish({ ok: true, json: async () => ({ tests }) }) })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'T1 First' })).toBeEnabled())
     expect(firstBeforeSecond()).toBe(false)
   })
 
@@ -660,14 +660,14 @@ describe('TeacherTestsTab', () => {
     mockTestsResponse(rows)
     renderTab()
     await screen.findByText('First')
-    const titles = () => ['First', 'Second', 'Third'].sort((a, b) =>
-      screen.getByText(a).compareDocumentPosition(screen.getByText(b)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)
-    expect(titles()).toEqual(['First', 'Second', 'Third'])
+    const titles = () => ['T1 First', 'T2 Second', 'T3 Third'].sort((a, b) =>
+      screen.getByRole('button', { name: a }).compareDocumentPosition(screen.getByRole('button', { name: b })) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)
+    expect(titles()).toEqual(['T1 First', 'T2 Second', 'T3 Third'])
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.getByRole('menuitemcheckbox', { name: 'Reverse order' })).toHaveAttribute('aria-checked', 'true')
     if (!reverse) fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Reverse order' }))
     else fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    expect(titles()).toEqual(reverse ? ['First', 'Second', 'Third'] : ['Third', 'Second', 'First'])
+    expect(titles()).toEqual(reverse ? ['T1 First', 'T2 Second', 'T3 Third'] : ['T3 Third', 'T2 Second', 'T1 First'])
     toggleTestListControls()
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tests: rows }) })
@@ -929,7 +929,7 @@ describe('TeacherTestsTab', () => {
     expect(await screen.findByText('Class A Test')).toBeInTheDocument()
 
     toggleTestListControls()
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Class A Test' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete T1 Class A Test' }))
     expect(await screen.findByText('Delete test?')).toBeInTheDocument()
 
     mockTestsResponse([makeTest({ id: 'test-b', classroom_id: secondClassroom.id, title: 'Class B Test' })])
@@ -1114,7 +1114,7 @@ describe('TeacherTestsTab', () => {
     expect(editTests).toBeDisabled()
 
     fireEvent.click(editTests)
-    expect(screen.queryByRole('button', { name: 'Drag to reorder Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Drag to reorder T1 Unit Test' })).not.toBeInTheDocument()
   })
 
   it('disables the selected test title editor for archived classrooms', async () => {
@@ -1130,7 +1130,7 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
-    const editTitle = screen.getByRole('button', { name: 'Edit Unit Test' })
+    const editTitle = screen.getByRole('button', { name: 'Edit T1 Unit Test' })
     expect(editTitle).toBeDisabled()
     expect(editTitle.querySelector('svg.lucide-pencil')).not.toBeInTheDocument()
     fireEvent.click(editTitle)
@@ -1321,8 +1321,8 @@ describe('TeacherTestsTab', () => {
       expect(screen.queryByRole('dialog', { name: 'Edit test' })).not.toBeInTheDocument()
     })
 
-    const editTitle = screen.getByRole('button', { name: 'Edit Unit Test' })
-    expect(editTitle).toHaveAttribute('title', 'Unit Test')
+    const editTitle = screen.getByRole('button', { name: 'Edit T1 Unit Test' })
+    expect(editTitle).toHaveAttribute('title', 'T1 Unit Test')
     expect(editTitle.querySelector('svg.lucide-pencil')).toHaveAttribute('aria-hidden', 'true')
     fireEvent.click(editTitle)
 
@@ -1347,8 +1347,8 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Markdown' }))
     const picker = screen.getByRole('dialog', { name: 'Edit test in Markdown' })
-    expect(within(picker).getByRole('button', { name: 'Unit Test' })).toBeEnabled()
-    fireEvent.click(within(picker).getByRole('button', { name: 'Second Test' }))
+    expect(within(picker).getByRole('button', { name: 'T2 Unit Test' })).toBeEnabled()
+    fireEvent.click(within(picker).getByRole('button', { name: 'T1 Second Test' }))
     expect(await screen.findByTestId('mock-test-detail')).toHaveTextContent('Second Test')
     expect(screen.getByTestId('mock-test-detail')).toHaveAttribute('data-editor-view', 'markdown')
     expect(screen.queryByRole('dialog', { name: 'Edit test in Markdown' })).not.toBeInTheDocument()
@@ -1535,6 +1535,7 @@ describe('TeacherTestsTab', () => {
 
     await waitFor(() => {
       expect(onRequestTestPreview).toHaveBeenCalledWith({
+        gradebookCode: 'T1',
         testId: 'test-1',
         title: 'Unit Test',
       })
@@ -1637,8 +1638,8 @@ describe('TeacherTestsTab', () => {
     expect(screen.queryByRole('button', { name: 'Authoring' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     view.rerender(<TeacherTestsTab classroom={classroom} testsTabClickToken={1} />)
-    const newest = await screen.findByRole('button', { name: createdTest.title, exact: true })
-    const existing = screen.getByRole('button', { name: 'Existing released test', exact: true })
+    const newest = await screen.findByRole('button', { name: `T3 ${createdTest.title}`, exact: true })
+    const existing = screen.getByRole('button', { name: 'T2 Existing released test', exact: true })
     expect(newest.compareDocumentPosition(existing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -1860,7 +1861,7 @@ describe('TeacherTestsTab', () => {
     fetchMock.mockResolvedValueOnce(makeResultsResponse({ testStatus: status, students: [] }))
     renderTab({ selectedTestId: 'test-1', selectedTestMode: 'grading' })
 
-    await screen.findByRole('button', { name: `Edit ${title}` })
+    await screen.findByRole('button', { name: `Edit T1 ${title}` })
     fireEvent.click(screen.getByRole('button', { name: offered ? /Test date:/ : 'More actions' }))
     if (offered) {
       expect(screen.getByRole('menuitem', { name: 'Unpublish' })).toBeDisabled()
@@ -1884,7 +1885,7 @@ describe('TeacherTestsTab', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/teacher/tests/test-1/unpublish', expect.objectContaining({ method: 'POST', body: '{}' })))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Edit Saved title' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit T1 Saved title' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Return test to draft?' })).not.toBeInTheDocument()
     expect(mockInvalidateGradebookForClassroom).toHaveBeenCalledOnce()
     expect(mockInvalidateGradebookForClassroom).toHaveBeenCalledWith(classroom.id)
@@ -1970,7 +1971,7 @@ describe('TeacherTestsTab', () => {
     })
     const view = renderTab({ selectedTestId: 'test-1', selectedTestMode: 'grading' })
 
-    await screen.findByRole('button', { name: 'Edit First Test' })
+    await screen.findByRole('button', { name: 'Edit T1 First Test' })
     fireEvent.click(screen.getByRole('button', { name: /Test date:/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unpublish' }))
     const dialog = screen.getByRole('dialog', { name: 'Return test to draft?' })
@@ -1981,7 +1982,7 @@ describe('TeacherTestsTab', () => {
     expect(screen.getByRole('dialog', { name: 'Return test to draft?' })).toBeInTheDocument()
 
     view.rerender(<TeacherTestsTab classroom={classroom} selectedTestId="test-2" selectedTestMode="grading" />)
-    await screen.findByRole('button', { name: 'Edit Second Test' })
+    await screen.findByRole('button', { name: 'Edit T2 Second Test' })
     await fetchJSONWithCache(`teacher-tests:${classroom.id}`, async () => ({ tests: [first, second] }), 60_000)
     await fetchJSONWithCache('teacher-test-detail:test-1', async () => ({ stamp: 'stale' }), 60_000)
     await act(async () => {
@@ -1994,10 +1995,10 @@ describe('TeacherTestsTab', () => {
     const staleCacheReload = vi.fn(async () => ({ stamp: 'fresh' }))
     expect(await fetchJSONWithCache('teacher-test-detail:test-1', staleCacheReload)).toEqual({ stamp: 'fresh' })
     expect(staleCacheReload).toHaveBeenCalledOnce()
-    expect(screen.getByRole('button', { name: 'Edit Second Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit T2 Second Test' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument()
     view.rerender(<TeacherTestsTab classroom={classroom} selectedTestId="test-1" selectedTestMode="grading" />)
-    await screen.findByRole('button', { name: 'Edit First Test' })
+    await screen.findByRole('button', { name: 'Edit T1 First Test' })
     expect(screen.getByRole('button', { name: 'Publish' })).toBeInTheDocument()
   })
 
@@ -2290,10 +2291,11 @@ describe('TeacherTestsTab', () => {
     expect(screen.queryByRole('button', { name: 'Close test' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Reopen test' })).not.toBeInTheDocument()
 
-    expect(screen.getByRole('button', { name: 'Preview Unit Test' })).toHaveTextContent(/^$/)
-    fireEvent.click(screen.getByRole('button', { name: 'Preview Unit Test' }))
+    expect(screen.getByRole('button', { name: 'Preview T1 Unit Test' })).toHaveTextContent(/^$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Preview T1 Unit Test' }))
 
     expect(onRequestTestPreview).toHaveBeenCalledWith({
+      gradebookCode: 'T1',
       testId: 'test-1',
       title: 'Unit Test',
     })
@@ -2353,16 +2355,16 @@ describe('TeacherTestsTab', () => {
     const view = renderTab({ testsTabClickToken: 0 })
 
     expect(await screen.findByText('Unit Test')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Drag to reorder Unit Test' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Drag to reorder T1 Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete T1 Unit Test' })).not.toBeInTheDocument()
     toggleTestListControls()
 
-    expect(screen.getByRole('button', { name: 'Drag to reorder Unit Test' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Drag to reorder T1 Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete T1 Unit Test' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.getByRole('menuitemcheckbox', { name: 'Edit Tests' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Edit Tests' }))
-    expect(screen.queryByRole('button', { name: 'Drag to reorder Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Drag to reorder T1 Unit Test' })).not.toBeInTheDocument()
 
     toggleTestListControls()
     view.rerender(
@@ -2373,10 +2375,10 @@ describe('TeacherTestsTab', () => {
     )
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Drag to reorder Unit Test' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Drag to reorder T1 Unit Test' })).not.toBeInTheDocument()
     })
-    expect(screen.queryByRole('button', { name: 'Drag to reorder Unit Test' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Drag to reorder T1 Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete T1 Unit Test' })).not.toBeInTheDocument()
   })
 
   it('exits list edit mode on Escape after the menu closes', async () => {
@@ -2388,17 +2390,17 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.keyDown(screen.getByRole('menuitemcheckbox', { name: 'Edit Tests' }), { key: 'Escape' })
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete T1 Unit Test' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Unit Test' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete T1 Unit Test' }))
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
-    expect(screen.getByRole('button', { name: 'Delete Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete T1 Unit Test' })).toBeInTheDocument()
 
     render(<div aria-hidden="true"><div role="dialog">Closing dialog</div></div>)
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByRole('button', { name: 'Delete Unit Test' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete T1 Unit Test' })).not.toBeInTheDocument()
   })
 
   it('keeps list edit mode after deleting a test so another test can be deleted', async () => {
@@ -2411,10 +2413,10 @@ describe('TeacherTestsTab', () => {
 
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tests: [second] }) })
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Unit Test' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete T2 Unit Test' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(screen.queryByText('Unit Test')).not.toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Second Test' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete T1 Second Test' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('Delete test?')
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tests: [] }) })
@@ -2429,8 +2431,8 @@ describe('TeacherTestsTab', () => {
     expect(await screen.findByText('Unit Test')).toBeInTheDocument()
     toggleTestListControls()
 
-    expect(screen.getByRole('button', { name: 'Drag to reorder Unit Test' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Drag to reorder T1 Unit Test' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete T1 Unit Test' })).toBeInTheDocument()
   })
 
   it('deletes a test from the list settings card action with confirmation', async () => {
@@ -2450,7 +2452,7 @@ describe('TeacherTestsTab', () => {
       })
 
     toggleTestListControls()
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Unit Test' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete T1 Unit Test' }))
     expect(await screen.findByText('Delete test?')).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
 
@@ -2759,7 +2761,7 @@ describe('TeacherTestsTab', () => {
 
     const contextBar = screen.getByTestId('test-grading-context-bar')
     expect(contextBar).toHaveTextContent('Unit Test')
-    expect(within(contextBar).getByTitle('Unit Test')).toBeVisible()
+    expect(within(contextBar).getByTitle('T1 Unit Test')).toBeVisible()
     expect(within(contextBar).queryByRole('button', { name: /back/i })).not.toBeInTheDocument()
     expect(contextBar).not.toHaveTextContent(/Draft|Active|Closed/)
     expect(within(contextBar).getByRole('button', { name: 'Close All' })).toBeEnabled()

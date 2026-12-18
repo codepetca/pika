@@ -1,5 +1,6 @@
 'use client'
 
+import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize } from 'lucide-react'
 import { Button, DialogCloseButton, ModalLayer, PageState } from '@/ui'
@@ -17,6 +18,7 @@ import type { TestAssessmentQuestion, TestDocument } from '@/types'
 interface Props {
   classroomId: string
   testId: string
+  gradebookCode?: string
   embedded?: boolean
   listenForUpdates?: boolean
   onClose?: () => void
@@ -71,6 +73,7 @@ function extractAllowedDocLinks(questions: TestAssessmentQuestion[]): ExamDocume
 export function TeacherTestPreviewPage({
   classroomId,
   testId,
+  gradebookCode,
   embedded = false,
   listenForUpdates = false,
   onClose,
@@ -356,7 +359,6 @@ export function TeacherTestPreviewPage({
   }
 
   const isLoadingCurrentPreview = !draftPreview && (loading || loadedTestId !== testId)
-  const previewTitle = draftPreview?.title ?? title
   const previewQuestions = draftPreview?.questions ?? questions
 
   const isPreviewMaximized = isFullscreen || allowWindowMaximizedFallback
@@ -453,7 +455,7 @@ export function TeacherTestPreviewPage({
                 aria-label="Test questions"
                 className="h-full overflow-y-auto rounded-xl border border-border bg-surface p-3 scrollbar-none sm:p-4"
               >
-                <h2 className="text-xl font-bold text-text-default">{previewTitle}</h2>
+                <h2 className="text-xl font-bold text-text-default"><AssessmentTitle title={draftPreview?.title ?? title} code={gradebookCode} wrap /></h2>
                 {previewQuestions.length > 0 ? (
                   <StudentTestForm
                     testId={testId}

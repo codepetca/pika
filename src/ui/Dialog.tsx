@@ -317,7 +317,7 @@ export interface ContentDialogProps {
   exitMotion?: ModalLayerProps['exitMotion']
   onClose: () => void
   title: string
-  subtitle?: string
+  subtitle?: ReactNode
   children: ReactNode
   /** Max width class, defaults to 'max-w-2xl' */
   maxWidth?: string

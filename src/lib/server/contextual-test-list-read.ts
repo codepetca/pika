@@ -25,7 +25,7 @@ type Test = z.infer<typeof contextualTestListTestSchema>
 type CalendarTest = z.infer<typeof contextualTestListCalendarSchema>
 type CalendarResult = { tests: Pick<CalendarTest, 'id' | 'title' | 'test_date' | 'status'>[] }
 type Stats = { total_students: number; responded: number; submitted: number; open_access: number; closed_access: number; questions_count: number }
-type ListResult = { tests: (Omit<Test, 'documents'> & { assessment_type: 'test'; documents: ReturnType<typeof normalizeTestDocuments>; stats: Stats })[] }
+type ListResult = { tests: (Omit<Test, 'documents'> & { gradebook_title?: string; assessment_type: 'test'; documents: ReturnType<typeof normalizeTestDocuments>; stats: Stats })[] }
 type ListInput = { supabase: Client; actorId: string; classroomId: string; calendarOnly?: boolean; statistics?: 'paged' }
 type Root = z.infer<typeof contextualTestListRootSchema>
 type ChildKind = 'questions' | 'attempts' | 'responses' | 'availability'
@@ -297,7 +297,8 @@ export async function readContextualTestList(input: ListInput): Promise<ListResu
       const overlays = await drafts(batch)
       for (const [i, test] of batch.entries()) {
         const overlay = overlayFor(test, overlays)
-        result.push({ ...test, title: overlay?.title ?? test.title, show_results: overlay?.show_results ?? test.show_results,
+        result.push({ ...test, ...(overlay && { gradebook_title: test.title }),
+          title: overlay?.title ?? test.title, show_results: overlay?.show_results ?? test.show_results,
           assessment_type: 'test', documents: normalizeTestDocuments(test.documents),
           stats: { ...stats[i], questions_count: overlay?.questions.length ?? stats[i].questions_count } })
       }

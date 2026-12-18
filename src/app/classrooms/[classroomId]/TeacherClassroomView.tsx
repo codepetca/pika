@@ -1,6 +1,7 @@
 'use client'
 
-import { assignmentCodes, assignmentLabel } from '@/lib/assignment-labels'
+import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
+import { assignmentCodes, assessmentLabel } from '@/lib/assignment-labels'
 import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { ClassworkConflictDialog, useClassworkSaveConflict } from '@/components/creation/ClassworkSaveConflict'
 import { isClassworkSaveConflict } from '@/lib/classwork-save-conflict'
@@ -1579,7 +1580,7 @@ export function TeacherClassroomView({
     return currentAssignments.find((item) => item.id === selection.assignmentId) ?? null
   }, [currentAssignments, selection])
   const selectedTitle = selectedAssignmentSummary
-    ? assignmentLabel(selectedAssignmentSummary.title, codes.get(selectedAssignmentSummary.id))
+    ? assessmentLabel(selectedAssignmentSummary.title, codes.get(selectedAssignmentSummary.id))
     : undefined
   const selectedAssignmentIdentity = selection.mode === 'assignment' ? selection.assignmentId : null
   const selectedAssignmentBelongsToCurrentClassroom =
@@ -1696,7 +1697,7 @@ export function TeacherClassroomView({
     } else if (activeSelectedAssignmentData) {
       const { assignment } = activeSelectedAssignmentData
       onSelectAssignment?.({
-        title: assignmentLabel(assignment.title, codes.get(assignment.id)),
+        title: assessmentLabel(assignment.title, codes.get(assignment.id)),
         instructions: assignment.instructions_markdown || assignment.rich_instructions || assignment.description,
       })
     } else if (selectedAssignmentSummary && selectedTitle !== undefined) {
@@ -3161,7 +3162,7 @@ export function TeacherClassroomView({
                 onClick={() => openSelectedAssignmentEditor()}
                 className="group/title h-11 min-h-11 min-w-11 flex-1 justify-start px-2 text-left text-lg font-medium text-text-default aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:text-xl"
               >
-                <span className="min-w-0 truncate">{selectedTitle}</span>
+                <AssessmentTitle title={selectedAssignmentSummary.title} code={codes.get(selectedAssignmentSummary.id)} />
                 {canEditAssignment && (
                   <Pencil className="ml-auto h-4 w-4 shrink-0 text-text-muted opacity-0 transition-opacity duration-fast ease-standard group-hover/title:opacity-100 group-focus-visible/title:opacity-100 motion-reduce:transition-none" aria-hidden="true" />
                 )}
@@ -3295,7 +3296,7 @@ export function TeacherClassroomView({
                   }
                 }}
                 onEdit={() => { if (completeClasswork) setEditAssignment(assignment) }}
-                onDelete={() => setPendingDelete({ id: assignment.id, title: assignmentLabel(assignment.title, codes.get(assignment.id)) })}
+                onDelete={() => setPendingDelete({ id: assignment.id, title: assessmentLabel(assignment.title, codes.get(assignment.id)) })}
               />
             )
           })}

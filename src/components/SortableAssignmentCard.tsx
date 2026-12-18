@@ -1,6 +1,7 @@
 'use client'
 
-import { assignmentLabel } from '@/lib/assignment-labels'
+import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
+import { assessmentLabel } from '@/lib/assignment-labels'
 import { useId } from 'react'
 import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { useSortable } from '@dnd-kit/sortable'
@@ -53,7 +54,7 @@ export function SortableAssignmentCard({
   onEdit,
   onDelete,
 }: SortableAssignmentCardProps) {
-  const displayTitle = assignmentLabel(assignment.title, code)
+  const displayTitle = assessmentLabel(assignment.title, code)
   const descriptionId = useId()
   const showEditActions = editMode && !isReadOnly
   const {
@@ -138,7 +139,7 @@ export function SortableAssignmentCard({
               'flex items-center gap-2 font-medium',
               isDraft || scheduledAt ? 'text-text-muted' : 'text-text-default'
             ].join(' ')}>
-              <ClassworkTypeIcon type="assignment" /><span className="truncate">{displayTitle}</span>
+              <ClassworkTypeIcon type="assignment" /><AssessmentTitle title={assignment.title} code={code} />
             </span>
             {scheduledAt && (
               <span className="block text-xs text-warning">{formatScheduledRelease(scheduledAt)}</span>

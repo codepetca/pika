@@ -60,7 +60,7 @@ for (const mobile of [false, true]) {
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
       })
       await page.goto('/e2e-fixtures/teacher-student-tables?tab=assignments')
-      await expect(page.getByRole('button', { name: 'A2: Existing draft', exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'A2 Existing draft', exact: true })).toBeVisible()
       await page.getByRole('button', { name: 'New classwork', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Survey', exact: true }).click()
       const title = page.getByPlaceholder('Title', { exact: true })
@@ -80,7 +80,7 @@ for (const mobile of [false, true]) {
       await expect.poll(() => placementReads).toBeGreaterThan(1)
       await expect(page.getByText(/Classwork could not be refreshed/)).toHaveCount(0)
       const assertTeacherOrder = async () => {
-        const titles = ['A1: Released assignment', 'Released material', 'Edited survey', 'A2: Existing draft']
+        const titles = ['A1 Released assignment', 'Released material', 'Edited survey', 'A2 Existing draft']
         let lastY = -1
         for (const title of titles) {
           const button = page.getByRole('button', { name: title === 'Released material' ? `Open ${title}` : title, exact: true })
@@ -97,7 +97,7 @@ for (const mobile of [false, true]) {
       await page.screenshot({ path: testInfo.outputPath('teacher-created-placement.png'), animations: 'disabled' })
       role = 'student'
       await page.goto('/e2e-fixtures/teacher-student-tables?role=student&tab=assignments')
-      await expect(page.getByText('A1: Released assignment', { exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'A1 Released assignment', exact: true })).toBeVisible()
       await expect(page.getByText('Released material', { exact: true })).toBeVisible()
       await expect(page.getByText(/Existing draft/)).toHaveCount(0)
       await expect(page.getByText('Edited survey', { exact: true })).toHaveCount(0)
