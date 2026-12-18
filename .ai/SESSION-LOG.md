@@ -11,18 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-13 — Handwriting proposals in teacher paper review
-
-- Branch `codex/paper-handwriting-review` starts at 0c92150fd. Teacher scan review checks selected QR pages against issued writing spaces before sending answer crops. The AI image gate defaults off. Accepted readings use the existing Test grader. Approval uses the existing paper receipt, response and Return path.
-- Migration 349 adds service-only geometry and leased drafts tied to scan deletion. No production changes. Real handwriting, skew and scanner performance still need validation.
-- Sol high owned reading and the local Java/Python browser scenario. Terra high owned the dialog extension and sealed profile checks. The coordinator integrated the server and added retry, access and review checks. Work began with 66% account weekly usage remaining. Individual worker costs are unknown.
-
-## 2026-12-14 — Print from the teacher Test dialog
-
-Extended the existing dialog on `codex/paper-print-actions`. Teachers can open native print preview from either generated PDF and still download the same files. Print one question booklet per student and one complete coded answer batch. A blocked viewer leaves downloads available. No change to publication, issued forms, grading or student access.
-
-The teacher-only Pattern Lab rehearsal used two synthetic booklets. Chrome opened native print preview for the question booklet and answer sheets. WebKit opened both PDFs. Playwright verified downloads against both files and exercised the desktop and mobile dialog in light and dark themes. No physical job was sent.
-
 ## 2026-12-14 — Synthetic practice handwriting benchmark
 
 The opt-in Java and Python pilot in scripts/paper-scan-sim/practice compares two readings of each fixed synthetic crop and grades through the existing Test adapter. In the original December 13 rehearsal, 25 of 36 answers matched the expected transcript and mark, two were blank and nine needed review. The benchmark has no classroom writes. Physical scans and independent teacher calibration remain unverified.
@@ -177,6 +165,14 @@ Teacher and student Tests use the same T numbers as Gradebook across reversed li
 
 Classwork and Tests show the Gradebook code beside the title for teachers and students. The Gradebook matrix stacks the same chip above a separately fading title and keeps code-only compact columns. The inspector shares the chip. Stored titles and marks are unchanged. Checked light and dark desktop and mobile layouts, keyboard focus, editor actions, and the forced-colours fallback.
 
+## 2026-12-17 — Recover connected strokes on paper answers
+
+Keep valid crops unchanged. On registered high-resolution sheets, trace connected side and bottom strokes onto a white margin. Preserve the upper cut and existing review rules. The synthetic capture matrix covers varied layouts, shifts, scale, contrasting ink, masking and unsafe cuts. No migration or grader change.
+
 ## 2026-12-18 — Production migration 357 and assessment labels
 
 Production [rollout 50291551453](https://github.com/codepetca/pika/actions/runs/50291551453) applied and verified only migration 357 from a0d4299ed. Confirmed history through 357, both SQL bodies, service-role execution, denial for anon and authenticated roles, and rejection of absent membership. Integrated the student assignment reader with the assessment chip changes in #1965.
+
+## 2026-12-18 — Paper capture review
+
+Verified detached marks stay held, copied rules cannot carry ink outside the answer and sloped rules stop side recovery. Expressed the unchanged scan stride by edge to clear the design policy check. Preserved main’s journal history during sync.
