@@ -1,0 +1,48 @@
+.checking,
+.submitted {
+  --ink: var(--color-warning);
+  color: var(--ink);
+}
+
+@supports (color: oklch(from currentColor l c 97)) {
+  .checking,
+  .submitted {
+    /* Keep the theme's warning lightness while moving the hue toward yellow. */
+    --ink: oklch(from var(--color-warning) l c 97);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (background-clip: text) and (color: color-mix(in srgb, currentColor, transparent)) {
+    .checking,
+    .submitted {
+      @apply bg-clip-text text-transparent;
+      --track: color-mix(in srgb, var(--color-text-muted) 75%, var(--color-surface));
+      background-image: linear-gradient(to right, var(--ink) 50%, var(--track) 50%);
+      background-size: 200% 100%;
+      animation: fill 900ms ease-out both;
+    }
+
+    /* The streamed shell starts the fill. The check-in continues it, stopping
+       short of completion until the server supplies the actual result. */
+    .submitted {
+      --start: 76%;
+      --end: 7%;
+      animation-duration: 3s;
+    }
+  }
+
+  .reveal {
+    animation: fadeIn var(--motion-duration-standard) var(--motion-easing-standard);
+  }
+}
+
+@keyframes fill {
+  from { background-position: var(--start, 94%) center; }
+  to { background-position: var(--end, 76%) center; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

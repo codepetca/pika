@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-16 — Reduce Classwork reads for admitted classrooms
-
-Owners prove access on the first assignment page. Members still check membership and visibility before fetching assignments. A missing first root permits only an ID lookup for 403 versus 404. Keep the remaining page and final checks. Teacher and student survey lists and student gradebook items use the existing request-scoped session and admission lookup. Regression coverage includes short pages, revoked access, malformed responses, rollback and unchanged write paths. No schema, logging configuration or production changes.
-
 ## 2026-12-16 Production Classwork migration 356
 
 The [production preview](https://github.com/codepetca/pika/actions/runs/49883552329) found only `356_classwork_authoring_drafts.sql` pending at [9e1e19c](https://github.com/codepetca/pika/commit/9e1e19cb045309dee06d7a6d5243759f8e019df8).
@@ -173,3 +169,7 @@ Production review caught a late dashboard update restarting the student assignme
 ## 2026-12-19 Stream room check-in feedback
 
 Validated live room scans stream a non-interactive waiting screen during session lookup. Local progress and playful phrases stop on the result. The existing poster tap, teacher routing, attendance request and expiry rules remain in place. Verified with synthetic delayed responses in both themes. No change to Bara or Daily.
+
+## 2026-12-19 — Fill the room check-in heading
+
+The live scan fallback and submitted check-in share the confirmation card. A finite yellow fill replaces the phrases and segments. A server verdict replaces the heading immediately and fades in over 200 ms with motion enabled. Checkmarks still require a confirmed result. No attendance request, authentication or schema changes.

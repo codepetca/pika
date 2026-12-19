@@ -28,6 +28,8 @@ it('offers the live scan loading screen before waiting for the account, without 
   expect(page.type).toBe(Suspense)
   const loading = renderToStaticMarkup(page.props.fallback)
   expect(loading).toContain('Checking you in…')
+  expect(loading).not.toContain('progressbar')
+  expect(loading).not.toContain('<svg')
   expect(loading).not.toContain(live.browserKey)
   expect(loading).not.toContain(live.continuation)
   const { type, props } = page.props.children

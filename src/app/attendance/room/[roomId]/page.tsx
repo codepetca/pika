@@ -21,7 +21,7 @@ export default async function RoomPage({ params, searchParams }: {
   // still starts at its explicit confirmation, and the cookie stays server-side.
   if (matched && !cookie.poster && scanId) {
     return (
-      <Suspense key={scanId} fallback={<RoomCheckInPending scanId={scanId} />}>
+      <Suspense key={scanId} fallback={<RoomCheckInPending />}>
         <AuthorizedRoom roomId={roomId} scanId={scanId} requireConfirmation={false} />
       </Suspense>
     )
