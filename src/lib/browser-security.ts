@@ -52,6 +52,11 @@ function configuredWorkOSOrigin(
   return configuredBrowserOrigin(rawUrl, environment.isDevelopment)
 }
 
+// Keep one deployment's static directives per isolate. Request headers and
+// nonces never enter this cache. Recheck the configuration on every request
+// so changing an integration (including WorkOS rollback) takes effect at once.
+let cachedPolicy: { key: string; forNonce: (nonce: string) => string } | undefined
+
 /**
  * Build the enforced browser policy around the exact runtime integrations that
  * can be reached from client code. The nonce keeps executable inline code off
@@ -61,6 +66,14 @@ export function createContentSecurityPolicy(
   nonce: string,
   environment: BrowserSecurityEnvironment,
 ): string {
+  const key = JSON.stringify(environment)
+  if (cachedPolicy?.key !== key) {
+    cachedPolicy = { key, forNonce: compilePolicy(environment) }
+  }
+  return cachedPolicy.forNonce(nonce)
+}
+
+function compilePolicy(environment: BrowserSecurityEnvironment) {
   const supabaseOrigin = configuredBrowserOrigin(
     environment.supabaseUrl,
     environment.isDevelopment,
@@ -88,9 +101,8 @@ export function createContentSecurityPolicy(
     environment.isDevelopment ? 'http:' : null,
   ])
 
-  return [
-    "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${environment.isDevelopment ? " 'unsafe-eval'" : ''}`,
+  const suffix = [
+    environment.isDevelopment ? "'strict-dynamic' 'unsafe-eval'" : "'strict-dynamic'",
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
@@ -105,6 +117,7 @@ export function createContentSecurityPolicy(
     "base-uri 'self'",
     `form-action ${uniqueSources(["'self'", workOSOrigin])}`,
   ].join('; ')
+  return (nonce: string) => `default-src 'self'; script-src 'self' 'nonce-${nonce}' ${suffix}`
 }
 
 export function createCspNonce(): string {

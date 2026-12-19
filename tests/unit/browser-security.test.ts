@@ -17,6 +17,27 @@ describe('browser security policy', () => {
     expect(policy).toContain("frame-ancestors 'self'")
   })
 
+  it('uses the current nonce and drops obsolete origins when configuration changes', () => {
+    const environment = {
+      isDevelopment: true,
+      supabaseUrl: 'https://first.example.test',
+      workosEnabled: true,
+    }
+    const first = createContentSecurityPolicy('first', environment)
+    const second = createContentSecurityPolicy('second', { ...environment })
+    expect(second).toBe(first.replace("'nonce-first'", "'nonce-second'"))
+
+    environment.isDevelopment = false
+    environment.supabaseUrl = 'https://next.example.test'
+    environment.workosEnabled = false
+    const updated = createContentSecurityPolicy('third', environment)
+    expect(updated).toContain("'nonce-third'")
+    expect(updated).toContain('https://next.example.test')
+    expect(updated).not.toContain('first.example.test')
+    expect(updated).not.toContain('api.workos.com')
+    expect(updated).not.toContain("'unsafe-eval'")
+  })
+
   it('allows only the configured WorkOS origin when its browser logout is enabled', () => {
     const defaultWorkOSPolicy = createContentSecurityPolicy('nonce', {
       isDevelopment: false,

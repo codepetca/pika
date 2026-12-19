@@ -44,9 +44,9 @@ export async function readContextualStudentNotifications(input: {
   supabase: Client
   actorId: string
   classroomId: string
-}) {
+}, controller = new AbortController()) {
   const { supabase, actorId, classroomId } = input
-  const controller = new AbortController(), deadline = Date.now() + DEADLINE_MS
+  const deadline = Date.now() + DEADLINE_MS
   const timer = setTimeout(() => controller.abort(), DEADLINE_MS)
   try {
     const rpc = supabase.rpc('read_student_notification_counts_v1', {

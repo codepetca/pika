@@ -1,6 +1,7 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useMemo, type ReactNode } from 'react'
+import { createStudentDashboard, StudentDashboardContext } from '@/lib/student-dashboard-client'
 import type { ClassDay } from '@/types'
 import { CLASS_DAYS_UPDATED_EVENT } from '@/lib/events'
 import {
@@ -20,6 +21,7 @@ const ClassDaysContext = createContext<ClassDaysContextValue | null>(null)
 
 interface ClassDaysProviderProps {
   classroomId: string
+  dashboardActorId?: string
   children: ReactNode
 }
 
@@ -27,15 +29,21 @@ interface ClassDaysProviderProps {
  * Provides class days data to all children components.
  * Centralizes fetching and event listening to avoid multiple listeners.
  */
-export function ClassDaysProvider({ classroomId, children }: ClassDaysProviderProps) {
+export function ClassDaysProvider({ classroomId, dashboardActorId, children }: ClassDaysProviderProps) {
+  const dashboard = useMemo(() => dashboardActorId
+    ? createStudentDashboard(classroomId, dashboardActorId)
+    : undefined, [classroomId, dashboardActorId])
   return (
-    <ClassDaysProviderState key={classroomId} classroomId={classroomId}>
-      {children}
-    </ClassDaysProviderState>
+    <StudentDashboardContext.Provider value={dashboard}>
+      <ClassDaysProviderState key={JSON.stringify([classroomId, dashboardActorId])} classroomId={classroomId}>
+        {children}
+      </ClassDaysProviderState>
+    </StudentDashboardContext.Provider>
   )
 }
 
 function ClassDaysProviderState({ classroomId, children }: ClassDaysProviderProps) {
+  const dashboard = useContext(StudentDashboardContext)
   const [classDays, setClassDays] = useState<ClassDay[]>([])
   const [error, setError] = useState<string | null>(null)
   const [hasLoadedSnapshot, setHasLoadedSnapshot] = useState(false)
@@ -53,7 +61,7 @@ function ClassDaysProviderState({ classroomId, children }: ClassDaysProviderProp
       if (options?.force) {
         invalidateClassDaysForClassroom(classroomId)
       }
-      const nextClassDays = await fetchClassDaysForClassroom(classroomId)
+      const nextClassDays = await fetchClassDaysForClassroom(classroomId, dashboard)
       if (loadSequenceRef.current === loadSequence) {
         hasLoadedDataRef.current = true
         setHasLoadedSnapshot(true)
@@ -70,7 +78,7 @@ function ClassDaysProviderState({ classroomId, children }: ClassDaysProviderProp
         setIsLoading(false)
       }
     }
-  }, [classroomId])
+  }, [classroomId, dashboard])
 
   // Initial load
   useEffect(() => {

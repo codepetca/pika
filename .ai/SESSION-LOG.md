@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-16 — Integrate Classwork autosave with roster recovery
-
-Rebased #1782 onto 0d9045537 after the student recovery and paper review updates. Kept 355 for student recovery and moved Classwork to 356 with unchanged SQL. Preserved both catalog entries, generated RPC types and historical migration checks. Classwork creates drafts on first edit, saves privately until explicit publication or Apply changes and protects against conflicting saves. Keep the migration ahead of application promotion.
-
 ## 2026-12-16 — Student recovery released
 
 [Migration 355 and production verification](../docs/guidance/student-classroom-removal.md#production-verification-on-2026-12-16) cover the database checks and release #1952 at `8c398163a`. The cleanup hold can delay attendance decommission even for ineligible students. No live student was restored.
@@ -173,3 +169,7 @@ Joined student enrollments to active classrooms on home and detail. Deferred Aut
 ## 2026-12-19 — Paper, session and dashboard CPU
 
 Separated verified faint QR recovery from direct geometry, deferred private range signing and removed per-pattern barcode allocations. Shared fresh watcher reads only with later synchronous list callers. Joined member calendar preflight, reused per-snapshot Toronto boundaries and deferred notification fallback modules. No schema, grading, polling or rollout changes. Isolated paper mark/return, notification SQL, class-day SDK and forced cleanup passed. Synthetic repeat faint-code CPU fell from 203 to 21 ms locally. Monthly impact needs production traffic.
+
+## 2026-12-19 — Classroom background CPU
+
+Combined simultaneous shared student schedule and notification misses under one authentication with independent membership checks. Scoped schedule and lesson reuse to the actor for 60 seconds, kept explicit retries, removed idle tab reads, bounded focus refreshes and slowed ordinary session polling outside Tests. Reused static CSP directives with fresh nonces. Local production Chromium verified both roles and one student dashboard request. Measure billed CPU after representative school days.

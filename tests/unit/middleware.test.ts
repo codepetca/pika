@@ -21,7 +21,10 @@ const [matcher] = config.matcher
 const matchesPath = (pathname: string) => new RegExp(`^${matcher}$`).test(pathname)
 
 describe('AuthKit middleware matcher', () => {
-  afterEach(() => vi.unstubAllEnvs())
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.clearAllMocks()
+  })
 
   it('keeps passive assets out of AuthKit while covering application routes', () => {
     expect(matchesPath('/favicon.ico')).toBe(false)
@@ -104,6 +107,49 @@ describe('AuthKit middleware matcher', () => {
     expect(response.headers.get('set-cookie')).toContain('pika-wos-session=refreshed')
     const nonce = response.headers.get('x-middleware-request-x-nonce')
     expect(response.headers.get('content-security-policy')).toContain(`'nonce-${nonce}'`)
+  })
+
+  it.each(['true', 'false'])(
+    'keeps JSON requests protected without changing inbound headers (pilot %s)',
+    async (pilot) => {
+      vi.stubEnv('WORKOS_MAGIC_AUTH_PILOT', pilot)
+      const request = new NextRequest('https://pika.example/api/auth/me', {
+        headers: {
+          accept: 'application/json',
+          [PIKA_REQUEST_PATH_HEADER]: '/evil',
+          'x-nonce': 'spoofed',
+          'content-security-policy': 'default-src *',
+        },
+      })
+      const inbound = new Headers(request.headers)
+      workOSMocks.authkit.mockResolvedValue({ headers: new Headers() })
+      workOSMocks.partitionAuthkitHeaders.mockReturnValue({
+        requestHeaders: request.headers,
+        responseHeaders: new Headers({ 'set-cookie': 'pika-wos-session=refreshed; Path=/' }),
+      })
+
+      const first = await middleware(request)
+      const second = await middleware(request)
+      expect([...request.headers]).toEqual([...inbound])
+      const nonce = second.headers.get('x-middleware-request-x-nonce')
+      expect(nonce).toMatch(/^[a-f0-9]{32}$/)
+      expect(nonce).not.toBe(first.headers.get('x-middleware-request-x-nonce'))
+      expect(second.headers.get(`x-middleware-request-${PIKA_REQUEST_PATH_HEADER}`)).toBe('/api/auth/me')
+      const policy = second.headers.get('content-security-policy')
+      expect(policy).toContain(`'nonce-${nonce}'`)
+      expect(second.headers.get('x-middleware-request-content-security-policy')).toBe(policy)
+      expect(second.headers.has('set-cookie')).toBe(pilot === 'true')
+      expect(workOSMocks.authkit).toHaveBeenCalledTimes(pilot === 'true' ? 2 : 0)
+    },
+  )
+
+  it('propagates an AuthKit failure on JSON requests', async () => {
+    vi.stubEnv('WORKOS_MAGIC_AUTH_PILOT', 'true')
+    workOSMocks.authkit.mockRejectedValueOnce(new Error('session verification failed'))
+    const request = new NextRequest('https://pika.example/api/auth/me', {
+      headers: { accept: 'application/json' },
+    })
+    await expect(middleware(request)).rejects.toThrow('session verification failed')
   })
 
   it.each(['student', 'teacher'])(

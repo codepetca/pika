@@ -152,58 +152,54 @@ describe('StudentNotificationsProvider', () => {
     })
   })
 
-  it('fetches on first focus event after mount', async () => {
+  it('refreshes on focus at most once per two minutes, including after the cache expires', async () => {
+    const start = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
     mockNotificationsResponse()
-    render(
-      <StudentNotificationsProvider classroomId="c1">
-        <div />
-      </StudentNotificationsProvider>
-    )
-
-    await waitFor(() => {
-      expect(notificationFetchCalls(fetchMock)).toHaveLength(1)
-    })
-
-    // Wait for cooldown from mount fetch to expire
-    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000)
     mockNotificationsResponse()
-
-    act(() => {
-      window.dispatchEvent(new Event('focus'))
+    await act(async () => {
+      render(
+        <StudentNotificationsProvider classroomId="c1">
+          <div />
+        </StudentNotificationsProvider>
+      )
     })
 
-    await waitFor(() => {
-      expect(notificationFetchCalls(fetchMock)).toHaveLength(2)
-    })
+    const focusAt = async (elapsedMs: number) => {
+      clock.mockReturnValue(start + elapsedMs)
+      await act(async () => { window.dispatchEvent(new Event('focus')) })
+    }
+    await focusAt(0)
+    await focusAt(31_000)
+    await focusAt(119_999)
+    expect(notificationFetchCalls(fetchMock)).toHaveLength(1)
+    await focusAt(120_000)
+    expect(notificationFetchCalls(fetchMock)).toHaveLength(2)
+    await focusAt(239_999)
+    expect(notificationFetchCalls(fetchMock)).toHaveLength(2)
   })
 
-  it('does not refetch on rapid focus events within cooldown (#303)', async () => {
+  it('limits failed focus retries while letting an explicit refresh recover immediately', async () => {
+    const start = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     mockNotificationsResponse()
-    render(
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    mockNotificationsResponse()
+    const view = render(
       <StudentNotificationsProvider classroomId="c1">
-        <div />
+        <RefreshProbe />
       </StudentNotificationsProvider>
     )
-
-    await waitFor(() => {
-      expect(notificationFetchCalls(fetchMock)).toHaveLength(1)
-    })
-
-    // Focus immediately (within 30s cooldown) — should be skipped
-    act(() => {
-      window.dispatchEvent(new Event('focus'))
-    })
-
-    await new Promise((r) => setTimeout(r, 50))
-    expect(notificationFetchCalls(fetchMock)).toHaveLength(1)
-
-    // Focus again — still within cooldown
-    act(() => {
-      window.dispatchEvent(new Event('focus'))
-    })
-
-    await new Promise((r) => setTimeout(r, 50))
-    expect(notificationFetchCalls(fetchMock)).toHaveLength(1)
+    await act(async () => {})
+    clock.mockReturnValue(start + 120_000)
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(logged).toHaveBeenCalledOnce()
+    clock.mockReturnValue(start + 150_000)
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(notificationFetchCalls(fetchMock)).toHaveLength(2)
+    await act(async () => { view.getByRole('button').click() })
+    expect(notificationFetchCalls(fetchMock)).toHaveLength(3)
   })
 
   it('decrements one active test notification after a submission', async () => {

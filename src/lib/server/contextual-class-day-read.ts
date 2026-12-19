@@ -32,7 +32,7 @@ export async function authorizeSharedClassDayReadActor(): Promise<{ mode: 'exist
 
 /** Each page proves the current relationship in its payload statement, including the terminal empty page. */
 export async function readContextualClassDays(input: {
-  supabase: ContextualClassDayReadClient; actorId: string; classroomId: string
+  supabase: ContextualClassDayReadClient; actorId: string; classroomId: string; memberOnly?: boolean
 }): Promise<{ class_days: TableRow<'class_days'>[] }> {
   const identity = contextualClassDayReadIdentitySchema.safeParse({ actorId: input.actorId, classroomId: input.classroomId })
   if (!identity.success) throw new ApiError(400, 'Invalid class-day query')
@@ -52,6 +52,7 @@ export async function readContextualClassDays(input: {
   if (enrollment && (enrollment.classroom_id !== classroomId || enrollment.student_id !== actorId)) throw unavailable()
   // Ownership takes precedence even when an owner also has an enrollment.
   const owner = classroom.teacher_id === actorId
+  if (owner && input.memberOnly) throw new ApiError(403, 'Forbidden')
   if (!owner && (classroom.archived_at !== null || !enrollment)) throw new ApiError(403, 'Forbidden')
 
   const days: TableRow<'class_days'>[] = []
