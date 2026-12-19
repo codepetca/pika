@@ -90,6 +90,10 @@ const classroom = (featureVisibility = DEFAULT_CLASSROOM_FEATURE_VISIBILITY) => 
   feature_visibility: featureVisibility,
 })
 
+function memberResult(studentId: string, room: ReturnType<typeof classroom> & Record<string, unknown> = classroom()) {
+  return { data: { student_id: studentId, classroom_id: room.id, classroom: room }, error: null }
+}
+
 async function renderPage(tab: string) {
   const page = await ClassroomPage({
     params: Promise.resolve({ classroomId: 'classroom-1' }),
@@ -132,8 +136,7 @@ describe('ClassroomPage feature visibility redirects', () => {
     const id = '11111111-1111-4111-8111-111111111111'
     vi.stubEnv('PIKA_CLASSROOM_EXPERIENCE_ADMISSION', JSON.stringify({ version: 1, admittedUserIds: [id] }))
     mocks.getCurrentUser.mockResolvedValue({ id, role })
-    mocks.singleResults.push({ data: classroom(), error: null })
-    if (role === 'student') mocks.singleResults.push({ data: classroom(), error: null })
+    mocks.singleResults.push(role === 'student' ? memberResult(id) : { data: classroom(), error: null })
     await renderPage(role === 'teacher' ? 'daily' : 'today')
     expect(screen.getByTestId('classroom-page')).toHaveAttribute('data-test-experience', 'shared')
     expect(screen.getByTestId('classroom-page')).toHaveAttribute('data-role', role)
@@ -147,7 +150,7 @@ describe('ClassroomPage feature visibility redirects', () => {
     mocks.getCurrentUser.mockResolvedValue({ id: memberId, email: 'member@example.test', role })
     vi.stubEnv('PIKA_CLASSROOM_EXPERIENCE_ADMISSION', JSON.stringify({ version: 1, admittedUserIds: [memberId] }))
     mocks.resolvePageAccess.mockResolvedValue({ mode: 'contextual', context: { relationship: 'member' } })
-    mocks.singleResults.push({ data: { classroom_id: 'classroom-1' }, error: null }, { data: classroom(), error: null })
+    mocks.singleResults.push(memberResult(memberId))
   }
 
   it.each(['teacher', 'student'] as const)('uses the contextual scoped Pal reader for an admitted %s member', async role => {
@@ -226,8 +229,7 @@ describe('ClassroomPage feature visibility redirects', () => {
     const dateNow = vi.spyOn(Date, 'now').mockReturnValue(serverNow)
     try {
       mocks.getCurrentUser.mockResolvedValue({ id: `${role}-1`, email: `${role}@example.test`, role })
-      mocks.singleResults.push({ data: classroom(), error: null })
-      if (role === 'student') mocks.singleResults.push({ data: { classroom_id: 'classroom-1' }, error: null })
+      mocks.singleResults.push(role === 'student' ? memberResult('student-1') : { data: classroom(), error: null })
       await renderPage(role === 'teacher' ? 'daily' : 'today')
       expect(screen.getByTestId('classroom-page')).toHaveAttribute('data-initial-now', String(serverNow))
     } finally {
@@ -320,13 +322,29 @@ describe('ClassroomPage feature visibility redirects', () => {
       role: 'student',
     })
     mocks.getPalApiUrl.mockReturnValue(palUrl)
-    mocks.singleResults.push(
-      { data: { classroom_id: 'classroom-1' }, error: null },
-      { data: classroom(visibility), error: null },
-    )
+    mocks.singleResults.push(memberResult('student-1', classroom(visibility)))
 
     await expect(renderPage(tab)).rejects.toThrow('redirect:/classrooms/classroom-1?tab=today')
     expect(mocks.redirect).toHaveBeenCalledWith('/classrooms/classroom-1?tab=today')
+  })
+
+  it.each([
+    null,
+    memberResult('another-student').data,
+    { ...memberResult('student-1').data, classroom_id: 'another-classroom' },
+    { ...memberResult('student-1').data, classroom: null },
+    { ...memberResult('student-1').data, classroom: { ...classroom(), id: 'another-classroom' } },
+    { ...memberResult('student-1').data, classroom: { ...classroom(), archived_at: '2026-12-01' } },
+  ])('rejects an invalid enrollment join %#', async data => {
+    mocks.getCurrentUser.mockResolvedValue({ id: 'student-1', role: 'student' })
+    mocks.singleResults.push({ data, error: null })
+    await expect(renderPage('today')).rejects.toThrow('not-found')
+  })
+
+  it('rejects an ambiguous enrollment result even with data', async () => {
+    mocks.getCurrentUser.mockResolvedValue({ id: 'student-1', role: 'student' })
+    mocks.singleResults.push({ ...memberResult('student-1'), error: new Error('multiple rows') })
+    await expect(renderPage('today')).rejects.toThrow('not-found')
   })
 
   it('keeps the student Daily core tab available', async () => {
@@ -335,21 +353,15 @@ describe('ClassroomPage feature visibility redirects', () => {
       email: 'student@example.test',
       role: 'student',
     })
-    mocks.singleResults.push(
-      { data: { classroom_id: 'classroom-1' }, error: null },
-      {
-        data: classroom({
-          ...DEFAULT_CLASSROOM_FEATURE_VISIBILITY,
-          classwork: false,
-          tests: false,
-          calendar: false,
-          syllabus: false,
-          announcements: false,
-          achievements: false,
-        }),
-        error: null,
-      },
-    )
+    mocks.singleResults.push(memberResult('student-1', classroom({
+      ...DEFAULT_CLASSROOM_FEATURE_VISIBILITY,
+      classwork: false,
+      tests: false,
+      calendar: false,
+      syllabus: false,
+      announcements: false,
+      achievements: false,
+    })))
 
     await renderPage('today')
 
@@ -360,11 +372,11 @@ describe('ClassroomPage feature visibility redirects', () => {
   it.each(['legacy', 'contextual'] as const)('removes private guidance provenance before %s member client props', async (mode) => {
     mocks.getCurrentUser.mockResolvedValue({ id: 'student-1', email: 'student@example.test', role: 'student' })
     mocks.resolvePageAccess.mockResolvedValue(mode === 'legacy' ? { mode } : { mode, context: { relationship: 'member' } })
-    mocks.singleResults.push(
-      { data: { classroom_id: 'classroom-1' }, error: null },
-      { data: { ...classroom(), source_blueprint_version_id: 'content-v3',
-        authoring_guidance_version_id: 'private-guidance-v4' }, error: null },
-    )
+    mocks.singleResults.push(memberResult('student-1', {
+      ...classroom(),
+      source_blueprint_version_id: 'content-v3',
+      authoring_guidance_version_id: 'private-guidance-v4',
+    }))
     await renderPage('today')
     const record = mocks.clientProps.mock.lastCall?.[0]
     expect(record.source_blueprint_version_id).toBe('content-v3')
@@ -424,10 +436,7 @@ describe('ClassroomPage feature visibility redirects', () => {
         archived: false,
       },
     })
-    mocks.singleResults.push(
-      { data: { classroom_id: classroomId }, error: null },
-      { data: { ...classroom(), id: classroomId, teacher_id: ownerId }, error: null },
-    )
+    mocks.singleResults.push(memberResult(memberId, { ...classroom(), id: classroomId, teacher_id: ownerId }))
 
     render(await ClassroomPage({
       params: Promise.resolve({ classroomId }),

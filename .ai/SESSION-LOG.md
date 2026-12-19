@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-16 — Scoped classroom student recovery
-
-Branch `codex/student-recovery`. Migration 355 and the owner roster flow allow exact, retained removals for 30 Toronto calendar days, with immediate access revocation, fresh enrollment, automatic cleanup delay and atomic retirement of untouched jobs. Verified on disposable fixtures only. See [limits, verification and rollout](../docs/guidance/student-classroom-removal.md). No production migration or live recovery.
-
 ## 2026-12-16 Keep matched handwriting drafts visible after roster changes
 
 New private drafts use the matched student in place of unrelated classmates in the fingerprint. Legacy lookup checks exact current and bounded earlier classroom rosters after a removal. Live matching, reauthorization, review holds, provider privacy checks, import and Return stay in place. Regression coverage includes changed crops, lease cleanup and read-only recovery. Risk profile async-grading.
@@ -173,3 +169,7 @@ Renamed the Gradebook create action and item type to extra assessment and switch
 ## 2026-12-18 — Compact Daily doodle
 
 Keep the decorative student Daily mouse at 32 px in both layouts. Browser measurements from 320 to 1440 px kept the date row at 20 px and the following content stationary with or without artwork.
+
+## 2026-12-18 — Classroom reads and authentication startup
+
+Joined student enrollments to active classrooms on home and detail. Deferred AuthKit in middleware and Pal event delivery modules until enabled. No session caching, policy or schema changes. Passed 95 targeted tests. Isolated Playwright/PostgREST reads fell from four to three on each enrolled student page, teacher counts unchanged. Checked archived and removed enrollment cases. Monthly CPU impact requires representative production traffic.

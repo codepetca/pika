@@ -55188,3 +55188,8 @@ Traced teacher and student automatic reads on isolated Supabase after #1946. Eig
 ## 2026-12-16 Paper grading review
 
 PR #1945 keeps the previous student's scan out of the first render after switching and uses printed prompts in the saved editor. The rollback contract checks concurrent uploads and exact retries. The synthetic shuffled-booklet rehearsal passed after these fixes. The interrupted broad run needs a clean rerun on the synchronized head.
+
+<!-- pika-session-log-archive-batch:a085f3b7188899f083f652eb0e93784c2f420553019779056edc3f13163a7414 -->
+## 2026-12-16 — Scoped classroom student recovery
+
+Branch `codex/student-recovery`. Migration 355 and the owner roster flow allow exact, retained removals for 30 Toronto calendar days, with immediate access revocation, fresh enrollment, automatic cleanup delay and atomic retirement of untouched jobs. Verified on disposable fixtures only. See [limits, verification and rollout](../docs/guidance/student-classroom-removal.md). No production migration or live recovery.
