@@ -105,7 +105,7 @@ describe('classroom index required server reads', () => {
     expect(mocks.from).toHaveBeenCalledTimes(2)
     expect(joined.eq).toHaveBeenCalledWith('student_id', 'owner-id')
     expect(joined.is).toHaveBeenCalledWith('classroom.archived_at', null)
-    expect(joined.order).toHaveBeenCalledWith('classroom(updated_at)', { ascending: false })
+    expect(joined.order).toHaveBeenCalledWith('classroom(updated_at)', { ascending: false, nullsFirst: false })
   })
 
   it('preserves successful student zero enrollments as empty', async () => {

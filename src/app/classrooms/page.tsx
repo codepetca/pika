@@ -114,7 +114,7 @@ export default async function ClassroomsIndexPage() {
       .select('student_id,classroom_id,classroom:classrooms!classroom_enrollments_classroom_id_fkey(*)')
       .eq('student_id', user.id)
       .is('classroom.archived_at', null)
-      .order('classroom(updated_at)', { ascending: false }),
+      .order('classroom(updated_at)', { ascending: false, nullsFirst: false }),
     getUserDisplayInfo(user, supabase),
   ])
 
