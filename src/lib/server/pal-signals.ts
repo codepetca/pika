@@ -1,9 +1,4 @@
-import { buildSessionStartedEvent } from '@/lib/server/pal-events'
 import { isPalEnabled } from '@/lib/server/pal-config'
-import {
-  attemptImmediatePalEventDelivery,
-  enqueueStandalonePalEvent,
-} from '@/lib/server/pal-outbox'
 
 export async function recordPalAuthenticatedSession(input: {
   studentId: string
@@ -12,6 +7,9 @@ export async function recordPalAuthenticatedSession(input: {
 }): Promise<void> {
   try {
     if (!isPalEnabled()) return
+    // Ordinary session reads never need the Pal delivery stack.
+    const [{ buildSessionStartedEvent }, { attemptImmediatePalEventDelivery, enqueueStandalonePalEvent }] =
+      await Promise.all([import('@/lib/server/pal-events'), import('@/lib/server/pal-outbox')])
     const event = buildSessionStartedEvent({
       learnerId: input.studentId,
       sessionId: input.sessionId,

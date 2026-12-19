@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { PikaDoodle } from './PikaDoodle'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { getPikaSeason, type PikaSeason } from '@/lib/pika-season'
 
@@ -10,11 +11,15 @@ function PikaMark({ season, className, decorative = false }: {
   className: string
   decorative?: boolean
 }) {
-  const festive = season !== 'everyday'
+  const festive = season === 'christmas' || season === 'new-year'
+  const coversHead = festive || season === 'winter' || season === 'autumn'
+    || season === 'halloween' || season === 'st-patricks'
+  const viewBox = season === 'everyday' ? '140 156 970 940'
+    : festive ? '170 15 920 1080' : '0 -120 1250 1250'
   return (
     <svg
       className={`pika-logo block shrink-0 ${className}`}
-      viewBox={festive ? '170 15 920 1080' : '140 156 970 940'}
+      viewBox={viewBox}
       fill="currentColor"
       role={decorative ? undefined : 'img'}
       aria-label={decorative ? undefined : 'Pika'}
@@ -22,16 +27,18 @@ function PikaMark({ season, className, decorative = false }: {
       data-pika-season={season}
     >
       {/* Cutouts let the underlying classroom colour show through. */}
-      <g transform={festive ? 'translate(55 99) scale(.92)' : undefined}>
-        <path fillRule="evenodd" d={`
-          M385 573C229 514 214 300 354 221C451 164 557 202 642 280L680 281
-          C752 138 1004 190 985 399Q984 424 974 448L997 487
-          C1157 617 1035 749 754 817Q739 821 739 837V984Q739 1049 674 1049H469
-          C267 1049 179 990 179 840C179 710 255 608 385 573Z
-          ${festive ? '' : 'M656 300Q860 306 967 478Q827 317 665 316Z'}
-          M726 539C747 481 829 481 850 539C857 559 831 568 822 549
-          C807 519 769 519 754 549C745 568 719 559 726 539Z`} />
-      </g>
+      <PikaDoodle season={season}>
+        <g transform={festive ? 'translate(55 99) scale(.92)' : undefined}>
+          <path fillRule="evenodd" d={`
+            M385 573C229 514 214 300 354 221C451 164 557 202 642 280L680 281
+            C752 138 1004 190 985 399Q984 424 974 448L997 487
+            C1157 617 1035 749 754 817Q739 821 739 837V984Q739 1049 674 1049H469
+            C267 1049 179 990 179 840C179 710 255 608 385 573Z
+            ${coversHead ? '' : 'M656 300Q860 306 967 478Q827 317 665 316Z'}
+            M726 539C747 481 829 481 850 539C857 559 831 568 822 549
+            C807 519 769 519 754 549C745 568 719 559 726 539Z`} />
+        </g>
+      </PikaDoodle>
       {season === 'christmas' && (
         <g stroke="currentColor" strokeWidth="13" strokeLinejoin="round">
           <circle cx="341" cy="220" r="59" fill="var(--pika-trim)" />
@@ -66,5 +73,6 @@ export function PikaLogo({ className = 'w-8 h-8' }: { className?: string }) {
 export function PikaDailyDoodle({ today }: { today: string }) {
   const season = getPikaSeason(today)
   if (season === 'everyday') return null
-  return <PikaMark decorative season={season} className="h-14 w-14 lg:h-16 lg:w-16" />
+  // Borrow 8px from the top padding and 4px from the gap below the 20px date row.
+  return <PikaMark decorative season={season} className="pointer-events-none -mt-2 -mb-1 h-8 w-8" />
 }

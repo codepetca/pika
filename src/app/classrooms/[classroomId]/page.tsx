@@ -151,26 +151,23 @@ export default async function ClassroomPage({ params, searchParams }: PageProps)
   const [enrollmentResult, displayInfo] = await Promise.all([
     supabase
       .from('classroom_enrollments')
-      .select('classroom_id')
+      .select('student_id,classroom_id,classroom:classrooms!classroom_enrollments_classroom_id_fkey!inner(*)')
       .eq('student_id', user.id)
       .eq('classroom_id', classroomId)
+      .is('classroom.archived_at', null)
       .single(),
     getUserDisplayInfo(user, supabase),
   ])
 
-  if (!enrollmentResult.data) {
-    notFound() // Not enrolled in this classroom
-  }
-
-  // Fetch the classroom
-  const { data: classroom, error } = await supabase
-    .from('classrooms')
-    .select('*')
-    .eq('id', classroomId)
-    .is('archived_at', null)
-    .single()
-
-  if (error || !classroom) {
+  const enrollment = enrollmentResult.data
+  const classroom = enrollment?.classroom
+  if (
+    enrollmentResult.error || !enrollment || !classroom ||
+    enrollment.student_id !== user.id ||
+    enrollment.classroom_id !== classroomId.toLowerCase() ||
+    classroom.id !== enrollment.classroom_id ||
+    classroom.archived_at !== null
+  ) {
     notFound()
   }
 
