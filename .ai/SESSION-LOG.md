@@ -11,22 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-15 — Combine classroom access and content reads
-
-On codex/classroom-load-trace, traced teacher Daily and student Today, Calendar, direct Classwork and navigation to Classwork on isolated local Supabase. For admitted users, every materials, announcements and lesson plan page checks the current classroom relationship in the content query. Only a missing first classroom requires an ID-only read to distinguish 404 from 403. All three local PostgREST contracts passed, including permission loss before later and terminal pages. One teacher or two student requests saved per successful read. No rollout, schema or production changes.
-
-## 2026-12-15 Grade paper drafts in Tests
-
-Branch `codex/paper-grade-in-place`. Matched booklets open in the grading roster with scoped edits, printed choices, cached writing and a private student preview. Save grades uses the existing import transaction. Return and detailed review remain separate. Apply 354 before the app. The disposable SQL contract verified the original key and read-only lookup. The local synthetic browser rehearsal exercised teacher edits, student isolation, Gradebook and returned desktop and mobile views.
-
-## 2026-12-16 — Combine session and admission checks on classroom refreshes
-
-Traced teacher and student automatic reads on isolated Supabase after #1946. Eight GETs performed separate session and registry reads for admitted users. Use the existing request-scoped migration 353 lookup on attendance status and session, student notifications and entries, teacher logs and summary, student test session and teacher results. Keep the independent account watcher, refresh cadence, writes, resource checks and diagnostics. Regression tests cover revocation on the next request and separate-read rollback. No migration or production change.
-
-## 2026-12-16 Paper grading review
-
-PR #1945 keeps the previous student's scan out of the first render after switching and uses printed prompts in the saved editor. The rollback contract checks concurrent uploads and exact retries. The synthetic shuffled-booklet rehearsal passed after these fixes. The interrupted broad run needs a clean rerun on the synchronized head.
-
 ## 2026-12-16 — Scoped classroom student recovery
 
 Branch `codex/student-recovery`. Migration 355 and the owner roster flow allow exact, retained removals for 30 Toronto calendar days, with immediate access revocation, fresh enrollment, automatic cleanup delay and atomic retirement of untouched jobs. Verified on disposable fixtures only. See [limits, verification and rollout](../docs/guidance/student-classroom-removal.md). No production migration or live recovery.
@@ -178,6 +162,14 @@ Updated the shared Toronto schedule to start Santa on the last Sunday at least s
 
 Tested two independent changes locally. Reusing matched QR geometry on identical page pixels cut median synthetic repeat CPU from 162 to 28 ms. Sharing the layout and page lookup within one render cut session queries from two to one on teacher and student Home and detail loads. Rolling 30-day production CPU remains unverified.
 
+## 2026-12-18 — Calendar doodles
+
+Extended the shared Toronto logo and student Daily with 13 calendar-only designs. Fixed seasonal dates, Halloween week and Observatory lunar dates require no classroom schedule or student data. The Christmas and New Year rules are unchanged. Verified the calendar from 2020 through 2100, including the Valentine’s Day overlap.
+
 ## 2026-12-18 — Extra assessment labels
 
 Renamed the Gradebook create action and item type to extra assessment and switched generated item codes to X1, X2, etc. No scoring or storage changes. Passed 158 targeted tests and checked teacher menu, dialog and X1 in Playwright with desktop/mobile light and dark fixtures.
+
+## 2026-12-18 — Compact Daily doodle
+
+Keep the decorative student Daily mouse at 32 px in both layouts. Browser measurements from 320 to 1440 px kept the date row at 20 px and the following content stationary with or without artwork.
