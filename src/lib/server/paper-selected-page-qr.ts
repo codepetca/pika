@@ -1,4 +1,5 @@
 import { readCompactPaperQr, type PaperScanPixels, type PaperScanQrCorners } from '@/lib/paper-scan-qr'
+import { getPaperQrGeometry, paperQrGeometryKey, rememberPaperQrGeometry } from '@/lib/server/paper-qr-geometry'
 import type { PaperQrObservation } from '@/lib/paper-scan-read'
 
 // jsQR thresholds in 8-pixel blocks. Try the other horizontal origins on
@@ -7,6 +8,10 @@ import type { PaperQrObservation } from '@/lib/paper-scan-read'
 export async function recoverSelectedPageQr(pixels: PaperScanPixels, expected: string): Promise<PaperQrObservation | 'conflict' | undefined> {
   const { width, height, data } = pixels
   if (width < 612 || height < 792 || width * height > 4_000_000 || Math.abs((width / 612) / (height / 792) - 1) > 0.013) return
+  const digest = paperQrGeometryKey('recovered', pixels, expected)
+  const saved = getPaperQrGeometry(digest)
+  if (saved) return { barcode: expected, corners: saved.corners, pixels }
+
   const stride = width + 8
   const padded = new Uint8Array(stride * height)
   const scan = (source: Uint8Array, shift: number) => {
@@ -45,6 +50,8 @@ export async function recoverSelectedPageQr(pixels: PaperScanPixels, expected: s
   const masked = new Uint8Array(data)
   for (let y = top; y < bottom; y++) masked.fill(255, y * width + left, y * width + right)
   for (const shift of missed) if (await scan(masked, shift)) return 'conflict'
+  // Save only after every origin and masked duplicate check succeeded.
+  rememberPaperQrGeometry(digest, 0, recovered)
   // The cropper checks the unpadded corners against the issued layout.
   return { barcode: expected, corners: recovered, pixels }
 }

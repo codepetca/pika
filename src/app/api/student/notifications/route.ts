@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServiceRoleClient } from '@/lib/supabase'
-import { getTodayInToronto } from '@/lib/timezone'
 import { assertStudentCanAccessClassroom } from '@/lib/server/classrooms'
 import { hasMeaningfulTestResponse } from '@/lib/test-responses'
-import { isAssignmentVisibleToStudents } from '@/lib/server/assignments'
 import { withErrorHandler } from '@/lib/api-handler'
 import { chunkValues, loadPagedRows } from '@/lib/server/query-chunks'
 import {
@@ -12,7 +10,7 @@ import {
   isMissingTestStudentAvailabilityError,
 } from '@/lib/server/tests'
 import { normalizeClassroomFeatureVisibility } from '@/lib/classroom-feature-visibility'
-import { authorizeStudentNotificationsActor, readContextualStudentNotifications } from '@/lib/server/contextual-student-notifications'
+import { authorizeStudentNotificationsActor, readContextualStudentNotifications } from '@/lib/server/student-notification-counts'
 import { studentNotificationsQuerySchema } from '@/lib/validations/student-notifications'
 
 export const dynamic = 'force-dynamic'
@@ -89,14 +87,17 @@ async function loadVisibleAssignmentIds(
   supabase: any,
   classroomId: string
 ): Promise<{ ids: string[]; error: any }> {
-  const { rows, error } = await loadPagedRows<AssignmentNotificationRow>(() =>
-    supabase
-      .from('assignments')
-      .select('id,released_at')
-      .eq('classroom_id', classroomId)
-      .eq('is_draft', false),
-    STUDENT_NOTIFICATIONS_PAGE_SIZE
-  )
+  const [{ rows, error }, { isAssignmentVisibleToStudents }] = await Promise.all([
+    loadPagedRows<AssignmentNotificationRow>(() =>
+      supabase
+        .from('assignments')
+        .select('id,released_at')
+        .eq('classroom_id', classroomId)
+        .eq('is_draft', false),
+      STUDENT_NOTIFICATIONS_PAGE_SIZE
+    ),
+    import('@/lib/server/assignments'),
+  ])
 
   if (error) return { ids: [], error }
 
@@ -321,7 +322,10 @@ export const GET = withErrorHandler('GetStudentNotifications', async (request, c
 
   const supabase = getServiceRoleClient()
 
-  const access = await assertStudentCanAccessClassroom(user.id, scopedClassroomId)
+  const [access, { getTodayInToronto }] = await Promise.all([
+    assertStudentCanAccessClassroom(user.id, scopedClassroomId),
+    import('@/lib/timezone'),
+  ])
   if (!access.ok) {
     return NextResponse.json(
       { error: access.error },

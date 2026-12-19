@@ -59,7 +59,7 @@ describe('selected page QR recovery', () => {
     faintQr(data)
     const { bytes, page } = await indexed(data)
     const rpc = vi.fn().mockResolvedValue({ data: { size: bytes.length, pages: [page] } })
-    const bucket = { createSignedUrl: async () => ({ data: { signedUrl: 'https://storage.invalid/scan' } }) }
+    const bucket = { createSignedUrl: vi.fn(async () => ({ data: { signedUrl: 'https://storage.invalid/scan' } })) }
     const access = { testId: 'test', actorId: 'actor', actorMode: 'existing' as const,
       supabase: { rpc, storage: { from: () => bucket } } as never }
     const batch = { storagePath: 'synthetic', sha256: 'a'.repeat(64) } as Parameters<typeof readWritingCrops>[1]
@@ -74,8 +74,11 @@ describe('selected page QR recovery', () => {
       const second = await readWritingCrops(access, batch, booklet, [region], options)
       expect(second).toEqual(first)
       expect(range).toHaveBeenCalledTimes(1)
+      expect(rpc).toHaveBeenCalledTimes(2)
+      expect(bucket.createSignedUrl).toHaveBeenCalledTimes(1)
       await readWritingCrops(access, batch, booklet, [region], { indexedOnly: true, reuse: {} })
       expect(range).toHaveBeenCalledTimes(2)
+      expect(bucket.createSignedUrl).toHaveBeenCalledTimes(2)
       rpc.mockResolvedValueOnce({ data: { size: bytes.length, pages: [{ ...page, sha256: 'b'.repeat(64) }] } })
       await expect(readWritingCrops(access, batch, booklet, [region], options)).rejects.toMatchObject({ statusCode: 409 })
       expect(range).toHaveBeenCalledTimes(3)

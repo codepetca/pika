@@ -1,7 +1,13 @@
+import { useEffect } from 'react'
 import { act, render, waitFor, cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppShell } from '@/components/AppShell'
 import { AuthSessionWatcher } from '@/components/AuthSessionWatcher'
+import { getCurrentUserId } from '@/lib/client-identity'
+import { fetchStudentClassrooms, invalidateStudentClassrooms } from '@/lib/student-classrooms-client'
 import { fetchTeacherClassrooms, invalidateTeacherClassrooms } from '@/lib/teacher-classrooms-client'
+
+vi.mock('@/components/AppHeader', () => ({ AppHeader: () => null }))
 
 const redirectToLoginForReauthMock = vi.hoisted(() => vi.fn())
 
@@ -29,6 +35,7 @@ describe('AuthSessionWatcher', () => {
 
   afterEach(() => {
     cleanup()
+    invalidateStudentClassrooms()
     invalidateTeacherClassrooms()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -304,6 +311,66 @@ describe('AuthSessionWatcher', () => {
     expect(redirectToLoginForReauthMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    { role: 'teacher', load: fetchTeacherClassrooms },
+    { role: 'student', load: fetchStudentClassrooms },
+  ] as const)('shares the fresh shell check with the mounted $role classroom list', async ({ role, load }) => {
+    const user = { id: `${role}-1`, role, email: `${role}@example.com` }
+    const fetchMock = vi.fn((url: string) => url === '/api/auth/me'
+      ? mockResponse(200, { user })
+      : mockResponse(200, { classrooms: [{ id: 'class-1' }] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    let list!: ReturnType<typeof load>
+    function ClassroomList() {
+      useEffect(() => { list = load() }, [])
+      return null
+    }
+
+    render(<AppShell user={user} initialNow={0}><ClassroomList /></AppShell>)
+    await expect(list).resolves.toEqual([{ id: 'class-1' }])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/me', `/api/${role}/classrooms`])
+    expect(redirectToLoginForReauthMock).not.toHaveBeenCalled()
+
+    // A later list read must recheck identity even when it can reuse the verified list.
+    await expect(load()).resolves.toEqual([{ id: 'class-1' }])
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/auth/me', { cache: 'no-store' })
+  })
+
+  it.each([
+    { status: 401, id: 'teacher-1', role: 'teacher', redirect: true },
+    { status: 503, id: 'teacher-1', role: 'teacher', redirect: false },
+    { status: 200, id: 'teacher-2', role: 'teacher', redirect: true },
+    { status: 200, id: 'teacher-1', role: 'student', redirect: true },
+  ])('withholds the list cache key for $status $id $role', async ({ status, id, role, redirect }) => {
+    const fetchMock = vi.fn(() => mockResponse(status, { user: { id, role } }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<AuthSessionWatcher expectedUserId="teacher-1" expectedRole="teacher" />)
+    await expect(getCurrentUserId()).resolves.toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(redirectToLoginForReauthMock).toHaveBeenCalledTimes(redirect ? 1 : 0)
+  })
+
+  it('discards a shared pre-blur result and starts fresh on the next turn while it is pending', async () => {
+    let finish!: (response: Response) => void
+    const first = new Promise<Response>((resolve) => { finish = resolve })
+    const fetchMock = vi.fn()
+      .mockReturnValueOnce(first)
+      .mockImplementation(() => mockResponse(200, { user: { id: 'teacher-2', role: 'teacher' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<AuthSessionWatcher expectedUserId="teacher-1" expectedRole="teacher" />)
+    const shared = getCurrentUserId()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await Promise.resolve()
+    await expect(getCurrentUserId()).resolves.toBe('teacher-2')
+    act(() => { window.dispatchEvent(new Event('blur')) })
+    finish(await mockResponse(200, { user: { id: 'teacher-1', role: 'teacher' } }))
+    await expect(shared).resolves.toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(redirectToLoginForReauthMock).not.toHaveBeenCalled()
+  })
+
   it('keeps watcher checks independent of a pending list identity batch', async () => {
     let finishIdentity!: (response: Response) => void
     const listIdentity = new Promise<Response>((resolve) => { finishIdentity = resolve })
@@ -339,9 +406,12 @@ describe('AuthSessionWatcher', () => {
       .mockImplementation(() => mockResponse(200, { user: { id: 'teacher-2', role: 'teacher' } }))
     vi.stubGlobal('fetch', fetchMock)
     const view = render(<AuthSessionWatcher expectedUserId="teacher-1" expectedRole="teacher" />)
+    const previousIdentity = getCurrentUserId()
     view.rerender(<AuthSessionWatcher expectedUserId="teacher-2" expectedRole="teacher" />)
+    await expect(getCurrentUserId()).resolves.toBe('teacher-2')
     expect(fetchMock).toHaveBeenCalledTimes(2)
     finishFirst(await mockResponse(401, {}))
+    await expect(previousIdentity).resolves.toBeNull()
     await act(async () => { await Promise.resolve() })
     expect(redirectToLoginForReauthMock).not.toHaveBeenCalled()
   })
