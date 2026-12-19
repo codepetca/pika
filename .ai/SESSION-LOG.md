@@ -11,18 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-15 — Combine classroom access and content reads
-
-On codex/classroom-load-trace, traced teacher Daily and student Today, Calendar, direct Classwork and navigation to Classwork on isolated local Supabase. For admitted users, every materials, announcements and lesson plan page checks the current classroom relationship in the content query. Only a missing first classroom requires an ID-only read to distinguish 404 from 403. All three local PostgREST contracts passed, including permission loss before later and terminal pages. One teacher or two student requests saved per successful read. No rollout, schema or production changes.
-
-## 2026-12-15 Grade paper drafts in Tests
-
-Branch `codex/paper-grade-in-place`. Matched booklets open in the grading roster with scoped edits, printed choices, cached writing and a private student preview. Save grades uses the existing import transaction. Return and detailed review remain separate. Apply 354 before the app. The disposable SQL contract verified the original key and read-only lookup. The local synthetic browser rehearsal exercised teacher edits, student isolation, Gradebook and returned desktop and mobile views.
-
-## 2026-12-16 — Combine session and admission checks on classroom refreshes
-
-Traced teacher and student automatic reads on isolated Supabase after #1946. Eight GETs performed separate session and registry reads for admitted users. Use the existing request-scoped migration 353 lookup on attendance status and session, student notifications and entries, teacher logs and summary, student test session and teacher results. Keep the independent account watcher, refresh cadence, writes, resource checks and diagnostics. Regression tests cover revocation on the next request and separate-read rollback. No migration or production change.
-
 ## 2026-12-16 Paper grading review
 
 PR #1945 keeps the previous student's scan out of the first render after switching and uses printed prompts in the saved editor. The rollback contract checks concurrent uploads and exact retries. The synthetic shuffled-booklet rehearsal passed after these fixes. The interrupted broad run needs a clean rerun on the synchronized head.
@@ -181,3 +169,7 @@ Tested two independent changes locally. Reusing matched QR geometry on identical
 ## 2026-12-18 — Extra assessment labels
 
 Renamed the Gradebook create action and item type to extra assessment and switched generated item codes to X1, X2, etc. No scoring or storage changes. Passed 158 targeted tests and checked teacher menu, dialog and X1 in Playwright with desktop/mobile light and dark fixtures.
+
+## 2026-12-18 — Classroom reads and authentication startup
+
+Joined student enrollments to active classrooms on home and detail. Deferred AuthKit in middleware and Pal event delivery modules until enabled. No session caching, policy or schema changes. Passed 95 targeted tests. Isolated Playwright/PostgREST reads fell from four to three on each enrolled student page, teacher counts unchanged. Checked archived and removed enrollment cases. Monthly CPU impact requires representative production traffic.

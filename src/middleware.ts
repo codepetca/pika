@@ -1,10 +1,5 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import {
-  applyResponseHeaders,
-  authkit,
-  partitionAuthkitHeaders,
-} from '@workos-inc/authkit-nextjs'
 import { getRequestPath, PIKA_REQUEST_PATH_HEADER } from '@/lib/auth-redirect'
 import {
   createContentSecurityPolicy,
@@ -72,6 +67,8 @@ export default async function middleware(request: NextRequest) {
     )
   }
 
+  const { applyResponseHeaders, authkit, partitionAuthkitHeaders } =
+    await import('@workos-inc/authkit-nextjs')
   const { headers } = await authkit(request)
   const partitioned = partitionAuthkitHeaders(request, headers)
   const response = NextResponse.next({

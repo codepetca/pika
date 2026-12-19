@@ -110,8 +110,11 @@ export default async function ClassroomsIndexPage() {
   const [{ data: enrollments, error: enrollmentError }, displayInfo] = await Promise.all([
     supabase
       .from('classroom_enrollments')
-      .select('classroom_id')
-      .eq('student_id', user.id),
+      // A left join distinguishes no enrollments from only archived classrooms.
+      .select('student_id,classroom_id,classroom:classrooms!classroom_enrollments_classroom_id_fkey(*)')
+      .eq('student_id', user.id)
+      .is('classroom.archived_at', null)
+      .order('classroom(updated_at)', { ascending: false }),
     getUserDisplayInfo(user, supabase),
   ])
 
@@ -126,9 +129,7 @@ export default async function ClassroomsIndexPage() {
     )
   }
 
-  const classroomIds = enrollments?.map(e => e.classroom_id) || []
-
-  if (classroomIds.length === 0) {
+  if (!enrollments?.length) {
     return (
       <AppShell initialNow={Date.now()} user={{ id: user.id, email: user.email, role: user.role, ...displayInfo }} pageTitle="Classrooms" mainClassName="flex-1 min-h-0 w-full max-w-7xl mx-auto px-4 py-3">
         {offer}
@@ -138,19 +139,18 @@ export default async function ClassroomsIndexPage() {
     )
   }
 
-  const { data: classrooms, error: classroomError } = await supabase
-    .from('classrooms')
-    .select('*')
-    .in('id', classroomIds)
-    .is('archived_at', null)
-    .order('updated_at', { ascending: false })
+  const classrooms = enrollments.flatMap(({ student_id, classroom_id, classroom }) =>
+    student_id === user.id && classroom?.archived_at === null && classroom.id === classroom_id
+      ? [classroomStudentRecord(classroom)]
+      : [],
+  )
 
   return (
     <AppShell initialNow={Date.now()} user={{ id: user.id, email: user.email, role: user.role, ...displayInfo }}>
       {offer}
       <StudentClassroomsIndex
-        initialClassrooms={classroomError ? [] : hydrateClassroomRecords((classrooms || []).map(classroomStudentRecord))}
-        initialReadError={Boolean(classroomError)}
+        initialClassrooms={hydrateClassroomRecords(classrooms)}
+        initialReadError={false}
         studentId={user.id}
         attendanceScannerPilot={attendanceScannerPilot}
       />

@@ -24,7 +24,10 @@ vi.mock('@/components/billing/ClassroomBillingNotice', () => ({ ClassroomBilling
 vi.mock('@/components/AppShell', () => ({ AppShell: () => null }))
 vi.mock('@/app/classrooms/TeacherClassroomsIndex', () => ({ TeacherClassroomsIndex: () => null }))
 vi.mock('@/app/classrooms/StudentClassroomsIndex', () => ({ StudentClassroomsIndex: () => null }))
-vi.mock('@/lib/server/classrooms', () => ({ hydrateClassroomRecords: (data: unknown) => data, classroomStudentRecord: (data: unknown) => data }))
+vi.mock('@/lib/server/classrooms', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/server/classrooms')>(),
+  hydrateClassroomRecords: (data: unknown) => data,
+}))
 vi.mock('@/lib/server/contextual-classroom-home', () => ({ isContextualClassroomHomeAdmitted: mocks.homeAdmission, loadContextualClassroomHome: mocks.home }))
 vi.mock('@/lib/server/classroom-experience-admission', () => ({ resolveClassroomExperienceAdmission: mocks.experienceAdmission, isClassroomExperienceRegistryConfigured: mocks.registryConfigured }))
 vi.mock('@/lib/server/verified-classroom-auto-admission', () => ({ isVerifiedClassroomAutoAdmissionEnabled: mocks.autoEnabled, canRequestVerifiedClassroomAdmission: mocks.eligibility }))
@@ -86,16 +89,23 @@ describe('classroom index required server reads', () => {
     expect(enrollment.eq).toHaveBeenCalledWith('student_id', 'owner-id')
   })
 
-  it('handles classroom-list failure after enrollment succeeds and recovers on a later read', async () => {
-    const enrollments = [{ classroom_id: 'classroom-id' }]
-    const classrooms = [{ id: 'classroom-id', title: 'Recovered' }]
-    const classroomQuery = query(failure)
-    mocks.from.mockReturnValueOnce(query(success(enrollments))).mockReturnValueOnce(classroomQuery)
+  it('recovers in one ordered enrollment read and only returns active student records', async () => {
+    const classroom = { id: 'classroom-id', title: 'Recovered', archived_at: null }
+    const row = { student_id: 'owner-id', classroom_id: classroom.id, classroom }
+    const joined = query(success([
+      { ...row, classroom: null },
+      { ...row, student_id: 'someone-else' },
+      { ...row, classroom_id: 'different' },
+      { ...row, classroom: { ...classroom, archived_at: '2026-01-01' } },
+      { ...row, classroom: { ...classroom, authoring_guidance_version_id: 'private' } },
+    ]))
+    mocks.from.mockReturnValueOnce(query(failure)).mockReturnValueOnce(joined)
     expect((await indexProps()).initialReadError).toBe(true)
-    expect(classroomQuery.in).toHaveBeenCalledWith('id', ['classroom-id'])
-    expect(classroomQuery.is).toHaveBeenCalledWith('archived_at', null)
-    mocks.from.mockReturnValueOnce(query(success(enrollments))).mockReturnValueOnce(query(success(classrooms)))
-    expect(await indexProps()).toEqual({ initialClassrooms: classrooms, initialReadError: false, studentId: 'owner-id' })
+    expect(await indexProps()).toEqual({ initialClassrooms: [classroom], initialReadError: false, studentId: 'owner-id' })
+    expect(mocks.from).toHaveBeenCalledTimes(2)
+    expect(joined.eq).toHaveBeenCalledWith('student_id', 'owner-id')
+    expect(joined.is).toHaveBeenCalledWith('classroom.archived_at', null)
+    expect(joined.order).toHaveBeenCalledWith('classroom(updated_at)', { ascending: false })
   })
 
   it('preserves successful student zero enrollments as empty', async () => {
