@@ -19,14 +19,16 @@ function withTrustedRequestHeaders(
   request: NextRequest,
   browserPolicy: { value: string; nonce: string } | null,
 ): Headers {
-  const requestHeaders = new Headers(headers)
-  requestHeaders.delete(PIKA_REQUEST_PATH_HEADER)
-  requestHeaders.delete(CSP_NONCE_REQUEST_HEADER)
-  requestHeaders.delete('content-security-policy')
+  // AuthKit already builds a detached, sanitized Headers instance. Only
+  // clone when given the original request headers (including pilot rollback).
+  const requestHeaders = headers === request.headers ? new Headers(headers) : headers
   requestHeaders.set(PIKA_REQUEST_PATH_HEADER, getRequestPath(request.nextUrl))
   if (browserPolicy) {
     requestHeaders.set(CSP_NONCE_REQUEST_HEADER, browserPolicy.nonce)
     requestHeaders.set('content-security-policy', browserPolicy.value)
+  } else {
+    requestHeaders.delete(CSP_NONCE_REQUEST_HEADER)
+    requestHeaders.delete('content-security-policy')
   }
   return requestHeaders
 }

@@ -223,7 +223,8 @@ using actor-scoped caches. `client-identity` shares that lookup only among calle
 started in the same synchronous batch; an awaited or browser-event boundary
 starts a fresh lookup, even while the earlier lookup remains pending. It does
 not retain an identity cache. `AuthSessionWatcher` uses its own fresh lookup,
-checks every minute while visible and focused, and checks immediately on focus.
+checks every three minutes while visible and focused, and checks immediately
+on focus or resume. Tests and uncertain test state retain one-minute checks.
 Blur and hidden-page transitions fence older responses. Server authorization
 continues to validate the session independently on every protected request.
 

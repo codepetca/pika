@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
+import { studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
+import { useContext, useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
 import { Button, PageState, SaveStatus } from '@/ui'
 import { Spinner } from '@/components/Spinner'
@@ -93,6 +94,7 @@ export function StudentTodayTab({
   lessonPlanRequestVersion = 0,
 }: StudentTodayTabProps) {
   const scheduledTorontoDate = useTorontoToday()
+  const dashboardActorId = useContext(StudentDashboardContext)?.actorId
   const [currentTorontoDate, setCurrentTorontoDate] = useState(scheduledTorontoDate)
   const notifications = useStudentNotifications()
 
@@ -227,7 +229,7 @@ export function StudentTodayTab({
         // Fetch today's lesson plan (class days come from context)
         onLessonPlanLoading?.(requestedClassroomId)
         const lessonPlanPromise = fetchJSONWithCache<{ lesson_plans?: LessonPlan[]; lessonPlans?: LessonPlan[] }>(
-          `student-lesson-plans:${classroom.id}:${todayDate}:${todayDate}`,
+          studentLessonKey(classroom.id, todayDate, todayDate, dashboardActorId),
           async () => {
             const response = await fetch(
               `/api/student/classrooms/${classroom.id}/lesson-plans?start=${todayDate}&end=${todayDate}`
@@ -240,7 +242,7 @@ export function StudentTodayTab({
             }
             return data
           },
-          20_000,
+          dashboardActorId ? STUDENT_SCHEDULE_TTL_MS : 20_000,
         )
           .then(data => {
             if (!isCurrentLoad()) return
@@ -433,7 +435,7 @@ export function StudentTodayTab({
     return () => {
       loadRequestIdRef.current += 1
     }
-  }, [classDays, classroom.id, currentTorontoDate, entriesRequestVersion, historyLimit, lessonPlanRequestVersion, onLessonPlanError, onLessonPlanLoad, onLessonPlanLoading, pastHistoryLimit, setCurrentConflictEntry, studentId])
+  }, [dashboardActorId, classDays, classroom.id, currentTorontoDate, entriesRequestVersion, historyLimit, lessonPlanRequestVersion, onLessonPlanError, onLessonPlanLoad, onLessonPlanLoading, pastHistoryLimit, setCurrentConflictEntry, studentId])
 
   // Read retries must not cancel the mounted draft's debounce or throttled save.
   // An owner change or unmount still ends those scheduled attempts.

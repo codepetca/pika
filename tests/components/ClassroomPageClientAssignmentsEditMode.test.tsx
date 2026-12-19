@@ -31,6 +31,7 @@ const mockUseStudentAttendanceStatusView = vi.hoisted(() => vi.fn())
 const mockLeftSidebarProps = vi.hoisted(() => vi.fn())
 const mockAppShellProps = vi.hoisted(() => vi.fn())
 const mockNavItemsProps = vi.hoisted(() => vi.fn())
+const mockClassDaysProvider = vi.hoisted(() => vi.fn())
 const mockClassDays = vi.hoisted(() => [
   { id: 'day-today', classroom_id: 'classroom-1', date: '2026-05-12', is_class_day: true, prompt_text: null },
   { id: 'day-last', classroom_id: 'classroom-1', date: '2026-05-11', is_class_day: true, prompt_text: null },
@@ -236,7 +237,10 @@ vi.mock('@/components/StudentAttendanceStatus', () => ({
 }))
 
 vi.mock('@/hooks/useClassDays', () => ({
-  ClassDaysProvider: ({ children }: any) => <>{children}</>,
+  ClassDaysProvider: ({ children, ...props }: any) => {
+    mockClassDaysProvider(props)
+    return <>{children}</>
+  },
   useClassDaysContext: () => ({
     classDays: mockClassDays,
     error: null,
@@ -517,7 +521,7 @@ function renderClient(options?: {
 }
 
 function renderStudentClient(options?: {
-  deferTodayMaterials?: boolean
+  testExperienceMode?: 'existing' | 'shared'
   classroom?: Classroom
   initialTab?: string
   initialSearchParams?: Record<string, string | undefined>
@@ -535,7 +539,7 @@ function renderStudentClient(options?: {
         classroom={targetClassroom}
         user={{ id: 'student-1', email: 'student1@example.com', role: options?.sessionRole ?? 'student' }}
         classroomRole={options?.classroomRole}
-        deferTodayMaterials={options?.deferTodayMaterials}
+        testExperienceMode={options?.testExperienceMode}
         teacherClassrooms={[]}
         initialTab={initialTab}
         initialSearchParams={initialSearchParams}
@@ -597,6 +601,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     })
     mockLeftSidebarProps.mockReset()
     mockAppShellProps.mockReset()
+    mockClassDaysProvider.mockReset()
     mockNavItemsProps.mockReset()
     mockFetchJSONWithCache.mockResolvedValue({
       assignments: [
@@ -974,6 +979,39 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     await act(async () => undefined)
     expect(screen.queryByRole('button', { name: 'Open assignment Old classroom assignment' })).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Open assignment New classroom assignment' })).toHaveLength(2)
+  })
+
+  it('limits the classroom dashboard read to shared student experiences', () => {
+    const teacher = renderClient({ testExperienceMode: 'shared' })
+    expect(mockClassDaysProvider.mock.lastCall?.[0].dashboardActorId).toBeUndefined()
+    teacher.unmount()
+    const legacy = renderStudentClient({ testExperienceMode: 'existing' })
+    expect(mockClassDaysProvider.mock.lastCall?.[0].dashboardActorId).toBeUndefined()
+    legacy.unmount()
+    renderStudentClient({ sessionRole: 'teacher', classroomRole: 'student', testExperienceMode: 'shared' })
+    expect(mockClassDaysProvider.mock.lastCall?.[0].dashboardActorId).toBe('student-1')
+  })
+
+  it('keeps frequent checks during Tests loading and while exam state is active without a title', () => {
+    window.history.replaceState({}, '', '/classrooms/classroom-1?tab=today')
+    renderStudentClient({ initialTab: 'today' })
+    expect(mockAppShellProps.mock.lastCall?.[0].isTestWorkspace).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Go Tests' }))
+    expect(mockAppShellProps.mock.lastCall?.[0].isTestWorkspace).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Go Classwork' }))
+    expect(mockAppShellProps.mock.lastCall?.[0].isTestWorkspace).toBe(false)
+    act(() => {
+      window.dispatchEvent(new CustomEvent(STUDENT_TEST_EXAM_MODE_CHANGE_EVENT, {
+        detail: { active: true, classroomId: classroom.id },
+      }))
+    })
+    expect(mockAppShellProps.mock.lastCall?.[0].isTestWorkspace).toBe(true)
+  })
+
+  it('keeps frequent checks when a route still points to a test outside the Tests tab', () => {
+    window.history.replaceState({}, '', '/classrooms/classroom-1?tab=today&testId=test-1')
+    renderStudentClient({ initialSearchParams: { tab: 'today', testId: 'test-1' } })
+    expect(mockAppShellProps.mock.lastCall?.[0].isTestWorkspace).toBe(true)
   })
 
   it('renders the student Tests tab without a legacy assessment discriminator', async () => {
@@ -1499,7 +1537,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
   it('prefetches student surveys on Classwork intent but not idle', async () => {
     renderStudentClient({ initialTab: 'today' })
     await new Promise((resolve) => setTimeout(resolve, 400))
-    expect(mockPrefetchJSON.mock.calls.some(([key]) => String(key).includes('-surveys:'))).toBe(false)
+    expect(mockPrefetchJSON).not.toHaveBeenCalled()
 
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
     const prefetch = mockPrefetchJSON.mock.calls.find(([key]) => key === 'student-surveys:classroom-1')
@@ -1519,7 +1557,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     window.history.replaceState({}, '', '/classrooms/classroom-1?tab=calendar')
     const view = (role === 'teacher' ? renderClient : renderStudentClient)({ initialTab: 'calendar' })
     try {
-      await act(async () => idle.mock.calls[0][0]())
+      expect(idle).not.toHaveBeenCalled()
       const fullReads = () => mockPrefetchJSON.mock.calls.filter(([key]) => key === role + '-assignments:classroom-1')
       expect(fullReads()).toHaveLength(0)
       fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
@@ -1530,7 +1568,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     }
   })
 
-  it('warms only assignments on Teacher Daily and accepts immediate Classwork hover and Announcements focus', async () => {
+  it('waits for Classwork hover and Announcements focus before fetching on Teacher Daily', async () => {
     const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
     const assignments = '/api/teacher/assignments?classroom_id=classroom-1'
     const materials = '/api/teacher/classrooms/classroom-1/materials'
@@ -1550,8 +1588,8 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     window.history.replaceState({}, '', '/classrooms/classroom-1?tab=daily')
     const view = renderClient({ initialTab: 'daily' })
     try {
-      await act(async () => idle.mock.calls[0][0]())
-      expect(requests()).toEqual([assignments])
+      expect(idle).not.toHaveBeenCalled()
+      expect(requests()).toEqual([])
       fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
       expect(requests()).toEqual([assignments, materials])
       fireEvent.focus(screen.getByRole('button', { name: 'Go Announcements' }))
@@ -1565,28 +1603,6 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       clearReads()
       fetchSpy.mockRestore()
       clock.mockRestore()
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it.each([
-    { initialTab: 'daily', target: 'Tests', onlyAssignments: false },
-    { initialTab: 'tests', target: 'Daily', onlyAssignments: true },
-  ])('uses the active teacher tab when switching from $initialTab to $target before idle', async ({ initialTab, target, onlyAssignments }) => {
-    const idle = vi.fn((_callback: () => void) => 1)
-    vi.stubGlobal('requestIdleCallback', idle)
-    window.history.replaceState({}, '', `/classrooms/classroom-1?tab=${initialTab}`)
-    const view = renderClient({ initialTab })
-    try {
-      fireEvent.click(screen.getByRole('button', { name: 'Go ' + target }))
-      expect(idle).toHaveBeenCalledTimes(1)
-      await act(async () => idle.mock.calls[0][0]())
-      const reads = mockPrefetchJSON.mock.calls.map(([key]) => key)
-      expect(reads).toContain('teacher-assignments:classroom-1')
-      expect(reads.includes('teacher-materials:classroom-1')).toBe(!onlyAssignments)
-      expect(reads.includes('teacher-announcements:classroom-1')).toBe(!onlyAssignments)
-    } finally {
-      view.unmount()
       vi.unstubAllGlobals()
     }
   })
@@ -1622,14 +1638,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     }
   })
 
-  it.each([
-    { initialTab: 'today', deferTodayMaterials: undefined, idleStarts: 1 },
-    { initialTab: 'today', deferTodayMaterials: true, idleStarts: 0 },
-    { initialTab: 'today', deferTodayMaterials: true, switchToTests: true, idleStarts: 1 },
-    { initialTab: 'tests', deferTodayMaterials: true, idleStarts: 1 },
-  ])('counts Materials starts on $initialTab with deferral=$deferTodayMaterials and switchToTests=$switchToTests', async ({
-    initialTab, deferTodayMaterials, switchToTests, idleStarts,
-  }) => {
+  it.each(['today', 'tests'])('waits for Classwork intent before fetching student Materials from %s', async initialTab => {
     const cache = await vi.importActual<typeof import('@/lib/request-cache')>('@/lib/request-cache')
     const key = 'student-materials:classroom-1'
     const url = '/api/student/classrooms/classroom-1/materials'
@@ -1643,18 +1652,11 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     })
     cache.invalidateCachedJSON(key)
     window.history.replaceState({}, '', `/classrooms/classroom-1?tab=${initialTab}`)
-    const view = renderStudentClient({ initialTab, deferTodayMaterials })
+    const view = renderStudentClient({ initialTab })
     try {
-      if (switchToTests) {
-        fireEvent.click(screen.getByRole('button', { name: 'Go Tests' }))
-        await waitFor(() => expect(mockNavItemsProps).toHaveBeenLastCalledWith(expect.objectContaining({ activeTab: 'tests' })))
-        expect(idle).toHaveBeenCalledTimes(1)
-      }
-      await act(async () => idle.mock.calls[0][0]())
-      expect(networkStarts()).toBe(idleStarts)
-      const idleKeys = mockPrefetchJSON.mock.calls.map(([key]) => key)
-      expect(idleKeys).toContain('student-announcements:classroom-1')
-      expect(idleKeys.includes('student-assignments:classroom-1')).toBe(initialTab !== 'today' || !!switchToTests)
+      expect(idle).not.toHaveBeenCalled()
+      expect(networkStarts()).toBe(0)
+      expect(mockPrefetchJSON).not.toHaveBeenCalled()
       fireEvent.mouseEnter(screen.getByRole('button', { name: 'Go Classwork' }))
       expect(mockPrefetchJSON.mock.calls.map(([key]) => key)).toContain('student-assignments:classroom-1')
       expect(networkStarts()).toBe(1)
@@ -1733,18 +1735,20 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     }
   })
 
-  it('does not reschedule unrelated idle prefetch when Tests mounts', async () => {
+  it('does not schedule idle prefetch when navigating to and from teacher Tests', () => {
     const idle = vi.fn(() => 1)
-    const original = (window as any).requestIdleCallback
-    ;(window as any).requestIdleCallback = idle
+    vi.stubGlobal('requestIdleCallback', idle)
     try {
+      window.history.replaceState({}, '', '/classrooms/classroom-1?tab=daily')
       renderClient({ initialTab: 'daily' })
-      expect(idle).toHaveBeenCalledTimes(1)
       fireEvent.click(screen.getByRole('button', { name: 'Go Tests' }))
-      await waitFor(() => expect(mockTeacherTestsTabProps).toHaveBeenCalled())
-      expect(idle).toHaveBeenCalledTimes(1)
+      expect(mockAppShellProps.mock.lastCall?.[0].isTestWorkspace).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Go Daily' }))
+      expect(mockAppShellProps.mock.lastCall?.[0].isTestWorkspace).toBe(false)
+      expect(idle).not.toHaveBeenCalled()
+      expect(mockPrefetchJSON).not.toHaveBeenCalled()
     } finally {
-      ;(window as any).requestIdleCallback = original
+      vi.unstubAllGlobals()
     }
   })
 

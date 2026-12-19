@@ -1,7 +1,8 @@
 'use client'
 
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
+import { useContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { addMonths, addWeeks, endOfMonth, format, startOfMonth, subMonths, subWeeks } from 'date-fns'
 import { CalendarActionBar } from '@/components/CalendarActionBar'
 import { CalendarSourceErrors, type CalendarSourceFailure } from '@/components/CalendarSourceErrors'
@@ -59,6 +60,7 @@ export function StudentLessonCalendarTab({
   onNavigateToMaterial = () => {},
   onNavigateToAnnouncements = () => {},
 }: Props) {
+  const dashboardActorId = useContext(StudentDashboardContext)?.actorId
   const [lessonPlans, setLessonPlans] = useState<LessonPlan[]>([])
   const [tests, setTests] = useState<CalendarTest[]>([])
   const [materials, setMaterials] = useState<ClassworkMaterial[]>([])
@@ -122,7 +124,7 @@ export function StudentLessonCalendarTab({
     const requestedClassroomId = classroom.id
     const requestId = loadRequestIdsRef.current[source] + 1
     loadRequestIdsRef.current[source] = requestId
-    const cacheKey = `student-lesson-plans:${requestedClassroomId}:${fetchRange.start}:${fetchRange.end}`
+    const cacheKey = studentLessonKey(requestedClassroomId, fetchRange.start, fetchRange.end, dashboardActorId)
     if (force) invalidateCachedJSON(cacheKey)
     setSourceStatus((current) => ({
       ...current,
@@ -137,7 +139,7 @@ export function StudentLessonCalendarTab({
       const data = await fetchCachedJSON<StudentLessonPlansResponse>(
         cacheKey,
         `/api/student/classrooms/${requestedClassroomId}/lesson-plans?start=${fetchRange.start}&end=${fetchRange.end}`,
-        { ttlMs: 20_000, errorMessage: 'Failed to load lesson plans' },
+        { ttlMs: dashboardActorId ? STUDENT_SCHEDULE_TTL_MS : 20_000, errorMessage: 'Failed to load lesson plans' },
       )
       if (loadRequestIdsRef.current[source] !== requestId || currentClassroomIdRef.current !== requestedClassroomId) return
       setLessonPlans(data.lesson_plans || [])
@@ -154,7 +156,7 @@ export function StudentLessonCalendarTab({
         [source]: { ...current[source], classroomId: requestedClassroomId, error: true, isLoading: false },
       }))
     }
-  }, [classroom.id, fetchRange.end, fetchRange.start])
+  }, [dashboardActorId, classroom.id, fetchRange.end, fetchRange.start])
 
   const loadTests = useCallback(async (force = false) => {
     const source: CalendarSource = 'tests'

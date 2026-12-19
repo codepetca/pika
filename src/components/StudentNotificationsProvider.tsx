@@ -10,7 +10,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { fetchCachedJSON, invalidateCachedJSON } from '@/lib/request-cache'
+import { StudentDashboardContext, type StudentNotificationsResponse } from '@/lib/student-dashboard-client'
+import { fetchJSON, fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
 import {
   normalizeClassroomFeatureVisibility,
   type ClassroomFeatureVisibility,
@@ -32,17 +33,6 @@ type NotificationState = {
 const NotificationsContext = createContext<NotificationState | null>(null)
 const NOTIFICATIONS_CACHE_TTL_MS = 15_000
 
-type StudentNotificationsResponse = {
-  hasTodayEntry: boolean
-  unviewedAssignmentsCount: number
-  activeTestsCount?: number
-  unreadAnnouncementsCount?: number
-}
-
-function getStudentNotificationsCacheKey(classroomId: string): string {
-  return `student-notifications:${classroomId}`
-}
-
 export function StudentNotificationsProvider({
   classroomId,
   featureVisibility,
@@ -52,6 +42,8 @@ export function StudentNotificationsProvider({
   featureVisibility?: ClassroomFeatureVisibility
   children: ReactNode
 }) {
+  const dashboard = useContext(StudentDashboardContext)
+  const cacheKey = `student-notifications:${classroomId}` + (dashboard ? ':' + dashboard.actorId : '')
   const normalizedFeatureVisibility = useMemo(
     () => normalizeClassroomFeatureVisibility(featureVisibility),
     [featureVisibility],
@@ -62,17 +54,18 @@ export function StudentNotificationsProvider({
   const [unreadAnnouncementsCount, setUnreadAnnouncementsCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const lastFetchRef = useRef(0)
-  const FOCUS_COOLDOWN_MS = 30_000
+  const FOCUS_COOLDOWN_MS = 120_000
 
   const fetchNotifications = useCallback(async () => {
     try {
-      const data = await fetchCachedJSON<StudentNotificationsResponse>(
-        getStudentNotificationsCacheKey(classroomId),
+      const standalone = () => fetchJSON<StudentNotificationsResponse>(
         `/api/student/notifications?classroom_id=${classroomId}`,
-        {
-          ttlMs: NOTIFICATIONS_CACHE_TTL_MS,
-          errorMessage: 'Failed to fetch notifications',
-        },
+        { errorMessage: 'Failed to fetch notifications' },
+      )
+      const data = await fetchJSONWithCache(
+        cacheKey,
+        () => dashboard ? dashboard.read('notifications', standalone) : standalone(),
+        NOTIFICATIONS_CACHE_TTL_MS,
       )
       setHasTodayEntry(data.hasTodayEntry)
       setUnviewedAssignmentsCount(
@@ -88,7 +81,7 @@ export function StudentNotificationsProvider({
     } finally {
       setLoading(false)
     }
-  }, [classroomId, normalizedFeatureVisibility])
+  }, [cacheKey, classroomId, dashboard, normalizedFeatureVisibility])
 
   useEffect(() => {
     fetchNotifications()
@@ -98,6 +91,7 @@ export function StudentNotificationsProvider({
   useEffect(() => {
     const onFocus = () => {
       if (Date.now() - lastFetchRef.current < FOCUS_COOLDOWN_MS) return
+      lastFetchRef.current = Date.now()
       fetchNotifications()
     }
     window.addEventListener('focus', onFocus)
@@ -105,8 +99,8 @@ export function StudentNotificationsProvider({
   }, [fetchNotifications, FOCUS_COOLDOWN_MS])
 
   const invalidateNotificationsCache = useCallback(() => {
-    invalidateCachedJSON(getStudentNotificationsCacheKey(classroomId))
-  }, [classroomId])
+    invalidateCachedJSON(cacheKey)
+  }, [cacheKey])
 
   const refresh = useCallback(async () => {
     invalidateNotificationsCache()
