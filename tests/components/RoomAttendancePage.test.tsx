@@ -18,3 +18,23 @@ it('requires confirmation only for the matching validated poster cookie', async 
   mocks.cookie.mockReturnValue({ value: JSON.stringify({ ...cookie, poster: false }) })
   expect((await renderPage()).props.requireConfirmation).toBe(false)
 })
+
+it('offers the live scan loading screen before waiting for the account, without leaking the continuation', async () => {
+  const { Suspense } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const live = { ...cookie, poster: undefined }
+  mocks.cookie.mockReturnValue({ value: JSON.stringify(live) })
+  const page = await renderPage()
+  expect(page.type).toBe(Suspense)
+  const loading = renderToStaticMarkup(page.props.fallback)
+  expect(loading).toContain('Checking you in…')
+  expect(loading).not.toContain(live.browserKey)
+  expect(loading).not.toContain(live.continuation)
+  const { type, props } = page.props.children
+  const student = await type(props)
+  expect(student.props).toMatchObject({ roomId, scanId, requireConfirmation: false })
+  mocks.user.mockResolvedValueOnce(null)
+  await expect(type(props)).rejects.toMatchObject({ digest: expect.stringContaining('/login?next=') })
+  mocks.user.mockResolvedValueOnce({ role: 'teacher' })
+  await expect(type(props)).rejects.toMatchObject({ digest: expect.stringContaining('/move') })
+})
