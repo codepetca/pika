@@ -56038,3 +56038,8 @@ Rebased #1782 onto 0d9045537 after the student recovery and paper review updates
 ## 2026-12-16 — Student recovery released
 
 [Migration 355 and production verification](../docs/guidance/student-classroom-removal.md#production-verification-on-2026-12-16) cover the database checks and release #1952 at `8c398163a`. The cleanup hold can delay attendance decommission even for ineligible students. No live student was restored.
+
+<!-- pika-session-log-archive-batch:315b08220a6ca29986521127a6b5a6b75774a6ba6bee2fa947b09a91e6b57417 -->
+## 2026-12-16 Recover additional paper writing suggestions
+
+Paper writing v5 checks a narrow Python digit membership pattern, isolated light flecks at the top cut and pairs of uncertain matching code readings. All three new cases require teacher review and two matching positive marks. Keep previous scores and blank holds. Reopening a draft never calls providers. Retry eligible prior holds only on explicit request. No migration or changes to online grading, grade writes or Return. Risk profile async-grading.
