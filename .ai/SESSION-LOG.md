@@ -170,6 +170,6 @@ Production review caught a late dashboard update restarting the student assignme
 
 Validated live room scans stream a non-interactive waiting screen during session lookup. Local progress and playful phrases stop on the result. The existing poster tap, teacher routing, attendance request and expiry rules remain in place. Verified with synthetic delayed responses in both themes. No change to Bara or Daily.
 
-## 2026-12-19 — Fill the room check-in heading
+## 2026-12-19 — Confirm room attendance with the seasonal Pika mouse
 
-The live scan fallback and submitted check-in share the confirmation card. A finite yellow fill replaces the phrases and segments. A server verdict replaces the heading immediately and fades in over 200 ms with motion enabled. Checkmarks still require a confirmed result. No attendance request, authentication or schema changes.
+The streamed check-in card uses the shared server-rendered mark for today's Toronto date. A finite CSS ring gives way to the server result with a larger class name and time. Tap anywhere on a single confirmation to open Today. Multiple results link each confirmed class separately and preserve retry. No prefetch, polling, new attendance requests, auth or schema changes.

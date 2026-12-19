@@ -28,6 +28,44 @@ test('mocked student result on mobile', async ({ browser }) => {
 })
 
 
+test('room check-in opens Today only on a tap after confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.setFixedTime(new Date('2026-11-13T15:00:00.000Z'))
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  let calls = 0
+  const visits: string[] = []
+  await page.route(`**/classrooms/${classId}**`, route => {
+    visits.push(route.request().url())
+    return route.abort()
+  })
+  await page.route('**/api/student/attendance/room-check-in', async route => {
+    calls++
+    await pending
+    await route.fulfill({ json: { results: [{
+      state: 'checked_in', title: 'You are checked in', description: 'Recorded.', attendanceStatus: 'present',
+      classroomId: classId, classroomName: 'Biology 11', studentId: '30000000-0000-4000-8000-000000000004',
+      occurrenceBinding: 'a'.repeat(32), classDate: '2026-11-13', recordedAt: '2026-11-13T15:00:00.000Z',
+      serverNow: '2026-11-13T15:00:00.000Z', validUntil: '2026-11-13T16:00:00.000Z',
+    }] } })
+  })
+  await page.goto('/e2e-fixtures/attendance-room?view=student')
+  await expect(page.getByRole('heading', { name: 'Checking you in' })).toBeVisible()
+  await expect(page.locator('main .pika-logo')).toBeVisible()
+  await expect(page.locator('main a, main .lucide-circle-check')).toHaveCount(0)
+  await page.mouse.click(16, 32)
+  release()
+  const link = page.getByRole('link', { name: 'Open Biology 11 classroom' })
+  await expect(link).toHaveAttribute('href', `/classrooms/${classId}?tab=today`)
+  await expect(page.locator('main .pika-logo')).toBeHidden()
+  await expect(page.locator('main .lucide-circle-check')).toBeVisible()
+  expect(visits).toEqual([])
+  expect(calls).toBe(1)
+  // The tap lands outside the centered card.
+  await page.mouse.click(16, 32)
+  await expect.poll(() => visits.length).toBeGreaterThan(0)
+})
+
 test('mocked two-class check-in on mobile', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   const page = await context.newPage()
@@ -41,6 +79,8 @@ test('mocked two-class check-in on mobile', async ({ browser }) => {
   await expect(page.getByText('Biology 11')).toBeVisible()
   await expect(page.getByText('Health 11')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Checked in' })).toHaveCount(2)
+  await page.getByRole('link', { name: 'Open Biology 11 classroom' }).click({ trial: true })
+  await page.getByRole('link', { name: 'Open Health 11 classroom' }).click({ trial: true })
   await page.screenshot({ path: '/tmp/pika-room-fixture-student-two-classes-mobile.png', fullPage: true })
   await context.close()
 })

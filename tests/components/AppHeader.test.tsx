@@ -223,7 +223,7 @@ describe('AppHeader classroom theme', () => {
   })
 
   it('themes the brand logo through design tokens instead of component dark utilities', () => {
-    const logoSource = readFileSync(resolve(process.cwd(), 'src/components/PikaLogo.tsx'), 'utf8')
+    const logoSource = readFileSync(resolve(process.cwd(), 'src/components/PikaMark.tsx'), 'utf8')
     const tokens = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8')
 
     expect(logoSource).toContain('pika-logo')
