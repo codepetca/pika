@@ -211,7 +211,12 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
   onStateChange,
 }, ref) {
   const router = useRouter()
-  const notifications = useStudentNotifications()
+  const decrementUnviewedCount = useStudentNotifications()?.decrementUnviewedCount
+  // Badge updates must never restart document loading or cancel a pending autosave.
+  const decrementUnviewedRef = useRef(decrementUnviewedCount)
+  useLayoutEffect(() => {
+    decrementUnviewedRef.current = decrementUnviewedCount
+  }, [decrementUnviewedCount])
   const isEmbedded = variant === 'embedded'
 
   const AUTOSAVE_DEBOUNCE_MS = 5000
@@ -469,7 +474,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
 
       // Decrement notification count only if this was the first view (server confirmed)
       if (data.wasFirstView) {
-        notifications?.decrementUnviewedCount()
+        decrementUnviewedRef.current?.()
       }
     } catch (err: unknown) {
       if (!ownsRequest()) return
@@ -486,7 +491,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
         setLoading(false)
       }
     }
-  }, [assignmentId, classroomId, clearLocalDraft, notifications, readRecoveryDraft, updatePreservedRecoveryContent])
+  }, [assignmentId, classroomId, clearLocalDraft, readRecoveryDraft, updatePreservedRecoveryContent])
 
   const retryInitialRead = () => {
     if (assignment || initialReadFailure !== 'retryable' || initialReadPendingRef.current) return
