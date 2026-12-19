@@ -1,7 +1,7 @@
 'use client'
 
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
-import { studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
+import { dashboardRequest, studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
 import { useContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { addMonths, addWeeks, endOfMonth, format, startOfMonth, subMonths, subWeeks } from 'date-fns'
 import { CalendarActionBar } from '@/components/CalendarActionBar'
@@ -139,7 +139,7 @@ export function StudentLessonCalendarTab({
       const data = await fetchCachedJSON<StudentLessonPlansResponse>(
         cacheKey,
         `/api/student/classrooms/${requestedClassroomId}/lesson-plans?start=${fetchRange.start}&end=${fetchRange.end}`,
-        { ttlMs: dashboardActorId ? STUDENT_SCHEDULE_TTL_MS : 20_000, errorMessage: 'Failed to load lesson plans' },
+        { init: dashboardRequest(dashboardActorId), ttlMs: dashboardActorId ? STUDENT_SCHEDULE_TTL_MS : 20_000, errorMessage: 'Failed to load lesson plans' },
       )
       if (loadRequestIdsRef.current[source] !== requestId || currentClassroomIdRef.current !== requestedClassroomId) return
       setLessonPlans(data.lesson_plans || [])

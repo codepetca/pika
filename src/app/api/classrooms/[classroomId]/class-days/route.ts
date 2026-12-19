@@ -1,3 +1,4 @@
+import { checkDashboardActor } from '@/lib/server/dashboard-actor'
 import { NextResponse } from 'next/server'
 import { authorizeSharedClassDayMutationActor, createContextualClassDayCalendar, setContextualClassDay } from '@/lib/server/contextual-class-day-mutation'
 import { contextualClassDayMutationParamsSchema } from '@/lib/validations/contextual-class-day-mutation'
@@ -27,9 +28,10 @@ export const revalidate = 0
 // GET /api/classrooms/:classroomId/class-days (auth required; teacher or student)
 export const GET = withErrorHandler('GetClassDays', async (_request, context) => {
   const shared = await authorizeSharedClassDayReadActor()
+  const memberOnly = checkDashboardActor(_request, shared.mode === 'shared' ? shared.user.id : undefined)
   if (shared.mode === 'shared') {
     const { classroomId } = contextualClassDayReadParamsSchema.parse(await context.params)
-    return NextResponse.json(await readContextualClassDays({ supabase: getServiceRoleClient(), actorId: shared.user.id, classroomId }))
+    return NextResponse.json(await readContextualClassDays({ supabase: getServiceRoleClient(), actorId: shared.user.id, classroomId, memberOnly }))
   }
   const { classroomId } = await context.params
   const access = await authorizeClassroomCoreRequest(classroomId, { permission: 'read' })
@@ -57,7 +59,7 @@ export const GET = withErrorHandler('GetClassDays', async (_request, context) =>
   }
 
   return NextResponse.json({ class_days: classDays })
-})
+}, { cacheControl: 'private, no-store' })
 
 // Generate initial calendar: contextual owner in pilot, legacy teacher otherwise.
 export const POST = withErrorHandler('PostClassDays', async (request, context) => {

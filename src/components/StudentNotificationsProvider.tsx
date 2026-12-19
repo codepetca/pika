@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { StudentDashboardContext, type StudentNotificationsResponse } from '@/lib/student-dashboard-client'
+import { dashboardRequest, StudentDashboardContext, type StudentNotificationsResponse } from '@/lib/student-dashboard-client'
 import { fetchJSON, fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
 import {
   normalizeClassroomFeatureVisibility,
@@ -54,19 +54,24 @@ export function StudentNotificationsProvider({
   const [unreadAnnouncementsCount, setUnreadAnnouncementsCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const lastFetchRef = useRef(0)
+  const generation = useRef(0)
+  const inFlight = useRef(false)
   const FOCUS_COOLDOWN_MS = 120_000
 
   const fetchNotifications = useCallback(async () => {
+    const current = ++generation.current
+    inFlight.current = true
     try {
       const standalone = () => fetchJSON<StudentNotificationsResponse>(
         `/api/student/notifications?classroom_id=${classroomId}`,
-        { errorMessage: 'Failed to fetch notifications' },
+        { init: dashboardRequest(dashboard?.actorId), errorMessage: 'Failed to fetch notifications' },
       )
       const data = await fetchJSONWithCache(
         cacheKey,
         () => dashboard ? dashboard.read('notifications', standalone) : standalone(),
         NOTIFICATIONS_CACHE_TTL_MS,
       )
+      if (current !== generation.current) return
       setHasTodayEntry(data.hasTodayEntry)
       setUnviewedAssignmentsCount(
         normalizedFeatureVisibility.classwork ? data.unviewedAssignmentsCount : 0,
@@ -79,7 +84,10 @@ export function StudentNotificationsProvider({
     } catch (error) {
       console.error('Error fetching notifications:', error)
     } finally {
-      setLoading(false)
+      if (current === generation.current) {
+        inFlight.current = false
+        setLoading(false)
+      }
     }
   }, [cacheKey, classroomId, dashboard, normalizedFeatureVisibility])
 
@@ -99,8 +107,15 @@ export function StudentNotificationsProvider({
   }, [fetchNotifications, FOCUS_COOLDOWN_MS])
 
   const invalidateNotificationsCache = useCallback(() => {
+    generation.current += 1
     invalidateCachedJSON(cacheKey)
   }, [cacheKey])
+
+  const reconcileMutation = useCallback(() => {
+    invalidateNotificationsCache()
+    // An interrupted initial load still owes the other badges a fresh value.
+    if (inFlight.current) void fetchNotifications()
+  }, [fetchNotifications, invalidateNotificationsCache])
 
   const refresh = useCallback(async () => {
     invalidateNotificationsCache()
@@ -109,24 +124,24 @@ export function StudentNotificationsProvider({
   }, [fetchNotifications, invalidateNotificationsCache])
 
   const markTodayComplete = useCallback(() => {
-    invalidateNotificationsCache()
+    reconcileMutation()
     setHasTodayEntry(true)
-  }, [invalidateNotificationsCache])
+  }, [reconcileMutation])
 
   const decrementUnviewedCount = useCallback(() => {
-    invalidateNotificationsCache()
+    reconcileMutation()
     setUnviewedAssignmentsCount((prev) => Math.max(0, prev - 1))
-  }, [invalidateNotificationsCache])
+  }, [reconcileMutation])
 
   const decrementActiveTestsCount = useCallback(() => {
-    invalidateNotificationsCache()
+    reconcileMutation()
     setActiveTestsCount((prev) => Math.max(0, prev - 1))
-  }, [invalidateNotificationsCache])
+  }, [reconcileMutation])
 
   const markAnnouncementsRead = useCallback(() => {
-    invalidateNotificationsCache()
+    reconcileMutation()
     setUnreadAnnouncementsCount(0)
-  }, [invalidateNotificationsCache])
+  }, [reconcileMutation])
 
   const value = useMemo<NotificationState>(
     () => ({

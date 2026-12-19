@@ -1,6 +1,6 @@
 'use client'
 
-import { studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
+import { dashboardRequest, studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { CalendarSourceErrors } from '@/components/CalendarSourceErrors'
@@ -43,7 +43,7 @@ export function StudentPreviousClassCards({
     fetchCachedJSON<{ lesson_plans?: LessonPlan[]; lessonPlans?: LessonPlan[] }>(
       studentLessonKey(classroomId, start, end, dashboardActorId),
       `/api/student/classrooms/${classroomId}/lesson-plans?start=${start}&end=${end}`,
-      { ttlMs: dashboardActorId ? STUDENT_SCHEDULE_TTL_MS : 30_000 },
+      { init: dashboardRequest(dashboardActorId), ttlMs: dashboardActorId ? STUDENT_SCHEDULE_TTL_MS : 30_000 },
     ).then(data => {
       if (active) setOlderPlans(data.lesson_plans ?? data.lessonPlans ?? [])
     }).catch(() => {

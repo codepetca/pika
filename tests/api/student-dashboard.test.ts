@@ -1,3 +1,6 @@
+import { GET as getDays } from '@/app/api/classrooms/[classroomId]/class-days/route'
+import { GET as getLessons } from '@/app/api/student/classrooms/[id]/lesson-plans/route'
+import { GET as getCounts } from '@/app/api/student/notifications/route'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { GET } from '@/app/api/student/classrooms/[id]/dashboard/route'
@@ -50,7 +53,7 @@ describe('shared student dashboard', () => {
     const response = await call()
     expect(await response.json()).toEqual({ schedule: { class_days: [] }, notifications: counts })
     expect(requireAuth).toHaveBeenCalledTimes(1)
-    expect(readContextualStudentNotifications).toHaveBeenCalledWith({ actorId, classroomId, supabase: expect.anything() })
+    expect(readContextualStudentNotifications).toHaveBeenCalledWith({ actorId, classroomId, supabase: expect.anything() }, expect.any(AbortController))
   })
 
   it('rejects stale identity, invalid input and unadmitted accounts before data access', async () => {
@@ -76,5 +79,33 @@ describe('shared student dashboard', () => {
     maybeSingle.mockResolvedValueOnce({ data: member, error: null })
     vi.mocked(readContextualStudentNotifications).mockRejectedValueOnce(new ApiError(503, 'Unavailable'))
     expect(await (await call()).json()).toEqual({ schedule: { class_days: [] }, notifications: null })
+  })
+
+  it('rejects another signed-in member on each standalone read before touching data', async () => {
+    const request = new NextRequest('http://localhost/api/?classroom_id=' + classroomId, {
+      headers: { 'x-pika-expected-user': other },
+    })
+    const context = { params: Promise.resolve({ id: classroomId, classroomId }) }
+    for (const handler of [getDays, getLessons, getCounts]) {
+      const response = await handler(request, context)
+      expect(response.status).toBe(403)
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+    }
+    expect(getServiceRoleClient).not.toHaveBeenCalled()
+  })
+
+  it('releases the schedule when optional counts stall', async () => {
+    vi.useFakeTimers()
+    try {
+      maybeSingle.mockResolvedValueOnce({ data: member, error: null })
+      vi.mocked(readContextualStudentNotifications).mockImplementationOnce((_, controller) =>
+        new Promise((_, reject) => controller!.signal.addEventListener('abort', () => reject(new ApiError(503, 'Timeout')))))
+      const pending = call()
+      await vi.advanceTimersByTimeAsync(750)
+      const response = await pending
+      expect(await response.json()).toEqual({ schedule: { class_days: [] }, notifications: null })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

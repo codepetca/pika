@@ -1,3 +1,4 @@
+import { checkDashboardActor } from '@/lib/server/dashboard-actor'
 import { NextRequest, NextResponse } from 'next/server'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { assertStudentCanAccessClassroom } from '@/lib/server/classrooms'
@@ -303,6 +304,7 @@ async function loadAnnouncementReadsForAnnouncements(
  */
 export const GET = withErrorHandler('GetStudentNotifications', async (request, context) => {
   const { mode, user } = await authorizeStudentNotificationsActor()
+  checkDashboardActor(request, mode === 'shared' ? user.id : undefined)
   if (mode === 'shared') {
     const input = studentNotificationsQuerySchema.parse([...new URL(request.url).searchParams])
     return NextResponse.json(await readContextualStudentNotifications({
@@ -588,4 +590,4 @@ export const GET = withErrorHandler('GetStudentNotifications', async (request, c
     activeTestsCount: activeTestsResult.count,
     unreadAnnouncementsCount,
   })
-})
+}, { cacheControl: 'private, no-store' })

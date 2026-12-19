@@ -1,4 +1,4 @@
-import { STUDENT_SCHEDULE_TTL_MS, type StudentDashboard } from '@/lib/student-dashboard-client'
+import { dashboardRequest, STUDENT_SCHEDULE_TTL_MS, type StudentDashboard } from '@/lib/student-dashboard-client'
 import type { ClassDay } from '@/types'
 import { fetchJSON, fetchJSONWithCache, invalidateCachedJSON, invalidateCachedJSONMatching } from '@/lib/request-cache'
 
@@ -17,6 +17,7 @@ export async function fetchClassDaysForClassroom(classroomId: string, dashboard?
     getClassDaysCacheKey(classroomId) + (dashboard ? ':' + dashboard.actorId : ''),
     async () => {
       const standalone = () => fetchJSON<ClassDaysResponse>(`/api/classrooms/${classroomId}/class-days`, {
+        init: dashboardRequest(dashboard?.actorId),
         errorMessage: 'Failed to load class days',
       })
       const data = dashboard ? await dashboard.read('schedule', standalone) : await standalone()

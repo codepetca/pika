@@ -9,6 +9,10 @@ export type StudentNotificationsResponse = {
   unreadAnnouncementsCount?: number
 }
 
+export function dashboardRequest(actorId?: string): RequestInit | undefined {
+  return actorId ? { headers: { 'x-pika-expected-user': actorId }, cache: 'no-store' } : undefined
+}
+
 type Snapshot = {
   schedule: { class_days: ClassDay[] } | null
   notifications: StudentNotificationsResponse | null
@@ -27,7 +31,7 @@ export function createStudentDashboard(classroomId: string, actorId: string) {
           pending = undefined
           if (!batch.paired) return null
           return fetchJSON<Snapshot>(`/api/student/classrooms/${classroomId}/dashboard`, {
-            init: { headers: { 'x-pika-expected-user': actorId } },
+            init: dashboardRequest(actorId),
           })
         }),
       }
@@ -40,6 +44,7 @@ export function createStudentDashboard(classroomId: string, actorId: string) {
     const snapshot = await pending.result
     if (!snapshot) return standalone()
     const value = snapshot[key]
+    if (key === 'notifications' && value === null) return standalone()
     if (!value) throw new Error('Dashboard resource unavailable')
     return value
   }

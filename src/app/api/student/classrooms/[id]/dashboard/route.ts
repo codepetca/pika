@@ -24,10 +24,19 @@ export const GET = withErrorHandler('StudentDashboard', async (request, context)
   if (!identity.success || request.nextUrl.searchParams.size) throw new ApiError(400, 'Invalid dashboard request')
 
   const input = { ...identity.data, supabase: getServiceRoleClient() }
-  const [schedule, notifications] = await Promise.all([
-    readContextualClassDays({ ...input, memberOnly: true }).catch(unavailable),
-    readContextualStudentNotifications(input).catch(unavailable),
-  ])
-  if (!schedule && !notifications) throw new ApiError(503, 'Dashboard unavailable')
-  return NextResponse.json({ schedule, notifications })
+  // A slow badge RPC must not keep Daily waiting for its schedule. Abort the
+  // optional read and let the client retry just that read with its normal budget.
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 750)
+  try {
+    const [schedule, notifications] = await Promise.all([
+      readContextualClassDays({ ...input, memberOnly: true }).catch(unavailable),
+      readContextualStudentNotifications(input, controller).catch(unavailable),
+    ])
+    if (!schedule && !notifications) throw new ApiError(503, 'Dashboard unavailable')
+    return NextResponse.json({ schedule, notifications })
+  } finally {
+    clearTimeout(timer)
+    controller.abort()
+  }
 }, { cacheControl: 'private, no-store' })

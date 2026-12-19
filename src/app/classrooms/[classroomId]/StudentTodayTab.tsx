@@ -1,6 +1,6 @@
 'use client'
 
-import { studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
+import { dashboardRequest, studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
 import { useContext, useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
 import { Button, PageState, SaveStatus } from '@/ui'
@@ -232,7 +232,8 @@ export function StudentTodayTab({
           studentLessonKey(classroom.id, todayDate, todayDate, dashboardActorId),
           async () => {
             const response = await fetch(
-              `/api/student/classrooms/${classroom.id}/lesson-plans?start=${todayDate}&end=${todayDate}`
+              `/api/student/classrooms/${classroom.id}/lesson-plans?start=${todayDate}&end=${todayDate}`,
+              dashboardRequest(dashboardActorId),
             )
             const data = await response.json().catch(() => ({ lesson_plans: [] }))
             if (!response.ok) {
