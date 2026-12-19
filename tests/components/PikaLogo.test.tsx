@@ -106,6 +106,13 @@ describe('Pika seasonal artwork', () => {
     expect(logo).toHaveAttribute('data-pika-season', after)
   })
 
+  it('fits the 32px doodle into the existing Daily heading on all screens', () => {
+    const { container } = render(<PikaDailyDoodle today="2026-12-25" />)
+    const mark = container.querySelector('svg')
+    expect(mark).toHaveClass('h-8', 'w-8', '-mt-2', '-mb-1')
+    expect(mark?.getAttribute('class')).not.toMatch(/\b(?:sm|md|lg|xl|2xl):(?:h|w)-/)
+  })
+
   it('decorates only holiday Daily headings without adding a second accessible name', () => {
     const { container, rerender } = render(<PikaDailyDoodle today="2026-12-12" />)
     expect(container).toBeEmptyDOMElement()

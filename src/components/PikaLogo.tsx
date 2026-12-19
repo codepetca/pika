@@ -73,5 +73,6 @@ export function PikaLogo({ className = 'w-8 h-8' }: { className?: string }) {
 export function PikaDailyDoodle({ today }: { today: string }) {
   const season = getPikaSeason(today)
   if (season === 'everyday') return null
-  return <PikaMark decorative season={season} className="h-14 w-14 lg:h-16 lg:w-16" />
+  // Borrow 8px from the top padding and 4px from the gap below the 20px date row.
+  return <PikaMark decorative season={season} className="pointer-events-none -mt-2 -mb-1 h-8 w-8" />
 }
