@@ -7,7 +7,6 @@ import {
 import { getServiceRoleClient } from '@/lib/supabase'
 import {
   contextualClassDayReadClassroomEnvelopeSchema,
-  contextualClassDayReadEnrollmentEnvelopeSchema,
   contextualClassDayReadIdentitySchema,
   contextualClassDayReadMemberEnvelopeSchema,
   contextualClassDayReadMembershipSchema,
@@ -18,6 +17,7 @@ import type { TableRow } from '@/types/database'
 
 export type ContextualClassDayReadClient = ReturnType<typeof getServiceRoleClient>
 const PAGE_SIZE = 1000
+const preflightSelect = 'id,teacher_id,archived_at,membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey(classroom_id,student_id)'
 const ownerSelect = 'id,teacher_id,archived_at,class_days:class_days!class_days_classroom_id_fkey(id,classroom_id,date,is_class_day,prompt_text)'
 const memberSelect = `${ownerSelect},membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey!inner(classroom_id,student_id)`
 const unavailable = () => new ApiError(503, 'Unable to verify classroom class days')
@@ -39,29 +39,20 @@ export async function readContextualClassDays(input: {
   const { actorId, classroomId } = identity.data
   let preflightResult: unknown
   try {
+    // A left embed preserves the classroom for owners and distinguishes outsiders from missing classes.
     preflightResult = await input.supabase.from('classrooms')
-      .select('id,teacher_id,archived_at').eq('id', classroomId).maybeSingle()
+      .select(preflightSelect).eq('id', classroomId).eq('membership.student_id', actorId).maybeSingle()
   } catch { throw unavailable() }
   const preflight = contextualClassDayReadClassroomEnvelopeSchema.safeParse(preflightResult)
   if (!preflight.success) throw unavailable()
   const classroom = preflight.data.data
   if (classroom === null) throw new ApiError(404, 'Classroom not found')
+  const enrollment = classroom.membership[0]
   if (classroom.id !== classroomId) throw unavailable()
+  if (enrollment && (enrollment.classroom_id !== classroomId || enrollment.student_id !== actorId)) throw unavailable()
   // Ownership takes precedence even when an owner also has an enrollment.
   const owner = classroom.teacher_id === actorId
-  if (!owner) {
-    if (classroom.archived_at !== null) throw new ApiError(403, 'Forbidden')
-    let enrollmentResult: unknown
-    try {
-      enrollmentResult = await input.supabase.from('classroom_enrollments')
-        .select('classroom_id,student_id').eq('classroom_id', classroomId)
-        .eq('student_id', actorId).maybeSingle()
-    } catch { throw unavailable() }
-    const enrollment = contextualClassDayReadEnrollmentEnvelopeSchema.safeParse(enrollmentResult)
-    if (!enrollment.success) throw unavailable()
-    if (enrollment.data.data === null) throw new ApiError(403, 'Forbidden')
-    if (enrollment.data.data.classroom_id !== classroomId || enrollment.data.data.student_id !== actorId) throw unavailable()
-  }
+  if (!owner && (classroom.archived_at !== null || !enrollment)) throw new ApiError(403, 'Forbidden')
 
   const days: TableRow<'class_days'>[] = []
   const seenIds = new Set<string>()

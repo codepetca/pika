@@ -1,8 +1,6 @@
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
-import { AuthorizationError, requireAuth, requireRole } from '@/lib/auth'
 import type { getServiceRoleClient } from '@/lib/supabase'
-import { isClassroomExperienceAdmissionConfigured, resolveClassroomExperienceAdmission } from '@/lib/server/classroom-experience-admission'
 import { normalizeClassroomFeatureVisibility } from '@/lib/classroom-feature-visibility'
 import { getTodayInToronto } from '@/lib/timezone'
 import { isAssignmentVisibleToStudents } from '@/lib/assignments'
@@ -12,7 +10,7 @@ import { boundedAssignmentListJson } from '@/lib/validations/contextual-assignme
 import { courseGuideReadJsonFingerprint } from '@/lib/validations/contextual-course-guide-read'
 import { notificationUuidSchema as uuid, notificationTimestampSchema as timestamp } from '@/lib/validations/student-notifications'
 
-const PAGE = 1000, CHILD_PAGE = 100, BATCH = 50, MAX_COLLECTION = 10000, MAX_ROWS = 100000, MAX_STATEMENTS = 1024, DEADLINE_MS = 20000
+const PAGE = 1000, CHILD_PAGE = 100, BATCH = 50, MAX_COLLECTION = 10000, MAX_ROWS = 100000, MAX_STATEMENTS = 1024
 const rootFields = 'id,teacher_id,archived_at,feature_visibility,membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey!inner(id,classroom_id,student_id)'
 const classroomSchema = z.object({ id: uuid, teacher_id: uuid, archived_at: timestamp.nullable() }).strict()
 const membershipSchema = z.object({ id: uuid, classroom_id: uuid, student_id: uuid }).strict()
@@ -43,74 +41,9 @@ const fields = {
 }
 const schemas = { assignments: assignmentSchema, tests: testSchema, announcements: announcementSchema }
 
-export async function authorizeStudentNotificationsActor() {
-  if (!isClassroomExperienceAdmissionConfigured()) {
-    return { mode: 'existing' as const, user: await requireRole('student') }
-  }
-  const user = await requireAuth({ classroomAdmission: true })
-  if ((await resolveClassroomExperienceAdmission(user)).status === 'admitted') {
-    return { mode: 'shared' as const, user }
-  }
-  if (user.role !== 'student') throw new AuthorizationError('Forbidden: student role required')
-  return { mode: 'existing' as const, user }
-}
-
-const countsSchema = z.object({
-  hasTodayEntry: z.boolean(),
-  unviewedAssignmentsCount: z.number().int().nonnegative(),
-  activeTestsCount: z.number().int().nonnegative(),
-  unreadAnnouncementsCount: z.number().int().nonnegative(),
-}).strict()
-
-const countsResponseSchema = z.union([
-  countsSchema.extend({ ok: z.literal(true) }),
-  z.object({ ok: z.literal(false), status: z.union([z.literal(403), z.literal(404), z.literal(503)]) }).strict(),
-])
-
-export async function readContextualStudentNotifications(input: {
-  supabase: Client
-  actorId: string
-  classroomId: string
-}) {
-  const { supabase, actorId, classroomId } = input
-  const controller = new AbortController(), deadline = Date.now() + DEADLINE_MS
-  const timer = setTimeout(() => controller.abort(), DEADLINE_MS)
-  try {
-    const rpc = supabase.rpc('read_student_notification_counts_v1', {
-      p_actor_id: uuid.parse(actorId),
-      p_classroom_id: uuid.parse(classroomId),
-    }).abortSignal(controller.signal)
-    const { data, error } = await new Promise<Awaited<typeof rpc>>((resolve, reject) => {
-      const abort = () => reject(new ApiError(503, 'Unable to verify classroom notifications'))
-      controller.signal.addEventListener('abort', abort, { once: true })
-      Promise.resolve(rpc).then(resolve, reject).finally(() => controller.signal.removeEventListener('abort', abort))
-    })
-    if (controller.signal.aborted || Date.now() >= deadline) throw new ApiError(503, 'Unable to verify classroom notifications')
-
-    if (error?.code === 'PGRST202' && /\bpublic\.read_student_notification_counts_v1\s*\(/.test(error.message)) {
-      return await readContextualStudentNotificationsBeforeMigration(input, controller, deadline)
-    }
-    if (error) throw new ApiError(503, 'Unable to verify classroom notifications')
-
-    const parsed = countsResponseSchema.safeParse(data)
-    if (!parsed.success) throw new ApiError(503, 'Unable to verify classroom notifications')
-    if (!parsed.data.ok) {
-      const { status } = parsed.data
-      const message = {
-        403: 'Forbidden',
-        404: 'Classroom not found',
-        503: 'Unable to verify classroom notifications',
-      }[status]
-      throw new ApiError(status, message)
-    }
-    const { ok: _, ...counts } = parsed.data
-    return counts
-  } finally { clearTimeout(timer); controller.abort() }
-}
-
 /** Each page (including empty terminal pages) carries current relationship authority.
  * Revalidation catches observed drift; it does not create a transaction snapshot. */
-async function readContextualStudentNotificationsBeforeMigration(input: { supabase: Client; actorId: string; classroomId: string }, controller: AbortController, deadline: number) {
+export async function readContextualStudentNotificationsBeforeMigration(input: { supabase: Client; actorId: string; classroomId: string }, controller: AbortController, deadline: number) {
   const safeErrors = new Set<ApiError>()
   function apiError(status: number, message: string) {
     const error = new ApiError(status, message); safeErrors.add(error); return error

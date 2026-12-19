@@ -67,15 +67,22 @@ export async function loadPaperPageRanges(source: Source, ordinals: number[], op
       (await readVerifiedSource()).subarray(page.offset, page.offset + page.length)
     return { pages: selection.pages, readRange, readVerifiedSource }
   }
-  const { data, error } = await bucket.createSignedUrl(source.storagePath, 300)
-  if (error || !data?.signedUrl) throw unavailable()
-  const signedUrl = data.signedUrl
+  // A neighboring answer may already have its verified raster. Still validate
+  // the index above, but sign only if this selection actually reads bytes.
+  const path = source.storagePath
+  async function sign() {
+    const { data, error } = await bucket.createSignedUrl(path, 300)
+    if (error || !data?.signedUrl) throw unavailable()
+    return data.signedUrl
+  }
+  let pendingUrl: Promise<string> | undefined
   // This server-only URL permits ranges on the original private object. Never
   // return it to a student. The codec verifies the SHA of every selected range.
   async function readRange(page: PaperPageRange) {
     const end = page.offset + page.length - 1
     if (end >= selection.size) throw unavailable()
-    const response = await fetch(signedUrl, {
+    pendingUrl ??= sign()
+    const response = await fetch(await pendingUrl, {
       headers: { Range: `bytes=${page.offset}-${end}`, 'Accept-Encoding': 'identity' },
       cache: 'no-store', redirect: 'error',
     }).catch(() => { throw unavailable() })

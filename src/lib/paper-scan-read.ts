@@ -33,14 +33,25 @@ const PATTERNS = ('212222 222122 222221 121223 121322 131222 122213 122312 13221
 function symbolAt(runs: number[], offset: number, stop = false, start = false): number | null {
   const length = stop ? 7 : 6
   if (offset + length > runs.length) return null
-  const slice = runs.slice(offset, offset + length)
-  const unit = slice.reduce((a, b) => a + b, 0) / (stop ? 13 : 11)
+  let span = 0
+  for (let i = 0; i < length; i++) span += runs[offset + i]
+  const unit = span / (stop ? 13 : 11)
   if (unit < 0.75) return null
   let best: number | null = null, error = 0.32
   for (let value = stop ? 106 : start ? 103 : 0; value <= (stop ? 106 : 105); value++) {
-    const distances = PATTERNS[value].map((width, i) => Math.abs(slice[i] / unit - width))
-    const candidate = distances.reduce((a, b) => a + b, 0) / length
-    if (Math.max(...distances) <= 0.85 && candidate < error) { best = value; error = candidate }
+    // Reject the pattern on its first out-of-tolerance run. Keep the
+    // same summation order and strict tie break for possible matches.
+    let total = 0
+    for (let i = 0; i < length; i++) {
+      const distance = Math.abs(runs[offset + i] / unit - PATTERNS[value][i])
+      if (distance > 0.85) {
+        total = Infinity
+        break
+      }
+      total += distance
+    }
+    const candidate = total / length
+    if (candidate < error) { best = value; error = candidate }
   }
   return best
 }

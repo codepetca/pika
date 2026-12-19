@@ -13,10 +13,12 @@ const envelope = (data: unknown) => ({ data, error: null, count: null, status: 2
 type Permission = 'owner' | 'member'
 const classroom = (permission: Permission) => ({ id: classroomId, teacher_id: permission === 'owner' ? actorId : otherId, archived_at: null as string | null })
 const root = (days: unknown, permission: Permission = 'owner') => ({ ...classroom(permission), class_days: days, ...(permission === 'member' ? { membership: [{ classroom_id: classroomId, student_id: actorId }] } : {}) })
-function fixture(pages: unknown[], permission: Permission = 'owner', preflight: { classroom?: unknown; enrollment?: unknown } = {}) {
+const enrollment = { classroom_id: classroomId, student_id: actorId }
+const preflightRow = (permission: Permission) => ({ ...classroom(permission), membership: permission === 'owner' ? [] : [enrollment] })
+function fixture(pages: unknown[], permission: Permission = 'owner', preflight: unknown = envelope(preflightRow(permission))) {
   const queries: Array<Array<[string, unknown[]]>> = []
   let page = 0
-  const from = vi.fn((table: string) => {
+  const from = vi.fn((_table: string) => {
     const methods: Array<[string, unknown[]]> = []
     const builder: Record<string, (...args: unknown[]) => unknown> = {}
     for (const name of ['select', 'eq', 'neq', 'is', 'or', 'order', 'limit', 'maybeSingle']) {
@@ -26,16 +28,14 @@ function fixture(pages: unknown[], permission: Permission = 'owner', preflight: 
       const select = String(methods.find(([name]) => name === 'select')?.[1][0])
       const payload = select.includes('class_days:')
       if (payload) queries.push(methods)
-      const result = payload ? pages[page++] : table === 'classroom_enrollments'
-        ? 'enrollment' in preflight ? preflight.enrollment : envelope({ classroom_id: classroomId, student_id: actorId })
-        : 'classroom' in preflight ? preflight.classroom : envelope(classroom(permission))
+      const result = payload ? pages[page++] : preflight
       return Promise.resolve(result).then(args[0] as (value: unknown) => unknown, args[1] as (reason: unknown) => unknown)
     }
     return builder
   })
   return { from, queries, supabase: { from } as unknown as ReturnType<typeof getServiceRoleClient> }
 }
-function read(pages: unknown[], permission: Permission = 'owner', preflight?: { classroom?: unknown; enrollment?: unknown }) {
+function read(pages: unknown[], permission: Permission = 'owner', preflight?: unknown) {
   const client = fixture(pages, permission, preflight)
   return { ...client, result: readContextualClassDays({ supabase: client.supabase, actorId, classroomId }) }
 }
@@ -74,11 +74,11 @@ describe('shared class-day reads with current statement relationships', () => {
 
   it('allows archived owners with owner precedence and denies archived or removed members', async () => {
     const archived_at = '2026-10-03T12:00:00Z'
-    const owner = read([envelope({ ...root([]), archived_at })], 'owner', { classroom: envelope({ ...classroom('owner'), archived_at }) })
+    const owner = read([envelope({ ...root([]), archived_at })], 'owner', envelope({ ...preflightRow('owner'), membership: [enrollment], archived_at }))
     await expect(owner.result).resolves.toEqual({ class_days: [] })
     expect(owner.from).not.toHaveBeenCalledWith('classroom_enrollments')
-    await expect(read([], 'member', { classroom: envelope({ ...classroom('member'), archived_at }) }).result).rejects.toMatchObject({ statusCode: 403 })
-    await expect(read([], 'member', { enrollment: envelope(null) }).result).rejects.toMatchObject({ statusCode: 403 })
+    await expect(read([], 'member', envelope({ ...preflightRow('member'), archived_at })).result).rejects.toMatchObject({ statusCode: 403 })
+    await expect(read([], 'member', envelope({ ...preflightRow('member'), membership: [] })).result).rejects.toMatchObject({ statusCode: 403 })
   })
 
   it.each(['owner', 'member'] as const)('discards %s data when current relationship disappears first/later/terminal', async permission => {
@@ -129,12 +129,15 @@ describe('shared class-day reads with current statement relationships', () => {
   })
 
   it.each([
-    { classroom: envelope(null), status: 404 }, { classroom: { data: null }, status: 503 },
-    { classroom: envelope({ ...classroom('owner'), id: otherId }), status: 503 },
-    { enrollment: envelope(null), status: 403 }, { enrollment: { data: null }, status: 503 },
-    { enrollment: envelope({ classroom_id: otherId, student_id: actorId }), status: 503 },
-    { enrollment: envelope({ classroom_id: classroomId, student_id: otherId }), status: 503 },
-  ])('distinguishes preflight missing/denied/malformed %#', async ({ status, ...preflight }) => {
+    { preflight: envelope(null), status: 404 }, { preflight: { data: null }, status: 503 },
+    { preflight: envelope({ ...preflightRow('owner'), id: otherId }), status: 503 },
+    { preflight: envelope(classroom('member')), status: 503 },
+    { preflight: envelope({ ...classroom('member'), membership: [] }), status: 403 },
+    ...[null, {}, [enrollment, enrollment], [{ ...enrollment, classroom_id: otherId }],
+      [{ ...enrollment, student_id: otherId }], [{ ...enrollment, extra: true }]].map(membership => ({
+      preflight: envelope({ ...classroom('member'), membership }), status: 503,
+    })),
+  ])('distinguishes preflight missing/denied/malformed %#', async ({ status, preflight }) => {
     const { result, queries } = read([], 'member', preflight)
     await expect(result).rejects.toMatchObject({ statusCode: status })
     expect(queries).toHaveLength(0)
@@ -148,7 +151,7 @@ describe('shared class-day reads with current statement relationships', () => {
     await expect(readContextualClassDays({ supabase: client.supabase, actorId, classroomId })).rejects.toMatchObject({ statusCode: 503 })
   })
 
-  it('fails closed when enrollment or payload transport throws after preflight', async () => {
+  it('fails closed when payload transport throws after preflight', async () => {
     for (const permission of ['owner', 'member'] as const) {
       const client = fixture([], permission)
       const initial = client.from.getMockImplementation()!
@@ -163,13 +166,18 @@ describe('shared class-day reads with current statement relationships', () => {
 
   it.each(['owner', 'member'] as const)('uses the installed SDK to serialize the %s FK, authority, order, limit and cursor', async permission => {
     const urls: URL[] = []
-    const responses = [classroom(permission), ...(permission === 'member' ? [{ classroom_id: classroomId, student_id: actorId }] : []), root([day()], permission), root([], permission)]
+    const responses = [preflightRow(permission), root([day()], permission), root([], permission)]
     const fetcher = vi.fn(async (request: RequestInfo | URL) => {
       urls.push(new URL(String(request)))
       return new Response(JSON.stringify(responses.shift()), { status: 200, headers: { 'content-type': 'application/json' } })
     })
     const supabase = createClient<Database>('http://127.0.0.1:54321', 'fake-service-key', { global: { fetch: fetcher }, auth: { persistSession: false, autoRefreshToken: false } })
     await expect(readContextualClassDays({ supabase, actorId, classroomId })).resolves.toEqual({ class_days: [day()] })
+    expect(urls).toHaveLength(3)
+    expect(urls[0].pathname).toBe('/rest/v1/classrooms')
+    expect(urls[0].searchParams.get('id')).toBe(`eq.${classroomId}`)
+    expect(urls[0].searchParams.get('select')).toBe('id,teacher_id,archived_at,membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey(classroom_id,student_id)')
+    expect(urls[0].searchParams.get('membership.student_id')).toBe(`eq.${actorId}`)
     const payloads = urls.filter(url => url.searchParams.get('select')?.includes('class_days:'))
     expect(payloads).toHaveLength(2)
     for (const url of payloads) {

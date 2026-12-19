@@ -107,22 +107,14 @@ async function main() {
       global: { fetch: async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : String(input))
         assert.equal(url.origin, 'http://127.0.0.1:54321')
-        if (url.pathname === '/rest/v1/classroom_enrollments') {
-          assert.equal(mode, 'member', 'Only member preflight may query enrollments directly')
-          preflights++
-          assert.equal(preflights, 2, 'Classroom preflight precedes membership preflight')
-          assert.equal(url.searchParams.get('select'), 'classroom_id,student_id')
-          assert.equal(url.searchParams.get('classroom_id'), `eq.${classroomId}`)
-          assert.equal(url.searchParams.get('student_id'), `eq.${actorId}`)
-          return fetch(url, init)
-        }
         assert.equal(url.pathname, '/rest/v1/classrooms', 'No unbound class-day payload or RPC/fallback')
         assert.equal(url.searchParams.get('id'), `eq.${classroomId}`)
         const select = url.searchParams.get('select') ?? ''
         if (!select.includes('class_days:')) {
           preflights++
           assert.equal(preflights, 1, 'Exactly one classroom preflight')
-          assert.equal(select, 'id,teacher_id,archived_at')
+          assert.equal(select, 'id,teacher_id,archived_at,membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey(classroom_id,student_id)')
+          assert.equal(url.searchParams.get('membership.student_id'), `eq.${actorId}`)
           return fetch(url, init)
         }
         pages++
@@ -260,8 +252,8 @@ async function main() {
     assert(shortOwner.cursors.slice(1).every(cursor => cursor?.includes('date.gt.')))
     const shortMember = trace(memberStudent, classB, 'member', { pageSize: 1 })
     assert.deepEqual((await read(memberStudent, classB, shortMember.client)).class_days.map(row => row.id), dayB)
+    assert.equal(shortMember.preflights(), 1)
     assert.equal(shortMember.pages(), 4)
-    assert.equal(shortMember.preflights(), 2)
 
     for (const page of [1, 2, 4]) {
       const transferred = trace(ownerTeacher, classB, 'owner', { pageSize: 1, beforePage: page,

@@ -3,6 +3,16 @@ import { NextRequest } from 'next/server'
 import { GET } from '@/app/api/student/notifications/route'
 import { AUTH_SESSION_VERSION } from '@/lib/auth-session-policy'
 
+const fallbackImports = vi.hoisted(() => new Set<string>())
+vi.mock('@/lib/server/assignments', async original => {
+  fallbackImports.add('legacy assignments')
+  return original()
+})
+vi.mock('@/lib/validations/contextual-assignment-list-read', async original => {
+  fallbackImports.add('assignment list validation')
+  return original()
+})
+
 const database = vi.hoisted(() => ({
   readSession: vi.fn(),
   readClassroom: vi.fn(),
@@ -160,6 +170,7 @@ describe('student notifications session and access checks', () => {
       p_classroom_id: classroomId,
     })
     expect(database.readClassroom).not.toHaveBeenCalled()
+    expect([...fallbackImports]).toEqual([])
   })
 
   it('denies a fallback teacher before query validation or classroom access', async () => {

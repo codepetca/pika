@@ -60,9 +60,23 @@ describe('private scan range delivery', () => {
     expect(await first.readRange(page)).toEqual(data.slice(9,11))
     expect(sign).not.toHaveBeenCalled()
     expect(rpc.mock.calls[1][1].p_new_index).toEqual([page])
-    await loadPaperPageRanges(source,[1])
+    const second = await loadPaperPageRanges(source,[1])
+    expect(sign).not.toHaveBeenCalled()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(data.slice(9,11), {
+      status: 206, headers: { 'content-range': 'bytes 9-10/64' },
+    })))
+    const reads = await Promise.all([second.readRange(page), second.readRange(page)])
+    expect(reads).toEqual([data.slice(9,11), data.slice(9,11)])
     expect(download).toHaveBeenCalledTimes(1)
     expect(sign).toHaveBeenCalledTimes(1)
+  })
+  it('fails closed before fetching when the private URL is unavailable', async () => {
+    const { source, sign } = fixture()
+    sign.mockResolvedValueOnce({ data: null, error: new Error('unavailable') })
+    vi.stubGlobal('fetch', vi.fn())
+    const { readRange } = await loadPaperPageRanges(source, [1])
+    await expect(readRange(page)).rejects.toMatchObject({ statusCode: 503 })
+    expect(fetch).not.toHaveBeenCalled()
   })
   it('rejects a changed legacy source before indexing or reading pages',async () => {
     const { source, data, rpc } = fixture()
