@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadContextualStudentAttendanceStatus } from '@/lib/server/contextual-student-attendance'
+import * as timezone from '@/lib/timezone'
 import { deriveStudentAttendanceMembershipOccurrenceBinding } from '@/lib/server/bara-attendance-entry-token'
 
 const student = '30000000-0000-4000-8000-000000000001'
@@ -52,6 +53,26 @@ describe('current-membership learner attendance status', () => {
         classroomId: classroom, generationId: generation, participantRef: participant, occurrenceRef: 'occurrence_one' }) })
     expect(JSON.stringify(result)).not.toContain(generation)
     expect(JSON.stringify(result)).not.toContain(participant)
+  })
+
+  it.each([
+    ['2026-03-08', '2026-03-08T07:30:00.000Z', '2026-03-09T04:00:00.000Z'],
+    ['2026-11-01', '2026-11-01T07:30:00.000Z', '2026-11-02T05:00:00.000Z'],
+  ])('calculates a single Toronto midnight for multiple classrooms on %s', async (day, observedAt, nextMidnight) => {
+    const sample = snapshot()
+    const classrooms = [classroom, '20000000-0000-4000-8000-000000000002'].map(classroom_id => ({
+      ...sample.classrooms[0], classroom_id, occurrence: null, session: null, check_in: null,
+    }))
+    const db = client({ ...sample, class_date: day, observed_at: observedAt, classrooms })
+    const boundary = vi.spyOn(timezone, 'toTorontoStartOfDayIso')
+    try {
+      const result = await loadContextualStudentAttendanceStatus({
+        supabase: db as never, studentId: student, now: new Date(observedAt),
+      })
+      expect(result.classrooms.map(row => row.state)).toEqual(['no_session', 'no_session'])
+      expect(result.nextRefreshAt).toBe(nextMidnight)
+      expect(boundary).toHaveBeenCalledOnce()
+    } finally { boundary.mockRestore() }
   })
 
   it('does not manufacture a confirmation when no attributed current evidence exists', async () => {

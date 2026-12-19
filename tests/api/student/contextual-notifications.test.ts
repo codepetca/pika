@@ -108,6 +108,31 @@ describe('contextual student notifications', () => {
     expect(f.from).not.toHaveBeenCalled()
   })
 
+  it('includes loading the pre-migration reader in the request deadline', async () => {
+    vi.useFakeTimers()
+    const fallback = vi.fn()
+    let release!: () => void
+    const blocked = new Promise<void>(resolve => { release = resolve })
+    vi.doMock('@/lib/server/contextual-student-notifications', async () => {
+      await blocked
+      return { readContextualStudentNotificationsBeforeMigration: fallback }
+    })
+    try {
+      let status: number | undefined
+      const response = GET(request()).then(result => { status = result.status })
+      await vi.advanceTimersByTimeAsync(20000)
+      expect(status).toBe(503)
+      release()
+      await response
+      expect(fallback).not.toHaveBeenCalled()
+    } finally {
+      release()
+      await vi.dynamicImportSettled()
+      vi.doUnmock('@/lib/server/contextual-student-notifications')
+      vi.useRealTimers()
+    }
+  })
+
   it('shares the deadline with a fallback after a late missing RPC', async () => {
     vi.useFakeTimers()
     try {
@@ -121,6 +146,7 @@ describe('contextual student notifications', () => {
       f.from.mockReturnValue(query)
       const response = GET(request())
       await vi.advanceTimersByTimeAsync(19000)
+      await vi.dynamicImportSettled()
       expect(f.from).toHaveBeenCalledOnce()
       await vi.advanceTimersByTimeAsync(999)
       let settled = false

@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-16 Keep matched handwriting drafts visible after roster changes
-
-New private drafts use the matched student in place of unrelated classmates in the fingerprint. Legacy lookup checks exact current and bounded earlier classroom rosters after a removal. Live matching, reauthorization, review holds, provider privacy checks, import and Return stay in place. Regression coverage includes changed crops, lease cleanup and read-only recovery. Risk profile async-grading.
-
 ## 2026-12-16 — Integrate Classwork autosave with roster recovery
 
 Rebased #1782 onto 0d9045537 after the student recovery and paper review updates. Kept 355 for student recovery and moved Classwork to 356 with unchanged SQL. Preserved both catalog entries, generated RPC types and historical migration checks. Classwork creates drafts on first edit, saves privately until explicit publication or Apply changes and protects against conflicting saves. Keep the migration ahead of application promotion.
@@ -173,3 +169,7 @@ Keep the decorative student Daily mouse at 32 px in both layouts. Browser measur
 ## 2026-12-18 — Classroom reads and authentication startup
 
 Joined student enrollments to active classrooms on home and detail. Deferred AuthKit in middleware and Pal event delivery modules until enabled. No session caching, policy or schema changes. Passed 95 targeted tests. Isolated Playwright/PostgREST reads fell from four to three on each enrolled student page, teacher counts unchanged. Checked archived and removed enrollment cases. Monthly CPU impact requires representative production traffic.
+
+## 2026-12-19 — Paper, session and dashboard CPU
+
+Separated verified faint QR recovery from direct geometry, deferred private range signing and removed per-pattern barcode allocations. Shared fresh watcher reads only with later synchronous list callers. Joined member calendar preflight, reused per-snapshot Toronto boundaries and deferred notification fallback modules. No schema, grading, polling or rollout changes. Isolated paper mark/return, notification SQL, class-day SDK and forced cleanup passed. Synthetic repeat faint-code CPU fell from 203 to 21 ms locally. Monthly impact needs production traffic.

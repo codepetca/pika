@@ -30,8 +30,9 @@ function sdkEnvelope<T extends z.ZodType>(data: T) {
   }).strict())
 }
 
-export const contextualClassDayReadClassroomEnvelopeSchema = sdkEnvelope(classroomSchema)
-export const contextualClassDayReadEnrollmentEnvelopeSchema = sdkEnvelope(enrollmentSchema)
+export const contextualClassDayReadClassroomEnvelopeSchema = sdkEnvelope(
+  classroomSchema.extend({ membership: z.array(enrollmentSchema).max(1) }),
+)
 const rootSchema = classroomSchema.extend({ class_days: z.array(contextualClassDayReadRowSchema).max(1000) })
 export const contextualClassDayReadOwnerEnvelopeSchema = sdkEnvelope(rootSchema)
 export const contextualClassDayReadMemberEnvelopeSchema = sdkEnvelope(rootSchema.extend({ membership: contextualClassDayReadMembershipSchema }))

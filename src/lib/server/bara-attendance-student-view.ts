@@ -111,10 +111,15 @@ function minInstant(current: string | null, candidate: string | null): string | 
   return Date.parse(candidate) < Date.parse(current) ? candidate : current
 }
 
-function nextTorontoDayBoundary(now: Date): string {
-  return toTorontoStartOfDayIso(
-    addDaysToDateString(formatDateInToronto(now), 1),
-  )
+/** All classrooms in one snapshot share a Toronto day. Open sessions need no midnight calculation. */
+export function studentAttendanceDay(today: string) {
+  let midnight: string | undefined
+  return {
+    today,
+    get nextMidnight() {
+      return midnight ??= toTorontoStartOfDayIso(addDaysToDateString(today, 1))
+    },
+  }
 }
 
 export function buildStudentAttendanceClassroomState(input: {
@@ -124,9 +129,11 @@ export function buildStudentAttendanceClassroomState(input: {
   checkIn: CheckInRow | null
   statusOverride: OverrideRow | null
   now: Date
+  day?: ReturnType<typeof studentAttendanceDay>
 }): { state: StudentAttendanceClassroomState; nextRefreshAt: string | null } {
   const { classroomId, occurrence, session, checkIn, statusOverride, now } = input
-  const automaticStatus = checkIn && !checkIn.invalidated_at
+  const day = input.day ?? studentAttendanceDay(formatDateInToronto(now))
+  const automaticStatus = !statusOverride?.active && checkIn && !checkIn.invalidated_at
     && checkIn.classroom_id === classroomId
     && checkIn.occurrence_ref === occurrence?.occurrence_ref
     && formatDateInToronto(new Date(checkIn.accepted_at)) === occurrence.class_date
@@ -147,12 +154,13 @@ export function buildStudentAttendanceClassroomState(input: {
   const opensAt = session?.opens_at ?? occurrence?.opens_at ?? null
   const closesAt = session?.closes_at ?? occurrence?.closes_at ?? null
 
-  if (occurrence?.class_date === formatDateInToronto(now) && ownConfirmedStatus && confirmedAt
-    && formatDateInToronto(new Date(confirmedAt)) === occurrence.class_date
+  // Automatic check-ins have already been matched to the occurrence date above.
+  if (occurrence?.class_date === day.today && ownConfirmedStatus && confirmedAt
+    && (!statusOverride?.active || formatDateInToronto(new Date(confirmedAt)) === day.today)
     && Date.parse(confirmedAt) <= now.getTime()) {
     const closesTime = closesAt ? Date.parse(closesAt) : Number.NaN
     const shouldRefreshBeforeClose = Number.isFinite(closesTime) && now.getTime() < closesTime
-    const validUntil = toTorontoStartOfDayIso(addDaysToDateString(occurrence.class_date, 1))
+    const validUntil = day.nextMidnight
     return {
       state: {
         classroomId,
@@ -173,7 +181,7 @@ export function buildStudentAttendanceClassroomState(input: {
   if (!occurrence) {
     return {
       state: { classroomId, state: 'no_session', opensAt: null, closesAt: null },
-      nextRefreshAt: nextTorontoDayBoundary(now),
+      nextRefreshAt: day.nextMidnight,
     }
   }
 
@@ -186,7 +194,7 @@ export function buildStudentAttendanceClassroomState(input: {
   if (isClosed) {
     return {
       state: { classroomId, state: 'closed', opensAt, closesAt },
-      nextRefreshAt: nextTorontoDayBoundary(now),
+      nextRefreshAt: day.nextMidnight,
     }
   }
 
@@ -371,6 +379,7 @@ export async function loadStudentAttendanceStatusView(input: {
     occurrencesByClassroom.set(occurrence.classroom_id, rows)
   }
   let nextRefreshAt: string | null = null
+  const day = studentAttendanceDay(today)
   const states = classrooms.map((classroom) => {
     if (!readySet.has(classroom.id)) return unavailableState(classroom.id)
     const classroomOccurrences = occurrencesByClassroom.get(classroom.id) ?? []
@@ -382,6 +391,7 @@ export async function loadStudentAttendanceStatusView(input: {
       checkIn: occurrence ? checkInByOccurrence.get(occurrence.occurrence_ref) ?? null : null,
       statusOverride: occurrence ? overrideByOccurrence.get(occurrence.occurrence_ref) ?? null : null,
       now,
+      day,
     })
     nextRefreshAt = minInstant(nextRefreshAt, built.nextRefreshAt)
     if (!occurrence) return built.state

@@ -4,8 +4,8 @@ import { useEffect } from 'react'
 import {
   redirectToLoginForReauth,
   SESSION_CHANGED_REASON,
-  sessionMatchesExpectedUser,
 } from '@/lib/client-auth'
+import { startFreshSessionCheck } from '@/lib/client-identity'
 import type { UserRole } from '@/types'
 
 type AuthSessionWatcherProps = {
@@ -43,18 +43,14 @@ export function AuthSessionWatcher({
       lastStartedAt = now
       const requestGeneration = activityGeneration
 
+      const isCurrent = () => !cancelled && requestGeneration === activityGeneration
+
       try {
-        // Keep watcher checks independent of list identity batches so focus and
-        // account changes never join an older request.
-        const response = await fetch('/api/auth/me', { cache: 'no-store' })
-        const data = await response.json().catch(() => ({}))
-
-        if (!cancelled && requestGeneration === activityGeneration && response.status === 401) {
+        const { status, ok, matches } = await startFreshSessionCheck({ expectedUserId, expectedRole, isCurrent })
+        if (!isCurrent()) return
+        if (status === 401) {
           redirectToLoginForReauth()
-          return
-        }
-
-        if (!cancelled && requestGeneration === activityGeneration && response.ok && !sessionMatchesExpectedUser(data.user, expectedUserId, expectedRole)) {
+        } else if (ok && !matches) {
           redirectToLoginForReauth(undefined, SESSION_CHANGED_REASON)
         }
       } catch {

@@ -29,7 +29,7 @@ function sdk(owner: boolean, archived_at: string | null = null, overrides?: unkn
   const classroom = { id: classroomId, teacher_id: owner ? actorId : otherId, archived_at }
   const membership = { classroom_id: classroomId, student_id: actorId }
   const root = { ...classroom, ...(owner ? {} : { membership: [membership] }) }
-  const responses = overrides ?? [classroom, ...(owner ? [] : [membership]), { ...root, class_days: [row] }, { ...root, class_days: [] }]
+  const responses = overrides ?? [{ ...classroom, membership: owner ? [] : [membership] }, { ...root, class_days: [row] }, { ...root, class_days: [] }]
   const fetcher = vi.fn(async () => new Response(JSON.stringify(responses.shift()), { status: 200, headers: { 'content-type': 'application/json' } }))
   vi.mocked(getServiceRoleClient).mockReturnValue(createClient<Database>('http://127.0.0.1:54321', 'fake-key', { global: { fetch: fetcher }, auth: { persistSession: false, autoRefreshToken: false } }))
   return fetcher
@@ -120,9 +120,9 @@ describe.each(['classroom', 'teacher'] as const)('shared %s class-day GET', fami
   it('denies archive, outsider, removed member and payload relationship loss', async () => {
     sdk(false, '2026-10-03T12:00:00Z')
     expect((await call(family)).status).toBe(403)
-    sdk(false, null, [{ id: classroomId, teacher_id: otherId, archived_at: null }, null])
+    sdk(false, null, [{ id: classroomId, teacher_id: otherId, archived_at: null, membership: [] }])
     expect((await call(family)).status).toBe(403)
-    sdk(true, null, [{ id: classroomId, teacher_id: actorId, archived_at: null }, null])
+    sdk(true, null, [{ id: classroomId, teacher_id: actorId, archived_at: null, membership: [] }, null])
     expect((await call(family)).status).toBe(403)
     expect(fetchClassDaysForClassroom).not.toHaveBeenCalled()
     expect(authorizeClassroomCoreRequest).not.toHaveBeenCalled()
@@ -131,7 +131,7 @@ describe.each(['classroom', 'teacher'] as const)('shared %s class-day GET', fami
   it('maps missing classes to 404 and malformed evidence to 503', async () => {
     sdk(true, null, [null])
     expect((await call(family)).status).toBe(404)
-    sdk(true, null, [{ id: classroomId, teacher_id: actorId, archived_at: null }, { id: classroomId, teacher_id: actorId, archived_at: null, class_days: null }])
+    sdk(true, null, [{ id: classroomId, teacher_id: actorId, archived_at: null, membership: [] }, { id: classroomId, teacher_id: actorId, archived_at: null, class_days: null }])
     expect((await call(family)).status).toBe(503)
     expect(fetchClassDaysForClassroom).not.toHaveBeenCalled()
   })

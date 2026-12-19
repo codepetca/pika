@@ -8,10 +8,11 @@ import { getBaraAttendanceCanaryScope } from '@/lib/server/bara-attendance-canar
 import { getBaraAttendanceScopeMode } from '@/lib/server/bara-attendance-scope'
 import { deriveStudentAttendanceMembershipOccurrenceBinding } from '@/lib/server/bara-attendance-entry-token'
 import {
-  buildStudentAttendanceClassroomState, occurrenceRowsSchema, sessionRowsSchema,
+  buildStudentAttendanceClassroomState, studentAttendanceDay, occurrenceRowsSchema, sessionRowsSchema,
   checkInRowsSchema, overrideRowsSchema,
 } from '@/lib/server/bara-attendance-student-view'
 
+const studentIdSchema = z.string().uuid()
 const integrationSchema = z.enum(['disabled', 'not_configured', 'ready'])
 const installationSchema = z.string().regex(/^[A-Za-z0-9._~-]{1,128}$/)
 const classroomSchema = z.object({
@@ -31,7 +32,7 @@ const classroomSchema = z.object({
   }
 })
 const snapshotSchema = z.object({
-  student_id: z.string().uuid(), class_date: z.string().date(), runtime_integration: integrationSchema,
+  student_id: studentIdSchema, class_date: z.string().date(), runtime_integration: integrationSchema,
   scope_mode: z.enum(['exact_canary', 'teacher_entitlements']), installation_ref: installationSchema.nullable(),
   observed_at: z.string().datetime({ offset: true }), classrooms: z.array(classroomSchema).max(50),
 }).strict().refine(value => new Set(value.classrooms.map(row => row.classroom_id)).size === value.classrooms.length)
@@ -46,7 +47,7 @@ const unavailable = () => new ApiError(503, 'Attendance status is temporarily un
 export async function loadContextualStudentAttendanceStatus(input: {
   supabase: ReturnType<typeof getServiceRoleClient>; studentId: string; now?: Date
 }): Promise<StudentAttendanceStatusView> {
-  const studentId = z.string().uuid().parse(input.studentId)
+  const studentId = studentIdSchema.parse(input.studentId)
   const requestedAt = input.now ?? new Date()
   const classDate = formatDateInToronto(requestedAt)
   const mode = getBaraAttendanceScopeMode()
@@ -75,10 +76,11 @@ export async function loadContextualStudentAttendanceStatus(input: {
       || (row.integration === 'ready' && (runtime !== 'ready' || !installation
         || (canary && row.classroom_id !== canary.classroomId))))) throw unavailable()
   let nextRefreshAt: string | null = null
+  const day = studentAttendanceDay(classDate)
   const classrooms = value.classrooms.map(row => {
     if (row.integration !== 'ready') return { classroomId: row.classroom_id, state: 'unavailable' as const, opensAt: null, closesAt: null }
     const built = buildStudentAttendanceClassroomState({ classroomId: row.classroom_id,
-      occurrence: row.occurrence, session: row.session, checkIn: row.check_in, statusOverride: row.override, now: observedAt })
+      occurrence: row.occurrence, session: row.session, checkIn: row.check_in, statusOverride: row.override, now: observedAt, day })
     if (built.nextRefreshAt && (!nextRefreshAt || built.nextRefreshAt < nextRefreshAt)) nextRefreshAt = built.nextRefreshAt
     if (!row.occurrence || !row.generation_id || !row.participant_ref) return built.state
     try {
