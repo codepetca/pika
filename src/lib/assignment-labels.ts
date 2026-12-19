@@ -4,7 +4,7 @@ export function comparePositionThenTitle(a: OrderedAssessment, b: OrderedAssessm
   return a.position - b.position || a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
 }
 
-export function assessmentCode(prefix: 'A' | 'T' | 'G', index: number): string {
+export function assessmentCode(prefix: 'A' | 'T' | 'X', index: number): string {
   return `${prefix}${index + 1}`
 }
 
