@@ -223,17 +223,48 @@ describe('AuthSessionWatcher', () => {
     expect(redirectToLoginForReauthMock).not.toHaveBeenCalled()
   })
 
-  it('keeps the default 60-second cadence while visible and focused', async () => {
+  it.each([
+    { name: 'ordinary pages', props: {}, interval: 180_000 },
+    { name: 'ordinary classroom tabs', props: { currentClassroomId: 'c1', isTestWorkspace: false }, interval: 180_000 },
+    { name: 'a classroom with unknown test state', props: { currentClassroomId: 'c1' }, interval: 60_000 },
+    { name: 'Tests before the exam header loads', props: { currentClassroomId: 'c1', isTestWorkspace: true }, interval: 60_000 },
+    {
+      name: 'an active exam header',
+      props: { isTestWorkspace: false, examModeHeader: { testTitle: 'Test', exitsCount: 0, awayTotalSeconds: 0 } },
+      interval: 60_000,
+    },
+  ])('checks every $interval ms on $name while visible and focused', async ({ props, interval }) => {
     vi.useFakeTimers()
-    const fetchMock = vi.fn(() => mockResponse(200, { user: { id: 'teacher-1', role: 'teacher' } }))
+    const user = { id: 'student-1', role: 'student' as const, email: 'student@example.com' }
+    const fetchMock = vi.fn(() => mockResponse(200, { user }))
     vi.stubGlobal('fetch', fetchMock)
-    render(<AuthSessionWatcher expectedUserId="teacher-1" expectedRole="teacher" />)
-    await act(async () => { await Promise.resolve() })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    await act(async () => { await vi.advanceTimersByTimeAsync(59_999) })
+    render(<AppShell initialNow={0} user={user} {...props}>Content</AppShell>)
+    await act(async () => { await vi.advanceTimersByTimeAsync(interval - 1) })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     await act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('rechecks immediately when entering Tests and detects revocation one minute later', async () => {
+    vi.useFakeTimers()
+    const user = { id: 'student-1', role: 'student' as const, email: 'student@example.com' }
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => mockResponse(200, { user }))
+      .mockImplementationOnce(() => mockResponse(200, { user }))
+      .mockImplementationOnce(() => mockResponse(401, {}))
+    vi.stubGlobal('fetch', fetchMock)
+    const shell = (isTestWorkspace: boolean) => (
+      <AppShell initialNow={0} user={user} currentClassroomId="c1" isTestWorkspace={isTestWorkspace}>
+        Content
+      </AppShell>
+    )
+    const view = render(shell(false))
+    await act(async () => { await vi.advanceTimersByTimeAsync(80_000) })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    view.rerender(shell(true))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(redirectToLoginForReauthMock).toHaveBeenCalledOnce()
   })
 
   it('pauses checks in a visible unfocused window and validates immediately on focus', async () => {
@@ -247,7 +278,7 @@ describe('AuthSessionWatcher', () => {
 
     focused = false
     act(() => { window.dispatchEvent(new Event('blur')) })
-    await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(180_000) })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     // The focus event itself authorizes the immediate check even if hasFocus
     // has not caught up yet in the browser.

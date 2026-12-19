@@ -1,3 +1,6 @@
+import { ClassDaysProvider } from '@/contexts/ClassDaysContext'
+import { StudentNotificationsProvider } from '@/components/StudentNotificationsProvider'
+import { invalidateCachedJSONMatching } from '@/lib/request-cache'
 import { act, createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -11,10 +14,6 @@ const notifyImmediatePalDeliveryMock = vi.hoisted(() => vi.fn())
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
-}))
-
-vi.mock('@/components/StudentNotificationsProvider', () => ({
-  useStudentNotifications: () => null,
 }))
 
 vi.mock('@/lib/pal-browser-events', () => ({
@@ -148,6 +147,57 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it.each([false, true])('keeps autosave scheduled when badges arrive after typing (storage blocked=%s)', async blocked => {
+    if (blocked) vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+    let deliver!: () => void
+    let reads = 0
+    const writes: unknown[] = []
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/dashboard')) {
+        return new Promise(resolve => {
+          deliver = () => resolve(Response.json({
+            schedule: { class_days: [] },
+            notifications: { activeTestsCount: 2, unviewedAssignmentsCount: 1, hasTodayEntry: true },
+          }))
+        })
+      }
+      if (url.endsWith('/history')) return Response.json({ history: [] })
+      if (!url.endsWith('/assignment-docs/assignment-1')) throw new Error('Unexpected endpoint')
+      if (init?.method === 'PATCH') {
+        writes.push(JSON.parse(String(init.body)).content)
+        return Response.json({ doc: { ...makeDoc(), content: latestDraft, updated_at: '2026-07-01T12:05:00.000Z' } })
+      }
+      reads++
+      return Response.json({ assignment: makeAssignment(), doc: makeDoc(), wasFirstView: false })
+    })
+    const page = (open: boolean) => (
+      <ClassDaysProvider classroomId="classroom-1" dashboardActorId="student-1">
+        <StudentNotificationsProvider classroomId="classroom-1">
+          {open && <StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-1" variant="embedded" />}
+        </StudentNotificationsProvider>
+      </ClassDaysProvider>
+    )
+    const view = render(page(false))
+    await waitFor(() => expect(deliver).toBeDefined())
+    view.rerender(page(true))
+    const edit = await screen.findByText('Edit response')
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(edit)
+      await act(async () => { deliver() })
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(reads).toBe(1)
+      expect(writes).toEqual([latestDraft])
+      expect(screen.getByTestId('editor-content')).toHaveTextContent('Latest unsaved answer')
+      expect(screen.getByTestId('assignment-save-status')).toHaveTextContent('Saved')
+    } finally {
+      vi.useRealTimers()
+      invalidateCachedJSONMatching('class-days:classroom-1:')
+      invalidateCachedJSONMatching('student-notifications:classroom-1:')
+    }
   })
 
   it('retries a failed initial read with stable focus and preserves local recovery', async () => {

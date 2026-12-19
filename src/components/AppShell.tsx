@@ -32,6 +32,8 @@ interface AppShellProps {
   constrainToViewportOnMobile?: boolean
   /** Allow the document to grow when a workspace cannot fit its controls. */
   allowShortViewportOverflow?: boolean
+  /** Keep one-minute checks while Tests is loading, active, or uncertain. */
+  isTestWorkspace?: boolean
   examModeHeader?: {
     testTitle: string
     gradebookCode?: string
@@ -61,6 +63,7 @@ export function AppShell({
   constrainToViewport = false,
   constrainToViewportOnMobile = false,
   allowShortViewportOverflow = false,
+  isTestWorkspace = currentClassroomId !== undefined,
   examModeHeader,
   pageTitle,
   billingAvailable,
@@ -72,7 +75,13 @@ export function AppShell({
 
   return (
     <div className={['flex min-h-dvh flex-col bg-page', viewportClassName, allowShortViewportOverflow ? 'calendar-short:h-auto calendar-short:overflow-visible' : ''].filter(Boolean).join(' ')}>
-      {user && <AuthSessionWatcher expectedUserId={user.id} expectedRole={user.role} />}
+      {user && (
+        <AuthSessionWatcher
+          expectedUserId={user.id}
+          expectedRole={user.role}
+          intervalMs={isTestWorkspace || examModeHeader ? 60_000 : undefined}
+        />
+      )}
       {showHeader && (
         <AppHeader
           initialNow={initialNow}

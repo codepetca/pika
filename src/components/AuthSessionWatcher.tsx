@@ -14,7 +14,7 @@ type AuthSessionWatcherProps = {
   intervalMs?: number
 }
 
-const DEFAULT_INTERVAL_MS = 60_000
+const DEFAULT_INTERVAL_MS = 180_000
 const EVENT_BURST_MS = 750
 
 export function AuthSessionWatcher({

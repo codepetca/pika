@@ -1,3 +1,4 @@
+import { checkDashboardActor } from '@/lib/server/dashboard-actor'
 import { NextResponse } from 'next/server'
 import { format } from 'date-fns'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -53,6 +54,7 @@ function getMaxAllowedDate(visibility: LessonPlanVisibility): string | null {
 export const GET = withErrorHandler('GetStudentLessonPlans', async (request, context) => {
   const params = context.params
   const sharedAccess = await authorizeSharedLessonPlanReadActor()
+  checkDashboardActor(request, sharedAccess.mode === 'shared' ? sharedAccess.user.id : undefined)
   if (sharedAccess.mode === 'shared') {
     const { id: classroomId } = await params
     const { searchParams } = new URL(request.url)
@@ -158,4 +160,4 @@ export const GET = withErrorHandler('GetStudentLessonPlans', async (request, con
     visibility,
     max_date: maxDate,
   })
-})
+}, { cacheControl: 'private, no-store' })

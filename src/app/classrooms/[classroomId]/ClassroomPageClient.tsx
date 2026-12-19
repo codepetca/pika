@@ -1,7 +1,8 @@
 'use client'
 
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { dashboardRequest, studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
+import { useContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { CalendarDays, ChevronDown, ChevronUp } from 'lucide-react'
 import { PikaDailyDoodle } from '@/components/PikaLogo'
@@ -119,7 +120,6 @@ interface ClassroomPageClientProps {
   attendanceScannerPilot?: AttendanceScannerPilot
   classroomQrAvailable?: boolean
   roomAttendanceAvailable?: boolean
-  deferTodayMaterials?: boolean
   testExperienceMode?: 'existing' | 'shared'
 }
 
@@ -198,7 +198,6 @@ export function ClassroomPageClient({
   attendanceScannerPilot,
   classroomQrAvailable = false,
   roomAttendanceAvailable = false,
-  deferTodayMaterials = false,
   testExperienceMode = 'existing',
 }: ClassroomPageClientProps) {
   const { leftSidebarExpanded } = useLayoutInitialState()
@@ -329,7 +328,10 @@ export function ClassroomPageClient({
       routeKey={routeKey}
       initialLeftExpanded={leftSidebarExpanded}
     >
-      <ClassDaysProvider classroomId={effectiveClassroom.id}>
+      <ClassDaysProvider
+        classroomId={effectiveClassroom.id}
+        dashboardActorId={experienceRole === 'student' && testExperienceMode === 'shared' ? user.id : undefined}
+      >
         <ClassroomPageContent
           initialNow={initialNow}
           classroom={effectiveClassroom}
@@ -338,7 +340,6 @@ export function ClassroomPageClient({
           testExperienceMode={testExperienceMode}
           teacherClassrooms={clientTeacherClassrooms}
           activeTab={activeTab}
-          deferTodayMaterials={deferTodayMaterials}
           isArchived={isArchived}
           searchParams={activeSearchParams}
           updateSearchParams={updateSearchParams}
@@ -695,7 +696,6 @@ function ClassroomPageContent({
   testExperienceMode,
   teacherClassrooms,
   activeTab,
-  deferTodayMaterials,
   isArchived,
   searchParams,
   updateSearchParams,
@@ -714,7 +714,6 @@ function ClassroomPageContent({
   testExperienceMode: 'existing' | 'shared'
   teacherClassrooms: Classroom[]
   activeTab: string
-  deferTodayMaterials: boolean
   isArchived: boolean
   searchParams: URLSearchParams
   updateSearchParams: UpdateSearchParamsFn
@@ -727,6 +726,7 @@ function ClassroomPageContent({
   roomAttendanceAvailable: boolean
 }) {
   const currentTorontoDate = useTorontoToday()
+  const dashboardActorId = useContext(StudentDashboardContext)?.actorId
   const { openLeft, close: closeMobileDrawer } = useMobileDrawer()
   const { setWidth: setRightSidebarWidth, isOpen: isRightSidebarOpen, setOpen: setRightSidebarOpen } = useRightSidebar()
   const {
@@ -1166,15 +1166,18 @@ function ClassroomPageContent({
       },
     }))
     fetchJSONWithCache<{ lesson_plans?: LessonPlan[]; lessonPlans?: LessonPlan[] }>(
-      `student-today:last-class-plan:${requestedClassroomId}:${lastClassDate}`,
+      dashboardActorId
+        ? studentLessonKey(requestedClassroomId, lastClassDate, lastClassDate, dashboardActorId)
+        : `student-today:last-class-plan:${requestedClassroomId}:${lastClassDate}`,
       async () => {
         const response = await fetch(
-          `/api/student/classrooms/${requestedClassroomId}/lesson-plans?start=${lastClassDate}&end=${lastClassDate}`
+          `/api/student/classrooms/${requestedClassroomId}/lesson-plans?start=${lastClassDate}&end=${lastClassDate}`,
+          dashboardRequest(dashboardActorId),
         )
         if (!response.ok) throw new Error('Failed to load last class lesson plan')
         return response.json()
       },
-      30_000
+      dashboardActorId ? STUDENT_SCHEDULE_TTL_MS : 30_000
     )
       .then((data) => {
         if (
@@ -1208,7 +1211,7 @@ function ClassroomPageContent({
     return () => {
       cancelled = true
     }
-  }, [activeTab, classDays, classroom.id, currentTorontoDate, isTeacher, lastClassLessonPlanRequestVersion])
+  }, [activeTab, classDays, classroom.id, currentTorontoDate, dashboardActorId, isTeacher, lastClassLessonPlanRequestVersion])
 
   const showStudentCalendarAssignments = availableTabs.includes('assignments')
   const showStudentCalendarAnnouncements = availableTabs.includes('announcements')
@@ -1364,18 +1367,20 @@ function ClassroomPageContent({
 
   const retryTodayLessonPlan = useCallback(() => {
     invalidateCachedJSON(
-      `student-lesson-plans:${classroom.id}:${currentTorontoDate}:${currentTorontoDate}`,
+      studentLessonKey(classroom.id, currentTorontoDate, currentTorontoDate, dashboardActorId),
     )
     setTodayLessonPlanRequestVersion((version) => version + 1)
-  }, [classroom.id, currentTorontoDate])
+  }, [dashboardActorId, classroom.id, currentTorontoDate])
 
   const retryLastClassLessonPlan = useCallback(() => {
     if (!lastClassLessonPlanDate) return
     invalidateCachedJSON(
-      `student-today:last-class-plan:${classroom.id}:${lastClassLessonPlanDate}`,
+      dashboardActorId
+        ? studentLessonKey(classroom.id, lastClassLessonPlanDate, lastClassLessonPlanDate, dashboardActorId)
+        : `student-today:last-class-plan:${classroom.id}:${lastClassLessonPlanDate}`,
     )
     setLastClassLessonPlanRequestVersion((version) => version + 1)
-  }, [classroom.id, lastClassLessonPlanDate])
+  }, [classroom.id, dashboardActorId, lastClassLessonPlanDate])
 
   useEffect(() => {
     for (const source of retryingStudentCalendarSourcesRef.current) {
@@ -1623,13 +1628,12 @@ function ClassroomPageContent({
     }
   }, [classroom.id, isTeacher, testsSummaryCacheKey])
 
-  const prefetchTabData = useCallback((tab: string, idle = false) => {
+  const prefetchTabData = useCallback((tab: string) => {
     if (!availableTabs.includes(tab)) return
     const now = Date.now()
     const lastIntentAt = lastTabIntentRef.current[tab] || 0
     if (now - lastIntentAt < 500) return
-    // A partial idle warmup must not suppress a subsequent full navigation intent.
-    if (!idle) lastTabIntentRef.current[tab] = now
+    lastTabIntentRef.current[tab] = now
 
     const runPrefetch = () => {
       if (tab === 'roster' && isTeacher && !mountedTabsRef.current.roster) {
@@ -1653,22 +1657,15 @@ function ClassroomPageContent({
       }
       if (tab === 'assignments') {
         const role = isTeacher ? 'teacher' : 'student'
-        const onToday = !isTeacher && prevActiveTabRef.current === 'today'
-        // Calendar and Today only need due dates. Warm the full list on Classwork intent.
-        if (!idle || (!onToday && prevActiveTabRef.current !== 'calendar')) {
-          prefetchJSON(
-            `${role}-assignments:${classroom.id}`,
-            async () => {
-              const response = await fetch(`/api/${role}/assignments?classroom_id=${classroom.id}`)
-              if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
-              return response.json()
-            },
-            20_000,
-          )
-        }
-        // Keep the full assignment list warm on Daily to avoid a second summary read.
-        const onTeacherDaily = isTeacher && prevActiveTabRef.current === 'daily'
-        if (idle && (onTeacherDaily || (onToday && deferTodayMaterials))) return
+        prefetchJSON(
+          `${role}-assignments:${classroom.id}`,
+          async () => {
+            const response = await fetch(`/api/${role}/assignments?classroom_id=${classroom.id}`)
+            if (!response.ok) throw new ApiError(response.status, 'Prefetch failed')
+            return response.json()
+          },
+          20_000,
+        )
         prefetchJSON(
           `${role}-materials:${classroom.id}`,
           async () => {
@@ -1726,7 +1723,7 @@ function ClassroomPageContent({
     }
 
     runPrefetch()
-  }, [availableTabs, classroom.id, deferTodayMaterials, isTeacher, testExperienceMode, testsSummaryCacheKey])
+  }, [availableTabs, classroom.id, isTeacher, testExperienceMode, testsSummaryCacheKey])
 
   const handleTabIntent = useCallback((tab: string) => {
     prefetchTabData(tab)
@@ -1748,25 +1745,6 @@ function ClassroomPageContent({
       20_000,
     )
   }, [availableTabs, classroom.id, isTeacher, prefetchTabData])
-
-  useEffect(() => {
-    const warmIdleTabs = () => {
-      prefetchTabData('assignments', true)
-      if (isTeacher && prevActiveTabRef.current === 'daily') return
-      prefetchTabData('announcements')
-    }
-    const idleCallback = (window as any).requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => number) | undefined
-    if (idleCallback) {
-      const id = idleCallback(warmIdleTabs, { timeout: 1200 })
-      return () => {
-        const cancelIdleCallback = (window as any).cancelIdleCallback as ((idleId: number) => void) | undefined
-        cancelIdleCallback?.(id)
-      }
-    }
-
-    const timer = window.setTimeout(warmIdleTabs, 350)
-    return () => window.clearTimeout(timer)
-  }, [isTeacher, prefetchTabData])
 
   const handleTabChange = useCallback(
     (tab: string) => {
@@ -2012,6 +1990,7 @@ function ClassroomPageContent({
       constrainToViewport={hasConstrainedWorkspace}
       allowShortViewportOverflow={activeTab === 'calendar'}
       constrainToViewportOnMobile={activeTab === 'calendar' || (hasTeacherStudentTableWorkspace && activeTab !== 'gradebook')}
+      isTestWorkspace={isAssessmentTab || studentTestExamMode.active || searchParams.has('testId')}
       examModeHeader={examHeaderData}
       pageTitle={undefined}
     >
