@@ -55986,3 +55986,17 @@ Migration 353 and eleven eligible readers use one fresh lookup, retaining separa
 ## 2026-12-14 — Recover missing page codes during handwriting review
 
 Branch `codex/paper-scan-registration`. Retry a missing compact QR against the already selected writing page using shifted full-page decoder origins, then validate the original raster. Require clean margins and stronger evidence for uneven high-resolution writing rules at expected baselines. Recheck for contrary codes before manual import. Regression coverage includes faint duplicates, conflicting codes, unchanged crop coordinates, missing stroke segments and pencil marks. No schema, dependency, grade-write, intake or student-view changes.
+
+<!-- pika-session-log-archive-batch:e9ff21e114b9daf285467e5ee2b3d41b97dd0a6dee62ed19013b1f4987cd6a86 -->
+## 2026-12-14 — Provisional paper coding marks and inset strokes
+
+Branch `codex/paper-writing-recovery` from 9231363da. Risk profile async-grading. Reuse teacher confirmation for identical low-confidence code with a clear second read and for a final Java return semicolon difference. Preserve both privacy checks and literal grading inputs. The v3 cache can repeat prior work on an explicit reread. Check clean inset cuts and closely spaced guides at high resolution without widening crops. Local comparison kept earlier accepted images byte-identical and recovered two more regions. Synthetic grading, review and registration tests passed. No live grading, schema, online scoring or Return changes.
+
+<!-- pika-session-log-archive-batch:9dc8179209335556b958461f6acdf8b855fe84eba4307f4f7302ef671f1807c6 -->
+## 2026-12-15 — Narrow assignment reads for Calendar and Today
+
+Branch `codex/calendar-assignment-reads` from 02c469536. Risk profile workspace-state. Calendar and student Today request only assignment identity, title, due date and draft state. Reuse full Classwork reads in one direction, invalidate both variants and defer the idle full list until Classwork intent on these views. Offline synthetic owner/member comparison preserved order and fields and reduced assignment-reader JSON by 88.5%/91.6%. Immediate Classwork navigation can cost more, including a teacher summary and calendar refresh. No schema, production or UI changes.
+
+## 2026-12-15 Paper writing continuity
+
+Paper writing v4 independently marks bounded variations in code and prose for teacher confirmation. Carry forward matching scored v3 drafts with their review status and retry unscored holds on request. New writing rules leave clearance inside unchanged scan regions. Synthetic provider tests and 18 digital crop checks at 150–300 dpi passed. Physical copier impact and live grading yield remain unmeasured. No migration or online grader change.

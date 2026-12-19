@@ -80,13 +80,15 @@ describe('private answer PDF reconstruction', () => {
   it('rejects an otherwise shareable page with a contrary visible booklet code', { timeout: 10_000 }, async () => {
     const bytes = readFileSync('scripts/paper-scan-sim/copier/fixture/simulated.pdf')
     const page = buildPaperPageIndex(bytes).pages[2]
-    const pixels = await readVisiblePaperPage(openPdf(bytes), 3, async () => null)
-    const qr = await readCompactPaperQr(pixels!)
-    if (!qr || qr === 'unresolved') throw new Error('Expected a readable compact page')
-    const wrong = qr.barcode.replace('|002|', '|001|')
-    expect(wrong).not.toBe(qr.barcode)
-    await expect(validateIndexedPaperPages([page], fetchRange(bytes), [wrong])).rejects.toMatchObject({ statusCode: 409 })
-    await expect(validateIndexedPaperPages([page], fetchRange(bytes), [qr.barcode])).resolves.toBeUndefined()
+    // Shuffled source side 3 is booklet 2, page 2. Use the fixture's known
+    // code as the oracle instead of doing another full-page decode to derive it.
+    const expected = 'P1|xz7FOxz6SjzU|002|2|3'
+    const wrong = 'P1|xz7FOxz6SjzU|001|2|3'
+    const read = fetchRange(bytes)
+    await expect(validateIndexedPaperPages([page], read, [expected])).resolves.toBeUndefined()
+    await expect(validateIndexedPaperPages([page], read, [expected])).resolves.toBeUndefined()
+    await expect(validateIndexedPaperPages([page], read, [wrong])).rejects.toMatchObject({ statusCode: 409 })
+    expect(read).toHaveBeenCalledTimes(3)
   })
 
   it('refuses a clipped or visually annotated page and invalid selections', async () => {

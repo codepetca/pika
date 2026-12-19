@@ -172,6 +172,22 @@ describe('paper test printing', () => {
     }
   })
 
+  it.each(['ICS3C', 'ICS3U'])('prints the complete %s header and keeps the full exam title in the footer', async course => {
+    const title = `${course} Final Exam - January 2027`
+    const formId = 'k7M4_A-9bcde'
+    const result = await generatePaperTestPdfs({ ...adaptiveInput, formId, title, bookletIds: ['001'] })
+    for (const page of extractText(result.answerBookletsPdf, { includeRuns: true })) {
+      expect(page.runs?.[0].text).toBe(course)
+      expect(page.text).toContain(title)
+      expect(page.text).toContain('K7M4-001')
+      expect(page.text).not.toContain(formId)
+    }
+    for (const page of extractText(result.questionsPdf)) {
+      expect(page.text).toContain('Form K7M4 - Questions')
+      expect(page.text).not.toContain(formId)
+    }
+  })
+
   it('encodes the form, booklet and continuing page count in every compact QR, including written pages', async () => {
     const result = await generatePaperTestPdfs({ ...adaptiveInput, formId: '_----------_' })
     const pdf = await PDFDocument.load(result.answerBookletsPdf)
@@ -180,8 +196,10 @@ describe('paper test printing', () => {
     for (const [index, page] of pages.entries()) {
       const booklet = index < 3 ? '001' : '002'
       const pageNumber = index % 3 + 1
-      expect(page.text).toContain(`Booklet ${booklet}`)
-      expect(page.text).toContain(`${pageNumber} of 3`)
+      expect(page.text).toContain(`XXXX-${booklet}`)
+      expect(page.text).not.toContain('_----------_')
+      expect(page.text).not.toContain('Booklet')
+      expect(page.text).toContain(`Page ${pageNumber} of 3`)
       expect(page.text).toMatch(/First\s+Last\s+ID/)
       expect(await readCompactPaperQr(rasterQrRectangles(pdf, index))).toMatchObject({
         barcode: `P1|_----------_|${booklet}|${pageNumber}|3`,
@@ -342,6 +360,81 @@ describe('paper test printing', () => {
     expect(all).not.toMatch(/DO NOT PRINT (KEY|SOLUTION)/)
     expect(all).not.toMatch(/\(1 mark\)/)
     expect(all).toMatch(/WeightedPrompt\s*\(3 marks\)/)
+  })
+
+  it.each(['multiple_choice', 'open_response'] as const)('starts %s on a fresh page after an authored question booklet cover', async type => {
+    const questions = adaptiveInput.questions.filter(q => q.questionType === type)
+    const { questionsPdf, answerPageMap } = await generatePaperTestPdfs({ ...adaptiveInput, questions, references: [
+      { title: 'Formula sheet', content: 'LaterReference' },
+      { title: 'Instructions', content: '# Question Booklet\r\n\r\n**Sample School**\nRoom 101\n\n1. Wait to begin.\n\n> A little humor.' },
+      { title: 'Marking scheme', content: 'MarkingDetails' },
+    ] })
+    const pages = extractText(questionsPdf).map(page => page.text.replace(/\s+/g, ' '))
+    expect(pages).toHaveLength(2)
+    for (const value of ['Synthetic Test', 'Question Booklet', 'Sample School', 'Room 101', 'Wait to begin.', 'A little humor.', 'MarkingDetails', 'Page 1 of 2']) {
+      expect(pages[0]).toContain(value)
+      expect(pages[1]).not.toContain(value)
+    }
+    expect(pages[0]).not.toMatch(/What is|Write code|LaterReference/)
+    expect(pages[1]).toMatch(type === 'multiple_choice' ? /Multiple choice.*What is/ : /Written response.*Write code/)
+    expect(pages[1]).toContain('LaterReference')
+    expect(pages[1]).toContain('Page 2 of 2')
+    expect(answerPageMap).toEqual((await generatePaperTestPdfs({ ...adaptiveInput, questions })).answerPageMap)
+  })
+
+  it('uses calculated totals with authored sections and leaves ordinary exams compact', async () => {
+    const exam = { ...adaptiveInput, title: 'Final Exam' }
+    const render = async (content: string) => {
+      const { questionsPdf } = await generatePaperTestPdfs({ ...exam, references: [{ title: 'Instructions', content }] })
+      return extractText(questionsPdf).map(page => page.text.replace(/\s+/g, ' '))
+    }
+    const [cover, questions] = await render('# Question Booklet\n\n## Sections\n\nPart A and Part B')
+    expect(cover).toContain('5 marks total')
+    expect(cover).toContain('Part A and Part B')
+    expect(cover).not.toMatch(/Multiple choice|Written response/)
+    expect(questions).toMatch(/Multiple choice.*What is.*Written response.*Write code/)
+    const regular = await render('# Instructions\n\nKeep your Question Booklet closed.')
+    expect(regular).toHaveLength(1)
+    expect(regular[0]).toMatch(/Multiple choice: 1 mark.*Written response: 4 marks.*What is/)
+  })
+
+  it('centers a closing cover card without shifting individual lines of the code artwork', async () => {
+    const content = '# Question Booklet\n\nRoom 101\n\n1. Wait.\n\n~~~\nABCD\n  Z\n~~~\n\n**One line**\nAnother line'
+    const { questionsPdf } = await generatePaperTestPdfs({ ...adaptiveInput, references: [{ title: 'Instructions', content }] })
+    const [cover, questions] = extractText(questionsPdf, { includeRuns: true })
+    // Stroke the closed card outline without filling its interior.
+    expect(pageOperators(await PDFDocument.load(questionsPdf), 0)).toMatch(/\nh\s+S\s/)
+    const runs = cover.runs!
+    const top = runs.find(run => run.text === 'ABCD')!
+    const second = runs.find(run => run.text === '  Z')!
+    expect(top.x).toBeCloseTo(306 - 12)
+    expect(second.x).toBeCloseTo(top.x)
+    const bold = runs.find(run => run.text === 'One line')!
+    expect(bold.fontName).toMatch(/Bold/)
+    expect(bold.x).toBeGreaterThan(runs.find(run => run.text === 'Another line')!.x)
+    expect(questions.text).toContain('What is')
+    expect(questions.text).not.toContain('Another line')
+  })
+
+  it('keeps wide or long cover notes in normal flow without dropping text or changing code', async () => {
+    const wide = 'x'.repeat(92)
+    const content = '# Question Booklet\n\n~~~\n' + wide + '\n~~~\n\n' + 'Line of text.\n'.repeat(55) + 'Last note'
+    const { questionsPdf } = await generatePaperTestPdfs({ ...adaptiveInput, references: [{ title: 'Instructions', content }] })
+    const pages = extractText(questionsPdf)
+    expect(pages[0].text).toContain(wide)
+    expect(pages.at(-2)?.text).toContain('Last note')
+    expect(pages.at(-1)?.text).toContain('What is')
+  })
+
+  it('keeps long instructions intact before starting questions on the next page', async () => {
+    const { questionsPdf } = await generatePaperTestPdfs({ ...adaptiveInput, references: [
+      { title: 'Instructions', content: '# Question Booklet\n\n' + 'Read carefully.\n'.repeat(60) + 'LastDirection' },
+    ] })
+    const pages = extractText(questionsPdf).map(page => page.text)
+    const last = pages.findIndex(page => page.includes('LastDirection'))
+    expect(last).toBeGreaterThan(0)
+    expect(pages[last]).not.toContain('What is')
+    expect(pages[last + 1]).toContain('What is')
   })
 
   it('keeps each question number on the first prompt baseline including code-first questions', async () => {
