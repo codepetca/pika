@@ -1,3 +1,4 @@
+import { createStudentDashboard, StudentDashboardContext } from '@/lib/student-dashboard-client'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ClassroomPageClient } from '@/app/classrooms/[classroomId]/ClassroomPageClient'
@@ -239,6 +240,11 @@ vi.mock('@/components/StudentAttendanceStatus', () => ({
 vi.mock('@/hooks/useClassDays', () => ({
   ClassDaysProvider: ({ children, ...props }: any) => {
     mockClassDaysProvider(props)
+    if (props.dashboardActorId) {
+      return <StudentDashboardContext.Provider value={createStudentDashboard(props.classroomId, props.dashboardActorId)}>
+        {children}
+      </StudentDashboardContext.Provider>
+    }
     return <>{children}</>
   },
   useClassDaysContext: () => ({
@@ -819,12 +825,15 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     )
   })
 
-  it('shows and retries last-class lesson-plan failures', async () => {
+  it.each(['existing', 'shared'] as const)('shows and retries %s last-class lesson-plan failures', async mode => {
+    const keyForLesson = mode === 'shared'
+      ? 'student-lesson-plans:classroom-1:2026-05-11:2026-05-11:student-1'
+      : 'student-today:last-class-plan:classroom-1:2026-05-11'
     window.history.replaceState({}, '', '/classrooms/classroom-1?tab=today')
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     let lastClassRequests = 0
     mockFetchJSONWithCache.mockImplementation((key: string) => {
-      if (key.startsWith('student-today:last-class-plan:')) {
+      if (key === keyForLesson) {
         lastClassRequests += 1
         return lastClassRequests === 1
           ? Promise.reject(new Error('Last class unavailable'))
@@ -848,7 +857,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       return Promise.resolve({ assignments: [] })
     })
 
-    renderStudentClient({ initialTab: 'today', initialSearchParams: { tab: 'today' } })
+    renderStudentClient({ testExperienceMode: mode, initialTab: 'today', initialSearchParams: { tab: 'today' } })
 
     fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     const retryButton = (await screen.findAllByRole('button', { name: 'Retry last class lesson plan' }))[0]
@@ -857,7 +866,7 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
     expect(await screen.findAllByText('Recovered last class plan')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: 'Retry last class lesson plan' })).not.toBeInTheDocument()
     expect(mockInvalidateCachedJSON).toHaveBeenCalledWith(
-      'student-today:last-class-plan:classroom-1:2026-05-11',
+      keyForLesson,
     )
     consoleError.mockRestore()
   })

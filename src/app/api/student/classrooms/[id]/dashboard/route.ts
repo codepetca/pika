@@ -33,7 +33,7 @@ export const GET = withErrorHandler('StudentDashboard', async (request, context)
       readContextualClassDays({ ...input, memberOnly: true }).catch(unavailable),
       readContextualStudentNotifications(input, controller).catch(unavailable),
     ])
-    if (!schedule && !notifications) throw new ApiError(503, 'Dashboard unavailable')
+    // Even two unavailable panels must allow the independent counts retry.
     return NextResponse.json({ schedule, notifications })
   } finally {
     clearTimeout(timer)

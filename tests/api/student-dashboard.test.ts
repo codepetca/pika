@@ -94,16 +94,17 @@ describe('shared student dashboard', () => {
     expect(getServiceRoleClient).not.toHaveBeenCalled()
   })
 
-  it('releases the schedule when optional counts stall', async () => {
+  it.each([true, false])('allows counts retry when stalled with schedule available=%s', async available => {
     vi.useFakeTimers()
     try {
-      maybeSingle.mockResolvedValueOnce({ data: member, error: null })
+      maybeSingle.mockResolvedValueOnce(available ? { data: member, error: null } : { data: null, error: {} })
       vi.mocked(readContextualStudentNotifications).mockImplementationOnce((_, controller) =>
         new Promise((_, reject) => controller!.signal.addEventListener('abort', () => reject(new ApiError(503, 'Timeout')))))
       const pending = call()
       await vi.advanceTimersByTimeAsync(750)
       const response = await pending
-      expect(await response.json()).toEqual({ schedule: { class_days: [] }, notifications: null })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ schedule: available ? { class_days: [] } : null, notifications: null })
     } finally {
       vi.useRealTimers()
     }

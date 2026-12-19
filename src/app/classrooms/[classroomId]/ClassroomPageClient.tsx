@@ -1,7 +1,7 @@
 'use client'
 
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
-import { studentLessonKey, StudentDashboardContext } from '@/lib/student-dashboard-client'
+import { dashboardRequest, studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
 import { useContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { CalendarDays, ChevronDown, ChevronUp } from 'lucide-react'
@@ -1166,15 +1166,18 @@ function ClassroomPageContent({
       },
     }))
     fetchJSONWithCache<{ lesson_plans?: LessonPlan[]; lessonPlans?: LessonPlan[] }>(
-      `student-today:last-class-plan:${requestedClassroomId}:${lastClassDate}`,
+      dashboardActorId
+        ? studentLessonKey(requestedClassroomId, lastClassDate, lastClassDate, dashboardActorId)
+        : `student-today:last-class-plan:${requestedClassroomId}:${lastClassDate}`,
       async () => {
         const response = await fetch(
-          `/api/student/classrooms/${requestedClassroomId}/lesson-plans?start=${lastClassDate}&end=${lastClassDate}`
+          `/api/student/classrooms/${requestedClassroomId}/lesson-plans?start=${lastClassDate}&end=${lastClassDate}`,
+          dashboardRequest(dashboardActorId),
         )
         if (!response.ok) throw new Error('Failed to load last class lesson plan')
         return response.json()
       },
-      30_000
+      dashboardActorId ? STUDENT_SCHEDULE_TTL_MS : 30_000
     )
       .then((data) => {
         if (
@@ -1208,7 +1211,7 @@ function ClassroomPageContent({
     return () => {
       cancelled = true
     }
-  }, [activeTab, classDays, classroom.id, currentTorontoDate, isTeacher, lastClassLessonPlanRequestVersion])
+  }, [activeTab, classDays, classroom.id, currentTorontoDate, dashboardActorId, isTeacher, lastClassLessonPlanRequestVersion])
 
   const showStudentCalendarAssignments = availableTabs.includes('assignments')
   const showStudentCalendarAnnouncements = availableTabs.includes('announcements')
@@ -1372,10 +1375,12 @@ function ClassroomPageContent({
   const retryLastClassLessonPlan = useCallback(() => {
     if (!lastClassLessonPlanDate) return
     invalidateCachedJSON(
-      `student-today:last-class-plan:${classroom.id}:${lastClassLessonPlanDate}`,
+      dashboardActorId
+        ? studentLessonKey(classroom.id, lastClassLessonPlanDate, lastClassLessonPlanDate, dashboardActorId)
+        : `student-today:last-class-plan:${classroom.id}:${lastClassLessonPlanDate}`,
     )
     setLastClassLessonPlanRequestVersion((version) => version + 1)
-  }, [classroom.id, lastClassLessonPlanDate])
+  }, [classroom.id, dashboardActorId, lastClassLessonPlanDate])
 
   useEffect(() => {
     for (const source of retryingStudentCalendarSourcesRef.current) {
