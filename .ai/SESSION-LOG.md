@@ -177,3 +177,7 @@ Updated the shared Toronto schedule to start Santa on the last Sunday at least s
 ## 2026-12-18 — CPU measurements
 
 Tested two independent changes locally. Reusing matched QR geometry on identical page pixels cut median synthetic repeat CPU from 162 to 28 ms. Sharing the layout and page lookup within one render cut session queries from two to one on teacher and student Home and detail loads. Rolling 30-day production CPU remains unverified.
+
+## 2026-12-18 — Extra assessment labels
+
+Renamed the Gradebook create action and item type to extra assessment and switched generated item codes to X1, X2, etc. No scoring or storage changes. Passed 158 targeted tests and checked teacher menu, dialog and X1 in Playwright with desktop/mobile light and dark fixtures.
