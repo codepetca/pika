@@ -53,12 +53,29 @@ test('room check-in opens Today only on a tap after confirmation', async ({ page
   await expect(page.getByRole('heading', { name: 'Checking you in' })).toBeVisible()
   await expect(page.locator('main .pika-logo')).toBeVisible()
   await expect(page.locator('main a, main .lucide-circle-check')).toHaveCount(0)
+  // Fast-forward finite progress to exercise a stalled check-in without a real delay.
+  const main = page.locator('main')
+  await main.evaluate(root => {
+    for (const animation of root.getAnimations({ subtree: true })) {
+      if (animation.effect?.getTiming().iterations !== Infinity) animation.finish()
+    }
+  })
+  const hasShimmer = () => main.evaluate(root => root.getAnimations({ subtree: true }).some(({ effect, playState }) =>
+    playState === 'running' && effect instanceof KeyframeEffect && effect.getTiming().iterations === Infinity &&
+    effect.target && getComputedStyle(effect.target).maskImage !== 'none'
+  ))
+  expect(await hasShimmer()).toBe(true)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await hasShimmer()).toBe(false)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  expect(await hasShimmer()).toBe(true)
   await page.mouse.click(16, 32)
   release()
   const link = page.getByRole('link', { name: 'Open Biology 11 classroom' })
   await expect(link).toHaveAttribute('href', `/classrooms/${classId}?tab=today`)
   await expect(page.locator('main .pika-logo')).toBeHidden()
   await expect(page.locator('main .lucide-circle-check')).toBeVisible()
+  expect(await hasShimmer()).toBe(false)
   expect(visits).toEqual([])
   expect(calls).toBe(1)
   // The tap lands outside the centered card.

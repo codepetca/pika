@@ -10,6 +10,30 @@
   stroke-dashoffset: 7;
 }
 
+/* Sweep only the filled arc, even when its end has stopped advancing. */
+.shimmer {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (mask-image: linear-gradient(transparent, currentColor)) {
+    .shimmer {
+      display: block;
+      color: var(--color-text-inverse);
+      opacity: 0.8;
+      mask-image: linear-gradient(67deg, transparent 41%, currentColor 50%, transparent 59%);
+      mask-size: 300% 100%;
+      mask-repeat: no-repeat;
+      animation: shimmer 1.72s linear infinite;
+    }
+  }
+}
+
+@keyframes shimmer {
+  from { mask-position: 90% 50%; }
+  72%, to { mask-position: 10% 50%; }
+}
+
 .course {
   font-size: 1.375rem;
 }

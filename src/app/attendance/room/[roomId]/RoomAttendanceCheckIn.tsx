@@ -22,13 +22,15 @@ function AttendanceCard({ children }: { children: ReactNode }) {
 const ring = { size: 88, strokeWidth: 1.55 }
 
 export function RoomCheckInPending({ mouse, submitted = false }: { mouse: ReactNode; submitted?: boolean }) {
+  const arc = <Circle {...ring} className={`-rotate-90 ${submitted ? styles.submitted : styles.checking}`} />
   return (
     <AttendanceCard>
       {/* Reserve the class and time so the heading stays put on confirmation. */}
       <div role="status" className="pb-20 text-text-muted">
         <div className="relative flex items-center justify-center" aria-hidden="true">
           <Circle {...ring} className="text-border" />
-          <Circle {...ring} className={`absolute -rotate-90 ${submitted ? styles.submitted : styles.checking}`} />
+          <div className="absolute">{arc}</div>
+          <div className={`absolute ${styles.shimmer}`}>{arc}</div>
           <div className="absolute">{mouse}</div>
         </div>
         <h1 className="mt-3.5 text-2xl font-semibold">Checking you in</h1>

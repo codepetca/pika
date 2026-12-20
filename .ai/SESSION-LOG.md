@@ -172,4 +172,4 @@ Validated live room scans stream a non-interactive waiting screen during session
 
 ## 2026-12-19 — Confirm room attendance with the seasonal Pika mouse
 
-The streamed check-in card uses the shared server-rendered mark for today's Toronto date. A finite CSS ring gives way to the server result with a larger class name and time. Tap anywhere on a single confirmation to open Today. Multiple results link each confirmed class separately and preserve retry. No prefetch, polling, new attendance requests, auth or schema changes.
+The streamed check-in card uses the shared server-rendered mark for today's Toronto date. A soft highlight crosses the filled arc while the result is pending, even after progress pauses. Reduced motion disables both effects. The confirmed class name and time use larger text. Tap anywhere on a single confirmation to open Today. Multiple results link each confirmed class separately and preserve retry. No prefetch, polling, new attendance requests, auth or schema changes.
