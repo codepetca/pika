@@ -1,0 +1,100 @@
+/* Lucide's circle has radius 10 in its 24-unit viewBox. The streamed shell
+   draws the first arc. Submission continues it, leaving a gap until success. */
+.checking,
+.submitted {
+  stroke-dasharray: 62.832;
+  stroke-dashoffset: 48;
+}
+
+.submitted {
+  stroke-dashoffset: 7;
+}
+
+/* Sweep only the filled arc, even when its end has stopped advancing. */
+.shimmer {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (mask-image: linear-gradient(transparent, currentColor)) {
+    .shimmer {
+      display: block;
+      color: var(--color-text-inverse);
+      opacity: 0.8;
+      mask-image: linear-gradient(67deg, transparent 41%, currentColor 50%, transparent 59%);
+      mask-size: 300% 100%;
+      mask-repeat: no-repeat;
+      animation: shimmer 1.72s linear infinite;
+    }
+  }
+}
+
+@keyframes shimmer {
+  from { mask-position: 90% 50%; }
+  72%, to { mask-position: 10% 50%; }
+}
+
+.course {
+  font-size: 1.375rem;
+}
+
+.time {
+  font-size: 1.625rem;
+}
+
+.outgoing {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .checking {
+    animation: startArc 900ms ease-out;
+  }
+
+  .submitted {
+    animation: continueArc 3s ease-out;
+  }
+
+  .outgoing {
+    animation: hideMouse var(--motion-duration-fast) ease-out;
+  }
+
+  .confirmed {
+    animation: confirmRing var(--motion-duration-standard) ease-out;
+  }
+
+  .confirmed path {
+    animation: showCheck var(--motion-duration-standard) ease-out;
+  }
+
+  .reveal {
+    animation: fadeIn var(--motion-duration-standard) ease-out;
+  }
+}
+
+@keyframes startArc {
+  from { stroke-dashoffset: 60; }
+}
+
+@keyframes continueArc {
+  from { stroke-dashoffset: 48; }
+}
+
+@keyframes confirmRing {
+  from { color: var(--color-text-muted); }
+}
+
+@keyframes hideMouse {
+  from { visibility: visible; opacity: 1; }
+  to { visibility: hidden; opacity: 0; transform: scale(0.91); }
+}
+
+@keyframes showCheck {
+  0%, 35% { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
