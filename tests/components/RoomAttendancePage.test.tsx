@@ -4,6 +4,8 @@ vi.mock('next/headers', () => ({ cookies: async () => ({ get: mocks.cookie }) })
 vi.mock('@/lib/auth', () => ({ getCurrentUser: mocks.user }))
 import RoomPage from '@/app/attendance/room/[roomId]/page'
 
+vi.mock('@/lib/timezone', () => ({ getTodayInToronto: () => '2026-12-19' }))
+
 const roomId = 'room1234567890123456'
 const scanId = '30000000-0000-4000-8000-000000000003'
 const cookie = { roomId, scanId, continuation: 'a'.repeat(40), browserKey: 'b'.repeat(43), poster: true }
@@ -27,12 +29,18 @@ it('offers the live scan loading screen before waiting for the account, without 
   const page = await renderPage()
   expect(page.type).toBe(Suspense)
   const loading = renderToStaticMarkup(page.props.fallback)
-  expect(loading).toContain('Checking you in…')
+  expect(loading).toContain('Checking you in')
+  expect(loading).not.toContain('progressbar')
+  expect(loading).toContain('data-pika-season="christmas"')
+  expect(loading).not.toContain('lucide-circle-check')
+  expect(loading).not.toContain('Pika attendance')
+  expect(loading).not.toContain('href=')
   expect(loading).not.toContain(live.browserKey)
   expect(loading).not.toContain(live.continuation)
   const { type, props } = page.props.children
   const student = await type(props)
   expect(student.props).toMatchObject({ roomId, scanId, requireConfirmation: false })
+  expect(renderToStaticMarkup(student.props.mouse)).toContain('data-pika-season="christmas"')
   mocks.user.mockResolvedValueOnce(null)
   await expect(type(props)).rejects.toMatchObject({ digest: expect.stringContaining('/login?next=') })
   mocks.user.mockResolvedValueOnce({ role: 'teacher' })

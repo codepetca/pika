@@ -56043,3 +56043,8 @@ Rebased #1782 onto 0d9045537 after the student recovery and paper review updates
 ## 2026-12-16 Recover additional paper writing suggestions
 
 Paper writing v5 checks a narrow Python digit membership pattern, isolated light flecks at the top cut and pairs of uncertain matching code readings. All three new cases require teacher review and two matching positive marks. Keep previous scores and blank holds. Reopening a draft never calls providers. Retry eligible prior holds only on explicit request. No migration or changes to online grading, grade writes or Return. Risk profile async-grading.
+
+<!-- pika-session-log-archive-batch:67a7ded3eb8656b4f6eddd1dacab062ec567c8422348fd756044a8c07b5c8321 -->
+## 2026-12-16 — Reduce Classwork reads for admitted classrooms
+
+Owners prove access on the first assignment page. Members still check membership and visibility before fetching assignments. A missing first root permits only an ID lookup for 403 versus 404. Keep the remaining page and final checks. Teacher and student survey lists and student gradebook items use the existing request-scoped session and admission lookup. Regression coverage includes short pages, revoked access, malformed responses, rollback and unchanged write paths. No schema, logging configuration or production changes.
