@@ -968,6 +968,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
               <DataTableRow>
                 <SortableHeaderCell
                   label="First"
+                  className="[&>[role=separator]]:hidden sm:[&>[role=separator]]:flex"
                   isActive={sortColumn === 'first_name'}
                   direction={sortDirection}
                   onClick={() => handleSort('first_name')}
@@ -981,6 +982,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                 />
                 <SortableHeaderCell
                   label="Last"
+                  className="[&>[role=separator]]:hidden sm:[&>[role=separator]]:flex"
                   isActive={sortColumn === 'last_name'}
                   direction={sortDirection}
                   onClick={() => handleSort('last_name')}
