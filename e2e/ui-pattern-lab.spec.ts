@@ -2010,6 +2010,12 @@ test.describe('teacher Pattern Lab', () => {
     })
     // Exclude Next.js developer chrome, whose issue badge varies between runs.
     await page.addStyleTag({ content: 'nextjs-portal { visibility: hidden !important; }' })
+    const preview = page.getByRole('region', { name: 'Teacher screens' }).getByRole('img')
+    await expect(preview).toBeVisible()
+    await preview.evaluate((image: HTMLImageElement) => image.decode())
+    // The responsive preview above the components can shift the clip origin by
+    // a fraction of a pixel. Isolate the component capture from that sibling.
+    await page.addStyleTag({ content: '#screens { display: none !important; }' })
     await expect(page.getByTestId('pattern-lab-contracts')).toHaveScreenshot('teacher-pattern-contracts.png')
     await testInfo.attach('teacher-history-preview', {
       body: await page.getByTestId('history-preview-gallery').screenshot({ path: testInfo.outputPath('teacher-history-preview.png'), animations: 'disabled' }),
