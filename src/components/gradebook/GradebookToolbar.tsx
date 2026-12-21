@@ -74,7 +74,7 @@ export function GradebookToolbar({ preferences, onChange, selectedCount, isReadO
         <span aria-hidden="true"> · </span>
         Median <strong className="font-semibold tabular-nums text-text-default">{classMedian}</strong>
       </span>
-      <FormField label="Student" htmlFor="gradebook-mobile-student" hideLabel collapseHiddenLabel className="w-32 lg:hidden">
+      <FormField label="Student" htmlFor="gradebook-mobile-student" hideLabel collapseHiddenLabel className="w-48 max-w-full lg:hidden">
         <Select
           value={mobileStudentId}
           options={mobileStudentOptions}

@@ -3131,7 +3131,7 @@ export function TeacherClassroomView({
               menuAriaLabel="New classwork"
               menuPlacement="down"
               menuAlign="end"
-              menuClassName="w-64"
+              menuClassName="w-56 sm:w-64"
             />
           </TeacherWorkSurfaceActionCluster>
         }

@@ -20,14 +20,29 @@ attendance mutations retain their existing handlers and confirmation policy.
 | Need | Candidate | Decision | Behavior |
 |---|---|---|---|
 | Browse current screens | Classroom navigation catalog and Pattern Lab | Extend | Derive the order, labels and icons from the sidebar. Keep the same destination IDs for shared links, history and the finder. |
-| Classroom actions | TeacherWorkSurfaceContextBar and action cluster | Reuse | Center the primary creation button. Preserve the far-right utilities and domain-specific creation flows. |
+| Classroom actions | TeacherWorkSurfaceContextBar and action cluster | Extend | Keep the primary creation button centered while space permits. Reserve room for More actions at narrow widths. |
 | Draft from Blueprint | Button and Tooltip | Create a feature button | Classwork and Tests share a secondary button that collapses to an icon before the named primary action. |
 | Single and multiple targets | TeacherRosterTab, useTableSelection and the menu button | Extract RosterControls | Production and the Roster experiment share the toolbar. Only checked IDs feed the count. Highlighting a row exposes a separately named menu. |
 | Review student work | TeacherStudentWorkPanel and AssignmentWorkspaceViewToggle | Extend | Keep the active name on the grading side when the student table occupies the other pane. |
 | Configure Daily | AttendanceWindowDialog | Reuse | The setup action and clock open the same schedule editor. Keep the status counts and date controls. |
 | Unlinked classroom | PageState | Reuse | Show one explanation. Mount Blueprint sections once there is a course and guidance. |
 
+## Narrow screens and example navigation
+
+Use the teacher context bar as the reference for Classwork and Announcements.
+Extend the shared menu with a visible Roster name that stays outside the keyboard
+item order. Reuse the production Gradebook picker and simulate email commands
+with local feedback. Extend the guide to retain the current teacher screen and
+grading view while exploring examples. Keep the student gallery unchanged.
+
 ## Acceptance checks
+
+- At 320 and 390 px in both themes, tap the right edge of each primary action
+  and check the adjacent utility menu separately. Repeat on desktop.
+- Scroll a highlighted Roster student out of view and check the name in the
+  open menu. Confirm that keyboard focus starts on the first enabled action.
+- From Gradebook, try the linked example. Change the mobile student and check
+  desktop email feedback. Return through Screens and repeat with a grading view.
 
 - Reload `#mockup-workspaces-panel`. Switch to Roster, then use Back and Forward.
   Check the tab, panel, URL and sticky navigation. Repeat with a student panel.

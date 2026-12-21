@@ -181,3 +181,7 @@ Reviewed classroom home and all ten teacher sections with synthetic desktop data
 ## 2026-12-21 — Align teacher workflows and rebuild the Pattern Lab screen guide
 
 Teacher screens now follow classroom navigation with 14 reproducible synthetic captures, source and guidance links, and separate experiments. Fixed mockup history, separated Roster highlights from checkbox actions, and clarified creation, grading, attendance setup and empty states. Workspace-state review. Focused tests passed (2,450) and local Chromium checked both lab roles, keyboard, dark mode and narrow layouts, including cancelling removal for a checked student while another was highlighted. See docs/guidance/ui/changes/teacher-screen-guide.md for refresh steps.
+
+## 2026-12-21 — Follow up on teacher toolbar and Pattern Lab review
+
+Reserved trailing action space at 320px and kept the highlighted Roster student's name in the menu. Wired the sample Gradebook picker and email previews and retained the screen and subview when visiting examples. Checked the two original hit targets with synthetic classroom data and added browser and component regression coverage. Workspace-state review. No classroom writes or schema changes.

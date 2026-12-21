@@ -5,6 +5,27 @@ import { mockTableShellReads, TABLE_CLASSROOM_ID } from './helpers/teacher-stude
 test.setTimeout(90_000)
 test.use({ video: process.env.MOTION_RECORD_VIDEO === 'true' ? 'on' : 'off' })
 
+test('keeps teacher creation targets separate from More actions at 320px', async ({ page }, info) => {
+  test.skip(info.project.metadata.viewport !== 'mobile', 'Narrow toolbar regression')
+  await page.setViewportSize({ width: 320, height: 800 })
+  await mockTableShellReads(page)
+  await page.route('**/api/teacher/surveys**', route => route.fulfill({ json: { surveys: [] } }))
+  for (const [tab, label] of [['assignments', 'New classwork'], ['announcements', 'Create announcement']]) {
+    await page.goto(`/e2e-fixtures/teacher-student-tables?role=teacher&tab=${tab}&calendarTerm=true`, { waitUntil: 'domcontentloaded' })
+    const create = page.getByRole('button', { name: label, exact: true })
+    await expect(create).toBeEnabled()
+    const more = page.getByRole('button', { name: 'More actions', exact: true })
+    const primary = (await create.boundingBox())!
+    expect(primary.x + primary.width).toBeLessThanOrEqual((await more.boundingBox())!.x)
+    await create.click({ position: { x: primary.width - 2, y: primary.height / 2 }, trial: true })
+    if (tab === 'assignments') {
+      await create.click()
+      const menu = page.getByRole('menu', { name: label })
+      await expect(menu).toBeInViewport({ ratio: 1 })
+    }
+  }
+})
+
 test('teacher starts and views a Pro trial with checkout closed', async ({ page }, info) => {
   const theme = info.project.metadata.theme === 'dark' ? 'dark' : 'light'
   await page.addInitScript(value => localStorage.setItem('theme', value), theme)

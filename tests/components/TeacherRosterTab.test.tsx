@@ -787,6 +787,9 @@ describe('TeacherRosterTab', () => {
     await user.click(grace)
     expect(batch).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Actions for Ada Lovelace' }))
+    const menu = screen.getByRole('menu', { name: 'Actions for Ada Lovelace' })
+    expect(within(menu).getByText('Ada Lovelace')).toBeVisible()
+    expect(within(menu).getAllByRole('menuitem')[0]).toHaveTextContent('Copy emails')
     expect(screen.getByRole('menuitem', { name: 'Remove student' })).toBeEnabled()
   })
 

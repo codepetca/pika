@@ -222,11 +222,17 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
   ))
   const navigationDestinations = useMemo(() => getPatternLabDestinations(role), [role])
   const [destination, setDestination] = useState('')
+  const [screenDestination, setScreenDestination] = useState('')
+
+  function rememberDestination(id: string) {
+    setDestination(id)
+    if (id.startsWith('screen-')) setScreenDestination(id)
+  }
 
   useEffect(() => {
     const restore = () => {
       const id = window.location.hash.slice(1)
-      setDestination(id)
+      rememberDestination(id)
       showDestination(id)
     }
     restore()
@@ -240,7 +246,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
 
   function selectDestination(id: string) {
     if (window.location.hash !== '#' + id) window.history.pushState(null, '', '#' + id)
-    setDestination(id)
+    rememberDestination(id)
   }
 
   function jumpToPattern(id: string) {
@@ -321,11 +327,13 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1">
               {[
-                ...(role === 'teacher' ? [['screens', 'Screens']] : []),
+                ...(role === 'teacher' ? [[screenDestination || 'screens', 'Screens']] : []),
                 ['catalog', 'Components'],
                 ['page-mockups', 'Experiments'],
               ].map(([id, label]) => (
-                <a key={id} href={'#' + id} className="inline-flex min-h-control items-center rounded-control px-2 text-sm font-medium hover:bg-surface-hover focus-visible:ring-foundation sm:px-3">
+                <a key={label} href={'#' + id}
+                  onClick={() => { if (id === destination && id.startsWith('screen-')) showDestination(id) }}
+                  className="inline-flex min-h-control items-center rounded-control px-2 text-sm font-medium hover:bg-surface-hover focus-visible:ring-foundation sm:px-3">
                   {label}
                 </a>
               ))}
@@ -356,7 +364,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
           </div>
         </nav>
         {role === 'teacher' && <>
-          <ScreenGuide destination={destination} onChange={selectDestination} />
+          <ScreenGuide destination={screenDestination} onChange={selectDestination} />
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-text-muted">Open in Pika</span>
             {routeLinks}

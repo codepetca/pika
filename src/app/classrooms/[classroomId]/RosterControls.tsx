@@ -43,6 +43,8 @@ export function RosterControls({
           variant="ghost"
           items={activeActions}
           disabled={loading}
+          menuHeading={activeName}
+          menuClassName="w-56"
           menuAriaLabel={`Actions for ${activeName}`}
           menuAlign="start"
           menuPlacement="down"
