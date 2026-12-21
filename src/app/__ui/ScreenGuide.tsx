@@ -93,8 +93,8 @@ interface Screen {
 const studentGuide = 'changes/student-screen-guide.md'
 const studentScreens = {
   classrooms: {
-    image: studentClassrooms, owner: 'TeacherClassroomsIndex', guide: 'classrooms-live-adoption.md', example: 'owned-joined-home',
-    rule: 'Find a course under Joined. Classroom actions includes Join classroom. Keep the full course name and term visible together.',
+    image: studentClassrooms, owner: 'TeacherClassroomsIndex', guide: studentGuide, example: 'owned-joined-home',
+    rule: 'On the shared home, find courses under Joined. The student-only list shows Join classroom directly. Keep the full course name clear of the check-in button.',
   },
   today: {
     image: studentToday, owner: 'StudentTodayTab', guide: studentGuide, example: 'mockup-student-today-panel',

@@ -11,7 +11,7 @@ the labels Daily and Course Guide.
 
 | Screen | Check |
 |---|---|
-| Classrooms | The shared home can show Teaching and Joined. Give course titles room to wrap. Keep the term, scanner and classroom actions reachable. |
+| Classrooms | Check both the [shared home with Teaching and Joined](../../../../src/app/classrooms/TeacherClassroomsIndex.tsx) and the [student-only list](../../../../src/app/classrooms/StudentClassroomsIndex.tsx). At 320 px, keep the heading and Join classroom visible. Let course names wrap beside the separate check-in button. |
 | Daily | Distinguish past log entries from previous class days. Opening history preserves editor state and the save indicator. |
 | Classwork | Show the whole title, gradebook code when present, due date and status. Stack the status below the title on narrow screens. Verify assignment, material and survey cards. |
 | Tests | Use the existing wrapped assessment title. Keep progress, availability and starting an attempt distinct. |
