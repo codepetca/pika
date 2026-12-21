@@ -55,7 +55,7 @@ export function StudentCalendarDateContent({
                 className="justify-start text-left text-sm font-medium text-text-default"
                 aria-label={`Open assignment ${assignment.title}`}
               >
-                <span className="truncate">Due: {assignment.title}</span>
+                <span className="min-w-0 whitespace-normal break-words">Due: {assignment.title}</span>
               </Button>
             ))}
           </div>
@@ -74,7 +74,7 @@ export function StudentCalendarDateContent({
               return (
                 <div key={announcement.id}>
                   {title ? (
-                    <h5 className="text-sm font-semibold text-text-default">{title}</h5>
+                    <h5 className="break-words text-sm font-semibold text-text-default">{title}</h5>
                   ) : (
                     <p className="text-xs font-semibold text-text-muted">{label}</p>
                   )}

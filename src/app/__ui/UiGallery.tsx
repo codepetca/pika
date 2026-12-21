@@ -275,65 +275,24 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
                 <span>{role} reference</span>
               </div>
               <h1 className="text-3xl font-bold tracking-tight">Pattern Lab</h1>
-              {role === 'teacher' ? (
-                <p className="mt-1 text-sm text-text-muted">Start with a classroom screen, then check which components to reuse.</p>
-              ) : (
-                <p className="mt-2 text-sm leading-6 text-text-muted sm:text-base">
-                  Executable examples of Pika&apos;s approved controls, symbols, statuses, and page states.
-                  Production components remain the source of truth; this page makes their contracts easy to inspect.
-                </p>
-              )}
+              <p className="mt-1 text-sm text-text-muted">Start with a classroom screen, then check which components to reuse.</p>
             </div>
             <Button type="button" variant="surface" size="sm" onClick={toggleTheme}>
               {mounted && theme === 'dark' ? 'Use light theme' : 'Use dark theme'}
             </Button>
           </div>
-          {role === 'student' && <>
-            <nav aria-label="Pattern Lab overview sections" className="flex gap-2 overflow-x-auto pb-1">
-              {[
-                ['catalog', 'Catalog'],
-                ['controls', 'Controls'],
-                ['icons', 'Icons'],
-                ['statuses', 'Statuses'],
-                ['page-states', 'Page states'],
-                ['page-mockups', 'Page mockups'],
-                ['feature-patterns', 'Feature patterns'],
-              ].map(([href, label]) => (
-                <a
-                  key={href}
-                  href={`#${href}`}
-                  className="inline-flex min-h-control shrink-0 items-center rounded-control border border-border bg-surface px-3 py-2 text-sm font-medium text-text-default transition-colors hover:bg-surface-hover focus:outline-none focus-visible:ring-foundation focus-visible:ring-focus"
-                >
-                  {label}
-                </a>
-              ))}
-            </nav>
-            <Card tone="panel" padding="sm">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold">Reference surfaces</p>
-                  <p className="mt-0.5 text-xs text-text-muted">
-                    Use these alongside the catalog when comparing a complete {role} workflow.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {routeLinks}
-                </div>
-              </div>
-            </Card>
-          </>}
         </header>
         <nav aria-label="Pattern Lab sections" className="sticky top-0 z-app-chrome rounded-card bg-surface p-2 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1">
               {[
-                ...(role === 'teacher' ? [[screenDestination || 'screens', 'Screens']] : []),
+                [screenDestination || 'screens', 'Screens'],
                 ['catalog', 'Components'],
                 ['page-mockups', 'Experiments'],
               ].map(([id, label]) => (
                 <a key={label} href={'#' + id}
                   onClick={() => { if (id === destination && id.startsWith('screen-')) showDestination(id) }}
-                  className="inline-flex min-h-control items-center rounded-control px-2 text-sm font-medium hover:bg-surface-hover focus-visible:ring-foundation sm:px-3">
+                  className="inline-flex min-h-control items-center rounded-control px-1.5 text-sm font-medium hover:bg-surface-hover focus-visible:ring-foundation sm:px-3">
                   {label}
                 </a>
               ))}
@@ -345,7 +304,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
               <Select
                 id="pattern-lab-jump"
                 defaultValue=""
-                placeholder="Find a pattern…"
+                placeholder="Find…"
                 options={navigationDestinations}
                 onChange={(event) => {
                   jumpToPattern(event.currentTarget.value)
@@ -363,13 +322,11 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
             </div>
           </div>
         </nav>
-        {role === 'teacher' && <>
-          <ScreenGuide destination={screenDestination} onChange={selectDestination} />
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-text-muted">Open in Pika</span>
-            {routeLinks}
-          </div>
-        </>}
+        <ScreenGuide role={role} destination={screenDestination} onChange={selectDestination} />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-text-muted">Open in Pika</span>
+          {routeLinks}
+        </div>
 
         <PatternSection
           id="catalog"
@@ -848,9 +805,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
           id="page-mockups"
           eyebrow="Experimental · page compositions"
           title="Experiments"
-          description={role === 'teacher'
-            ? 'These proposals use sample data. For the current layout and behavior, see Screens.'
-            : 'Interactive student fixtures for Today, Classwork, Tests, Grades, Calendar, Announcements, and Resources.'}
+          description="These proposals use sample data. For the current layout and behavior, see Screens."
         >
           <nav aria-label="Experiments" className="mb-4 flex flex-wrap gap-4 text-sm text-primary underline underline-offset-4">
             <a href="#owned-joined-home">Owned / Joined home</a>
@@ -989,13 +944,13 @@ function getPatternLabDestinations(role: Role): PatternLabDestination[] {
       { value: 'survey-edit-split', label: 'Experiments — Survey edit' },
     ] : [
       { value: 'page-mockups', label: 'Experiments — Classroom pages' },
-      { value: 'mockup-student-today-panel', label: 'Experiments — Today' },
+      { value: 'mockup-student-today-panel', label: 'Experiments — Daily' },
       { value: 'mockup-student-classwork-panel', label: 'Experiments — Classwork' },
       { value: 'mockup-student-tests-panel', label: 'Experiments — Tests' },
       { value: 'mockup-student-grades-panel', label: 'Experiments — Grades' },
       { value: 'mockup-student-calendar-panel', label: 'Experiments — Calendar' },
       { value: 'mockup-student-announcements-panel', label: 'Experiments — Announcements' },
-      { value: 'mockup-student-resources-panel', label: 'Experiments — Resources' },
+      { value: 'mockup-student-resources-panel', label: 'Experiments — Course Guide' },
       { value: 'student-image-upload', label: 'Student editor — Image upload' },
     ]),
     { value: 'student-tests', label: 'Student tests — Progress and access' },
@@ -1005,7 +960,7 @@ function getPatternLabDestinations(role: Role): PatternLabDestination[] {
   const experiment = (item: PatternLabDestination) => item.value.startsWith('mockup-')
     || item.value.endsWith('-edit-split') || ['owned-joined-home', 'page-mockups'].includes(item.value)
   return [
-    ...(role === 'teacher' ? screenDestinations : []),
+    ...screenDestinations(role),
     ...examples.filter(item => !experiment(item)).sort((a, b) => a.label.localeCompare(b.label, 'en')),
     ...examples.filter(experiment),
   ]

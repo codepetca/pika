@@ -425,7 +425,7 @@ describe('PageMockups', () => {
     const mockups = screen.getByTestId('page-mockups')
 
     expect(within(mockups).getByRole('tablist', { name: 'Student classroom page mockups' })).toBeInTheDocument()
-    for (const name of ['Today', 'Classwork', 'Tests', 'Calendar', 'Announcements', 'Resources']) {
+    for (const name of ['Daily', 'Classwork', 'Tests', 'Grades', 'Calendar', 'Course Guide', 'Announcements']) {
       const tab = within(mockups).getByRole('tab', { name })
       expect(document.getElementById(tab.getAttribute('aria-controls')!)).toBeInTheDocument()
     }

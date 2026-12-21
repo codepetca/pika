@@ -387,16 +387,16 @@ export function StudentAssignmentsTab({
                           onClick={() => navigate({ materialId: material.id })}
                           className="block w-full rounded-card border-0 bg-info-bg px-5 py-4 text-left transition-[background-color,box-shadow,transform] hover:-translate-y-px motion-reduce:transition-none motion-reduce:hover:translate-y-0 hover:bg-info-bg-hover hover:shadow-panel"
                         >
-                          <div className="flex items-start justify-between gap-4">
+                          <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
                             <div className="min-w-0">
-                              <h3 className="flex items-center gap-2 text-base font-semibold text-text-default">
-                                <ClassworkTypeIcon type="material" /><span className="truncate">{material.title}</span>
+                              <h3 className="flex items-baseline gap-2 text-base font-semibold text-text-default">
+                                <ClassworkTypeIcon type="material" /><span className="min-w-0 break-words">{material.title}</span>
                               </h3>
                               <p className="mt-1 text-sm text-primary">
                                 Material
                               </p>
                             </div>
-                            <span className="rounded-badge bg-info-bg px-2.5 py-1 text-xs font-semibold text-primary">
+                            <span className="shrink-0 rounded-badge bg-info-bg px-2.5 py-1 text-xs font-semibold text-primary">
                               Posted
                             </span>
                           </div>
@@ -414,16 +414,16 @@ export function StudentAssignmentsTab({
                           onClick={() => navigate({ surveyId: survey.id })}
                           className="block w-full rounded-card border-0 bg-surface-panel px-5 py-4 text-left transition-[background-color,box-shadow,transform] hover:-translate-y-px motion-reduce:transition-none motion-reduce:hover:translate-y-0 hover:bg-surface-accent hover:shadow-panel"
                         >
-                          <div className="flex items-start justify-between gap-4">
+                          <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
                             <div className="min-w-0">
-                              <h3 className="flex items-center gap-2 text-base font-semibold text-text-default">
-                                <ClassworkTypeIcon type="survey" /><span className="truncate">{survey.title}</span>
+                              <h3 className="flex items-baseline gap-2 text-base font-semibold text-text-default">
+                                <ClassworkTypeIcon type="survey" /><span className="min-w-0 break-words">{survey.title}</span>
                               </h3>
                               <p className="mt-1 text-sm text-primary">
                                 Survey
                               </p>
                             </div>
-                            <span className={`rounded-badge px-2.5 py-1 text-xs font-semibold ${getSurveyStatusBadgeClass(survey.status)}`}>
+                            <span className={`shrink-0 rounded-badge px-2.5 py-1 text-xs font-semibold ${getSurveyStatusBadgeClass(survey.status)}`}>
                               {survey.student_status === 'not_started'
                                 ? getSurveyStatusLabel(survey.status)
                                 : survey.student_status === 'can_update'
@@ -446,10 +446,10 @@ export function StudentAssignmentsTab({
                         onClick={() => navigate({ assignmentId: assignment.id })}
                         className="block w-full rounded-card border-0 bg-surface-panel px-5 py-4 text-left transition-[background-color,box-shadow,transform] hover:-translate-y-px motion-reduce:transition-none motion-reduce:hover:translate-y-0 hover:bg-surface-accent hover:shadow-panel"
                       >
-                        <div className="flex items-start justify-between gap-4">
+                        <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
                           <div className="min-w-0">
-                            <h3 className="flex items-center gap-2 text-base font-semibold text-text-default">
-                              <ClassworkTypeIcon type="assignment" /><AssessmentTitle title={assignment.title} code={assignment.gradebook_code} />
+                            <h3 className="flex items-baseline gap-2 text-base font-semibold text-text-default">
+                              <ClassworkTypeIcon type="assignment" /><AssessmentTitle title={assignment.title} code={assignment.gradebook_code} wrap />
                             </h3>
                             <p className="mt-1 text-sm text-text-muted">
                               {formatDueDate(assignment.due_at)}

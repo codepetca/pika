@@ -3,7 +3,7 @@ import path from 'path'
 import type { VerificationCheck, VerificationResult, VerificationScript } from './types'
 
 const TEACHER_PAGES = ['Daily', 'Classrooms', 'Gradebook', 'Calendar', 'Announcements', 'Roster', 'Settings', 'Workspaces'] as const
-const STUDENT_PAGES = ['Today', 'Classwork', 'Tests', 'Calendar', 'Announcements', 'Resources'] as const
+const STUDENT_PAGES = ['Daily', 'Classwork', 'Tests', 'Grades', 'Calendar', 'Course Guide', 'Announcements'] as const
 const VIEWPORTS = {
   desktop: { width: 1440, height: 900 },
   mobile: { width: 390, height: 844 },

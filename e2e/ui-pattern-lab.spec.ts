@@ -2148,6 +2148,14 @@ test.describe('student Pattern Lab', () => {
       body: await page.getByTestId('history-preview-gallery').screenshot({ path: testInfo.outputPath('student-history-preview.png'), animations: 'disabled' }),
       contentType: 'image/png',
     })
+    const guide = page.getByRole('region', { name: 'Student screens' })
+    await page.getByRole('combobox', { name: 'Find a pattern' }).selectOption('screen-grades')
+    await guide.getByRole('img', { name: 'Enlarge Grades screen' }).evaluate((img: HTMLImageElement) => img.decode())
+    await guide.getByRole('link', { name: 'Try Grades experiment' }).click()
+    await expect(page.getByTestId('student-grades-mockup')).toBeVisible()
+    await page.getByRole('link', { name: 'Screens', exact: true }).click()
+    await expect(page).toHaveURL(/#screen-grades$/)
+    await expect(guide.getByRole('heading', { name: 'Grades' })).toBeInViewport()
   })
 })
 

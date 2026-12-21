@@ -17,6 +17,8 @@ describe('StudentGradesView compact zero-weight rows', () => {
     render(<StudentGradesView grades={grades} />)
     const link = screen.getByRole('link', { name: /Practice with a long complete title.*0 weight.*Classwork.*Not counted.*80%.*8 \/ 10/ })
     expect(link).toHaveAttribute('href', '/feedback')
+    expect(within(link).getByText('Practice with a long complete title')).toHaveClass('break-words', 'underline')
+    expect(screen.getByText('Saved mark')).not.toHaveClass('underline')
     expect(link).toHaveAttribute('title', 'Practice with a long complete title · Classwork · Not counted')
     expect(link).toHaveClass('min-h-11', 'py-1')
     expect(within(link).getByText('80%').parentElement).toHaveClass('text-text-muted')

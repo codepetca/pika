@@ -1,6 +1,6 @@
 # Pika UI Canon
 
-For an existing classroom task, start with the [teacher screen guide](./changes/teacher-screen-guide.md). It maps the current screens, shared controls and experimental examples in Pattern Lab.
+For a classroom task, start with the [student screen guide](./changes/student-screen-guide.md) or the [teacher screen guide](./changes/teacher-screen-guide.md). Both map current screens, shared controls and experiments in Pattern Lab.
 
 This directory is the governed UI/UX canon for Pika.
 

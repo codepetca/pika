@@ -138,7 +138,9 @@ export function AppHeader({
     <header
       className={[
         'sticky top-0 z-app-chrome grid h-12 items-center bg-surface px-4',
-        usesFullWidthClassroomTitle ? 'grid-cols-[minmax(0,1fr)_auto] gap-3' : 'grid-cols-[1fr_minmax(0,1fr)_1fr]',
+        usesFullWidthClassroomTitle ? 'grid-cols-[minmax(0,1fr)_auto] gap-3'
+          : pageTitle === 'Classrooms' && !isExamMode ? 'grid-cols-[1fr_minmax(0,2fr)_1fr] sm:grid-cols-[1fr_minmax(0,1fr)_1fr]'
+            : 'grid-cols-[1fr_minmax(0,1fr)_1fr]',
         classroomTheme ? 'classroom-theme classroom-theme-appbar' : '',
       ].filter(Boolean).join(' ')}
       data-classroom-theme-color={classroomTheme?.value}

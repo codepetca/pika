@@ -63,7 +63,7 @@ export function ClassroomRowFrame({
         ].join(' ')}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="min-w-0 truncate text-base font-semibold text-text-default">{classroom.title}</div>
+          <div className="min-w-0 break-words text-base font-semibold text-text-default">{classroom.title}</div>
           {classroom.term_label && (
             <div className="text-sm text-text-muted">{classroom.term_label}</div>
           )}

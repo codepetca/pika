@@ -483,12 +483,12 @@ function StudentTodayPlanSidebar({
             <Button
               type="button"
               variant="ghost"
-              className="h-11 w-11 p-0"
-              aria-label={previousDaysOpen ? 'Hide previous class days' : 'Show previous class days'}
+              className="min-h-11 max-w-full whitespace-normal px-2 text-sm"
               aria-expanded={previousDaysOpen}
               aria-controls={historyId}
               onClick={() => setPreviousDaysOpen(open => !open)}
             >
+              {previousDaysOpen ? 'Hide previous class days' : 'Show previous class days'}
               {previousDaysOpen ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
             </Button>
           </div>
