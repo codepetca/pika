@@ -2935,7 +2935,7 @@ export function TeacherTestsTab({
               size="sm"
               className="w-36"
               menuPlacement="down"
-              menuAlign="center"
+              menuAlign="end"
               menuAriaLabel="Selected student actions"
               buttonProps={{
                 'aria-label': batchSelectedCount > 0

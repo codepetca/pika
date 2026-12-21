@@ -671,7 +671,7 @@ export const patternLabPageMockups: VerificationScript = {
         && await section.getByRole('columnheader', { name: 'Preview' }).count() === 0,
     })
     checks.push({
-      name: 'Student Actions is the persistent disabled selection owner',
+      name: 'Student actions is the persistent disabled selection owner',
       passed: await section.getByRole('button', { name: 'Student actions' }).isDisabled(),
     })
     const populatedAssessmentBounds = await section.getByRole('columnheader', { name: 'Ecosystems' }).boundingBox()
@@ -1076,7 +1076,7 @@ export const patternLabPageMockups: VerificationScript = {
     const selectedActionsArtifact = path.join(artifactDir, 'desktop-light-gradebook-student-actions.png')
     await section.screenshot({ path: selectedActionsArtifact })
     artifacts.push(selectedActionsArtifact)
-    checks.push({ name: 'Student actions exposes both email-copy commands', passed: await section.getByRole('menuitem', { name: 'Copy email 2' }).isVisible() })
+    checks.push({ name: 'Student actions exposes both email-copy commands', passed: await section.getByRole('menuitem', { name: 'Copy guardian email' }).isVisible() })
     await section.getByRole('menuitem', { name: 'Copy emails', exact: true }).click()
     checks.push({ name: 'Prototype command gives explicit feedback', passed: await section.getByRole('status').getByText(/Example only/).isVisible() })
 

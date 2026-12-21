@@ -1195,6 +1195,7 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   const longLog = page.getByText(/Completed a detailed reflection for Student 01/)
   await expect(longLog).toHaveAttribute('title', /Completed a detailed reflection/)
+  await expect.poll(() => longLog.evaluate(element => element.clientWidth)).toBeGreaterThan(0)
   const overrideUndo = page.getByRole('button', {
     name: 'Undo override for Student 03 Alpha03',
   })

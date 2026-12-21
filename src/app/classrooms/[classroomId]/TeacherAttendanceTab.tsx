@@ -3,6 +3,7 @@
 import { useStudentTableGridlines } from '@/hooks/useStudentTableGridlines'
 
 import {
+  type CSSProperties,
   forwardRef,
   useCallback,
   useEffect,
@@ -917,14 +918,30 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
         onDeselect={handleKeyboardDeselect}
         getRowId={getAttendanceStudentRowId}
       >
-        <>
+        <div
+          className={cn(
+            '[--daily-first:min(var(--first-width),4rem)] sm:[--daily-first:var(--first-width)]',
+            '[--daily-last:min(var(--last-width),4rem)] sm:[--daily-last:var(--last-width)]',
+            attendanceEnabled && '[--daily-id:0px] sm:[--daily-id:var(--id-width)] [--daily-scan:0px] md:[--daily-scan:var(--scan-width)]',
+          )}
+          // Leave at least 4rem for Log beside the visible columns and four pinned attendance controls.
+          style={{
+            '--first-width': columnWidths.first + 'px',
+            '--last-width': columnWidths.last + 'px',
+            '--id-width': (showIdColumn ? columnWidths.id : 0) + 'px',
+            '--scan-width': (attendanceEnabled ? columnWidths.checkIn : 0) + 'px',
+            '--attendance-width': showAttendance ? '11rem' : '0px',
+            '--log-min-width': '4rem',
+            minWidth: 'calc(var(--daily-first) + var(--daily-last) + var(--daily-id, var(--id-width)) + var(--daily-scan, var(--scan-width)) + var(--attendance-width) + var(--log-min-width))',
+          } as CSSProperties}
+        >
           {(refreshing || attendance.refreshing || manualAttendance.refreshing) && (
             <RefreshingIndicator />
           )}
           <DataTable density="tight" className="table-fixed">
             <colgroup>
-              <col style={{ width: `${columnWidths.first}px` }} />
-              <col style={{ width: `${columnWidths.last}px` }} />
+              <col style={{ width: 'var(--daily-first)' }} />
+              <col style={{ width: 'var(--daily-last)' }} />
               {showIdColumn ? (
                 <col
                   className={attendanceEnabled ? 'hidden sm:table-column' : undefined}
@@ -1177,7 +1194,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
               )}
             </DataTableBody>
           </DataTable>
-        </>
+        </div>
       </KeyboardNavigableTable>
     )
   }

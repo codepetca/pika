@@ -28,6 +28,7 @@ export function RosterControls({
   return (
     <TeacherWorkSurfaceContextBar
       ariaLabel="Roster controls"
+      className="px-1 sm:px-3"
       contextClassName="overflow-visible"
       context={activeName && !checkedCount && (
         <TeacherWorkSurfaceMenuButton
@@ -54,13 +55,18 @@ export function RosterControls({
             menuAlign="center"
             buttonProps={{ 'aria-label': label }}
             label={<span className="inline-flex items-center gap-2 whitespace-nowrap">
-              <span>{label}</span>
+              {checkedCount ? label : (
+                <>
+                  <span className="sm:hidden">Actions</span>
+                  <span className="hidden sm:inline">{label}</span>
+                </>
+              )}
               <ChevronDown className="h-4 w-4" aria-hidden="true" />
             </span>}
             items={checkedActions}
             disabled={loading || !checkedCount}
             variant={checkedCount ? 'primary' : 'secondary'}
-            className="w-36"
+            className="w-28 px-1 sm:w-36 sm:px-3"
             menuAriaLabel="Student actions"
           />
         </TeacherWorkSurfaceActionCluster>

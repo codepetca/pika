@@ -1617,7 +1617,7 @@ describe('TeacherRosterTab', () => {
 
     const studentActionsButton = screen.getByRole('button', { name: 'Student actions' })
     expect(studentActionsButton).toBeDisabled()
-    expect(studentActionsButton).toHaveClass('w-36')
+    expect(studentActionsButton).toHaveClass('w-28', 'sm:w-36')
     expect(screen.getByRole('region', { name: 'Roster controls' }).children[1].contains(studentActionsButton)).toBe(true)
 
     await user.click(screen.getByRole('checkbox', { name: 'Select Ada Lovelace' }))
@@ -1626,7 +1626,7 @@ describe('TeacherRosterTab', () => {
     expect(screen.getByRole('button', { name: 'Add students' })).toBeInTheDocument()
     const selectedStudentActionsButton = screen.getByRole('button', { name: '2 selected' })
     expect(selectedStudentActionsButton).toBeEnabled()
-    expect(selectedStudentActionsButton).toHaveClass('w-36')
+    expect(selectedStudentActionsButton).toHaveClass('w-28', 'sm:w-36')
 
     await user.click(selectedStudentActionsButton)
     const studentActionsMenu = screen.getByRole('menu', { name: 'Student actions' })

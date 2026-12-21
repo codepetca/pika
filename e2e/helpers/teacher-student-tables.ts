@@ -99,7 +99,16 @@ export async function mockLongTeacherTable(page: Page, surface: TeacherStudentTa
     } else if (surface === 'assignment' && url.pathname.startsWith(`/api/teacher/assignments/${assignmentId}/students/`)) {
       const student = students.find(item => url.pathname.endsWith(item.id))
       if (!student) return route.fallback()
-      body = { assignment, student: { id: student.id, email: student.email, name: `${student.first} ${student.last}` }, doc: null, feedback_entries: [] }
+      body = { assignment, student: { id: student.id, email: student.email, name: `${student.first} ${student.last}` },
+        doc: {
+          id: student.id, assignment_id: assignmentId, student_id: student.id, is_submitted: true,
+          submitted_at: '2026-01-02T12:00:00Z', updated_at: '2026-01-02T12:00:00Z',
+          content: { type: 'doc', content: [{ type: 'paragraph', content: [
+            { type: 'text', text: 'I compared my field notes from both visits and recorded the changes in water level.' },
+          ] }] },
+          score_completion: null, score_thinking: null, score_workflow: null, authenticity_flags: [],
+          graded_at: null, returned_at: null, feedback_returned_at: null,
+        }, feedback_entries: [] }
     } else if (surface === 'test' && url.pathname === '/api/teacher/tests') {
       body = { tests: [assessment] }
     } else if (surface === 'test' && url.pathname === `/api/teacher/tests/${testId}/results`) {

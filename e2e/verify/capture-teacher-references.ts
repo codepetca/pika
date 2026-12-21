@@ -99,6 +99,7 @@ async function capture() {
         if (tab === 'assignments') {
           await page.getByRole('button', { name: 'Change assignment layout: Student table' }).click()
           await expect(page.getByRole('button', { name: 'Change assignment layout: Individual student' })).toBeVisible()
+          await expect(page.getByText(/I compared my field notes/).first()).toBeVisible()
           await save('assignments-individual')
         }
       }

@@ -53,7 +53,7 @@ const screens = {
     rule: 'Give the course text a readable line length. Keep section navigation separate from editing controls and use the shared Markdown editor.',
   },
   announcements: {
-    image: announcements, owner: 'TeacherAnnouncementsSection', guide: 'announcement-menu-closing-consistency.md', example: 'page-actions',
+    image: announcements, owner: 'TeacherAnnouncementsSection', guide: 'announcement-menu-closing-consistency.md', example: 'mockup-announcements-panel',
     rule: 'Keep the primary creation action visible even before the first post. Put actions for one announcement on its own row.',
   },
   roster: {
@@ -131,7 +131,7 @@ export function ScreenGuide({ destination, onChange }: { destination: string; on
           <a className={link} href={sourceUrl('src/app/classrooms/' + folder + active.owner + '.tsx')}>{active.label} source</a>
           <a className={link} href={sourceUrl('docs/guidance/ui/' + active.guide)}>Guidance</a>
           {active.grading && <a className={link} href="#mockup-workspaces-panel">Compare experiment</a>}
-          <a className={link} href={'#' + active.example}>{active.example.startsWith('mockup-') ? 'Try roster experiment' : 'Interactive example'}</a>
+          <a className={link} href={'#' + active.example}>{active.example.startsWith('mockup-') ? 'Try ' + active.label + ' experiment' : 'Interactive example'}</a>
         </div>
         <figure>
           <a href={image.src} className="block overflow-hidden rounded-card border border-border focus-visible:ring-foundation">
