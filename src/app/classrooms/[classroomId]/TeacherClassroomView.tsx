@@ -3119,6 +3119,7 @@ export function TeacherClassroomView({
       <TeacherWorkSurfaceContextBar
         ariaLabel="Classwork actions"
         testId="assignment-summary-actionbar-center"
+        reserveActionSpace
         primary={
           <TeacherWorkSurfaceActionCluster>
             <BlueprintDraftButton onClick={() => setIsBlueprintDraftOpen(true)} disabled={isReadOnly || !completeClasswork} />

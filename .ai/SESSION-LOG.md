@@ -184,4 +184,4 @@ Teacher screens now follow classroom navigation with 14 reproducible synthetic c
 
 ## 2026-12-21 — Follow up on teacher toolbar and Pattern Lab review
 
-Reserved trailing action space at 320px and kept the highlighted Roster student's name in the menu. Wired the sample Gradebook picker and email previews and retained the screen and subview when visiting examples. Checked the two original hit targets with synthetic classroom data and added browser and component regression coverage. Workspace-state review. No classroom writes or schema changes.
+Reserved trailing action space at 320px for creation and Daily, allowed attendance controls to wrap, and kept the highlighted Roster student's name in the menu. Wired the sample Gradebook picker and email previews and retained the screen and subview when visiting examples. Checked the two original hit targets with synthetic classroom data and added browser and component regression coverage. Workspace-state review. No classroom writes or schema changes.

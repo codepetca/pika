@@ -836,6 +836,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
         <TeacherWorkSurfaceContextBar
           ariaLabel="Announcement controls"
           testId="announcements-actionbar-center"
+          reserveActionSpace
           primary={
             <TeacherWorkSurfaceActionCluster>
               <Button type="button" size="sm" onClick={startCreating} disabled={isCreating || saving} aria-label="Create announcement">

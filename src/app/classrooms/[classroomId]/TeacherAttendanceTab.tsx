@@ -817,8 +817,9 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
     <TeacherWorkSurfaceContextBar
       ariaLabel="Daily controls"
       testId="daily-context-bar"
+      reserveActionSpace
       primary={(
-        <div className="flex min-w-0 items-center gap-1" data-testid="daily-primary-control">
+        <div className="flex min-w-0 flex-wrap items-center justify-center gap-1" data-testid="daily-primary-control">
           <input
             ref={dateInputRef}
             type="date"
@@ -834,6 +835,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
             onPrev={() => setSelectedDate((current) => addDaysToDateString(current, -1))}
             onNext={() => setSelectedDate((current) => addDaysToDateString(current, 1))}
             onLabelClick={() => dateInputRef.current?.showPicker()}
+            className="shrink-0"
             labelAriaLabel="Select Daily date"
             prevAriaLabel="Previous day"
             nextAriaLabel="Next day"

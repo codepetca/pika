@@ -5,8 +5,7 @@ import { mockTableShellReads, TABLE_CLASSROOM_ID } from './helpers/teacher-stude
 test.setTimeout(90_000)
 test.use({ video: process.env.MOTION_RECORD_VIDEO === 'true' ? 'on' : 'off' })
 
-test('keeps teacher creation targets separate from More actions at 320px', async ({ page }, info) => {
-  test.skip(info.project.metadata.viewport !== 'mobile', 'Narrow toolbar regression')
+async function verifyNarrowTeacherCreationTargets(page: Page) {
   await page.setViewportSize({ width: 320, height: 800 })
   await mockTableShellReads(page)
   await page.route('**/api/teacher/surveys**', route => route.fulfill({ json: { surveys: [] } }))
@@ -24,7 +23,7 @@ test('keeps teacher creation targets separate from More actions at 320px', async
       await expect(menu).toBeInViewport({ ratio: 1 })
     }
   }
-})
+}
 
 test('teacher starts and views a Pro trial with checkout closed', async ({ page }, info) => {
   const theme = info.project.metadata.theme === 'dark' ? 'dark' : 'light'
@@ -1169,6 +1168,10 @@ for (const role of ['teacher', 'student'] as const) {
     await page.keyboard.press('Escape')
     await expect(more).toBeFocused()
     await expect(page.getByRole('menu')).toBeHidden()
+
+    if (role === 'teacher' && testInfo.project.metadata.viewport === 'mobile') {
+      await verifyNarrowTeacherCreationTargets(page)
+    }
   })
 }
 
