@@ -1,5 +1,7 @@
 # Pika UI Canon
 
+For an existing classroom task, start with the [teacher screen guide](./changes/teacher-screen-guide.md). It maps the current screens, shared controls and experimental examples in Pattern Lab.
+
 This directory is the governed UI/UX canon for Pika.
 
 Use it to keep AI-driven UI work grounded in the current product instead of inventing new patterns on the fly.

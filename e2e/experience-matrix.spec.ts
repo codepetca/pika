@@ -956,6 +956,20 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   const dateButton = primaryControl.getByRole('button', { name: 'Select Daily date' })
   await expect(dateButton.getByText('Sat Aug 29', { exact: true })).toBeVisible()
   await expect(dateButton.getByText('Today', { exact: true })).toBeVisible()
+  if (viewport === 'mobile') {
+    const originalSize = page.viewportSize()!
+    await page.setViewportSize({ width: 320, height: originalSize.height })
+    const hours = primaryControl.getByRole('button', { name: 'Attendance hours, 2:00 PM to 3:00 PM' })
+    await expect(hours).toBeInViewport({ ratio: 1 })
+    const more = contextBar.getByRole('button', { name: 'More actions' })
+    const hoursBox = (await hours.boundingBox())!
+    expect(hoursBox.x + hoursBox.width).toBeLessThanOrEqual((await more.boundingBox())!.x)
+    await primaryControl.getByRole('button', { name: 'Next day' }).click()
+    await expect(dateButton.getByText('Sun Aug 30', { exact: true })).toBeVisible()
+    await primaryControl.getByRole('button', { name: 'Previous day' }).click()
+    await expect(dateButton.getByText('Sat Aug 29', { exact: true })).toBeVisible()
+    await page.setViewportSize(originalSize)
+  }
   await primaryControl.getByRole('button', { name: 'Previous day' }).click()
   await expect(dateButton.getByText('Fri Aug 28', { exact: true })).toBeVisible()
   await page.clock.setFixedTime(new Date('2026-08-30T15:00:00.000Z'))
@@ -1195,6 +1209,9 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   const longLog = page.getByText(/Completed a detailed reflection for Student 01/)
   await expect(longLog).toHaveAttribute('title', /Completed a detailed reflection/)
+  await expect.poll(() => longLog.evaluate(element => element.clientWidth)).toBeGreaterThan(0)
+  const nameResizeHandles = page.getByRole('separator', { name: /^Resize (First|Last) column$/ })
+  await expect(nameResizeHandles).toHaveCount((page.viewportSize()?.width ?? 0) < 640 ? 0 : 2)
   const overrideUndo = page.getByRole('button', {
     name: 'Undo override for Student 03 Alpha03',
   })
@@ -1292,7 +1309,7 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await expect(page.getByText('Attendance hours are not configured.', { exact: false })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: /Select Student/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Student actions/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Set attendance hours' })).toBeVisible()
+  await expect(page.getByRole('alert').getByRole('button', { name: 'Set attendance hours' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Check in for attendance' })).toBeEnabled()
   await page.screenshot({
     path: testInfo.outputPath(`daily-attendance-${viewport}-unconfigured.png`),

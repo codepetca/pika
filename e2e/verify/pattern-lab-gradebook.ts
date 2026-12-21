@@ -59,6 +59,14 @@ export const patternLabGradebook: VerificationScript = {
       for (const [size, viewport] of Object.entries({ desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } })) {
         await page.setViewportSize(viewport)
         await capture(`${size}-${theme}-weights`)
+        if (size === 'mobile') {
+          const student = section.getByRole('combobox', { name: 'Student', exact: true })
+          await student.selectOption('maya')
+          await expect(student).toHaveValue('maya')
+          await expect(section.getByRole('button', { name: 'Student actions' })).toBeHidden()
+          await capture(`${size}-${theme}-student`)
+          continue
+        }
         const frame = section.getByTestId('gradebook-scroll-frame')
         await frame.evaluate((element) => { element.scrollLeft = 180; element.scrollTop = 20 })
         await capture(`${size}-${theme}-weights-scrolled`)
@@ -68,7 +76,7 @@ export const patternLabGradebook: VerificationScript = {
         await trigger.click()
         const menu = section.getByRole('menu', { name: 'Student actions' })
         await expect(menu.getByRole('menuitem', { name: 'Copy emails', exact: true })).toBeVisible()
-        await expect(menu.getByRole('menuitem', { name: 'Copy email 2' })).toBeVisible()
+        await expect(menu.getByRole('menuitem', { name: 'Copy guardian email' })).toBeVisible()
         const menuIsUnclipped = await menu.evaluate((element) => {
           const rect = element.getBoundingClientRect()
           const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)

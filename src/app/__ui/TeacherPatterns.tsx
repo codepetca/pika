@@ -130,7 +130,7 @@ export function TeacherPatterns() {
       </Card>
 
       <Card tone="panel" padding="md">
-        <h3 className="font-semibold">Classwork left pane</h3>
+        <h3 id="assignment-layout" className="font-semibold">Classwork left pane</h3>
         <div className="mt-3 flex items-center gap-2">
           <AssignmentWorkspaceViewToggle view={classworkView} onChange={setClassworkView} />
           <span className="text-sm text-text-muted">{classworkView === 'students-grading' ? 'Student table' : 'Individual student'}</span>

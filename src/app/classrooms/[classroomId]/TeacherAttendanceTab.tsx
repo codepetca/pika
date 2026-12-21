@@ -3,6 +3,7 @@
 import { useStudentTableGridlines } from '@/hooks/useStudentTableGridlines'
 
 import {
+  type CSSProperties,
   forwardRef,
   useCallback,
   useEffect,
@@ -96,9 +97,9 @@ type SortColumn = 'first_name' | 'last_name' | 'id' | 'log' | 'check_in' | 'atte
 type ResizableColumn = 'first' | 'last' | 'id' | 'checkIn'
 
 const COLUMN_LIMITS: Record<ResizableColumn, { defaultWidth: number; min: number; max: number }> = {
-  first: { defaultWidth: 72, min: 60, max: 160 },
-  last: { defaultWidth: 72, min: 60, max: 160 },
-  id: { defaultWidth: 80, min: 56, max: 180 },
+  first: { defaultWidth: 104, min: 60, max: 160 },
+  last: { defaultWidth: 104, min: 60, max: 160 },
+  id: { defaultWidth: 100, min: 56, max: 180 },
   checkIn: { defaultWidth: 92, min: 76, max: 140 },
 }
 
@@ -816,8 +817,9 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
     <TeacherWorkSurfaceContextBar
       ariaLabel="Daily controls"
       testId="daily-context-bar"
+      reserveActionSpace
       primary={(
-        <div className="flex min-w-0 items-center gap-1" data-testid="daily-primary-control">
+        <div className="flex min-w-0 flex-wrap items-center justify-center gap-1" data-testid="daily-primary-control">
           <input
             ref={dateInputRef}
             type="date"
@@ -833,6 +835,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
             onPrev={() => setSelectedDate((current) => addDaysToDateString(current, -1))}
             onNext={() => setSelectedDate((current) => addDaysToDateString(current, 1))}
             onLabelClick={() => dateInputRef.current?.showPicker()}
+            className="shrink-0"
             labelAriaLabel="Select Daily date"
             prevAriaLabel="Previous day"
             nextAriaLabel="Next day"
@@ -917,14 +920,30 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
         onDeselect={handleKeyboardDeselect}
         getRowId={getAttendanceStudentRowId}
       >
-        <>
+        <div
+          className={cn(
+            '[--daily-first:min(var(--first-width),4rem)] sm:[--daily-first:var(--first-width)]',
+            '[--daily-last:min(var(--last-width),4rem)] sm:[--daily-last:var(--last-width)]',
+            attendanceEnabled && '[--daily-id:0px] sm:[--daily-id:var(--id-width)] [--daily-scan:0px] md:[--daily-scan:var(--scan-width)]',
+          )}
+          // Leave at least 4rem for Log beside the visible columns and four pinned attendance controls.
+          style={{
+            '--first-width': columnWidths.first + 'px',
+            '--last-width': columnWidths.last + 'px',
+            '--id-width': (showIdColumn ? columnWidths.id : 0) + 'px',
+            '--scan-width': (attendanceEnabled ? columnWidths.checkIn : 0) + 'px',
+            '--attendance-width': showAttendance ? '11rem' : '0px',
+            '--log-min-width': '4rem',
+            minWidth: 'calc(var(--daily-first) + var(--daily-last) + var(--daily-id, var(--id-width)) + var(--daily-scan, var(--scan-width)) + var(--attendance-width) + var(--log-min-width))',
+          } as CSSProperties}
+        >
           {(refreshing || attendance.refreshing || manualAttendance.refreshing) && (
             <RefreshingIndicator />
           )}
           <DataTable density="tight" className="table-fixed">
             <colgroup>
-              <col style={{ width: `${columnWidths.first}px` }} />
-              <col style={{ width: `${columnWidths.last}px` }} />
+              <col style={{ width: 'var(--daily-first)' }} />
+              <col style={{ width: 'var(--daily-last)' }} />
               {showIdColumn ? (
                 <col
                   className={attendanceEnabled ? 'hidden sm:table-column' : undefined}
@@ -951,6 +970,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
               <DataTableRow>
                 <SortableHeaderCell
                   label="First"
+                  className="[&>[role=separator]]:hidden sm:[&>[role=separator]]:flex"
                   isActive={sortColumn === 'first_name'}
                   direction={sortDirection}
                   onClick={() => handleSort('first_name')}
@@ -964,6 +984,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                 />
                 <SortableHeaderCell
                   label="Last"
+                  className="[&>[role=separator]]:hidden sm:[&>[role=separator]]:flex"
                   isActive={sortColumn === 'last_name'}
                   direction={sortDirection}
                   onClick={() => handleSort('last_name')}
@@ -1177,7 +1198,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
               )}
             </DataTableBody>
           </DataTable>
-        </>
+        </div>
       </KeyboardNavigableTable>
     )
   }
@@ -1335,7 +1356,14 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
             : attendance.error
               ? `${attendance.error}. Daily logs remain available.`
         : attendance.view?.integration === 'not_configured'
-          ? 'Attendance hours are not configured. Daily logs remain available.'
+          ? <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <span>Attendance hours are not configured. Daily logs remain available.</span>
+              {!classroom.archived_at && attendanceEnabled && (
+                <Button type="button" variant="surface" size="sm" disabled={attendanceSettingsPending} onClick={openTimeEditor}>
+                  Set attendance hours
+                </Button>
+              )}
+            </div>
           : attendance.view?.integration === 'disabled'
             ? 'Attendance is temporarily unavailable. Daily logs remain available.'
             : attendance.view?.session.commandFailed
@@ -1422,7 +1450,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
         ) : null}
       </ContentDialog>
       <TeacherClassroomQrDialog
-        key={classroom.id}
+        key={`qr-${classroom.id}`}
         classroomId={classroom.id}
         classroomTitle={classroom.title}
         attendanceHours={qrTimeLabel}

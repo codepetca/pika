@@ -5,6 +5,26 @@ import { mockTableShellReads, TABLE_CLASSROOM_ID } from './helpers/teacher-stude
 test.setTimeout(90_000)
 test.use({ video: process.env.MOTION_RECORD_VIDEO === 'true' ? 'on' : 'off' })
 
+async function verifyNarrowTeacherCreationTargets(page: Page) {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await mockTableShellReads(page)
+  await page.route('**/api/teacher/surveys**', route => route.fulfill({ json: { surveys: [] } }))
+  for (const [tab, label] of [['assignments', 'New classwork'], ['announcements', 'Create announcement']]) {
+    await page.goto(`/e2e-fixtures/teacher-student-tables?role=teacher&tab=${tab}&calendarTerm=true`, { waitUntil: 'domcontentloaded' })
+    const create = page.getByRole('button', { name: label, exact: true })
+    await expect(create).toBeEnabled()
+    const more = page.getByRole('button', { name: 'More actions', exact: true })
+    const primary = (await create.boundingBox())!
+    expect(primary.x + primary.width).toBeLessThanOrEqual((await more.boundingBox())!.x)
+    await create.click({ position: { x: primary.width - 2, y: primary.height / 2 }, trial: true })
+    if (tab === 'assignments') {
+      await create.click()
+      const menu = page.getByRole('menu', { name: label })
+      await expect(menu).toBeInViewport({ ratio: 1 })
+    }
+  }
+}
+
 test('teacher starts and views a Pro trial with checkout closed', async ({ page }, info) => {
   const theme = info.project.metadata.theme === 'dark' ? 'dark' : 'light'
   await page.addInitScript(value => localStorage.setItem('theme', value), theme)
@@ -1148,6 +1168,10 @@ for (const role of ['teacher', 'student'] as const) {
     await page.keyboard.press('Escape')
     await expect(more).toBeFocused()
     await expect(page.getByRole('menu')).toBeHidden()
+
+    if (role === 'teacher' && testInfo.project.metadata.viewport === 'mobile') {
+      await verifyNarrowTeacherCreationTargets(page)
+    }
   })
 }
 
@@ -2010,6 +2034,12 @@ test.describe('teacher Pattern Lab', () => {
     })
     // Exclude Next.js developer chrome, whose issue badge varies between runs.
     await page.addStyleTag({ content: 'nextjs-portal { visibility: hidden !important; }' })
+    const preview = page.getByRole('region', { name: 'Teacher screens' }).getByRole('img')
+    await expect(preview).toBeVisible()
+    await preview.evaluate((image: HTMLImageElement) => image.decode())
+    // The responsive preview above the components can shift the clip origin by
+    // a fraction of a pixel. Isolate the component capture from that sibling.
+    await page.addStyleTag({ content: '#screens { display: none !important; }' })
     await expect(page.getByTestId('pattern-lab-contracts')).toHaveScreenshot('teacher-pattern-contracts.png')
     await testInfo.attach('teacher-history-preview', {
       body: await page.getByTestId('history-preview-gallery').screenshot({ path: testInfo.outputPath('teacher-history-preview.png'), animations: 'disabled' }),

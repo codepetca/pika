@@ -28,16 +28,14 @@ import { StudentRepositoryReportCleanupDialog } from '@/components/StudentReposi
 import { repoLightCleanupTargetsReplySchema,type LiveCleanupTarget } from '@/lib/validations/live-student-cleanup'
 import { UploadRosterModal } from '@/components/UploadRosterModal'
 import { AddStudentsModal } from '@/components/AddStudentsModal'
-import { TeacherWorkSurfaceContextBar } from '@/components/teacher-work-surface/TeacherWorkSurfaceContextBar'
+import { RosterControls } from './RosterControls'
 import {
-  TeacherWorkSurfaceActionCluster,
   TeacherWorkSurfaceIconMenuButton,
-  TeacherWorkSurfaceMenuButton,
   type TeacherWorkSurfaceActionItem,
 } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { TeacherWorkSurfaceShell } from '@/components/teacher-work-surface/TeacherWorkSurfaceShell'
 import type { Classroom, RosterJoinSource } from '@/types'
-import { Check, ChevronDown, Copy, MoreVertical, Pencil, Plus, Upload, X } from 'lucide-react'
+import { Check, Copy, MoreVertical, Pencil, Upload, X } from 'lucide-react'
 import { CountBadge, StudentCountBadge } from '@/components/StudentCountBadge'
 import { applyDirection, compareByNameFields, compareNullableStrings, toggleSort } from '@/lib/table-sort'
 import { useTableSelection } from '@/hooks/useTableSelection'
@@ -416,10 +414,6 @@ export function TeacherRosterTab({ classroom }: Props) {
   const counselorErrorRow = counselorError
     ? sortedRoster.find((row) => row.id === counselorError.rosterId) ?? null
     : null
-  const removalTargetRows = selectedRows.length > 0 ? selectedRows : selectedRosterRow ? [selectedRosterRow] : []
-  const hasStudentActionRows = removalTargetRows.length > 0
-  const selectedStudentEmails = removalTargetRows.map((r) => r.email)
-  const selectedCounselorEmails = removalTargetRows.map((r) => r.counselor_email).filter(Boolean) as string[]
   const {
     scrollRef: rosterTableScrollRef,
     preserveScrollPosition: preserveRosterTableScrollPosition,
@@ -644,66 +638,44 @@ export function TeacherRosterTab({ classroom }: Props) {
 
   if(reportCleanupTargets.length>0)rosterActionOptions.push({id:'remove-repository-reports',label:'Remove repository reports',onSelect:()=>setReportCleanupDialogOwner(classroom.id),disabled:isRosterLoading,destructive:true})
 
-  const studentActionOptions: TeacherWorkSurfaceActionItem[] = [
-    {
-      id: 'copy-student-emails',
-      label: 'Copy emails (primary)',
-      icon: <Copy className="h-4 w-4" aria-hidden="true" />,
-      onSelect: () => copyToClipboard(selectedStudentEmails, 'Primary emails'),
-      disabled: selectedStudentEmails.length === 0,
-    },
-    {
-      id: 'copy-counselor-emails',
-      label: 'Copy guardian emails',
-      icon: <Copy className="h-4 w-4" aria-hidden="true" />,
-      onSelect: () => copyToClipboard(selectedCounselorEmails, 'Guardian emails'),
-      disabled: selectedCounselorEmails.length === 0,
-    },
-  ]
-
-  if (hasStudentActionRows) {
-    studentActionOptions.push({
-      id: 'remove-student',
-      label: <span className="text-danger">{getRemovalMenuLabel(removalTargetRows.length)}</span>,
-      onSelect: () => openRemoveStudentDialog(removalTargetRows),
-      disabled: isRosterLoading
-        || isRemoving
-        || removalTargetRows.length === 0
-        || isReadOnly,
-      destructive: true,
-    })
+  function studentActions(rows: RosterRow[]): TeacherWorkSurfaceActionItem[] {
+    const emails = rows.map(row => row.email)
+    const guardians = rows.flatMap(row => row.counselor_email ? [row.counselor_email] : [])
+    return [
+      {
+        id: 'copy-student-emails',
+        label: 'Copy emails (primary)',
+        icon: <Copy className="h-4 w-4" aria-hidden="true" />,
+        onSelect: () => copyToClipboard(emails, 'Primary emails'),
+        disabled: !emails.length,
+      },
+      {
+        id: 'copy-counselor-emails',
+        label: 'Copy guardian emails',
+        icon: <Copy className="h-4 w-4" aria-hidden="true" />,
+        onSelect: () => copyToClipboard(guardians, 'Guardian emails'),
+        disabled: !guardians.length,
+      },
+      {
+        id: 'remove-student',
+        label: <span className="text-danger">{getRemovalMenuLabel(rows.length)}</span>,
+        onSelect: () => openRemoveStudentDialog(rows),
+        disabled: isRosterLoading || isRemoving || !rows.length || isReadOnly,
+        destructive: true,
+      },
+    ]
   }
 
   const actionBar = (
-    <TeacherWorkSurfaceContextBar
-      ariaLabel="Roster controls"
-      primary={
-        <TeacherWorkSurfaceActionCluster>
-          <IconButton
-            icon={Plus}
-            label="Add students"
-            variant="primary"
-            onClick={() => {
-              if (isReadOnly || isRosterLoading) return
-              setAddModalOpen(true)
-            }}
-            disabled={isReadOnly || isRosterLoading}
-          />
-          <TeacherWorkSurfaceMenuButton
-            menuAlign="center"
-            buttonProps={{ 'aria-label': hasStudentActionRows ? `${removalTargetRows.length} selected` : 'Student Actions' }}
-            label={<span className="inline-flex items-center gap-2 whitespace-nowrap">
-              <span>{hasStudentActionRows ? `${removalTargetRows.length} selected` : 'Student Actions'}</span>
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            </span>}
-            items={studentActionOptions}
-            disabled={isRosterLoading || !hasStudentActionRows}
-            variant={hasStudentActionRows ? 'primary' : 'secondary'}
-            className="w-36"
-            menuAriaLabel="Student actions"
-          />
-        </TeacherWorkSurfaceActionCluster>
-      }
+    <RosterControls
+      activeId={selectedRosterRow?.id}
+      activeName={selectedRosterRow ? formatRosterRowName(selectedRosterRow) : undefined}
+      activeActions={selectedRosterRow ? studentActions([selectedRosterRow]) : []}
+      checkedCount={selectedRows.length}
+      checkedActions={studentActions(selectedRows)}
+      loading={isRosterLoading}
+      readOnly={isReadOnly}
+      onAdd={() => setAddModalOpen(true)}
       actions={
         <TeacherWorkSurfaceIconMenuButton
           ariaLabel="More actions"

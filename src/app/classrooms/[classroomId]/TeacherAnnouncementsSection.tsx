@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useState, useRef, type ComponentProps, type MutableRefObject } from 'react'
 import { Trash2, Plus, Clock, Calendar, FileText, MoreVertical } from 'lucide-react'
-import { Button, IconButton, ConfirmDialog, FormField, Input, PageState, RefreshingIndicator, SplitButton } from '@/ui'
+import { Button, ConfirmDialog, FormField, Input, PageState, RefreshingIndicator, SplitButton } from '@/ui'
 import { getCalendarAnnouncementDate } from '@/lib/calendar-items'
 import { postDateInputSchema } from '@/lib/validations/post-date'
 import { CLASSROOM_ANNOUNCEMENTS_UPDATED_EVENT } from '@/lib/events'
@@ -836,15 +836,13 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
         <TeacherWorkSurfaceContextBar
           ariaLabel="Announcement controls"
           testId="announcements-actionbar-center"
+          reserveActionSpace
           primary={
             <TeacherWorkSurfaceActionCluster>
-              <IconButton
-                icon={Plus}
-                label="Create announcement"
-                variant="primary"
-                onClick={startCreating}
-                disabled={isCreating || saving}
-              />
+              <Button type="button" size="sm" onClick={startCreating} disabled={isCreating || saving} aria-label="Create announcement">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Create announcement
+              </Button>
             </TeacherWorkSurfaceActionCluster>
           }
           actions={
@@ -1029,7 +1027,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
       {currentAnnouncements.length === 0 && !isCreating && (
         <div className="rounded-lg bg-surface-2 p-4">
           <p className="text-sm text-text-muted">
-            No announcements yet. Create one to share updates with your students.
+            No announcements yet.{!isReadOnly && ' Create one to share updates with your students.'}
           </p>
         </div>
       )}

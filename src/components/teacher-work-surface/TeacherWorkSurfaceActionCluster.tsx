@@ -74,6 +74,7 @@ interface MenuButtonProps {
   interactionActive?: boolean
   exitMotion?: 'immediate' | 'opacity'
   menuAriaLabel?: string
+  menuHeading?: string
   menuPlacement?: 'up' | 'down'
   menuAlign?: 'start' | 'center' | 'end'
   menuClassName?: string
@@ -108,6 +109,7 @@ function TeacherWorkSurfaceActionMenuButton({
   interactionActive = true,
   exitMotion = 'immediate',
   menuAriaLabel,
+  menuHeading,
   menuPlacement = 'down',
   menuAlign = 'end',
   menuClassName,
@@ -342,6 +344,11 @@ function TeacherWorkSurfaceActionMenuButton({
             menuClassName,
           )}
         >
+          {menuHeading && (
+            <div aria-hidden="true" className="border-b border-border px-3 py-2 text-sm font-semibold text-text-default [overflow-wrap:anywhere]">
+              {menuHeading}
+            </div>
+          )}
           {closingView ? closingView.items.map((item, index) => (
             <Fragment key={item.id}>
               {item.dividerBefore || (item.destructive && !closingView.items[index - 1]?.destructive) ? <div className="my-1 border-t border-border" /> : null}
@@ -428,6 +435,7 @@ interface TeacherWorkSurfaceMenuButtonProps {
   exitMotion?: 'immediate' | 'opacity'
   className?: string
   menuAriaLabel?: string
+  menuHeading?: string
   menuPlacement?: 'up' | 'down'
   menuAlign?: 'start' | 'center' | 'end'
   menuClassName?: string
@@ -444,6 +452,7 @@ export function TeacherWorkSurfaceMenuButton({
   exitMotion,
   className,
   menuAriaLabel,
+  menuHeading,
   menuPlacement,
   menuAlign,
   menuClassName,
@@ -462,6 +471,7 @@ export function TeacherWorkSurfaceMenuButton({
       interactionActive={interactionActive}
       exitMotion={exitMotion}
       menuAriaLabel={menuAriaLabel}
+      menuHeading={menuHeading}
       menuPlacement={menuPlacement}
       menuAlign={menuAlign}
       menuClassName={menuClassName}

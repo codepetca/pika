@@ -97,7 +97,7 @@ describe('UiGallery history preview fixture', () => {
     renderGallery('teacher')
     expect(AssignmentEditSplitPattern).toBeTypeOf('function')
     expect(TestEditSplitPattern).toBeTypeOf('function')
-    const navigation = screen.getByRole('navigation', { name: 'Pattern Lab sections' })
+    const navigation = screen.getByRole('navigation', { name: 'Experiments' })
     expect(within(navigation).getByRole('link', { name: 'Assignment edit' })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: 'Test edit' })).toBeInTheDocument()
     const user = userEvent.setup()
