@@ -2016,9 +2016,9 @@ describe('TeacherClassroomView', () => {
     })
 
     const newClasswork = screen.getByRole('button', { name: 'New classwork' })
-    expect(newClasswork).not.toHaveTextContent('New classwork')
+    expect(newClasswork).toHaveTextContent('New classwork')
     expect(newClasswork.querySelector('svg')).not.toBeNull()
-    expect(newClasswork.closest('[data-tooltip="New classwork"]')).not.toBeNull()
+    expect(newClasswork).toHaveAttribute('aria-haspopup', 'menu')
     expect(getClassworkOrganizeAction()).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByTestId('assignment-summary-actionbar-center')).toHaveClass('grid')
     expect(screen.getByRole('region', { name: 'Classwork actions' })).toBeInTheDocument()
@@ -2045,7 +2045,7 @@ describe('TeacherClassroomView', () => {
     expect(screen.queryByRole('button', { name: 'Open assignment code editor' })).not.toBeInTheDocument()
   })
 
-  it('opens the Blueprint drafting dialog from the classwork create menu', async () => {
+  it('opens the Blueprint drafting dialog beside New classwork', async () => {
     ;(global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: async () => ({ context: null }),
@@ -2053,8 +2053,7 @@ describe('TeacherClassroomView', () => {
     render(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} />)
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'New classwork' })).toBeEnabled())
-    openAddClassworkMenu()
-    const guidedAction = screen.getByRole('menuitem', { name: 'Draft assignment with Blueprint' })
+    const guidedAction = screen.getByRole('button', { name: 'Draft with Blueprint' })
     expect(guidedAction).not.toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(guidedAction)
 

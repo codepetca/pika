@@ -449,7 +449,10 @@ describe('UiGallery accessibility contracts', () => {
   })
 
   beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }) })
-  afterEach(() => { vi.unstubAllGlobals() })
+  afterEach(() => {
+    window.history.replaceState(null, '', location.pathname)
+    vi.unstubAllGlobals()
+  })
   it('demonstrates explicitly activated formatted help', async () => {
     renderGallery()
     const controls = within(screen.getByTestId('pattern-section-controls'))
@@ -571,7 +574,7 @@ describe('UiGallery accessibility contracts', () => {
 
     expect(window.location.hash).toBe('#page-mockups')
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
-    expect(within(sectionNavigation).getByRole('link', { name: 'Page mockups' })).toHaveAttribute(
+    expect(within(sectionNavigation).getByRole('link', { name: 'Experiments' })).toHaveAttribute(
       'href',
       '#page-mockups',
     )
@@ -602,20 +605,41 @@ describe('UiGallery accessibility contracts', () => {
     const surveyPattern = document.getElementById('survey-edit-split')!
     expect(surveyPattern).toBeInTheDocument()
     expect(within(surveyPattern).getByRole('button', { name: 'Open survey edit prototype' })).toBeVisible()
-    expect(within(sectionNavigation).getByRole('link', { name: 'Survey edit' })).toHaveAttribute('href', '#survey-edit-split')
+    expect(within(screen.getByRole('navigation', { name: 'Experiments' })).getByRole('link', { name: 'Survey edit' })).toHaveAttribute('href', '#survey-edit-split')
+  })
+
+  it('opens shared screen and mockup links and keeps browser history aligned with the active tab', async () => {
+    window.history.replaceState(null, '', '#mockup-workspaces-panel')
+    const user = userEvent.setup()
+    renderGallery('teacher')
+    const pages = within(screen.getByTestId('page-mockups'))
+    expect(pages.getByRole('tab', { name: 'Workspaces' })).toHaveAttribute('aria-selected', 'true')
+    await user.click(pages.getByRole('tab', { name: 'Gradebook' }))
+    expect(location.hash).toBe('#mockup-gradebook-panel')
+    window.history.replaceState(null, '', '#mockup-roster-panel')
+    fireEvent(window, new PopStateEvent('popstate'))
+    expect(pages.getByRole('tab', { name: 'Roster' })).toHaveAttribute('aria-selected', 'true')
+    const picker = screen.getByRole('combobox', { name: 'Find a pattern' })
+    for (const id of ['screen-blueprint', 'screen-resources', 'gradebook-compact']) {
+      expect(Array.from((picker as HTMLSelectElement).options).some(option => option.value === id)).toBe(true)
+    }
+    await user.selectOptions(picker, 'screen-gradebook')
+    expect(location.hash).toBe('#screen-gradebook')
+    expect(screen.getByRole('link', { name: 'Gradebook source' })).toBeVisible()
+    window.history.replaceState(null, '', location.pathname)
   })
 
   it('exposes teacher page mockups and named Gradebook owners', async () => {
     const user = userEvent.setup()
     renderGallery('teacher')
-    expect(within(screen.getByRole('navigation', { name: 'Pattern Lab sections' })).getByRole('link', { name: 'Page mockups' })).toHaveAttribute('href', '#page-mockups')
+    expect(within(screen.getByRole('navigation', { name: 'Pattern Lab sections' })).getByRole('link', { name: 'Experiments' })).toHaveAttribute('href', '#page-mockups')
     const mockups = within(screen.getByTestId('page-mockups'))
     expect(mockups.getByRole('tablist', { name: 'Teacher classroom page mockups' })).toBeInTheDocument()
     await user.click(mockups.getByRole('tab', { name: 'Gradebook' }))
     expect(mockups.queryByText('Semester 1 · 4 students')).not.toBeInTheDocument()
     expect(mockups.queryByRole('columnheader', { name: 'Preview' })).not.toBeInTheDocument()
     expect(mockups.queryByRole('button', { name: "Preview Maya's grades" })).not.toBeInTheDocument()
-    expect(mockups.getByRole('button', { name: 'Student Actions' })).toBeDisabled()
+    expect(mockups.getByRole('button', { name: 'Student actions' })).toBeDisabled()
     expect(mockups.getByRole('button', { name: 'More actions' })).toHaveAttribute('aria-haspopup', 'menu')
     const gradebookTable = mockups.getByRole('table')
     expect(gradebookTable).toBeInTheDocument()

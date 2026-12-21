@@ -51,10 +51,10 @@ export async function mockLongTeacherTable(page: Page, surface: TeacherStudentTa
   const assignment = {
     id: assignmentId, classroom_id: classroomId, title: 'Long roster assignment',
     description: '', instructions_markdown: 'Explain your approach.', rich_instructions: null,
-    due_at: null, position: 0, is_draft: false, released_at: '2026-01-01T12:00:00Z',
+    due_at: '2026-10-05T16:00:00Z', position: 0, is_draft: false, released_at: '2026-01-01T12:00:00Z',
     created_by: '30000000-0000-4000-8000-000000000012',
     created_at: '2026-01-01T12:00:00Z', updated_at: '2026-01-01T12:00:00Z',
-    stats: { total_students: LONG_ROSTER_SIZE, submitted_count: LONG_ROSTER_SIZE, graded_count: 0, returned_count: 0 },
+    stats: { total_students: LONG_ROSTER_SIZE, submitted: LONG_ROSTER_SIZE, late: 0, graded_count: 0, returned_count: 0 },
   }
   const assessment = {
     id: testId, classroom_id: classroomId, title: 'Long roster test', description: null,

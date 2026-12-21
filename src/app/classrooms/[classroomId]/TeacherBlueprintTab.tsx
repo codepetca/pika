@@ -186,7 +186,7 @@ export function TeacherBlueprintTab({ classroom, isActive, sectionParam, onSecti
   const guidance = context?.guidance
   return (
     <PageLayout width="wide">
-      <div className="mb-2 overflow-x-auto pb-1">
+      {course && guidance && <div className="mb-2 overflow-x-auto pb-1">
         <SegmentedControl
           ariaLabel="Blueprint section"
           value={section}
@@ -194,12 +194,12 @@ export function TeacherBlueprintTab({ classroom, isActive, sectionParam, onSecti
           onChange={onSectionChange}
           className="[&_button]:min-h-11"
         />
-      </div>
+      </div>}
       <PageContent className="space-y-5 pt-0 pb-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <PageHeading
             title="Blueprint"
-            description={course?.title || 'The saved Blueprint Version for this classroom.'}
+            description={course?.title}
           />
           {context ? (
             <span className="rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-text-muted">
@@ -222,7 +222,7 @@ export function TeacherBlueprintTab({ classroom, isActive, sectionParam, onSecti
           <PageState
             kind="empty"
             title="No Blueprint Version linked"
-            description="This classroom was not created from a saved Blueprint Version."
+            description="This class has no saved Blueprint. To use one, choose a saved version when creating a classroom."
           />
         ) : (
           <>

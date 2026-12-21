@@ -111,6 +111,15 @@ export const PATTERN_CATALOG: readonly PatternCatalogEntry[] = [
     reference: 'docs/guidance/ui/page-state-conventions.md',
   },
   {
+    id: 'teacher-list-creation',
+    name: 'Teacher list creation',
+    owner: 'src/app/classrooms/[classroomId]/BlueprintDraftButton.tsx; src/ui/Button.tsx',
+    maturity: 'family',
+    useWhen: 'Classwork, Tests and Announcements need a visible primary action. Keep the plus beside its label. Collapse secondary Blueprint drafting first on narrow screens.',
+    avoidWhen: 'Roster additions and compact utility actions have dedicated icon buttons. Keep their contextual tooltip and accessible name.',
+    reference: 'docs/guidance/ui/changes/teacher-screen-guide.md',
+  },
+  {
     id: 'teacher-date-context',
     name: 'Shared date navigation',
     owner: 'src/components/DateNavigator.tsx',

@@ -1292,7 +1292,7 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await expect(page.getByText('Attendance hours are not configured.', { exact: false })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: /Select Student/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Student actions/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Set attendance hours' })).toBeVisible()
+  await expect(page.getByRole('alert').getByRole('button', { name: 'Set attendance hours' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Check in for attendance' })).toBeEnabled()
   await page.screenshot({
     path: testInfo.outputPath(`daily-attendance-${viewport}-unconfigured.png`),

@@ -59,6 +59,7 @@ import { AssignmentWorkspaceViewToggle } from '@/components/assignment-workspace
 import { useTableSelection } from '@/hooks/useTableSelection'
 import { Spinner } from '@/components/Spinner'
 import { AssignmentModal } from '@/components/AssignmentModal'
+import { BlueprintDraftButton } from './BlueprintDraftButton'
 import { ClassroomBlueprintDraftDialog } from '@/components/ClassroomBlueprintDraftDialog'
 import { SortableAssignmentCard } from '@/components/SortableAssignmentCard'
 import { SortableSurveyCard } from '@/components/surveys/SortableSurveyCard'
@@ -3056,13 +3057,6 @@ export function TeacherClassroomView({
       disabled: isReadOnly || !completeClasswork,
     },
     {
-      id: 'blueprint-assignment',
-      label: 'Draft assignment with Blueprint',
-      icon: <Sparkles className="h-4 w-4" aria-hidden="true" />,
-      onSelect: () => setIsBlueprintDraftOpen(true),
-      disabled: isReadOnly || !completeClasswork,
-    },
-    {
       id: 'material',
       label: 'Material',
       icon: <ClassworkTypeIcon type="material" />,
@@ -3127,16 +3121,16 @@ export function TeacherClassroomView({
         testId="assignment-summary-actionbar-center"
         primary={
           <TeacherWorkSurfaceActionCluster>
-            <TeacherWorkSurfaceIconMenuButton
-              icon={<Plus className="h-4 w-4" aria-hidden="true" />}
-              ariaLabel="New classwork"
-              tooltip="New classwork"
+            <BlueprintDraftButton onClick={() => setIsBlueprintDraftOpen(true)} disabled={isReadOnly || !completeClasswork} />
+            <TeacherWorkSurfaceMenuButton
+              label={<><Plus className="h-4 w-4" aria-hidden="true" />New classwork</>}
+              buttonProps={{ 'aria-label': 'New classwork' }}
               variant="primary"
               items={classworkCreateActions}
               disabled={isReadOnly || !completeClasswork}
               menuAriaLabel="New classwork"
               menuPlacement="down"
-              menuAlign="center"
+              menuAlign="end"
               menuClassName="w-64"
             />
           </TeacherWorkSurfaceActionCluster>

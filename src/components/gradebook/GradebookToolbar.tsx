@@ -74,7 +74,7 @@ export function GradebookToolbar({ preferences, onChange, selectedCount, isReadO
         <span aria-hidden="true"> · </span>
         Median <strong className="font-semibold tabular-nums text-text-default">{classMedian}</strong>
       </span>
-      <FormField label="Student" hideLabel collapseHiddenLabel className="w-32 lg:hidden">
+      <FormField label="Student" htmlFor="gradebook-mobile-student" hideLabel collapseHiddenLabel className="w-32 lg:hidden">
         <Select
           value={mobileStudentId}
           options={mobileStudentOptions}
@@ -86,9 +86,9 @@ export function GradebookToolbar({ preferences, onChange, selectedCount, isReadO
     </>}
     primary={<TeacherWorkSurfaceActionCluster className="max-w-full justify-start">
       <div className="hidden lg:block"><TeacherWorkSurfaceMenuButton
-        buttonProps={{ 'aria-label': selectedCount ? `${selectedCount} selected` : 'Student Actions' }}
+        buttonProps={{ 'aria-label': selectedCount ? `${selectedCount} selected` : 'Student actions' }}
         label={<span className="inline-flex items-center gap-2 whitespace-nowrap">
-          <span>{selectedCount ? `${selectedCount} selected` : 'Student Actions'}</span>
+          <span>{selectedCount ? `${selectedCount} selected` : 'Student actions'}</span>
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </span>}
         items={[

@@ -31,6 +31,7 @@ import {
 import { ArrowDownUp, ChevronDown, ClockAlert, Code, EllipsisVertical, Lock, LogOut, Pencil, Printer, Reply, ScanLine, RotateCcw, Sparkles, Trash2, Unlock, X } from 'lucide-react'
 import { Spinner } from '@/components/Spinner'
 import { TeacherTestCard } from '@/components/TeacherTestCard'
+import { BlueprintDraftButton } from './BlueprintDraftButton'
 import { ClassroomBlueprintDraftDialog } from '@/components/ClassroomBlueprintDraftDialog'
 import {
   AssessmentStatusIndicator,
@@ -91,7 +92,6 @@ import {
 } from '@/hooks/useTestWorkspaceNavigation'
 import {
   Button,
-  IconButton,
   ConfirmDialog,
   ColumnResizeHandle,
   DataTable,
@@ -2892,6 +2892,10 @@ export function TeacherTestsTab({
       />
       <div role="toolbar" aria-label="Test grading actions" className="flex max-w-full items-center justify-center gap-2">
         <TeacherWorkSurfaceActionCluster className="gap-0 overflow-hidden p-0">
+          <span className="whitespace-nowrap pl-2 text-xs font-medium text-text-muted">
+            <span className="lg:hidden">All</span>
+            <span className="hidden lg:inline">Whole class</span>
+          </span>
           <TeacherWorkSurfaceIconButton
             ariaLabel="Open All"
             tooltip="Open access for all students"
@@ -3036,7 +3040,7 @@ export function TeacherTestsTab({
       primary={selectedTestControls}
       primaryClassName="col-start-2 row-start-2 sm:row-start-1"
       actions={selectedTestUtilities}
-      trailingClassName="col-start-3 row-start-2 overflow-visible sm:row-start-1"
+      trailingClassName="col-start-3 row-start-2 self-start overflow-visible sm:row-start-1 sm:self-center"
     />
   ) : (
     <TeacherWorkSurfaceContextBar
@@ -3080,24 +3084,12 @@ export function TeacherTestsTab({
       trailingClassName="overflow-visible"
       primary={
         <TeacherWorkSurfaceActionCluster>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => setIsBlueprintDraftOpen(true)}
-            disabled={isReadOnly || loading}
-          >
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            Draft with Blueprint
+          <BlueprintDraftButton onClick={() => setIsBlueprintDraftOpen(true)} disabled={isReadOnly || loading} />
+          <Button type="button" size="sm" aria-label="Create test" onClick={handleNewTest}
+            loading={isCreatingTest} disabled={isReadOnly || loading}>
+            {!isCreatingTest && <Plus className="h-4 w-4" aria-hidden="true" />}
+            Create test
           </Button>
-          <IconButton
-            icon={Plus}
-            label="Create test"
-            variant="primary"
-            onClick={handleNewTest}
-            loading={isCreatingTest}
-            disabled={isReadOnly || loading}
-          />
         </TeacherWorkSurfaceActionCluster>
       }
     />

@@ -296,7 +296,7 @@ describe('TeacherGradebookTab', () => {
   it('persists display preferences and exposes three weight metadata rows', async () => {
     renderGradebook('grades')
     await screen.findByText('Ada')
-    expect(screen.getByRole('button', { name: 'Student Actions' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Student actions' })).toBeDisabled()
     expect(screen.queryByText('1001')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Class Average 77.5% · Median 77.5%')).toHaveTextContent('Class Average 77.5% · Median 77.5%')
     expect(screen.queryByRole('group', { name: 'Class summary' })).not.toBeInTheDocument()
@@ -1170,7 +1170,7 @@ describe('TeacherGradebookTab', () => {
     expect(screen.getByRole('columnheader', { name: 'First' })).toHaveClass('sticky', 'bg-surface-3', 'z-sticky-table')
     expect(screen.getByRole('columnheader', { name: 'Final' })).toHaveClass('sticky', 'bg-surface-3')
     expect(screen.getByRole('table')).toHaveClass('border-separate', 'border-spacing-0')
-    expect(screen.getByTestId('gradebook-display-controls')).not.toContainElement(screen.getByRole('button', { name: 'Student Actions' }))
+    expect(screen.getByTestId('gradebook-display-controls')).not.toContainElement(screen.getByRole('button', { name: 'Student actions' }))
   })
 
   it('keeps selection while changing display settings and copies selected emails', async () => {

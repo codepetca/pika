@@ -636,7 +636,7 @@ describe('TeacherAttendanceTab', () => {
     const firstColumnResize = screen.getByRole('separator', { name: 'Resize First column' })
     expect(firstColumnResize).toHaveAttribute('aria-valuemin', '60')
     expect(firstColumnResize).toHaveAttribute('aria-valuemax', '160')
-    expect(firstColumnResize).toHaveAttribute('aria-valuenow', '72')
+    expect(firstColumnResize).toHaveAttribute('aria-valuenow', '104')
     expect(firstColumnResize).toHaveClass('min-h-control', 'min-w-control')
     fireEvent.keyDown(firstColumnResize, { key: 'Home' })
     expect(firstColumnResize).toHaveAttribute('aria-valuenow', '60')
@@ -1155,7 +1155,7 @@ describe('TeacherAttendanceTab', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Show attendance QR' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: /Student actions/ })).not.toBeInTheDocument()
-    const timingTrigger = screen.getByRole('button', { name: 'Set attendance hours' })
+    const timingTrigger = within(screen.getByRole('alert')).getByRole('button', { name: 'Set attendance hours' })
     expect(timingTrigger).toBeEnabled()
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Attendance hours are not configured. Daily logs remain available.',
@@ -1595,7 +1595,7 @@ describe('TeacherAttendanceTab', () => {
     Object.defineProperty(pointerDown, 'clientX', { value: 100 })
     fireEvent(firstColumnResize, pointerDown)
     const pointerMove = new Event('pointermove', { bubbles: true })
-    Object.defineProperty(pointerMove, 'clientX', { value: 70 })
+    Object.defineProperty(pointerMove, 'clientX', { value: 40 })
     window.dispatchEvent(pointerMove)
     window.dispatchEvent(new Event('pointerup', { bubbles: true }))
 

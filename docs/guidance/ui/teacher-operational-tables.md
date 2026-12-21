@@ -165,6 +165,19 @@ If the first two answers are no, use the ordinary summary, workspace, or
 authoring patterns instead. Status chips and selection are optional even when
 the overall composition fits.
 
+## Action targets
+
+A highlighted row is the current context. Only checked rows count toward
+**Student actions**. With no checks the centered menu is disabled. With checks
+its label shows the count, such as **2 selected**. Roster can offer a separate
+menu named for the highlighted student while there are no checks. Confirm
+removal against the exact target shown. Gradebook and Classwork show the active
+student in their details pane. In Tests, keep the class-wide access controls
+beside a visible scope label even while some students are checked.
+
+See the [teacher screen guide](./changes/teacher-screen-guide.md) for the
+screens, implementation owners and verification sequence.
+
 ## Section mappings
 
 | Section/state | Centered action focus | Table adaptation | Status-chip rule |

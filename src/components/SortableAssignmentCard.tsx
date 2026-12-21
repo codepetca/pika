@@ -6,7 +6,7 @@ import { useId } from 'react'
 import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Trash2 } from 'lucide-react'
+import { CheckCircle2, GripVertical, Trash2 } from 'lucide-react'
 import { TeacherWorkItemCardFrame } from '@/components/teacher-work-surface/TeacherWorkItemCardFrame'
 import { formatDueDate, getAssignmentOwnerScheduleLabel, getAssignmentScheduledReleaseAt } from '@/lib/assignments'
 import { Button, Tooltip } from '@/ui'
@@ -159,7 +159,8 @@ export function SortableAssignmentCard({
                 Draft
               </span>
             ) : (
-              <span className="text-sm text-text-muted">
+              <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 {assignment.stats ? `${assignment.stats.submitted}/${assignment.stats.total_students}` : countsUnavailable ? 'Count unavailable' : 'Loading count'}
               </span>
             )}

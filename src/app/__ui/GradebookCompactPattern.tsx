@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useTableSelection } from '@/hooks/useTableSelection'
 import { useWindowSize } from '@/hooks/use-window-size'
 import { DESKTOP_BREAKPOINT } from '@/lib/layout-config'
 import { Button } from '@/ui'
@@ -40,6 +41,7 @@ const students: GradebookStudentSummary[] = ['Avery', 'Grace', 'Lucas'].map((nam
     is_manual_override: i === 1,
   })),
 }))
+const studentIds = students.map(student => student.student_id)
 const noop = () => {}
 
 /** Deterministic evidence using the production toolbar and table owners. */
@@ -47,6 +49,7 @@ export function GradebookCompactPattern() {
   const { width: viewportWidth } = useWindowSize()
   const [compactZeroWeightAssessments, setCompactZeroWeightAssessments] = useState(true)
   const [inspectorWidth, setInspectorWidth] = useState(32)
+  const selection = useTableSelection(studentIds)
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>('0')
   const [preferences, setPreferences] = useState({ ...DEFAULT_GRADEBOOK_PREFERENCES, showWeights: true })
   const [weightDrafts, setWeightDrafts] = useState<Record<string, string>>({})
@@ -76,7 +79,7 @@ export function GradebookCompactPattern() {
   }
   return <div className="space-y-3" data-testid="gradebook-compact-pattern">
     <GradebookToolbar preferences={preferences} onChange={(changes) => setPreferences((value) => ({ ...value, ...changes }))}
-      selectedCount={0} isReadOnly={false} onEditCategories={noop} onCopyEmails={noop} onExport={noop}
+      selectedCount={selection.selectedCount} isReadOnly={false} onEditCategories={noop} onCopyEmails={noop} onExport={noop}
       studentGradesVisible={false} onStudentGradesVisibilityChange={noop}
       compactZeroWeightAssessments={compactZeroWeightAssessments} onCompactZeroWeightAssessmentsChange={setCompactZeroWeightAssessments} />
     <Button variant="secondary" aria-pressed={!maximumEditsEnabled} onClick={() => setMaximumEditsEnabled((enabled) => !enabled)}>Pause maximum changes (fixture)</Button>
@@ -97,7 +100,8 @@ export function GradebookCompactPattern() {
         weightDrafts={weightDrafts} savingKeys={new Set()} isReadOnly={false}
         onWeightDraftChange={(column, value) => setWeightDrafts((drafts) => ({ ...drafts, [`${column.assessment_type}:${column.assessment_id}`]: value }))}
         onWeightCommit={noop} onAssessmentOpen={noop} maximumEditsEnabled={maximumEditsEnabled} onMaxMarkOpen={setMaximumTarget} onScoreOpen={noop} onFinalScoreOpen={noop}
-        selectedIds={new Set()} allSelected={false} someSelected={false} toggleSelect={noop} toggleSelectAll={noop}
+        selectedIds={selection.selectedIds} allSelected={selection.allSelected} someSelected={selection.someSelected}
+        toggleSelect={selection.toggleSelect} toggleSelectAll={selection.toggleSelectAll}
         selectedStudentId={selectedStudentId} onStudentSelect={(student) => setSelectedStudentId(student.student_id)} onStudentDeselect={() => setSelectedStudentId(null)}
         sortColumn="first_name" sortDirection="asc" onSort={noop} />} />
     </div>

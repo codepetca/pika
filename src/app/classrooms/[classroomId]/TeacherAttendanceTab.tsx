@@ -96,9 +96,9 @@ type SortColumn = 'first_name' | 'last_name' | 'id' | 'log' | 'check_in' | 'atte
 type ResizableColumn = 'first' | 'last' | 'id' | 'checkIn'
 
 const COLUMN_LIMITS: Record<ResizableColumn, { defaultWidth: number; min: number; max: number }> = {
-  first: { defaultWidth: 72, min: 60, max: 160 },
-  last: { defaultWidth: 72, min: 60, max: 160 },
-  id: { defaultWidth: 80, min: 56, max: 180 },
+  first: { defaultWidth: 104, min: 60, max: 160 },
+  last: { defaultWidth: 104, min: 60, max: 160 },
+  id: { defaultWidth: 100, min: 56, max: 180 },
   checkIn: { defaultWidth: 92, min: 76, max: 140 },
 }
 
@@ -1335,7 +1335,14 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
             : attendance.error
               ? `${attendance.error}. Daily logs remain available.`
         : attendance.view?.integration === 'not_configured'
-          ? 'Attendance hours are not configured. Daily logs remain available.'
+          ? <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <span>Attendance hours are not configured. Daily logs remain available.</span>
+              {!classroom.archived_at && attendanceEnabled && (
+                <Button type="button" variant="surface" size="sm" disabled={attendanceSettingsPending} onClick={openTimeEditor}>
+                  Set attendance hours
+                </Button>
+              )}
+            </div>
           : attendance.view?.integration === 'disabled'
             ? 'Attendance is temporarily unavailable. Daily logs remain available.'
             : attendance.view?.session.commandFailed
@@ -1422,7 +1429,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
         ) : null}
       </ContentDialog>
       <TeacherClassroomQrDialog
-        key={classroom.id}
+        key={`qr-${classroom.id}`}
         classroomId={classroom.id}
         classroomTitle={classroom.title}
         attendanceHours={qrTimeLabel}

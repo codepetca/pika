@@ -25,6 +25,28 @@ export const patternLabPageMockups: VerificationScript = {
     const navigator = page.getByRole('navigation', { name: 'Pattern Lab sections' })
     const jumpSelect = navigator.getByRole('combobox', { name: 'Find a pattern' })
     const section = page.locator('#page-mockups')
+    const guide = page.getByRole('region', { name: 'Teacher screens' })
+    const screens = await jumpSelect.locator('option[value^="screen-"]').evaluateAll(options =>
+      options.map(option => (option as HTMLOptionElement).value))
+    for (const id of screens) {
+      await jumpSelect.selectOption(id)
+      const expected = id.slice('screen-'.length)
+      const image = guide.getByRole('img')
+      await image.evaluate(element => (element as HTMLImageElement).decode())
+      checks.push({
+        name: 'Teacher reference matches ' + id,
+        passed: (await image.getAttribute('src'))?.split('/').pop()?.split('.')[0] === expected
+          && await guide.getByRole('link', { name: / source$/ }).isVisible()
+          && await guide.getByRole('link', { name: 'Guidance' }).isVisible(),
+      })
+    }
+    await jumpSelect.selectOption('mockup-workspaces-panel')
+    await page.reload()
+    await page.locator('[data-pattern-lab-ready=true]').waitFor()
+    checks.push({
+      name: 'Workspaces link survives a reload',
+      passed: await section.getByRole('tabpanel', { name: 'Workspaces' }).isVisible(),
+    })
     await jumpSelect.selectOption('page-mockups')
     await page.waitForTimeout(100)
     checks.push({
@@ -201,8 +223,8 @@ export const patternLabPageMockups: VerificationScript = {
     await page.screenshot({ path: desktopNavigatorArtifact })
     artifacts.push(desktopNavigatorArtifact)
     checks.push({
-      name: 'Desktop navigator exposes quick links',
-      passed: await navigator.getByRole('link', { name: 'Page mockups' }).isVisible(),
+      name: 'Desktop navigator exposes experiments',
+      passed: await navigator.getByRole('link', { name: 'Experiments' }).isVisible(),
     })
     await jumpSelect.selectOption('status-colors')
     await page.waitForTimeout(100)
@@ -650,7 +672,7 @@ export const patternLabPageMockups: VerificationScript = {
     })
     checks.push({
       name: 'Student Actions is the persistent disabled selection owner',
-      passed: await section.getByRole('button', { name: 'Student Actions' }).isDisabled(),
+      passed: await section.getByRole('button', { name: 'Student actions' }).isDisabled(),
     })
     const populatedAssessmentBounds = await section.getByRole('columnheader', { name: 'Ecosystems' }).boundingBox()
     checks.push({
