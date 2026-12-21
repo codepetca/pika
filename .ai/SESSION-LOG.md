@@ -185,3 +185,7 @@ Teacher screens now follow classroom navigation with 14 reproducible synthetic c
 ## 2026-12-21 — Follow up on teacher toolbar and Pattern Lab review
 
 Reserved trailing action space at 320px for creation and Daily, allowed attendance controls to wrap, and kept the highlighted Roster student's name in the menu. Wired the sample Gradebook picker and email previews and retained the screen and subview when visiting examples. Checked the two original hit targets with synthetic classroom data and added browser and component regression coverage. Workspace-state review. No classroom writes or schema changes.
+
+## 2026-12-21 — Student workflows and screen guide
+
+Added nine student screen references and aligned Pattern Lab with classroom navigation. Made both mobile Daily history controls explicit, kept full classroom, classwork, announcement and grade titles readable, and distinguished feedback links from standalone marks. Workspace-state review with synthetic data. No changes to submission, grade disclosure, autosave or schema. See docs/guidance/ui/changes/student-screen-guide.md.

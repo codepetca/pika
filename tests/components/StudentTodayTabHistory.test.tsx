@@ -218,10 +218,12 @@ describe('StudentTodayTab history section', () => {
     const toggle = screen.getByRole('button', { name: 'Show past logs' })
     const card = editor.closest('.rounded-lg.bg-surface')!
     expect(card).toContainElement(toggle)
+    expect(toggle).toHaveTextContent('Show past logs')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(within(card as HTMLElement).queryByText('Past logs')).not.toBeInTheDocument()
     expect(within(card as HTMLElement).queryByText('Mon Dec 15')).not.toBeInTheDocument()
     fireEvent.click(toggle)
+    expect(toggle).toHaveTextContent('Hide past logs')
     expect(screen.getByRole('button', { name: 'Hide past logs' })).toHaveAttribute('aria-expanded', 'true')
     expect(within(card as HTMLElement).getByText('Mon Dec 15')).toBeInTheDocument()
     expect(within(card as HTMLElement).getByText(entries[1].text)).toBeInTheDocument()

@@ -717,11 +717,31 @@ describe('UiGallery accessibility contracts', () => {
     expect(mockups.getByRole('status')).toHaveTextContent('Create announcement selected. Example only')
   }, 30_000)
 
-  it('exposes student page mockups with Today selected', () => {
+  it('keeps the student guide in classroom order and remembers its screen across experiments', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '#screen-grades')
+    renderGallery('student')
+    const guide = within(screen.getByRole('region', { name: 'Student screens' }))
+    const nav = guide.getByRole('navigation', { name: 'Student screen guide' })
+    expect(within(nav).getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Classrooms', 'Daily', 'Classwork', 'Tests', 'Grades', 'Calendar', 'Course Guide', 'Announcements', 'Achievements',
+    ])
+    expect(guide.getByRole('link', { name: 'Grades source' })).toHaveAttribute('href', expect.stringContaining('StudentGradesTab.tsx'))
+    expect(guide.getByRole('link', { name: 'Try Grades experiment' })).toHaveAttribute('href', '#mockup-student-grades-panel')
+    const picker = screen.getByRole('combobox', { name: 'Find a pattern' })
+    await user.selectOptions(picker, 'screen-today')
+    await user.selectOptions(picker, 'mockup-student-today-panel')
+    expect(guide.getByRole('heading', { name: 'Daily' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Screens' })).toHaveAttribute('href', '#screen-today')
+    expect(guide.queryByText('Grading')).not.toBeInTheDocument()
+    window.history.replaceState(null, '', location.pathname)
+  }, 30_000)
+
+  it('exposes student page mockups with Daily selected', () => {
     renderGallery('student')
     const studentMockups = within(screen.getByTestId('page-mockups'))
     expect(studentMockups.getByRole('tablist', { name: 'Student classroom page mockups' })).toBeInTheDocument()
-    expect(studentMockups.getByRole('tab', { name: 'Today' })).toHaveAttribute('aria-selected', 'true')
+    expect(studentMockups.getByRole('tab', { name: 'Daily' })).toHaveAttribute('aria-selected', 'true')
     expect(studentMockups.getByTestId('student-today-mockup')).toBeVisible()
   })
 

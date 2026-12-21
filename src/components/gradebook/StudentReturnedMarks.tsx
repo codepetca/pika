@@ -94,12 +94,12 @@ export function StudentReturnedMarksList({
                 className={`flex min-h-11 items-center justify-between px-4 ${compact ? 'gap-2 py-1' : 'gap-4 py-3'}`}>
                 {compact ? (
                   <>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <p className="truncate text-sm text-text-muted">{item.title}</p>
+                    <div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
+                      <p className="min-w-0 break-words text-sm text-text-muted">{item.title}</p>
                       <span className="shrink-0 text-xs text-text-muted">0 weight</span>
                       <span className="sr-only">{item.categoryName ? `${item.categoryName}. ` : ''}Not counted.</span>
                     </div>
-                    <div className="flex shrink-0 items-baseline gap-2 text-right tabular-nums text-text-muted">
+                    <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-baseline sm:gap-2 text-right tabular-nums text-text-muted">
                       <span className="text-sm">{item.percent}%</span>
                       <span className="text-xs">{item.earned} / {item.possible}</span>
                     </div>
