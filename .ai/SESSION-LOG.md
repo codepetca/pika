@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-17 — Verify focused checks on published feature commits
-
-Documented when a cloud run can count for an existing feature commit. The owning agent verifies both live refs, dependencies, the complete check plan and actual results. New work still needs local checks before publication. Routed local verification, independent review and PR Gate are unchanged.
-
 ## 2026-12-17 — Verify a feature tree before its first push
 
 Documented how the owner of a new branch can verify a reviewed public patch in a clean cloud clone. The final commit must match the checked tree. Only confirmed infrastructure failures qualify for a cloud retry. Routed local checks, independent review and PR Gate still apply.
@@ -170,3 +166,7 @@ Added nine student screen references and aligned Pattern Lab with classroom navi
 ## 2026-12-22 — Teacher screen intent
 
 Linked the UI brief to teacher goals and unprompted review tasks for assignment Markdown paste and single-day attendance changes. Layout choices remain open.
+
+## 2026-12-22 — Screen intent in the UI workflow
+
+Added a role and task index, required intent lookup during planning, and linked local task verification to the PR handoff. Keep accurate notes unchanged.

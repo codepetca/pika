@@ -55242,3 +55242,8 @@ Use the Gradebook position, title and ID order for teacher and student Classwork
 ## 2026-12-17 — Integrate Calendar assignment reads with classroom access checks
 
 PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner reads prove access on the first page. Member reads check Classwork visibility before fetching content. Invalid modes verify access without fetching assignments, and losing access on the final check discards all results.
+
+<!-- pika-session-log-archive-batch:15990f1c46b257f38cc143e3155677316cb8461574f847e82ee7bb4270bec56b -->
+## 2026-12-17 — Verify focused checks on published feature commits
+
+Documented when a cloud run can count for an existing feature commit. The owning agent verifies both live refs, dependencies, the complete check plan and actual results. New work still needs local checks before publication. Routed local verification, independent review and PR Gate are unchanged.

@@ -30,6 +30,7 @@ Produce a short plan:
 If the issue affects UI/UX, add a **UI guidance declaration**:
 - guidance read
 - acceptance target captured from `docs/guidance/ui/change-brief.md`
+- screen intent checked per role and task using `docs/guidance/ui/screen-intent.md`
 - stable guidance followed
 - teacher work-surface canon followed: yes/no/not-applicable
 - experimental guidance introduced: yes/no

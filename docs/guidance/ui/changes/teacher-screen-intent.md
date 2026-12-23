@@ -4,7 +4,7 @@ These notes capture the 2026-12-22 design discussion. They describe what a teach
 should be able to do. Layout ideas are open for review. The checks below are
 proposed scenarios, not results.
 
-## Classwork · New Assignment
+## New Assignment
 
 **Teacher’s goal.** Write instructions here or bring in a complete assignment
 from elsewhere. A teacher who has already drafted it with AI may arrive with
@@ -25,7 +25,7 @@ without sharing it.” Observe where the teacher goes first. Verify the heading,
 numbered steps and bold text survive in preview and after reopening the draft.
 Check that nothing was posted or scheduled.
 
-## Attendance · Schedule dialog
+## Attendance schedule dialog
 
 **Teacher’s goal.** Set regular hours once. Most days should need no work.
 Changing one date to a short day should leave the regular schedule intact.
