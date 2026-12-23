@@ -18,7 +18,7 @@ export function QuestionAuthoringHeader({
 }: QuestionAuthoringHeaderProps) {
   return (
     <div data-testid={testId} className="modal-question-controls-row grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-3 sm:min-h-[76px] sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-4 sm:py-4">
-      <div className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-3 sm:flex-nowrap">
+      <div className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-1 sm:flex-nowrap sm:gap-3">
         <strong className="shrink-0 text-base text-text-default">Q{questionNumber}</strong>
         {points}
       </div>

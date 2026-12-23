@@ -170,3 +170,5 @@ Added a role and task index, required intent lookup during planning, and linked 
 ## 2026-12-23 — Simplify teacher test actions
 
 Removed Settings from the split test editor and its Pattern Lab example. Draft Preview and Publish share a row. Delete Test stays in workspace actions. Return explains visibility and flags selected students with ungraded responses. No change to student access or saved Markdown. Added teacher intent notes and regression coverage.
+
+On phones the draft actions now share one icon row. The question toolbar uses a circled star beside the editable point value and a T for Format. Desktop labels and publication choices remain explicit. Checked the local teacher draft at 320, 390 and 1440 px in both themes and added mobile browser coverage.

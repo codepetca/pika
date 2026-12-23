@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Code2, Copy, Eye, FileText, GripVertical, Link2, Plus, Text, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Code2, Copy, FileText, Send, GripVertical, Link2, Plus, Text, Trash2 } from 'lucide-react'
 import { TestDocumentCard } from '@/components/assessment/TestDocumentCard'
 import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
-import { AuthoringModeControl } from '@/components/creation/AuthoringModeControl'
+import { TestEditorActions, TestQuestionPoints } from '@/components/test-workspace/TestEditorControls'
 import { CreationModalContextLabel, CreationModalTitleField, CreationModalShell } from '@/components/creation/CreationModalShell'
 import { TeacherTestPreviewPage } from '@/components/TeacherTestPreviewPage'
 import type { ExamDocumentItem } from '@/components/ExamDocumentWorkspace'
@@ -570,29 +570,24 @@ export function TestEditSplitPattern() {
               ) : null}
             </div>
 
-            <AuthoringModeControl ariaLabel="Test editing mode" value={authoringView === 'questions' ? 'write' : 'markdown'} onChange={(next) => { if ((next === 'write') !== (authoringView === 'questions')) toggleAuthoringView() }} />
-
-            <div className="mt-1 shrink-0 lg:mt-auto">
-              <div className="grid grid-cols-2 gap-2">
-                <Button ref={previewButtonRef} type="button" variant="secondary" size="sm" fullWidth onClick={openFullTestPreview}>
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                  Preview
+            <TestEditorActions
+              value={authoringView === 'questions' ? 'write' : 'markdown'}
+              onChange={(next) => { if ((next === 'write') !== (authoringView === 'questions')) toggleAuthoringView() }}
+              previewRef={previewButtonRef}
+              onPreview={openFullTestPreview}
+              draft
+              publication={
+                <Button type="button" aria-label="Publish" fullWidth size="sm" className="font-semibold"
+                  disabled={validationErrors.length > 0} onClick={() => setChanged(false)}>
+                  <Send className="h-4 w-4 sm:hidden" aria-hidden="true" />
+                  <span className="hidden sm:inline">Publish</span>
                 </Button>
-                <Button
-                  type="button"
-                  fullWidth
-                  size="sm"
-                  className="font-semibold"
-                  disabled={validationErrors.length > 0}
-                  onClick={() => setChanged(false)}
-                >
-                  Publish
-                </Button>
-              </div>
-              {invalidQuestionIndex >= 0 ? (
-                <p className="mt-2 text-xs text-danger" role="alert">Check question {invalidQuestionIndex + 1}.</p>
-              ) : null}
-            </div>
+              }
+            >
+              {invalidQuestionIndex >= 0 && (
+                <p className="mt-2 w-full text-xs text-danger" role="alert">Check question {invalidQuestionIndex + 1}.</p>
+              )}
+            </TestEditorActions>
           </div>
 
           <div
@@ -658,26 +653,17 @@ export function TestEditSplitPattern() {
                   <div className="col-start-1 row-start-2 flex min-w-0 items-center gap-2 lg:row-start-1">
                     <SaveStatus presentation="indicator" status={changed ? 'unsaved' : 'saved'} />
                     <strong className="shrink-0 text-base text-text-default">Q{selectedQuestion}</strong>
-                    <div className="relative w-24 shrink-0">
-                      <label htmlFor="pattern-test-question-points" className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-xs text-text-muted">Points</label>
-                      <Input
-                        id="pattern-test-question-points"
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={points[questionIndex]}
-                        hasError={Boolean(pointsError)}
-                        aria-invalid={pointsError ? 'true' : undefined}
-                        onChange={(event) => {
-                          setPoints((current) => current.map((value, index) => index === questionIndex ? event.target.value : value))
-                          setChanged(true)
-                        }}
-                        className="w-full pl-12 pr-2 text-right"
-                      />
-                    </div>
-                    <span className="shrink-0 whitespace-nowrap text-xs text-text-muted" aria-label={`Total points: ${totalPoints}`}>
-                      / {totalPoints} total
-                    </span>
+                    <TestQuestionPoints
+                      id="pattern-test-question-points"
+                      total={totalPoints}
+                      value={points[questionIndex]}
+                      hasError={Boolean(pointsError)}
+                      aria-invalid={pointsError ? 'true' : undefined}
+                      onChange={(event) => {
+                        setPoints((current) => current.map((value, index) => index === questionIndex ? event.target.value : value))
+                        setChanged(true)
+                      }}
+                    />
                   </div>
                   <div role="group" aria-label="Question navigation" className="col-span-2 col-start-1 row-start-1 flex items-center justify-self-center gap-1 lg:col-span-1 lg:col-start-2">
                     <Button

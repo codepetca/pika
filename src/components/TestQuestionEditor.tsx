@@ -555,6 +555,7 @@ export const TestQuestionEditor = forwardRef<TestQuestionEditorHandle, Props>(fu
             aria-label={questionPromptLabel}
             placeholder={questionPlaceholder}
             toolbarPreset="markdown-authoring"
+            compactFormatOnMobile
             className="shrink-0 overflow-hidden rounded-md border border-border bg-surface [&_.ProseMirror]:!min-h-32"
           />
         ) : (

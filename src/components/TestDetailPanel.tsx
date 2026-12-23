@@ -1,6 +1,6 @@
 'use client'
 
-import { AuthoringModeControl } from '@/components/creation/AuthoringModeControl'
+import { TestEditorActions, TestQuestionPoints } from '@/components/test-workspace/TestEditorControls'
 import { CreationModalContextLabel, CreationModalTitleField } from '@/components/creation/CreationModalShell'
 
 import {
@@ -2335,6 +2335,7 @@ export function TestDetailPanel({
       allowFutureDate={testAssessment.status === 'draft' || canUnpublish}
       disabled={hasPendingMarkdownImport || isClosing || isPreparingPublish || (testAssessment.status === 'draft' && questions.length < 1)}
       fullWidth
+      compactOnMobile={usesSplitQuestions}
       menuPlacement="up"
       onFlushReady={(flush) => { calendarDateFlushRef.current = flush }}
     />
@@ -2387,30 +2388,25 @@ export function TestDetailPanel({
             onExternalAddRequestHandled={() => setExternalDocumentAddRequest(null)}
           />
 
-          <AuthoringModeControl ariaLabel="Test editing mode" value={splitView === 'edit' ? 'write' : 'markdown'} onChange={(next) => { if ((next === 'write' ? 'edit' : 'markdown') !== splitView) toggleSplitMarkdown() }} writeDisabled={hasPendingMarkdownImport || markdownSaving} markdownDisabled={markdownSaving} />
-
-          <div className="mt-1 shrink-0 lg:mt-auto">
-            {publicationError ? <p role="alert" className="mb-2 text-sm text-danger">{publicationError}</p> : null}
-            <div className={testAssessment.status === 'draft' ? 'grid grid-cols-2 gap-2' : 'grid gap-2'}>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                fullWidth
-                disabled={hasPendingMarkdownImport || openingTestPreview || isClosing}
-                onClick={() => { void handleOpenTestPreview() }}
-              >
-                <Eye className="h-4 w-4" aria-hidden="true" />
-                {openingTestPreview ? 'Opening...' : 'Preview'}
-              </Button>
-              {publicationControl}
-            </div>
-            {testAssessment.status !== 'draft' ? (
-              <Button type="button" variant="ghost" size="sm" fullWidth disabled={isClosing} onClick={onRequestClose}>
+          <TestEditorActions
+            value={splitView === 'edit' ? 'write' : 'markdown'}
+            onChange={(next) => { if ((next === 'write' ? 'edit' : 'markdown') !== splitView) toggleSplitMarkdown() }}
+            writeDisabled={hasPendingMarkdownImport || markdownSaving}
+            markdownDisabled={markdownSaving}
+            previewDisabled={hasPendingMarkdownImport || isClosing}
+            openingPreview={openingTestPreview}
+            onPreview={() => { void handleOpenTestPreview() }}
+            draft={testAssessment.status === 'draft'}
+            publication={publicationControl}
+            error={publicationError}
+          >
+            {testAssessment.status !== 'draft' && (
+              <Button type="button" variant="ghost" size="sm" fullWidth disabled={isClosing} onClick={onRequestClose}
+                className={showCloseButton && onRequestClose ? 'hidden sm:inline-flex' : undefined}>
                 {isClosing ? 'Saving...' : 'Close'}
               </Button>
-            ) : null}
-          </div>
+            )}
+          </TestEditorActions>
         </div>
       </div>
       <div data-testid="test-editor-content-pane" className="flex min-h-96 min-w-0 flex-col lg:col-span-2 lg:min-h-0 lg:overflow-hidden">
@@ -2419,30 +2415,17 @@ export function TestDetailPanel({
           questionNumber={selectedQuestionIndex + 1}
           status={markdownSaving ? 'saving' : hasPendingMarkdownImport ? 'unsaved' : saveStatus}
           points={selectedQuestion ? (
-            <div className="flex min-w-0 items-center gap-2">
-              <div className="relative w-24 shrink-0">
-                <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-xs text-text-muted">Points</span>
-                <FormField label="Points" hideLabel collapseHiddenLabel>
-                  <Input
-                    id="test-split-question-points"
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={pointsDraft}
-                    disabled={!isStructureEditable || splitView === 'markdown'}
-                    aria-invalid={Boolean(pointsError)}
-                    aria-describedby={pointsError ? 'test-split-points-error' : undefined}
-                    onChange={(event) => setPointsDraft(event.target.value)}
-                    onBlur={applySplitPoints}
-                    onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applySplitPoints() } }}
-                    className="w-full pl-12 pr-2 text-right"
-                  />
-                </FormField>
-              </div>
-              <span className="shrink-0 whitespace-nowrap text-xs text-text-muted" aria-label={`Total points: ${displayedTotalPoints}`}>
-                / {displayedTotalPoints} total
-              </span>
-            </div>
+            <TestQuestionPoints
+              id="test-split-question-points"
+              total={displayedTotalPoints}
+              value={pointsDraft}
+              disabled={!isStructureEditable || splitView === 'markdown'}
+              aria-invalid={Boolean(pointsError)}
+              aria-describedby={pointsError ? 'test-split-points-error' : undefined}
+              onChange={(event) => setPointsDraft(event.target.value)}
+              onBlur={applySplitPoints}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applySplitPoints() } }}
+            />
           ) : null}
           actions={splitView === 'edit' && <div>
                   <TeacherWorkSurfaceIconMenuButton

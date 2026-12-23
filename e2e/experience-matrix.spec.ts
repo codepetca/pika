@@ -3030,6 +3030,36 @@ test('shows publication language only at the publish transition', async ({ page 
   await expect(authoringDialog.getByTestId('test-editor-details-pane').getByText('Questions', { exact: true })).toHaveCount(0)
   if (viewport === 'mobile') {
     const details = authoringDialog.getByTestId('test-editor-details-pane')
+    const actions = ['Write', 'Markdown', 'Preview', 'Publish'].map((name) =>
+      details.getByRole('button', { name, exact: true })
+    )
+    const bounds = await Promise.all(actions.map(async (button) => {
+      await expect(button).toBeVisible()
+      const hiddenLabels = await button.locator('.sr-only').allTextContents()
+      expect((await button.innerText()).trim()).toBe(hiddenLabels.join('').trim())
+      await expect(button.locator('svg').first()).toBeVisible()
+      return (await button.boundingBox())!
+    }))
+    for (const box of bounds) {
+      expect(box.width).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(Math.abs(box.y - bounds[0].y)).toBeLessThanOrEqual(2)
+    }
+    const bar = authoringDialog.getByTestId('test-question-actionbar')
+    await expect(bar.locator('svg.lucide-circle-star')).toBeVisible()
+    const size = page.viewportSize()!
+    await page.setViewportSize({ ...size, width: 320 })
+    const value = bar.getByRole('spinbutton', { name: 'Points' })
+    await value.fill('100')
+    await expect(bar.getByLabel('Total points: 100')).toBeVisible()
+    const question = (await bar.getByText('Q1', { exact: true }).boundingBox())!
+    const field = (await value.boundingBox())!
+    expect(Math.abs(question.y + question.height / 2 - field.y - field.height / 2)).toBeLessThanOrEqual(2)
+    await value.fill('1')
+    await page.setViewportSize(size)
+    const format = authoringDialog.getByRole('button', { name: 'Format', exact: true })
+    await expect(format.locator('svg.lucide-type')).toBeVisible()
+    await expect(format.getByText('Format')).toBeHidden()
     const titleBounds = (await details.getByRole('textbox', { name: 'Title' }).boundingBox())!
     const referenceBounds = (await details.getByRole('button', { name: 'Add reference' }).boundingBox())!
     const closeBounds = (await authoringDialog.getByRole('button', { name: 'Close test editor' }).boundingBox())!
