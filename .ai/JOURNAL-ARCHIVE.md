@@ -55257,3 +55257,8 @@ Documented how the owner of a new branch can verify a reviewed public patch in a
 ## 2026-12-17 Python paper return spelling
 
 - Compare a narrowly misspelled final return of an agreed accumulator. Grade both literal reads and require matching positive marks and teacher confirmation. Python v7 permits an explicit retry for relevant v6 holds and preserves prior marks. Java and online grading stay unchanged.
+
+<!-- pika-session-log-archive-batch:16f1011e2eac61cecb2953c5bd03f9eace847637ea2ef071d1dc86f89304cd65 -->
+## 2026-12-17 Prototype shorter student assignment reads
+
+Isolated experiment on 11f867c34. Migration 357 adds service-only page and document reads. Keep the initial, terminal, release and final checks. On 200 paired ten-assignment runs, six Supabase calls produced 6,218 → 1,806 local gateway bytes and 34,009 → 33,185 response bytes. All 290 paired API responses matched across four fixtures. Disposable database permission transitions, diagnostics, SDK and 370 targeted tests passed. No hosted access, rollout or billing claim. Recheck the migration number and calendar read overlap before adopting.

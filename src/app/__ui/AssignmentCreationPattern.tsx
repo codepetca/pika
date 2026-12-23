@@ -4,10 +4,11 @@ import { useState } from 'react'
 import { AssignmentForm } from '@/components/AssignmentForm'
 import { AssignmentSubmissionRequirementsEditor } from '@/components/AssignmentSubmissionRequirementsEditor'
 import { CreationModalShell } from '@/components/creation/CreationModalShell'
-import { LimitedMarkdown } from '@/components/LimitedMarkdown'
+import { AssignmentPreview, AssignmentPublishMenu } from '@/components/AssignmentDraftControls'
+import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
 import { ScheduleDateTimePicker } from '@/components/ScheduleDateTimePicker'
 import type { AssignmentSubmissionRequirementDraft } from '@/lib/assignment-submission-requirements'
-import { Button, Card, ContentDialog, DialogPanel, SaveStatus, SplitButton } from '@/ui'
+import { Button, Card, DialogPanel, SaveStatus } from '@/ui'
 
 const SAMPLE_INSTRUCTIONS = 'Read the field guide before our next class.\n\nBring one observation and one question to discuss.'
 const SAMPLE_DUE_DATE = '2026-09-01'
@@ -24,9 +25,6 @@ const SAMPLE_ATTACHMENTS: AssignmentSubmissionRequirementDraft[] = [
   { id: '10000000-0000-4000-8000-000000000002', type: 'repo_link', label: 'Repo link', position: 1 },
   { id: '10000000-0000-4000-8000-000000000003', type: 'image', label: 'Image', position: 2 },
 ]
-const ACTIONS = ['Post', 'Schedule', 'Draft'] as const
-type Action = typeof ACTIONS[number]
-
 /** Production form owners with local-only state: never creates an assignment draft. */
 export function AssignmentCreationPattern() {
   const [open, setOpen] = useState(false)
@@ -37,7 +35,7 @@ export function AssignmentCreationPattern() {
   const [dueAt, setDueAt] = useState(SAMPLE_DUE_DATE)
   const [requirements, setRequirements] = useState<AssignmentSubmissionRequirementDraft[]>(SAMPLE_ATTACHMENTS)
   const [changed, setChanged] = useState(false)
-  const [action, setAction] = useState<Action>('Post')
+  const mobile = useIsBreakpoint('max', 640)
   const [scheduleDate, setScheduleDate] = useState(SAMPLE_DUE_DATE)
   const [scheduleTime, setScheduleTime] = useState('07:00')
   const [error, setError] = useState('')
@@ -49,7 +47,6 @@ export function AssignmentCreationPattern() {
     setDueAt(SAMPLE_DUE_DATE)
     setRequirements(SAMPLE_ATTACHMENTS.map((requirement) => ({ ...requirement })))
     setChanged(false)
-    setAction('Post')
     setScheduleDate(SAMPLE_DUE_DATE)
     setScheduleTime('07:00')
     setError('')
@@ -58,7 +55,7 @@ export function AssignmentCreationPattern() {
     setOpen(true)
   }
 
-  function finishExample(selected: Action) {
+  function finishExample(selected: 'Publish' | 'Schedule') {
     setResult(`${selected} selected. Example only—nothing was saved or posted.`)
     setScheduleOpen(false)
     setOpen(false)
@@ -69,7 +66,7 @@ export function AssignmentCreationPattern() {
       <Card tone="panel" padding="md">
         <h3 className="font-semibold">Assignment creation</h3>
         <p className="mt-2 text-sm text-text-muted">
-          The production New Assignment form uses the same split-pane editor as Edit Assignment on desktop, then stacks on mobile.
+          Write or paste a draft, check its deadline and requirements, then preview the student instructions.
         </p>
         <Button className="mt-3" variant="surface" onClick={openExample}>Open assignment example</Button>
         <p role="status" className="mt-2 text-xs text-text-muted">{result}</p>
@@ -80,7 +77,7 @@ export function AssignmentCreationPattern() {
         title="New Assignment"
         titleId="pattern-assignment-title"
         closeLabel="Close assignment example"
-        maxWidth="!max-w-6xl"
+        maxWidth="!max-w-4xl"
         panelClassName="!p-0"
         tall
         contentClassName="!overflow-hidden !p-0"
@@ -88,13 +85,13 @@ export function AssignmentCreationPattern() {
         <AssignmentForm
           classroomName="Health for Life · Period 2 · Community, wellbeing and lifelong learning"
           fillHeight
-          desktopSplit
+          draftRequirementCount={requirements.length}
           title={title}
           instructionsMarkdown={instructions}
           dueAt={dueAt}
           saveStatusContent={(
             <div className="flex items-center gap-1">
-              <SaveStatus presentation="indicator" status={changed ? 'unsaved' : 'saved'} className={changed ? undefined : 'text-text-muted'} />
+              <SaveStatus presentation={mobile ? 'indicator' : 'text'} status={changed ? 'unsaved' : 'saved'} />
             </div>
           )}
           onTitleChange={(value) => { setTitle(value); setChanged(true); setError('') }}
@@ -104,43 +101,35 @@ export function AssignmentCreationPattern() {
           error={error}
           extraFields={(
             <AssignmentSubmissionRequirementsEditor
+              inFooter
               requirements={requirements}
               onChange={(value) => { setRequirements(value); setChanged(true) }}
             />
           )}
           topRowActions={(
-            <SplitButton
-              exitMotion="opacity"
-              interactionActive={open && !previewOpen && !scheduleOpen}
-              label={action}
-              variant="primary"
-              size="md"
-              className="w-full shadow-sm"
-              toggleAriaLabel="Choose assignment action"
-              menuPlacement="up"
-              primaryButtonProps={{ className: 'flex-1 justify-center font-semibold' }}
-              options={ACTIONS.map((label) => ({ id: label, label, onSelect: () => setAction(label) }))}
-              onPrimaryClick={() => {
-                if (action !== 'Draft' && !title.trim()) {
-                  setError('Add a title before posting or scheduling this assignment.')
+            <AssignmentPublishMenu
+              active={open && !previewOpen && !scheduleOpen}
+              onSelect={(action) => {
+                if (!title.trim()) {
+                  setError('Add a title before publishing or scheduling this assignment.')
                   return
                 }
-                if (action === 'Schedule') setScheduleOpen(true)
-                else finishExample(action)
+                if (action === 'schedule') setScheduleOpen(true)
+                else finishExample('Publish')
               }}
             />
           )}
         />
       </CreationModalShell>
-      <ContentDialog
-        isOpen={open && previewOpen}
+      <AssignmentPreview
+        open={open && previewOpen}
         onClose={() => setPreviewOpen(false)}
-        title="Instructions"
-        maxWidth="!max-w-2xl"
-        showFooterClose={false}
-      >
-        <LimitedMarkdown content={instructions} emptyPlaceholder={<p className="text-sm text-text-muted">No assignment details provided.</p>} />
-      </ContentDialog>
+        title={title}
+        instructions={instructions}
+        dueAt={dueAt}
+        requirements={requirements}
+        showDetails
+      />
       <DialogPanel
         isOpen={open && scheduleOpen}
         onClose={() => setScheduleOpen(false)}

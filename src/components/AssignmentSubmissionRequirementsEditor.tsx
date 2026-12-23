@@ -26,6 +26,7 @@ import type { AssignmentSubmissionRequirementType } from '@/types'
 import { AssignmentKeyboardSensor, AssignmentPointerSensor, createAssignmentDragSensorOwner } from '@/lib/assignment-drag-sensors'
 
 interface AssignmentSubmissionRequirementsEditorProps {
+  inFooter?: boolean
   requirements: AssignmentSubmissionRequirementDraft[]
   onChange: (requirements: AssignmentSubmissionRequirementDraft[]) => void
   disabled?: boolean
@@ -93,6 +94,7 @@ function SortableRequirementRow({
   return (
     <div
       ref={setNodeRef}
+      data-reordering={isDragging || undefined}
       style={style}
       className={cn(
         'grid grid-cols-[2.75rem_1.5rem_minmax(0,1fr)_2.75rem] items-center gap-1 px-1 py-1',
@@ -151,6 +153,7 @@ function SortableRequirementRow({
 }
 
 export function AssignmentSubmissionRequirementsEditor({
+  inFooter = false,
   requirements,
   onChange,
   disabled = false,
@@ -276,10 +279,12 @@ export function AssignmentSubmissionRequirementsEditor({
 
   return (
     <TooltipProvider>
-      <div role="group" aria-label="Submission Requirement" className="rounded-lg border border-border-strong bg-surface">
-        <div className="flex items-center justify-between gap-3 px-2 py-1">
+      <div role="group" aria-label="Submission Requirement" className={inFooter
+        ? 'flex min-h-0 flex-col rounded-lg border border-border-strong bg-surface'
+        : 'rounded-lg border border-border-strong bg-surface'}>
+        <div className={inFooter ? 'flex shrink-0 items-center justify-between gap-2 pl-3 pr-14 py-1.5' : 'flex items-center justify-between gap-3 px-2 py-1'}>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium text-text-default">Submission Requirement</div>
+            <div className="truncate text-sm font-medium text-text-default">{inFooter ? 'Requirements' : 'Submission Requirement'}</div>
           </div>
           <Tooltip content="Add submission requirement" side="left" disabled={!interactionActive}>
             <span className="inline-flex shrink-0">
@@ -293,10 +298,10 @@ export function AssignmentSubmissionRequirementsEditor({
                   icon: <RequirementIcon type={option.type} />,
                   onSelect: () => addRequirement(option.type),
                 }))}
-                variant="primary"
+                variant={inFooter ? 'ghost' : 'primary'}
                 size="sm"
                 disabled={disabled}
-                menuPlacement="down"
+                menuPlacement={inFooter && requirements.length < 3 ? 'up' : 'down'}
                 primaryButtonProps={{
                   'aria-label': 'Add submission requirement',
                   className: 'h-11 w-11 p-0',
@@ -314,7 +319,7 @@ export function AssignmentSubmissionRequirementsEditor({
             onDragEnd={handleDragEnd}
           >
             <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-              <div className="divide-y divide-border border-t border-border">
+              <div className={inFooter ? 'max-h-80 overflow-y-auto divide-y divide-border border-t border-border' : 'divide-y divide-border border-t border-border'}>
                 {requirements.map((requirement, index) => (
                   <SortableRequirementRow
                     key={sortableIds[index]}

@@ -3,20 +3,21 @@
 import { ClassworkConflictDialog, useClassworkSaveConflict } from '@/components/creation/ClassworkSaveConflict'
 import { isClassworkSaveConflict } from '@/lib/classwork-save-conflict'
 
-import { Settings, Trash2 } from 'lucide-react'
-import { TeacherWorkSurfaceMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
+import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
+import { Ellipsis, Settings, Trash2 } from 'lucide-react'
+import { TeacherWorkSurfaceIconMenuButton, TeacherWorkSurfaceMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { createContext, useContext, useEffect, useInsertionEffect, useRef, useState, useCallback, type ComponentProps } from 'react'
 import type { Assignment, ClassDay } from '@/types'
 import { AssignmentForm } from '@/components/AssignmentForm'
 import { AssignmentSubmissionRequirementsEditor } from '@/components/AssignmentSubmissionRequirementsEditor'
 import { CreationModalShell } from '@/components/creation/CreationModalShell'
-import { LimitedMarkdown } from '@/components/LimitedMarkdown'
+import { AssignmentPreview, AssignmentPublishMenu } from '@/components/AssignmentDraftControls'
 import { getAssignmentInstructionsMarkdown } from '@/lib/assignment-instructions'
 import type { AssignmentSubmissionRequirementDraft } from '@/lib/assignment-submission-requirements'
 import { fetchJSON } from '@/lib/request-cache'
 import { ApiError } from '@/lib/api-error'
 import { getRelativeDueDate } from '@/lib/assignment-relative-date'
-import { Button, ConfirmDialog, ContentDialog, DialogPanel, SaveStatus, SplitButton } from '@/ui'
+import { Button, ConfirmDialog, DialogPanel, SaveStatus, SplitButton } from '@/ui'
 import { ClassroomBlueprintDraftSource } from '@/components/ClassroomBlueprintDraftSource'
 import { formatDateInToronto, getTodayInToronto, toTorontoEndOfDayIso, nowInToronto } from '@/lib/timezone'
 import { format, isValid, parse } from 'date-fns'
@@ -52,23 +53,28 @@ function AssignmentEditorBody({
   // Publish from inside the retained body: its insertion phase precedes the
   // ancestor ModalLayer's layout cleanup/focus return, even on physical removal.
   useInsertionEffect(publishInputOwner, [publishInputOwner])
+  const sourceNote = (
+    <ClassroomBlueprintDraftSource
+      classroomId={sourceClassroomId}
+      target="assignments"
+      artifactId={sourceArtifactId}
+      isOpen={active}
+      retainOnClose
+    />
+  )
   return (
     <AssignmentForm
       {...formProps}
+      sourceNote={formProps.draftRequirementCount !== undefined ? sourceNote : undefined}
       classroomId={sourceClassroomId}
       interactionActive={active}
       extraFields={(
-        <div className="space-y-3">
-          <ClassroomBlueprintDraftSource
-            classroomId={sourceClassroomId}
-            target="assignments"
-            artifactId={sourceArtifactId}
-            isOpen={active}
-            retainOnClose
-          />
+        <div className={formProps.draftRequirementCount !== undefined ? 'flex min-h-0 flex-col' : 'space-y-3'}>
+          {formProps.draftRequirementCount === undefined && sourceNote}
           {/* External owner refresh retires its drag without remounting Tiptap. */}
           <AssignmentSubmissionRequirementsEditor
             key={requirementsOwner}
+            inFooter={formProps.draftRequirementCount !== undefined}
             requirements={requirements}
             onChange={onRequirementsChange}
             disabled={requirementsDisabled}
@@ -1281,7 +1287,13 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
       : 'primary'
     : 'muted'
   const scheduleDueDateValidationMessage = getScheduleDueDateValidationMessage(scheduleIso, dueAt, isScheduleValid)
-  const previewSubtitle = isLive ? title.trim() || undefined : undefined
+  const draftLayout = classworkAuthoring && isDraft && !isScheduled && !staleEditDraft
+  const mobile = useIsBreakpoint('max', 640)
+  const menuActive = isOpen && !showInstructionsPreview && !showCreateScheduleModal && !showPostNowConfirm && !showRevertToDraftConfirm
+  const deleteItems = onRequestDelete ? [{
+    id: 'delete', label: 'Delete assignment', icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
+    destructive: true, onSelect: activeInput(onRequestDelete),
+  }] : []
 
   return (
     <AssignmentInteractionContext.Provider value={{ active: isOpen, requirementsOwner: requirementsOwner.generation, publishInputOwner }}>
@@ -1305,7 +1317,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
         titleId="assignment-modal-title"
         closeLabel="Close assignment modal"
         closeDisabled={creating || saving || releasing || discarding || loadingEditDraft}
-        maxWidth="!max-w-6xl"
+        maxWidth={draftLayout ? '!max-w-4xl' : '!max-w-6xl'}
         panelClassName="!p-0"
         tall
         contentClassName="!overflow-hidden !p-0"
@@ -1315,6 +1327,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
           sourceClassroomId={classroomId}
           classroomName={classroomName}
           sourceArtifactId={assignment?.id}
+          draftRequirementCount={draftLayout ? submissionRequirements.length : undefined}
           requirements={submissionRequirements}
           onRequirementsChange={activeInput(handleSubmissionRequirementsChange)}
           requirementsDisabled={editorDisabled}
@@ -1329,13 +1342,20 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
           onInstructionsMarkdownChange={activeInput(handleInstructionsMarkdownChange)}
           onInstructionsConversionWarningChange={activeInput(setMarkdownWarning)}
           onDueAtChange={activeInput(handleDueAtChange)}
-          settingsAction={assignment && onRequestDelete ? (
+          settingsAction={assignment && onRequestDelete && draftLayout ? (
+            <TeacherWorkSurfaceIconMenuButton
+              key={requirementsOwner.generation}
+              ariaLabel="More assignment actions" icon={<Ellipsis className="h-4 w-4" aria-hidden="true" />}
+              className="h-11 w-11" disabled={editorDisabled || discarding}
+              interactionActive={menuActive} menuAlign="end" items={deleteItems}
+            />
+          ) : assignment && onRequestDelete ? (
             <TeacherWorkSurfaceMenuButton
               label={<><Settings className="h-4 w-4" aria-hidden="true" /> Settings</>}
               variant="secondary" className="w-full" menuAriaLabel="Assignment settings" menuPlacement="up" menuAlign="end"
               disabled={editorDisabled || discarding}
-              interactionActive={isOpen && !showInstructionsPreview && !showCreateScheduleModal && !showPostNowConfirm && !showRevertToDraftConfirm}
-              items={[{ id: 'delete', label: 'Delete assignment', icon: <Trash2 className="h-4 w-4" aria-hidden="true" />, destructive: true, onSelect: activeInput(onRequestDelete) }]}
+              interactionActive={menuActive}
+              items={deleteItems}
             />
           ) : undefined}
           onPreviewInstructions={activeInput(() => {
@@ -1343,8 +1363,8 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
             setShowInstructionsPreview(true)
           })}
           saveStatusContent={(
-            <div className="flex items-center gap-1">
-              <SaveStatus presentation="indicator" status={loadingEditDraft ? 'saving' : editDraftUnavailable ? 'error' : saveStatus} className={saveStatus === 'saved' ? 'text-text-muted' : undefined} />
+            <div className="flex flex-wrap items-center justify-end gap-1">
+              <SaveStatus presentation={draftLayout && !mobile ? 'text' : 'indicator'} status={loadingEditDraft ? 'saving' : editDraftUnavailable ? 'error' : saveStatus} className={!draftLayout && saveStatus === 'saved' ? 'text-text-muted' : undefined} />
               {editDraftUnavailable ? <Button variant="secondary" size="sm" onClick={() => setRetryEditDraft((value) => value + 1)}>Retry</Button> : null}
               {classworkAuthoring && !editDraftUnavailable && !conflict.current && error && saveStatus === 'unsaved' ? (
                 <Button variant="secondary" size="sm" onClick={() => { setError(''); flushAutosave() }}>Retry</Button>
@@ -1364,7 +1384,14 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
             </span>
           ) : undefined}
           topRowActions={
-            staleEditDraft ? (
+            draftLayout ? (
+              <AssignmentPublishMenu
+                key={requirementsOwner.generation}
+                disabled={editorDisabled || !currentAssignment}
+                active={menuActive}
+                onSelect={activeInput((action: 'post' | 'schedule') => { void handleTriggerPrimaryAction(action) })}
+              />
+            ) : staleEditDraft ? (
               <Button variant="secondary" className="w-full" disabled={saving} onClick={() => setConfirmDiscardEdit(true)}>
                 Discard saved edits
               </Button>
@@ -1403,20 +1430,16 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
         />
       </CreationModalShell>
 
-      <ContentDialog
-        isOpen={isOpen && showInstructionsPreview}
-        exitMotion="opacity"
+      <AssignmentPreview
+        open={isOpen && showInstructionsPreview}
         onClose={() => setShowInstructionsPreview(false)}
-        title="Instructions"
-        subtitle={previewSubtitle}
-        maxWidth="!max-w-2xl"
-        showFooterClose={false}
-      >
-        <LimitedMarkdown
-          content={instructionsMarkdown}
-          emptyPlaceholder={<div className="text-sm text-text-muted">No assignment details provided.</div>}
-        />
-      </ContentDialog>
+        title={title}
+        instructions={instructionsMarkdown}
+        dueAt={dueAt}
+        requirements={submissionRequirements}
+        showDetails={classworkAuthoring}
+        subtitle={isLive ? title.trim() || undefined : undefined}
+      />
 
       <DialogPanel
         isOpen={isOpen && showCreateScheduleModal}
@@ -1489,9 +1512,9 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
 
       <ConfirmDialog
         isOpen={isOpen && showPostNowConfirm}
-        title="Post assignment to students?"
+        title={draftLayout ? 'Publish assignment to students?' : 'Post assignment to students?'}
         description="Students will be able to access this assignment immediately. Once live, it cannot be reverted to draft."
-        confirmLabel={releasing ? 'Posting...' : 'Post'}
+        confirmLabel={draftLayout ? (releasing ? 'Publishing...' : 'Publish') : (releasing ? 'Posting...' : 'Post')}
         cancelLabel="Cancel"
         isConfirmDisabled={releasing}
         isCancelDisabled={releasing}

@@ -122,13 +122,13 @@ describe('UiGallery history preview fixture', () => {
   })
 
   it.each([
-    { Component: AssignmentCreationPattern, opener: 'Open assignment example', title: 'New Assignment' },
-    { Component: AssignmentEditSplitPattern, opener: 'Open assignment edit prototype', title: 'Edit Assignment' },
-  ])('$opener retires its chooser before fading and hands focus to Preview', ({ Component, opener, title }) => {
+    { Component: AssignmentCreationPattern, opener: 'Open assignment example', title: 'New Assignment', action: 'Publish', preview: 'Field observations' },
+    { Component: AssignmentEditSplitPattern, opener: 'Open assignment edit prototype', title: 'Edit Assignment', action: 'Choose assignment action', preview: 'Instructions' },
+  ])('$opener retires its chooser before fading and hands focus to Preview', ({ Component, opener, title, action, preview }) => {
     render(<ThemeProvider><TooltipProvider><Component /></TooltipProvider></ThemeProvider>)
     fireEvent.click(screen.getByRole('button', { name: opener }))
     const dialog = screen.getByRole('dialog', { name: title })
-    const trigger = within(dialog).getByRole('button', { name: 'Choose assignment action' })
+    const trigger = within(dialog).getByRole('button', { name: action })
     fireEvent.click(trigger)
     const menu = within(dialog).getByRole('menu')
     menu.style.setProperty('--motion-duration-fast', '150ms')
@@ -142,7 +142,7 @@ describe('UiGallery history preview fixture', () => {
     expect(closing?.inert).toBe(true)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Preview' }))
     expect(dialog.querySelector('[data-menu-closing]')).not.toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Instructions' })).toContainElement(document.activeElement as HTMLElement)
+    expect(screen.getByRole('dialog', { name: preview })).toContainElement(document.activeElement as HTMLElement)
   })
 
   it.each([
@@ -169,6 +169,7 @@ describe('UiGallery history preview fixture', () => {
     await user.click(screen.getByRole('button', { name: 'Open assignment example' }))
 
     const dialog = screen.getByRole('dialog', { name: 'New Assignment' })
+    await user.click(within(dialog).getByRole('button', { name: 'Requirements, 3' }))
     const requirements = within(dialog).getByRole('group', { name: 'Submission Requirement' })
     const addRequirement = within(requirements).getByRole('button', { name: 'Add submission requirement' })
 

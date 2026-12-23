@@ -1176,7 +1176,7 @@ for (const role of ['teacher', 'student'] as const) {
 }
 
 test.describe('teacher Pattern Lab', () => {
-  test('uses split creation panes while keeping assignment actions in the details pane', async ({ page }, testInfo) => {
+  test('keeps assignment draft actions in reach and previews the current deadline and requirements', async ({ page }, testInfo) => {
     await page.clock.setFixedTime(new Date('2026-08-31T16:00:00Z'))
     const writes: string[] = []
     page.on('request', (request) => {
@@ -1190,17 +1190,21 @@ test.describe('teacher Pattern Lab', () => {
     const heading = dialog.getByRole('heading', { name: 'New Assignment' })
     const status = dialog.locator('[role="status"][aria-live="polite"]')
     const close = dialog.getByRole('button', { name: 'Close assignment example' })
-    await expectEditorContext(dialog, 'Assignment', testInfo)
-    const detailsPane = dialog.getByTestId('assignment-editor-details-pane')
-    const contentPane = dialog.getByTestId('assignment-editor-content-pane')
-    const primaryActions = detailsPane.getByTestId('assignment-editor-primary-actions')
+    const draft = dialog.getByTestId('assignment-draft-editor')
+    const primaryActions = draft.getByTestId('assignment-editor-primary-actions')
+    const requirements = primaryActions.getByRole('button', { name: 'Requirements, 3' })
+    const publish = primaryActions.getByRole('button', { name: 'Publish', exact: true })
+    await expect(dialog.getByTitle(/^Assignment · Health for Life/)).toHaveCount(1)
     await expect(heading).toHaveClass(/sr-only/)
-    const titleField = detailsPane.getByRole('textbox', { name: 'Title' })
+    const titleField = draft.getByRole('textbox', { name: 'Title' })
     await expect(titleField).toHaveValue('Field observations')
     await expect(titleField).toHaveAttribute('placeholder', 'Title')
-    await expect(detailsPane.locator('label').filter({ hasText: /^Title/ })).toHaveClass(/sr-only/)
+    await expect(draft.locator('label').filter({ hasText: /^Title/ })).toHaveClass(/sr-only/)
+    await expect(requirements).toHaveAttribute('aria-expanded', 'false')
+    await requirements.click()
+    await expect(requirements).toHaveAttribute('aria-expanded', 'true')
     const attachments = dialog.getByRole('group', { name: 'Submission Requirement' })
-    await expect(attachments.getByText('Submission Requirement', { exact: true })).toBeVisible()
+    await expect(attachments.getByText('Requirements', { exact: true })).toBeVisible()
     const addRequirement = attachments.getByRole('button', { name: 'Add submission requirement' })
     await expect(addRequirement).toHaveText('')
     const addBounds = (await addRequirement.boundingBox())!
@@ -1234,13 +1238,16 @@ test.describe('teacher Pattern Lab', () => {
     expect(Math.max(...rowCenters) - Math.min(...rowCenters)).toBeLessThan(1)
     await expect(dialog.getByText('Required', { exact: true })).toHaveCount(0)
     await expect(dialog.getByLabel('Check', { exact: true })).toHaveCount(0)
-    const editor = contentPane.getByRole('textbox', { name: 'Instructions' })
+    await page.keyboard.press('Escape')
+    await expect(requirements).toBeFocused()
+    await expect(attachments).toBeHidden()
+    const editor = draft.getByRole('textbox', { name: 'Instructions' })
     await expect(dialog.locator('label').filter({ hasText: /^Instructions$/ })).toHaveClass(/sr-only/)
     await expect(editor).toContainText('Read the field guide before our next class.')
-    const dueDate = dialog.getByRole('button', { name: 'Tue Sep 1' })
+    const dueDate = dialog.getByRole('button', { name: 'Due Tue Sep 1' })
     await expect(dueDate).toBeVisible()
     await expect(dueDate).toHaveAccessibleDescription('Tomorrow')
-    await expect(dueDate.getByText('Tomorrow')).toBeVisible()
+    await expect(dueDate).toContainText('Sep 1')
     await expect(dialog.getByText('Due tomorrow')).toHaveCount(0)
     const preview = dialog.getByRole('button', { name: 'Preview', exact: true })
     await expect(preview).toHaveText('Preview')
@@ -1248,42 +1255,44 @@ test.describe('teacher Pattern Lab', () => {
     expect(previewBounds.width).toBeGreaterThanOrEqual(44)
     expect(previewBounds.height).toBeGreaterThanOrEqual(44)
     await expect(status).toHaveText('Saved')
-    const detailsBounds = (await detailsPane.boundingBox())!
-    const contentBounds = (await contentPane.boundingBox())!
+    const titleBounds = (await titleField.boundingBox())!
+    const contentBounds = (await editor.boundingBox())!
     const save = (await status.boundingBox())!
     const dismiss = (await close.boundingBox())!
-    expect(dismiss.y + dismiss.height <= save.y || dismiss.x >= save.x + save.width).toBe(true)
     expect(dismiss.width).toBeGreaterThanOrEqual(44)
     expect(dismiss.height).toBeGreaterThanOrEqual(44)
+    expect(titleBounds.x + titleBounds.width).toBeLessThan(dismiss.x)
+    expect(contentBounds.y).toBeGreaterThan(titleBounds.y + titleBounds.height)
+    const actionsBounds = (await primaryActions.boundingBox())!
+    const dueBounds = (await dueDate.boundingBox())!
+    expect(actionsBounds.y).toBeGreaterThan(contentBounds.y)
+    expect(dueBounds.x + dueBounds.width).toBeLessThanOrEqual(actionsBounds.x + actionsBounds.width)
     if (testInfo.project.metadata.viewport === 'desktop') {
-      expect(contentBounds.x).toBeGreaterThanOrEqual(detailsBounds.x + detailsBounds.width - 1)
-      expect(Math.abs(contentBounds.y - detailsBounds.y)).toBeLessThanOrEqual(1)
-      expect(contentBounds.width).toBeGreaterThan(detailsBounds.width)
-      const actionsBounds = (await primaryActions.boundingBox())!
-      const detailsPaddingBottom = await detailsPane.evaluate((element) => parseFloat(getComputedStyle(element).paddingBottom))
-      expect(Math.abs(actionsBounds.y + actionsBounds.height - (detailsBounds.y + detailsBounds.height - detailsPaddingBottom))).toBeLessThanOrEqual(2)
-      const dueBounds = (await primaryActions.getByRole('button', { name: 'Tue Sep 1' }).boundingBox())!
-      const postBounds = (await primaryActions.getByRole('button', { name: 'Post', exact: true }).locator('..').boundingBox())!
-      expect(Math.abs(dueBounds.width - postBounds.width)).toBeLessThanOrEqual(2)
+      expect(dueBounds.y).toBeGreaterThanOrEqual(actionsBounds.y)
     } else {
-      expect(contentBounds.y).toBeGreaterThanOrEqual(detailsBounds.y + detailsBounds.height - 1)
+      expect(dueBounds.y).toBeLessThan(contentBounds.y)
     }
     await expect(dialog.getByText('Students see this before they begin.')).toHaveCount(0)
     await titleField.focus()
     await testInfo.attach('creation-modal-heading', {
       body: await dialog.screenshot({ path: testInfo.outputPath('creation-modal-heading.png'), animations: 'disabled' }), contentType: 'image/png',
     })
-    const post = (await dialog.getByRole('button', { name: 'Post', exact: true }).boundingBox())!
+    const post = (await publish.boundingBox())!
     await editor.fill(Array.from({ length: 40 }, (_, i) => `Observation ${i + 1}: bring a question for our discussion.`).join('\n'))
     await expect(status).toHaveText('Unsaved')
     if (testInfo.project.metadata.viewport === 'desktop') {
       expect((await status.boundingBox())!.y).toBe(save.y)
-      expect((await dialog.getByRole('button', { name: 'Post', exact: true }).boundingBox())!.y).toBe(post.y)
+      expect((await publish.boundingBox())!.y).toBe(post.y)
     }
     await expect(close).toBeVisible()
 
     await preview.click()
-    const reading = page.getByRole('dialog', { name: 'Instructions', exact: true })
+    const reading = page.getByRole('dialog', { name: 'Field observations', exact: true })
+    await expect(reading.locator('time')).toHaveText('Due Tue, Sep 1 at 11:59 PM')
+    const checklist = reading.getByRole('region', { name: 'Turn in' })
+    await expect(checklist.getByRole('listitem')).toHaveCount(3)
+    await expect(checklist.getByText('Optional')).toBeVisible()
+    await expect(checklist.getByRole('button')).toHaveCount(0)
     await expect(reading).toContainText('Observation 40: bring a question for our discussion.')
     await testInfo.attach('assignment-preview', {
       body: await reading.screenshot({ path: testInfo.outputPath('assignment-preview.png'), animations: 'disabled' }), contentType: 'image/png',
@@ -1292,10 +1301,9 @@ test.describe('teacher Pattern Lab', () => {
     await expect(reading).toBeHidden()
     await expect(preview).toBeFocused()
 
-    const actions = dialog.getByRole('button', { name: 'Choose assignment action' })
-    await actions.click()
-    await page.getByRole('menuitem', { name: 'Schedule', exact: true }).click()
-    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await publish.click()
+    await expect(page.getByRole('menuitem', { name: 'Publish now' })).toBeVisible()
+    await page.getByRole('menuitem', { name: 'Schedule assignment' }).click()
     const schedule = page.getByRole('dialog', { name: 'Schedule Release', exact: true })
     await expect(schedule.getByLabel('Date', { exact: true })).toHaveValue('2026-09-01')
     await testInfo.attach('assignment-schedule', {
@@ -1303,11 +1311,9 @@ test.describe('teacher Pattern Lab', () => {
     })
     await page.keyboard.press('Escape')
     await expect(schedule).toBeHidden()
-    await actions.click()
-    await page.getByRole('menuitem', { name: 'Draft', exact: true }).click()
-    await dialog.getByRole('button', { name: 'Draft', exact: true }).click()
+    await close.click()
     await expect(dialog).toBeHidden()
-    await expect(page.getByText('Draft selected. Example only—nothing was saved or posted.')).toBeVisible()
+    await expect(opener).toBeFocused()
     await opener.click()
     await expect(editor).toContainText('Read the field guide before our next class.')
     await expect(status).toHaveText('Saved')

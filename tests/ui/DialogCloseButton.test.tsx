@@ -34,7 +34,10 @@ describe('DialogCloseButton shared modal contract', () => {
     expect(heading.nextElementSibling).toContainElement(within(dialog).getByRole('textbox', { name: 'Title' }))
     expect(dialog.querySelectorAll('[data-dialog-close]')).toHaveLength(1)
     expect(close.closest('[data-dialog-close]')).toHaveClass('right-3', 'top-3')
-    expect(dialog.querySelector('[data-testid$="editor-details-pane"]')).not.toContainElement(close)
+    const editor = Pattern === AssignmentCreationPattern
+      ? within(dialog).getByTestId('assignment-draft-editor')
+      : dialog.querySelector('[data-testid$="editor-details-pane"]')
+    expect(editor).not.toContainElement(close)
     if (Pattern === TestEditSplitPattern || Pattern === SurveyEditSplitPattern) {
       const user = userEvent.setup()
       const actionName = Pattern === TestEditSplitPattern ? 'Add question' : 'Question actions'

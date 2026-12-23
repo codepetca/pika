@@ -29,15 +29,26 @@ they have any reason to look for formatting tools.
 students will see, and whether the work is still private. Keep individual
 formatting commands secondary. This applies to teacher authoring only.
 
-**Open design choice.** Try a visible Markdown option beside Write at the
-instructions field. Compare it with the formatting bar placement before
-settling on a control.
+**Authoring and preview (2026-12-23).** Keep Write and Markdown beside
+the title. Show the due date beside Requirements on desktop and beside the
+editing modes on a phone. Keep it separate from the publication schedule.
+Reopening a private draft keeps the same layout. Publish offers immediate
+publication with confirmation or scheduling. Keep deletion in the separate
+More assignment actions menu for existing drafts. Scheduled and published
+assignments keep their release and revision controls.
+
+Teachers should be able to answer “What will students have to do, by when,
+and what will they turn in?” from Preview alone. Show the draft title,
+Toronto deadline and formatted instructions. Use the student label **Turn in**
+for requested items in their current order. Omit that section when empty.
+Keep Preview read-only and let teachers return to the draft in one step.
 
 **Try without hints.** “Here’s an assignment you generated in Markdown. Put it
 in Pika, check how it will look to students and leave it ready for tomorrow
 without sharing it.” Observe where the teacher goes first. Verify the heading,
 numbered steps and bold text survive in preview and after reopening the draft.
-Check that nothing was posted or scheduled.
+Check the deadline and both requested photos. Try again with no attachments
+and with long instructions on a phone. Check that nothing was posted or scheduled.
 
 ## Test editor
 
@@ -89,7 +100,8 @@ ellipsis menu. Reveal an empty sample solution on request.
 Markdown edits the entire test and uses the full width.
 
 **Footer.** Keep References and its count on the left. Open an anchored panel
-to find, add or edit documents, with search for more than six. Keep save
+to find, add or edit documents, with search for more than six. Use the quiet
+red trash icon from assignment requirements for removing a reference. Keep save
 feedback, Preview and Publish on the right. A published test shows its date
 control there. Keep the footer in reach through long lists and long prompts.
 
