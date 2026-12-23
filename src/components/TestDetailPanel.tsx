@@ -26,7 +26,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Code2, Copy, Eye, Plus, RotateCcw, Settings, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Code2, Copy, Eye, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { QuestionAuthoringHeader } from '@/components/assessment/QuestionAuthoringHeader'
 import { uploadMarkdownImage } from '@/lib/markdown-image-upload'
@@ -49,7 +49,7 @@ import { TestDocumentsEditor } from '@/components/TestDocumentsEditor'
 import { TestResultsView } from '@/components/TestResultsView'
 import { SummaryDetailWorkspaceShell } from '@/components/SummaryDetailWorkspaceShell'
 import { TeacherWorkSurfaceModeBar, type TeacherWorkSurfaceMode } from '@/components/teacher-work-surface/TeacherWorkSurfaceModeBar'
-import { TeacherWorkSurfaceIconMenuButton, TeacherWorkSurfaceMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
+import { TeacherWorkSurfaceIconMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { useMarkdownPreference } from '@/contexts/MarkdownPreferenceContext'
 import { DEFAULT_MULTIPLE_CHOICE_POINTS, DEFAULT_OPEN_RESPONSE_POINTS } from '@/lib/test-questions'
 import { isLinkDocumentSnapshotStale, normalizeTestDocuments } from '@/lib/test-documents'
@@ -1490,14 +1490,6 @@ export function TestDetailPanel({
     scheduleAutosave(nextDraft)
   }
 
-  function handleResultsVisibilityChange(showResults: boolean) {
-    if (!isEditable || draftShowResults === showResults) return
-    setDraftShowResults(showResults)
-    const nextDraft = { title: editTitle, show_results: showResults, questions }
-    emitDraftSummaryChange(nextDraft)
-    scheduleAutosave(nextDraft)
-  }
-
   function selectSplitQuestion(index: number) {
     if (index < 0 || index >= questions.length) return
     if (!flushSplitEditor()) {
@@ -2399,7 +2391,7 @@ export function TestDetailPanel({
 
           <div className="mt-1 shrink-0 lg:mt-auto">
             {publicationError ? <p role="alert" className="mb-2 text-sm text-danger">{publicationError}</p> : null}
-            <div className="mb-2 grid grid-cols-2 gap-2">
+            <div className={testAssessment.status === 'draft' ? 'grid grid-cols-2 gap-2' : 'grid gap-2'}>
               <Button
                 type="button"
                 variant="secondary"
@@ -2411,36 +2403,8 @@ export function TestDetailPanel({
                 <Eye className="h-4 w-4" aria-hidden="true" />
                 {openingTestPreview ? 'Opening...' : 'Preview'}
               </Button>
-              <TeacherWorkSurfaceMenuButton
-                label={<><Settings className="h-4 w-4" aria-hidden="true" /> Settings</>}
-                variant="secondary"
-                menuAriaLabel="Test settings"
-                menuPlacement="up"
-                menuAlign="end"
-                disabled={isClosing || isPreparingPublish || (!isEditable && !onRequestDelete)}
-                className="w-full"
-                items={[
-                  {
-                    id: 'show-results',
-                    label: 'Show results after return',
-                    disabled: !isEditable,
-                    checked: draftShowResults,
-                    checkedRole: 'menuitemradio',
-                    onSelect: () => handleResultsVisibilityChange(true),
-                  },
-                  {
-                    id: 'hide-results',
-                    label: 'Keep results hidden',
-                    disabled: !isEditable,
-                    checked: !draftShowResults,
-                    checkedRole: 'menuitemradio',
-                    onSelect: () => handleResultsVisibilityChange(false),
-                  },
-                  ...(onRequestDelete ? [{ id: 'delete', label: 'Delete test', icon: <Trash2 className="h-4 w-4" aria-hidden="true" />, dividerBefore: true, destructive: true, onSelect: onRequestDelete }] : []),
-                ]}
-              />
+              {publicationControl}
             </div>
-            {publicationControl}
             {testAssessment.status !== 'draft' ? (
               <Button type="button" variant="ghost" size="sm" fullWidth disabled={isClosing} onClick={onRequestClose}>
                 {isClosing ? 'Saving...' : 'Close'}

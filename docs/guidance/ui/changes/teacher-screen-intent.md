@@ -40,6 +40,28 @@ can predict the scope before saving. Verify Friday changed and Monday kept
 regular hours. With a simulated Bara failure, check whether the teacher can tell
 what Pika saved and what still needs attention.
 
+## Test actions
+
+**Teacher decision (2026-12-23).** Keep the draft editor focused on writing,
+previewing and publishing. Keep deletion in the test workspace. A separate
+Settings menu in the editor confused authoring with returning results and
+duplicated a destructive action.
+
+**Try without hints.** “Check the student view of a draft and leave it private.
+Where would you remove the whole test?” Verify that the teacher can return to
+the draft and find the management action without deleting anything.
+
+## Return test work
+
+**Teacher decision (2026-12-23).** Explain result visibility when the teacher
+returns work. Flag ungraded responses before confirmation so the teacher can
+stop and finish marking. Returning work makes results visible and leaves
+student editing closed.
+
+**Try without hints.** “One student still has an ungraded answer. Check what
+would happen if you gave the class their results now, then leave the work
+private.” Verify that the teacher can identify the consequence and cancel.
+
 ## Reviewing a screen
 
 Use the local app with a sample teacher on desktop and phone. Give only the

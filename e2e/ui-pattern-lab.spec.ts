@@ -1448,8 +1448,8 @@ test.describe('teacher Pattern Lab', () => {
     const detailsTop = (await detailsPane.boundingBox())!.y
     const closeBounds = (await close.boundingBox())!
     expect(detailsTop - (await dialog.boundingBox())!.y).toBeLessThanOrEqual(2)
-    const settingsBounds = (await detailsPane.getByRole('button', { name: 'Settings', exact: true }).boundingBox())!
-    expect(closeBounds.y + closeBounds.height <= settingsBounds.y || closeBounds.x >= settingsBounds.x + settingsBounds.width || settingsBounds.x >= closeBounds.x + closeBounds.width).toBe(true)
+    const actionBounds = (await detailsPane.getByRole('button', { name: 'Preview', exact: true }).boundingBox())!
+    expect(closeBounds.y + closeBounds.height <= actionBounds.y || closeBounds.x >= actionBounds.x + actionBounds.width || actionBounds.x >= closeBounds.x + closeBounds.width).toBe(true)
 
     await testInfo.attach('test-edit-details-prototype', {
       body: await dialog.screenshot({ path: testInfo.outputPath('test-edit-details-prototype.png'), animations: 'disabled' }),
@@ -1458,12 +1458,7 @@ test.describe('teacher Pattern Lab', () => {
 
     await expect(detailsPane.getByRole('textbox', { name: 'Title' })).toHaveValue('Wetland field study')
     await expect(detailsPane.getByRole('button', { name: 'Preview', exact: true })).toBeVisible()
-    const settings = detailsPane.getByRole('button', { name: 'Settings', exact: true })
-    await settings.click()
-    await expect(page.getByRole('menuitemradio', { name: 'Show results after return' })).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByRole('menuitemradio', { name: 'Keep results hidden' })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(settings).toBeFocused()
+    await expect(dialog.getByRole('button', { name: /settings/i })).toHaveCount(0)
     const references = detailsPane.getByRole('group', { name: 'Reference Docs' })
     await expect(references.getByRole('button', { name: 'Edit Wetland field notes' })).toBeVisible()
     const addReference = detailsPane.getByRole('button', { name: 'Add reference' })
@@ -1570,10 +1565,8 @@ test.describe('teacher Pattern Lab', () => {
       const previewBounds = (await detailsPane.getByRole('button', { name: 'Preview', exact: true }).boundingBox())!
       const detailsPaddingBottom = await detailsPane.evaluate((element) => parseFloat(getComputedStyle(element).paddingBottom))
       expect(Math.abs(publishBounds.y + publishBounds.height - (detailsBounds.y + detailsBounds.height - detailsPaddingBottom))).toBeLessThanOrEqual(2)
-      const settingsBounds = (await settings.boundingBox())!
-      expect(previewBounds.y + previewBounds.height).toBeLessThanOrEqual(publishBounds.y)
-      expect(Math.abs(previewBounds.y - settingsBounds.y)).toBeLessThanOrEqual(1)
-      expect(Math.abs(previewBounds.width - settingsBounds.width)).toBeLessThanOrEqual(2)
+      expect(Math.abs(previewBounds.y - publishBounds.y)).toBeLessThanOrEqual(1)
+      expect(previewBounds.x + previewBounds.width).toBeLessThanOrEqual(publishBounds.x)
     } else {
       expect(contentBounds.y).toBeGreaterThanOrEqual(detailsBounds.y + detailsBounds.height - 1)
       expect(Math.abs(contentBounds.x - detailsBounds.x)).toBeLessThan(1)

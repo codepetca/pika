@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Code2, Copy, Eye, FileText, GripVertical, Link2, Plus, Settings, Text, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Code2, Copy, Eye, FileText, GripVertical, Link2, Plus, Text, Trash2 } from 'lucide-react'
 import { TestDocumentCard } from '@/components/assessment/TestDocumentCard'
 import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
 import { AuthoringModeControl } from '@/components/creation/AuthoringModeControl'
@@ -9,7 +9,7 @@ import { CreationModalContextLabel, CreationModalTitleField, CreationModalShell 
 import { TeacherTestPreviewPage } from '@/components/TeacherTestPreviewPage'
 import type { ExamDocumentItem } from '@/components/ExamDocumentWorkspace'
 import { MarkdownContentEditor } from '@/components/editor'
-import { TeacherWorkSurfaceIconMenuButton, TeacherWorkSurfaceMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
+import { TeacherWorkSurfaceIconMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { escapeTestMarkdownBody, markdownToTest } from '@/lib/test-markdown'
 import { MAX_TEST_DOCUMENT_TEXT_LENGTH } from '@/lib/test-documents'
 import type { TestAssessmentQuestion, TestDocument } from '@/types'
@@ -573,52 +573,22 @@ export function TestEditSplitPattern() {
             <AuthoringModeControl ariaLabel="Test editing mode" value={authoringView === 'questions' ? 'write' : 'markdown'} onChange={(next) => { if ((next === 'write') !== (authoringView === 'questions')) toggleAuthoringView() }} />
 
             <div className="mt-1 shrink-0 lg:mt-auto">
-              <div className="mb-2 grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <Button ref={previewButtonRef} type="button" variant="secondary" size="sm" fullWidth onClick={openFullTestPreview}>
                   <Eye className="h-4 w-4" aria-hidden="true" />
                   Preview
                 </Button>
-                <TeacherWorkSurfaceMenuButton
-                  label={<><Settings className="h-4 w-4" aria-hidden="true" /> Settings</>}
-                  variant="secondary"
-                  className="w-full"
-                  menuAriaLabel="Test settings"
-                  menuPlacement="up"
-                  menuAlign="end"
-                  items={[
-                    {
-                      id: 'after-return',
-                      label: 'Show results after return',
-                      checked: results === 'after-return',
-                      checkedRole: 'menuitemradio',
-                      onSelect: () => {
-                        setResults('after-return')
-                        setChanged(true)
-                      },
-                    },
-                    {
-                      id: 'hidden',
-                      label: 'Keep results hidden',
-                      checked: results === 'hidden',
-                      checkedRole: 'menuitemradio',
-                      onSelect: () => {
-                        setResults('hidden')
-                        setChanged(true)
-                      },
-                    },
-                  ]}
-                />
+                <Button
+                  type="button"
+                  fullWidth
+                  size="sm"
+                  className="font-semibold"
+                  disabled={validationErrors.length > 0}
+                  onClick={() => setChanged(false)}
+                >
+                  Publish
+                </Button>
               </div>
-              <Button
-                type="button"
-                fullWidth
-                size="sm"
-                className="font-semibold"
-                disabled={validationErrors.length > 0}
-                onClick={() => setChanged(false)}
-              >
-                Publish
-              </Button>
               {invalidQuestionIndex >= 0 ? (
                 <p className="mt-2 text-xs text-danger" role="alert">Check question {invalidQuestionIndex + 1}.</p>
               ) : null}
