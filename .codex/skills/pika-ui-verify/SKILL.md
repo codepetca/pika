@@ -12,7 +12,7 @@ Takes Playwright screenshots of a given Pika page from both teacher and student 
 ## Workflow
 
 1. Ensure the dev server is running (`pnpm dev`).
-2. Run the UI verify script with the page path:
+2. Open each [screen intent](../../../docs/guidance/ui/screen-intent.md) note from the brief. Inspect the first view and try its task in the local app as the affected role. Record what is obvious, any detours and the outcome. Then run the UI verify script with the page path:
    ```bash
    bash .codex/skills/pika-ui-verify/scripts/ui_verify.sh "classrooms/abc123"
    ```

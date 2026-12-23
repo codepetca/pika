@@ -13,6 +13,7 @@ Use the automated command for the full workflow:
 5. Draft plan: branch name, files to change, tests to write first, migration needed?
 6. For UI/UX work, include a UI guidance declaration:
    - guidance read
+   - screen intent checked per role and task using `docs/guidance/ui/screen-intent.md`
    - stable guidance followed
    - teacher work-surface canon followed: yes/no/not-applicable
    - experimental guidance introduced: yes/no

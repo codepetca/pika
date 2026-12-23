@@ -55218,3 +55218,32 @@ Paper writing v5 checks a narrow Python digit membership pattern, isolated light
 ## 2026-12-16 — Reduce Classwork reads for admitted classrooms
 
 Owners prove access on the first assignment page. Members still check membership and visibility before fetching assignments. A missing first root permits only an ID lookup for 403 versus 404. Keep the remaining page and final checks. Teacher and student survey lists and student gradebook items use the existing request-scoped session and admission lookup. Regression coverage includes short pages, revoked access, malformed responses, rollback and unchanged write paths. No schema, logging configuration or production changes.
+
+<!-- pika-session-log-archive-batch:fec538c2c394946452a8eebc64dcdf45ae724a96677392a869a08daa165a6469 -->
+## 2026-12-16 Production Classwork migration 356
+
+The [production preview](https://github.com/codepetca/pika/actions/runs/49883552329) found only `356_classwork_authoring_drafts.sql` pending at [9e1e19c](https://github.com/codepetca/pika/commit/9e1e19cb045309dee06d7a6d5243759f8e019df8).
+The [production rollout](https://github.com/codepetca/pika/actions/runs/49883793473) applied 356 and verified migration history 001–356.
+Read-only checks matched all 13 function bodies to the merged SQL and confirmed the five service-only RPCs, private draft table protections, validated constraints and both triggers.
+This rollout did not deploy the application.
+
+## 2026-12-16 — Sync Calendar reads with Classwork autosave
+
+PR #1943 on `codex/calendar-assignment-reads` synced with main 621657509 and then d5f8fa73e. Kept the Classwork save-conflict imports and the shared assignment cache invalidation helper. The teacher view retains all eight invalidation sites. No schema or production changes in this PR.
+
+## 2026-12-16 Review partial handwritten Python loops
+
+Allow provisional partial credit on matching accumulator loops with uncertain indentation or an incomplete return. Separate digit membership filtering from indentation. Keep the original code for review and require both grader passes to agree. Python coding v6 preserves v5 scores, blank holds and explicit one-time retry for eligible holds. No schema or official grading changes. Risk profile async-grading.
+
+## 2026-12-17 — Match Classwork assignment numbers to Gradebook
+
+Use the Gradebook position, title and ID order for teacher and student Classwork. Keep codes out of editable titles. Hidden work reserves a number server-side and only released rows reach students. Verified both roles on desktop and mobile in light and dark themes using Playwright fixtures, including old prefixes and a draft gap.
+
+## 2026-12-17 — Integrate Calendar assignment reads with classroom access checks
+
+PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner reads prove access on the first page. Member reads check Classwork visibility before fetching content. Invalid modes verify access without fetching assignments, and losing access on the final check discards all results.
+
+<!-- pika-session-log-archive-batch:15990f1c46b257f38cc143e3155677316cb8461574f847e82ee7bb4270bec56b -->
+## 2026-12-17 — Verify focused checks on published feature commits
+
+Documented when a cloud run can count for an existing feature commit. The owning agent verifies both live refs, dependencies, the complete check plan and actual results. New work still needs local checks before publication. Routed local verification, independent review and PR Gate are unchanged.

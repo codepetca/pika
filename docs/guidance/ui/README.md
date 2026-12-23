@@ -63,6 +63,7 @@ This is intentionally smaller than the full app.
 When a task touches UI/UX, the implementation plan or issue note should declare:
 
 - guidance read
+- [screen intent](./screen-intent.md) checked for each affected role and task
 - acceptance target captured
 - nearest Pattern Lab or approved product reference
 - component decisions recorded as `reuse`, `extend`, or `create`

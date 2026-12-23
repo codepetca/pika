@@ -5,6 +5,8 @@ verification procedure: `docs/guides/ai-ui-testing.md`.
 
 Playwright is the required final verification path. Chrome plugin/browser-profile checks may be used only as supplemental exploratory debugging and do not replace Playwright screenshots or verification scripts.
 
+Check the [screen intent](../../docs/guidance/ui/screen-intent.md) for each affected role, page and modal. Try the task in the local app, then report the note link, any intent changes, and the outcome or gap alongside the screenshots.
+
 Preferred path:
 ```bash
 bash .codex/skills/pika-ui-verify/scripts/ui_verify.sh "$ARGUMENTS"
