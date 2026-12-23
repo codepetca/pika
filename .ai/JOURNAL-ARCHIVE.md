@@ -55247,3 +55247,8 @@ PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner re
 ## 2026-12-17 — Verify focused checks on published feature commits
 
 Documented when a cloud run can count for an existing feature commit. The owning agent verifies both live refs, dependencies, the complete check plan and actual results. New work still needs local checks before publication. Routed local verification, independent review and PR Gate are unchanged.
+
+<!-- pika-session-log-archive-batch:35477f720f5cb24fb8eab940e6898edabe93fe6c084be3d6e5ad1c33363f04dd -->
+## 2026-12-17 — Verify a feature tree before its first push
+
+Documented how the owner of a new branch can verify a reviewed public patch in a clean cloud clone. The final commit must match the checked tree. Only confirmed infrastructure failures qualify for a cloud retry. Routed local checks, independent review and PR Gate still apply.
