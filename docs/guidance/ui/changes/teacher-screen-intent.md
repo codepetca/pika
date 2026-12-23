@@ -57,8 +57,12 @@ Show a circled star and one editable number on phones and desktop. Label it
 “Maximum points” for screen readers and in the tooltip. A test total beside
 this field can look like an earned score. Keep the question counter separate.
 
+**Question navigation.** Keep the current question number editable. Attach
+the read-only count to its right edge with a shaded background and no slash.
+Announce the total with the field so teachers can tell how far they can jump.
+
 **Try without hints.** “On your phone, make the first question worth five
-points. Check the student view of the draft and leave it private.
+points. Jump to the last question. Check the student view of the draft and leave it private.
 Where would you remove the whole test?” Verify that the teacher can return to
 the draft and find the management action without deleting anything.
 

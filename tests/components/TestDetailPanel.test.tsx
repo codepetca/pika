@@ -570,7 +570,11 @@ describe('TestDetailPanel', () => {
     expect(screen.getByRole('textbox', { name: 'Question 1 prompt' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Insert image' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Question 2 prompt' })).not.toBeInTheDocument()
-    expect(screen.getByRole('spinbutton', { name: 'Question number' })).toHaveValue(1)
+    const navigation = screen.getByRole('group', { name: 'Question navigation' })
+    const number = within(navigation).getByRole('spinbutton', { name: 'Question number' })
+    expect(number).toHaveValue(1)
+    expect(number).toHaveAccessibleDescription('Total questions 2')
+    expect(navigation).not.toHaveTextContent('/')
 
     fireEvent.click(screen.getByRole('button', { name: 'Next question' }))
     expect(screen.getByRole('textbox', { name: 'Question 2 prompt' })).toBeInTheDocument()
@@ -617,7 +621,9 @@ describe('TestDetailPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Question actions' }))
     expect(screen.getByRole('menuitemcheckbox', { name: 'Code response' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate question' }))
-    expect(screen.getByRole('spinbutton', { name: 'Question number' })).toHaveValue(2)
+    const number = screen.getByRole('spinbutton', { name: 'Question number' })
+    expect(number).toHaveValue(2)
+    expect(number).toHaveAccessibleDescription('Total questions 3')
     expect(screen.getByLabelText('Maximum points')).toHaveValue(6)
 
     fireEvent.click(screen.getByRole('button', { name: 'Markdown' }))

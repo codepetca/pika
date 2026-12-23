@@ -1,6 +1,6 @@
 'use client'
 
-import { TestEditorActions, TestQuestionPoints } from '@/components/test-workspace/TestEditorControls'
+import { TestEditorActions, TestQuestionNumber, TestQuestionPoints } from '@/components/test-workspace/TestEditorControls'
 import { CreationModalContextLabel, CreationModalTitleField } from '@/components/creation/CreationModalShell'
 
 import {
@@ -31,7 +31,7 @@ import { createPortal } from 'react-dom'
 import { QuestionAuthoringHeader } from '@/components/assessment/QuestionAuthoringHeader'
 import { uploadMarkdownImage } from '@/lib/markdown-image-upload'
 import { EditableAssessmentTitle } from '@/components/assessment/EditableAssessmentTitle'
-import { Button, DialogCloseButton, EmptyState, FormField, IconButton, Input, SaveStatus, SplitButton, Tooltip, cn } from '@/ui'
+import { Button, DialogCloseButton, EmptyState, IconButton, Input, SaveStatus, SplitButton, Tooltip, cn } from '@/ui'
 import { Spinner } from '@/components/Spinner'
 import { useRefRect } from '@/hooks/use-element-rect'
 import { useWindowSize } from '@/hooks/use-window-size'
@@ -2452,22 +2452,12 @@ export function TestDetailPanel({
             <Button type="button" variant="ghost" size="sm" aria-label="Previous question" disabled={selectedQuestionIndex <= 0} onClick={() => selectSplitQuestion(selectedQuestionIndex - 1)} className="h-11 w-11 p-0 text-text-muted">
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </Button>
-            <FormField label="Question number" hideLabel collapseHiddenLabel className="w-14">
-            <Input
-              type="number"
-              min="1"
-              max={questions.length}
-              step="1"
+            <TestQuestionNumber
               value={questionNumberDraft}
-              aria-label="Question number"
-              disabled={questions.length === 0}
-              onChange={(event) => setQuestionNumberDraft(event.target.value)}
-              onBlur={applySplitQuestionNumber}
-              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applySplitQuestionNumber() } }}
-              className="px-2 text-center"
+              total={questions.length}
+              onChange={setQuestionNumberDraft}
+              onCommit={applySplitQuestionNumber}
             />
-            </FormField>
-            <span className="whitespace-nowrap text-xs text-text-muted">/ {questions.length}</span>
             <Button type="button" variant="ghost" size="sm" aria-label="Next question" disabled={selectedQuestionIndex >= questions.length - 1} onClick={() => selectSplitQuestion(selectedQuestionIndex + 1)} className="h-11 w-11 p-0 text-text-muted">
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Button>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Code2, Copy, FileText, Send, GripVertical, Link2, Plus, Text, Trash2 } from 'lucide-react'
 import { TestDocumentCard } from '@/components/assessment/TestDocumentCard'
 import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
-import { TestEditorActions, TestQuestionPoints } from '@/components/test-workspace/TestEditorControls'
+import { TestEditorActions, TestQuestionNumber, TestQuestionPoints } from '@/components/test-workspace/TestEditorControls'
 import { CreationModalContextLabel, CreationModalTitleField, CreationModalShell } from '@/components/creation/CreationModalShell'
 import { TeacherTestPreviewPage } from '@/components/TeacherTestPreviewPage'
 import type { ExamDocumentItem } from '@/components/ExamDocumentWorkspace'
@@ -672,24 +672,12 @@ export function TestEditSplitPattern() {
                     >
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                     </Button>
-                    <Input
-                      type="number"
-                      min="1"
-                      max={questions.length}
-                      step="1"
+                    <TestQuestionNumber
                       value={questionNumberDraft}
-                      aria-label="Question number"
-                      onChange={(event) => setQuestionNumberDraft(event.target.value)}
-                      onBlur={applyQuestionNumberDraft}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          applyQuestionNumberDraft()
-                        }
-                      }}
-                      className="w-14 px-2 text-center"
+                      total={questions.length}
+                      onChange={setQuestionNumberDraft}
+                      onCommit={applyQuestionNumberDraft}
                     />
-                    <span className="whitespace-nowrap text-xs text-text-muted">/ {questions.length}</span>
                     <Button
                       type="button"
                       variant="ghost"

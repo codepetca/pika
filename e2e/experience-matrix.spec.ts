@@ -3029,6 +3029,18 @@ test('shows publication language only at the publish transition', async ({ page 
   await expect(authoringDialog.getByText('Ready to publish?', { exact: true })).toBeVisible()
   await expect(authoringDialog.getByTestId('test-editor-details-pane').getByText('Questions', { exact: true })).toHaveCount(0)
   const bar = authoringDialog.getByTestId('test-question-actionbar')
+  const navigation = bar.getByRole('group', { name: 'Question navigation' })
+  const number = navigation.getByRole('spinbutton', { name: 'Question number' })
+  await expect(number).toHaveAccessibleDescription('Total questions 1')
+  await expect(navigation).not.toContainText('/')
+  const total = navigation.getByText('Total questions 1', { exact: true })
+  await expect(total).toBeVisible()
+  const numberBox = (await number.boundingBox())!
+  const totalBox = (await total.boundingBox())!
+  expect(Math.abs(numberBox.x + numberBox.width - totalBox.x)).toBeLessThan(1)
+  expect(totalBox.height).toBe(numberBox.height)
+  expect(await total.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .not.toBe(await number.evaluate((el) => getComputedStyle(el).backgroundColor))
   const maximum = bar.getByRole('spinbutton', { name: 'Maximum points' })
   await expect(bar.locator('svg.lucide-circle-star')).toBeVisible()
   await expect(bar.getByLabel(/^Total points:/)).toHaveCount(0)
