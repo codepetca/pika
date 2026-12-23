@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-17 Prototype shorter student assignment reads
-
-Isolated experiment on 11f867c34. Migration 357 adds service-only page and document reads. Keep the initial, terminal, release and final checks. On 200 paired ten-assignment runs, six Supabase calls produced 6,218 → 1,806 local gateway bytes and 34,009 → 33,185 response bytes. All 290 paired API responses matched across four fixtures. Disposable database permission transitions, diagnostics, SDK and 370 targeted tests passed. No hosted access, rollout or billing claim. Recheck the migration number and calendar read overlap before adopting.
-
 ## 2026-12-17 Review student assignment reads
 
 Two independent reviews found the same missing migration 357 replay coverage. Pin its digest and filename, retain accepted historical chains, reject an unknown 358 and add rollback-only access, cutoff, ownership and batch checks. The fresh disposable replay and SQL proof passed with zero fixture users remaining. No runtime changes in the review batch.
@@ -176,3 +172,7 @@ Restored the approved two-column test layout in the local teacher app and Patter
 Made Add question a full-width tinted button below the question list and gave the phone plus the same outline and fill. Publish retains primary emphasis.
 
 Reconciled #2000 with #2001. The two branches archived identical session text under different batch markers. Kept the marker on main and both authoring notes.
+
+## 2026-12-23 — Teacher assignment drafts and preview
+
+Classwork uses one column for new and reopened unscheduled drafts. Requirements and Publish stay in the footer. Preview shows the current title, Toronto deadline, formatted instructions and a read-only Turn in list when requested. Scheduled and posted controls stay separate. Matched the test reference removal icon to Requirements. Updated teacher intent, Pattern Lab and draft interaction tests. No persistence changes.

@@ -25,6 +25,7 @@ interface Props {
   onDocumentsChange?: (documents: TestDocument[]) => void
   addButtonPlacement?: 'footer' | 'header' | 'none'
   headerTitle?: string
+  quietRemove?: boolean
   search?: string
   externalAddRequest?: {
     id: number
@@ -45,6 +46,7 @@ export function TestDocumentsEditor({
   onDocumentsChange,
   addButtonPlacement = 'footer',
   headerTitle,
+  quietRemove,
   search = '',
   externalAddRequest,
   onExternalAddRequestHandled,
@@ -434,6 +436,7 @@ export function TestDocumentsEditor({
         <div className="space-y-2">
           {localDocs.filter((doc) => doc.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map((doc) => (
             <TestDocumentCard
+              quietRemove={quietRemove}
               key={doc.id}
               title={doc.title}
               isLink={doc.source === 'link'}

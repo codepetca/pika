@@ -551,6 +551,7 @@ export function TestEditSplitPattern() {
                     <div className="space-y-2">
                       {references.filter((item) => item.label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map((reference) => (
                         <TestDocumentCard
+                          quietRemove
                           key={reference.id}
                           title={reference.label}
                           isLink={reference.type === 'link'}

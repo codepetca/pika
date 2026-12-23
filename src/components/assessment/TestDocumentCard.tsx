@@ -1,10 +1,11 @@
 'use client'
 
 import { ExternalLink, Pencil, RefreshCw, Trash2 } from 'lucide-react'
-import { Button, CircularProgress } from '@/ui'
+import { Button, CircularProgress, IconButton } from '@/ui'
 
 /** Shared reference-card presentation; the owner handles persistence and opening. */
-export function TestDocumentCard({ title, isLink, canOpen, disabled, refreshDisabled = false, syncing = false, syncLabel, onRefresh, onEdit, onOpen, onRemove }: {
+export function TestDocumentCard({ title, isLink, canOpen, disabled, refreshDisabled = false, syncing = false, syncLabel, onRefresh, onEdit, onOpen, onRemove, quietRemove = false }: {
+  quietRemove?: boolean
   title: string
   isLink: boolean
   canOpen: boolean
@@ -29,7 +30,12 @@ export function TestDocumentCard({ title, isLink, canOpen, disabled, refreshDisa
         </>}
         <Button type="button" variant="secondary" size="sm" className="px-2" onClick={onEdit} disabled={disabled} aria-label={`Edit ${title}`}><Pencil className="h-4 w-4" /></Button>
         <Button type="button" variant="secondary" size="sm" className="px-2" onClick={onOpen} disabled={!canOpen} aria-label={`Open ${title}`}><ExternalLink className="h-4 w-4" /></Button>
-        <Button type="button" variant="danger" size="sm" className="px-2" onClick={onRemove} disabled={disabled} aria-label={`Remove ${title}`}><Trash2 className="h-4 w-4" /></Button>
+        {quietRemove ? (
+          <IconButton label={`Remove ${title}`} tooltip="Remove" icon={Trash2} variant="ghost"
+            className="text-danger" onClick={onRemove} disabled={disabled} />
+        ) : (
+          <Button type="button" variant="danger" size="sm" className="px-2" onClick={onRemove} disabled={disabled} aria-label={`Remove ${title}`}><Trash2 className="h-4 w-4" /></Button>
+        )}
       </div>
     </div>
   </div>

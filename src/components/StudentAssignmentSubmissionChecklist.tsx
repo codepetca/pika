@@ -1,7 +1,8 @@
 'use client'
 
 import { ChangeEvent, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Camera, CheckCircle2, FolderGit2, Link2, Upload } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Upload } from 'lucide-react'
+import { AssignmentRequirementIcon } from '@/components/AssignmentRequirementIcon'
 import { Button, CircularProgress, FormField, Input, SaveStatus } from '@/ui'
 import { normalizeGitHubLogin, parseGitHubRepoReference, REQUIRED_REPOSITORY_GITHUB_LOGIN_MESSAGE } from '@/lib/github-repos'
 import { safeSessionGetJson, safeSessionRemove, safeSessionSetJson } from '@/lib/client-storage'
@@ -47,12 +48,6 @@ function updateLinkRecovery(key: string, id: string, next: LinkRecovery | null, 
   else delete recoveries[id]
   if (Object.keys(recoveries).length) safeSessionSetJson(key, recoveries)
   else safeSessionRemove(key)
-}
-
-function RequirementIcon({ type }: { type: AssignmentSubmissionRequirement['type'] }) {
-  if (type === 'repo_link') return <FolderGit2 className="h-4 w-4" aria-hidden="true" />
-  if (type === 'image') return <Camera className="h-4 w-4" aria-hidden="true" />
-  return <Link2 className="h-4 w-4" aria-hidden="true" />
 }
 
 function StatusIcon({ item }: { item: ReturnType<typeof getSubmissionRequirementCompletion>['items'][number] }) {
@@ -397,7 +392,7 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
             <div key={requirement.id} className="grid gap-3 px-4 py-3 lg:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
               <div className="flex min-w-0 items-start gap-2">
                 <span className="mt-0.5 text-text-muted">
-                  <RequirementIcon type={requirement.type} />
+                  <AssignmentRequirementIcon type={requirement.type} />
                 </span>
                 <div className="min-w-0">
                   <span className="block truncate text-sm font-medium text-text-default">{requirement.label}</span>

@@ -2386,6 +2386,7 @@ export function TestDetailPanel({
           >
             {(search) => (
               <TestDocumentsEditor
+                quietRemove
                 search={search}
                 testId={testAssessment.id}
                 documents={documents}

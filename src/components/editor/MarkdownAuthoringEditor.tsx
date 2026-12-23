@@ -12,6 +12,7 @@ export type MarkdownAuthoringMode = 'visual' | 'markdown'
 interface MarkdownAuthoringEditorProps extends Pick<MarkdownContentEditorProps,
   'markdown' | 'onMarkdownChange' | 'onConversionWarningChange' | 'onBlur' |
   'imageUpload' | 'imageInline' | 'placeholder' | 'disabled' | 'editable' | 'interactionActive' | 'className'> {
+  compactFormatOnMobile?: boolean
   label: string
   mode: MarkdownAuthoringMode
   onModeChange: (mode: MarkdownAuthoringMode) => void
@@ -25,7 +26,7 @@ interface MarkdownAuthoringEditorProps extends Pick<MarkdownContentEditorProps,
 
 /** Both views edit the caller's Markdown draft; selecting a mode never serializes it. */
 export function MarkdownAuthoringEditor({
-  label, mode, onModeChange, markdown, onMarkdownChange, onConversionWarningChange,
+  compactFormatOnMobile, label, mode, onModeChange, markdown, onMarkdownChange, onConversionWarningChange,
   onBlur, placeholder, disabled = false, editable = true, interactionActive = true,
   className, fillHeight = false, statusContent, controlsClassName, showModeControl = true, imageUpload, imageInline, visualContent, onVisualContentChange,
 }: MarkdownAuthoringEditorProps) {
@@ -70,6 +71,7 @@ export function MarkdownAuthoringEditor({
             toolbarPreset="markdown-authoring"
             className={cn(fillHeight && 'simple-editor-wrapper--fill-height min-h-0 flex-1', className)}
           /> : <MarkdownContentEditor
+            compactFormatOnMobile={compactFormatOnMobile}
             aria-label={label}
             imageUpload={imageUpload}
             markdown={markdown}
