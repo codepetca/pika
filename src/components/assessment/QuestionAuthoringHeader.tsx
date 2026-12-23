@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { SaveStatus, type SaveStatusState } from '@/ui'
+import { cn, SaveStatus, type SaveStatusState } from '@/ui'
 
 interface QuestionAuthoringHeaderProps {
   questionNumber: number
@@ -25,9 +25,19 @@ export function QuestionAuthoringHeader({
       <div className="col-span-2 col-start-1 row-start-2 justify-self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
         {navigation}
       </div>
-      <div className="modal-question-controls-tail col-start-2 row-start-1 flex items-center justify-self-end gap-2 pr-14 sm:col-start-3">
-        <SaveStatus presentation="indicator" status={status} />
-        {actions}
+      {/* On phones with points, keep the whole first row available for the score and actions. */}
+      <div className={cn(
+        'col-start-2 row-start-1 items-center justify-self-end gap-2 sm:col-start-3',
+        points ? 'contents sm:flex' : 'flex',
+      )}>
+        <SaveStatus
+          presentation="indicator"
+          status={status}
+          className={status === 'error' ? 'col-span-2 row-start-3' : 'col-start-1 row-start-2 justify-self-start'}
+        />
+        <div className="modal-question-controls-tail col-start-2 row-start-1 justify-self-end pr-14">
+          {actions}
+        </div>
       </div>
     </div>
   )
