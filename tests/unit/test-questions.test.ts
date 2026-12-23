@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateTestQuestionCreate, validateTestQuestionUpdate } from '@/lib/test-questions'
+import { summarizeQuestionPrompt, validateTestQuestionCreate, validateTestQuestionUpdate } from '@/lib/test-questions'
 
 describe('test-questions validation', () => {
   it('rejects changing question_type for existing questions', () => {
@@ -194,5 +194,13 @@ describe('test-questions validation', () => {
         response_monospace: true,
       },
     })
+  })
+})
+
+describe('summarizeQuestionPrompt', () => {
+  it('uses the first prompt line without hiding math or exposing image URLs', () => {
+    expect(summarizeQuestionPrompt('\n## **Solve** 3 - 2 > 0\nShow your work')).toBe('Solve 3 - 2 > 0')
+    expect(summarizeQuestionPrompt('![Field map](https://example.com/field.png)')).toBe('Field map')
+    expect(summarizeQuestionPrompt('  ')).toBe('Untitled question')
   })
 })

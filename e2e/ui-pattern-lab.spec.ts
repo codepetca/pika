@@ -1417,7 +1417,7 @@ test.describe('teacher Pattern Lab', () => {
     expect(writes).toEqual([])
   })
 
-  test('prototypes test editing as split desktop panes and a stacked mobile flow', async ({ page }, testInfo) => {
+  test('prototypes test editing as split desktop panes and a mobile question picker', async ({ page }, testInfo) => {
     const writes: string[] = []
     page.on('request', (request) => {
       if (request.url().includes('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(request.method())) writes.push(request.url())
@@ -1428,12 +1428,18 @@ test.describe('teacher Pattern Lab', () => {
     const dialog = page.getByRole('dialog', { name: 'Edit Test', exact: true })
     const detailsPane = dialog.getByTestId('test-editor-details-pane')
     const context = detailsPane.getByTitle('Test · Health for Life · Period 2 · Community, wellbeing and lifelong learning')
-    await expect(context).toBeVisible()
-    expect((await context.boundingBox())!.y).toBeLessThan((await detailsPane.getByRole('textbox', { name: 'Title' }).boundingBox())!.y)
+    await expect(context).toBeAttached()
+    const footer = dialog.getByTestId('test-editor-footer')
+    const titleBounds = (await detailsPane.getByRole('textbox', { name: 'Title' }).boundingBox())!
+    const list = page.getByRole('navigation', { name: 'Questions' })
     if (testInfo.project.metadata.viewport === 'mobile') {
-      const titleBounds = (await detailsPane.getByRole('textbox', { name: 'Title' }).boundingBox())!
-      const closeBounds = (await dialog.getByRole('button', { name: 'Close test edit prototype' }).boundingBox())!
-      expect(titleBounds.y).toBeGreaterThanOrEqual(closeBounds.y + closeBounds.height)
+      await dialog.getByRole('button', { name: 'Question list' }).click()
+    }
+    await expect(list.getByRole('button')).toHaveCount(8)
+    await expect(list.getByRole('button', { name: /^Question 1: Which observation/ })).toHaveAttribute('aria-current', 'step')
+    if (testInfo.project.metadata.viewport === 'mobile') {
+      await list.getByRole('button', { name: /^Question 1:/ }).click()
+      await expect(list).toBeHidden()
     }
     const contentPane = dialog.getByTestId('test-editor-content-pane')
     const actionbar = contentPane.getByTestId('test-question-actionbar')
@@ -1441,15 +1447,15 @@ test.describe('teacher Pattern Lab', () => {
     const toolbar = contentPane.getByRole('toolbar', { name: 'Formatting options' })
     const editor = contentPane.getByRole('textbox', { name: 'Question 1 prompt' })
     const close = dialog.getByRole('button', { name: 'Close test edit prototype' })
-    const status = contentPane.getByRole('status')
+    const status = footer.getByRole('status')
 
     await expect(close).toBeVisible()
     await expect(status).toHaveText('Saved')
     const detailsTop = (await detailsPane.boundingBox())!.y
     const closeBounds = (await close.boundingBox())!
     expect(detailsTop - (await dialog.boundingBox())!.y).toBeLessThanOrEqual(2)
-    const settingsBounds = (await detailsPane.getByRole('button', { name: 'Settings', exact: true }).boundingBox())!
-    expect(closeBounds.y + closeBounds.height <= settingsBounds.y || closeBounds.x >= settingsBounds.x + settingsBounds.width || settingsBounds.x >= closeBounds.x + closeBounds.width).toBe(true)
+    const actionBounds = (await footer.getByRole('button', { name: 'Preview', exact: true }).boundingBox())!
+    expect(closeBounds.y + closeBounds.height <= actionBounds.y || closeBounds.x >= actionBounds.x + actionBounds.width || actionBounds.x >= closeBounds.x + closeBounds.width).toBe(true)
 
     await testInfo.attach('test-edit-details-prototype', {
       body: await dialog.screenshot({ path: testInfo.outputPath('test-edit-details-prototype.png'), animations: 'disabled' }),
@@ -1457,16 +1463,12 @@ test.describe('teacher Pattern Lab', () => {
     })
 
     await expect(detailsPane.getByRole('textbox', { name: 'Title' })).toHaveValue('Wetland field study')
-    await expect(detailsPane.getByRole('button', { name: 'Preview', exact: true })).toBeVisible()
-    const settings = detailsPane.getByRole('button', { name: 'Settings', exact: true })
-    await settings.click()
-    await expect(page.getByRole('menuitemradio', { name: 'Show results after return' })).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByRole('menuitemradio', { name: 'Keep results hidden' })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(settings).toBeFocused()
-    const references = detailsPane.getByRole('group', { name: 'Reference Docs' })
+    await expect(footer.getByRole('button', { name: 'Preview', exact: true })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /settings/i })).toHaveCount(0)
+    await footer.getByRole('button', { name: 'References, 1' }).click()
+    const references = footer.getByRole('group', { name: 'Reference Docs' })
     await expect(references.getByRole('button', { name: 'Edit Wetland field notes' })).toBeVisible()
-    const addReference = detailsPane.getByRole('button', { name: 'Add reference' })
+    const addReference = footer.getByRole('button', { name: 'Add reference' })
     await addReference.click()
     await expect(page.getByRole('menuitem', { name: 'Link' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'PDF' })).toBeVisible()
@@ -1480,11 +1482,18 @@ test.describe('teacher Pattern Lab', () => {
     await addReference.click()
     await page.getByRole('menuitem', { name: 'PDF' }).click()
     await expect(references.getByText('Link and PDF rows are placeholders in Pattern Lab; they appear in Preview only after attachment in Pika.')).toBeVisible()
-    await expect(actionbar.getByLabel('Total points: 22')).toBeVisible()
+    await footer.getByRole('button', { name: 'Close references' }).click()
+    await expect(footer.getByRole('button', { name: 'References, 3' })).toBeVisible()
+    const pointsInput = actionbar.getByRole('spinbutton', { name: 'Maximum points' })
+    await expect(actionbar.getByLabel(/^Total points:/)).toHaveCount(0)
     const questionActions = actionbar.getByRole('button', { name: 'Question actions' })
-    await questionActions.click()
+    const addQuestion = dialog.getByRole('button', { name: 'Add question' })
+    await addQuestion.click()
     await expect(page.getByRole('menuitem', { name: 'Add multiple-choice question' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Add open-response question' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(addQuestion).toBeFocused()
+    await questionActions.click()
     await expect(page.getByRole('menuitem', { name: 'Duplicate question' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Delete question' })).toBeVisible()
     await expect(actionbar.getByRole('button', { name: 'Add question' })).toHaveCount(0)
@@ -1495,18 +1504,19 @@ test.describe('teacher Pattern Lab', () => {
     })
     await page.keyboard.press('Escape')
     await expect(questionActions).toBeFocused()
-    await expect(detailsPane.getByRole('button', { name: 'Publish', exact: true })).toBeVisible()
+    await expect(footer.getByRole('button', { name: 'Publish', exact: true })).toBeVisible()
     await expect(toolbar).toBeVisible()
     await expect(editor).toContainText('Which observation best supports')
-    await expect(contentPane.getByRole('spinbutton', { name: 'Points' })).toHaveValue('1')
+    await expect(pointsInput).toHaveValue('1')
     await expect(detailsPane.getByText('Questions', { exact: true })).toHaveCount(0)
-    const pointsInput = contentPane.getByRole('spinbutton', { name: 'Points' })
     await pointsInput.fill('2')
-    await expect(actionbar.getByLabel('Total points: 23')).toBeVisible()
+    await expect(pointsInput).toHaveValue('2')
     await pointsInput.fill('1')
-    await expect(actionbar.getByLabel('Total points: 22')).toBeVisible()
+    await expect(pointsInput).toHaveValue('1')
     const questionNumber = contentPane.getByRole('spinbutton', { name: 'Question number' })
     await expect(questionNumber).toHaveValue('1')
+    await expect(questionNumber).toHaveAccessibleDescription('Total questions 8')
+    await expect(questionNavigation).not.toContainText('/')
     await expect(contentPane.getByRole('button', { name: 'Previous question' })).toBeDisabled()
     await expect(contentPane.getByRole('button', { name: 'Next question' })).toBeEnabled()
     await expect(questionActions).toBeVisible()
@@ -1518,11 +1528,11 @@ test.describe('teacher Pattern Lab', () => {
     await expect(questionActions).toBeFocused()
     await expect(contentPane.getByRole('button', { name: /Move question \d+ (earlier|later)/ })).toHaveCount(0)
     await expect(contentPane.getByText('Questions', { exact: true })).toHaveCount(0)
-    await expect(actionbar.getByRole('spinbutton', { name: 'Points' })).toBeVisible()
+    await expect(pointsInput).toBeVisible()
     await expect(actionbar.getByRole('button', { name: 'Question actions' })).toHaveCount(1)
     const navigationBounds = (await questionNavigation.boundingBox())!
     const initialContentBounds = (await contentPane.boundingBox())!
-    expect(Math.abs(navigationBounds.x + navigationBounds.width / 2 - (initialContentBounds.x + initialContentBounds.width / 2))).toBeLessThanOrEqual(2)
+    if (testInfo.project.metadata.viewport === 'desktop') expect(Math.abs(navigationBounds.x + navigationBounds.width / 2 - (initialContentBounds.x + initialContentBounds.width / 2))).toBeLessThanOrEqual(2)
     const actionbarBounds = (await actionbar.boundingBox())!
     expect(navigationBounds.y).toBeGreaterThanOrEqual(actionbarBounds.y)
     expect(navigationBounds.y + navigationBounds.height).toBeLessThanOrEqual(actionbarBounds.y + actionbarBounds.height + 1)
@@ -1557,31 +1567,20 @@ test.describe('teacher Pattern Lab', () => {
     await questionNumber.fill('1')
     await questionNumber.press('Enter')
 
-    const detailsBounds = (await detailsPane.boundingBox())!
     const contentBounds = (await contentPane.boundingBox())!
-    const toolbarBounds = (await toolbar.boundingBox())!
+    const footerBounds = (await footer.boundingBox())!
+    const publishBounds = (await footer.getByRole('button', { name: 'Publish', exact: true }).boundingBox())!
+    const previewBounds = (await footer.getByRole('button', { name: 'Preview', exact: true }).boundingBox())!
+    expect(titleBounds.x + titleBounds.width).toBeLessThanOrEqual(closeBounds.x)
+    expect(contentBounds.y).toBeGreaterThanOrEqual(titleBounds.y + titleBounds.height)
+    expect(footerBounds.y).toBeGreaterThanOrEqual(contentBounds.y + contentBounds.height - 1)
+    expect(Math.abs(previewBounds.y - publishBounds.y)).toBeLessThanOrEqual(1)
+    expect(previewBounds.x + previewBounds.width).toBeLessThanOrEqual(publishBounds.x)
     if (testInfo.project.metadata.viewport === 'desktop') {
-      expect(contentBounds.x).toBeGreaterThanOrEqual(detailsBounds.x + detailsBounds.width - 1)
-      expect(Math.abs(contentBounds.y - detailsBounds.y)).toBeLessThan(1)
-      expect(contentBounds.width).toBeGreaterThan(detailsBounds.width)
-      expect(toolbarBounds.x).toBeGreaterThanOrEqual(contentBounds.x)
-      expect(await detailsPane.evaluate((element) => getComputedStyle(element).borderRightWidth)).toBe('0px')
-      const publishBounds = (await detailsPane.getByRole('button', { name: 'Publish', exact: true }).boundingBox())!
-      const previewBounds = (await detailsPane.getByRole('button', { name: 'Preview', exact: true }).boundingBox())!
-      const detailsPaddingBottom = await detailsPane.evaluate((element) => parseFloat(getComputedStyle(element).paddingBottom))
-      expect(Math.abs(publishBounds.y + publishBounds.height - (detailsBounds.y + detailsBounds.height - detailsPaddingBottom))).toBeLessThanOrEqual(2)
-      const settingsBounds = (await settings.boundingBox())!
-      expect(previewBounds.y + previewBounds.height).toBeLessThanOrEqual(publishBounds.y)
-      expect(Math.abs(previewBounds.y - settingsBounds.y)).toBeLessThanOrEqual(1)
-      expect(Math.abs(previewBounds.width - settingsBounds.width)).toBeLessThanOrEqual(2)
-    } else {
-      expect(contentBounds.y).toBeGreaterThanOrEqual(detailsBounds.y + detailsBounds.height - 1)
-      expect(Math.abs(contentBounds.x - detailsBounds.x)).toBeLessThan(1)
-      await context.scrollIntoViewIfNeeded()
-      const contextBounds = (await context.boundingBox())!
-      expect(contextBounds.y).toBeGreaterThanOrEqual((await dialog.boundingBox())!.y)
-      const classroomBounds = contextBounds
-      expect(classroomBounds.x + classroomBounds.width).toBeLessThanOrEqual((await close.boundingBox())!.x - 4)
+      const listBounds = (await list.boundingBox())!
+      expect(listBounds.x + listBounds.width).toBeLessThanOrEqual(contentBounds.x)
+      expect(contentBounds.width).toBeGreaterThan(listBounds.width)
+      expect((await toolbar.boundingBox())!.x).toBeGreaterThanOrEqual(contentBounds.x)
     }
 
     await testInfo.attach('test-edit-split-prototype', {
@@ -1591,7 +1590,7 @@ test.describe('teacher Pattern Lab', () => {
 
     await contentPane.getByRole('button', { name: 'Next question' }).click()
     await expect(contentPane.getByRole('textbox', { name: 'Question 2 prompt' })).toContainText('Explain how two organisms')
-    await expect(contentPane.getByRole('spinbutton', { name: 'Points' })).toHaveValue('5')
+    await expect(pointsInput).toHaveValue('5')
     await questionActions.click()
     const codeResponse = page.getByRole('menuitemcheckbox', { name: 'Code response' })
     await expect(codeResponse).toHaveAttribute('aria-checked', 'false')
@@ -1607,7 +1606,7 @@ test.describe('teacher Pattern Lab', () => {
     await expect(contentPane.getByRole('textbox', { name: 'Sample solution' })).toBeVisible()
     if (testInfo.project.metadata.viewport === 'mobile') {
       const scrolledClose = (await close.boundingBox())!
-      const publish = (await detailsPane.getByRole('button', { name: 'Publish', exact: true }).boundingBox())!
+      const publish = (await footer.getByRole('button', { name: 'Publish', exact: true }).boundingBox())!
       expect(scrolledClose.y + scrolledClose.height <= publish.y || scrolledClose.y >= publish.y + publish.height).toBe(true)
     }
     await testInfo.attach('test-edit-open-response-prototype', {
@@ -1619,13 +1618,13 @@ test.describe('teacher Pattern Lab', () => {
 
     await questionActions.click()
     await page.getByRole('menuitem', { name: 'Duplicate question' }).click()
-    await expect(actionbar.getByLabel('Total points: 23')).toBeVisible()
+    await expect(pointsInput).toHaveValue('1')
     await expect(questionNumber).toHaveValue('2')
     await expect(actionbar.getByText('Q2', { exact: true })).toBeVisible()
     await expect(contentPane.getByRole('textbox', { name: 'Question 2 prompt' })).toContainText('(copy)')
     await questionActions.click()
     await page.getByRole('menuitem', { name: 'Delete question' }).click()
-    await expect(actionbar.getByLabel('Total points: 22')).toBeVisible()
+    await expect(pointsInput).toHaveValue('5')
     await questionNumber.fill('1')
     await questionNumber.press('Enter')
 
@@ -1654,10 +1653,10 @@ test.describe('teacher Pattern Lab', () => {
 
     await editor.fill('Updated wetland question.')
     await expect(dialog.locator('[role="status"][aria-live="polite"]')).toHaveText('Unsaved')
-    await detailsPane.getByRole('button', { name: 'Publish', exact: true }).click()
+    await footer.getByRole('button', { name: 'Publish', exact: true }).click()
     await expect(dialog.locator('[role="status"][aria-live="polite"]')).toHaveText('Saved')
 
-    const preview = detailsPane.getByRole('button', { name: 'Preview', exact: true })
+    const preview = footer.getByRole('button', { name: 'Preview', exact: true })
     await preview.click()
     const studentPreview = page.getByRole('region', { name: 'Teacher test preview' })
     await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true)
@@ -1688,31 +1687,33 @@ test.describe('teacher Pattern Lab', () => {
     await editor.press('ControlOrMeta+A')
     await editor.press('Backspace')
     await expect(editor).toHaveText('')
-    await expect(detailsPane.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
-    await expect(detailsPane.getByText('Check question 1.')).toBeVisible()
+    await expect(footer.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
+    await expect(dialog.getByText('Check question 1.')).toBeVisible()
     await questionNumber.fill('2')
     await questionNumber.press('Enter')
     await expect(questionNumber).toHaveValue('2')
-    await expect(detailsPane.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
-    await expect(detailsPane.getByText('Check question 1.')).toBeVisible()
+    await expect(footer.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
+    await expect(dialog.getByText('Check question 1.')).toBeVisible()
     await questionNumber.fill('1')
     await questionNumber.press('Enter')
     await editor.fill('Updated wetland question.')
-    await expect(detailsPane.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled()
+    await expect(footer.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled()
 
-    await questionActions.click()
+    await addQuestion.click()
     await page.getByRole('menuitem', { name: 'Add open-response question' }).click()
-    await expect(actionbar.getByLabel('Total points: 27')).toBeVisible()
+    await expect(pointsInput).toHaveValue('5')
     await expect(questionNumber).toHaveValue('9')
+    await expect(questionNumber).toHaveAccessibleDescription('Total questions 9')
     await expect(actionbar.getByText('Q9', { exact: true })).toBeVisible()
     await questionActions.click()
     await page.getByRole('menuitem', { name: 'Delete question' }).click()
-    await expect(actionbar.getByLabel('Total points: 22')).toBeVisible()
+    await expect(pointsInput).toHaveValue('5')
+    await expect(questionNumber).toHaveAccessibleDescription('Total questions 8')
 
     const titleInput = detailsPane.getByRole('textbox', { name: 'Title' })
     await titleInput.fill('')
     await expect(detailsPane.getByText('Add a title before publishing.')).toBeVisible()
-    await expect(detailsPane.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
+    await expect(footer.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
     expect(writes).toEqual([])
   })
 
@@ -1725,8 +1726,10 @@ test.describe('teacher Pattern Lab', () => {
     await page.getByRole('button', { name: 'Open test edit prototype' }).click()
     const testDialog = page.getByRole('dialog', { name: 'Edit Test', exact: true })
     const details = testDialog.getByTestId('test-editor-details-pane')
-    const references = details.getByRole('group', { name: 'Reference Docs' })
-    await details.getByRole('button', { name: 'Add reference' }).click()
+    const footer = testDialog.getByTestId('test-editor-footer')
+    await footer.getByRole('button', { name: 'References, 1' }).click()
+    const references = footer.getByRole('group', { name: 'Reference Docs' })
+    await footer.getByRole('button', { name: 'Add reference' }).click()
     await page.getByRole('menuitem', { name: 'Text' }).click()
     const documentDialog = page.getByRole('dialog', { name: 'Add Document' })
     await expect(documentDialog.getByRole('textbox', { name: 'Document title' })).toBeFocused()
@@ -1760,6 +1763,7 @@ test.describe('teacher Pattern Lab', () => {
       body: await testDialog.screenshot({ path: testInfo.outputPath('test-text-reference-list.png'), animations: 'disabled' }),
       contentType: 'image/png',
     })
+    await footer.getByRole('button', { name: 'Close references' }).click()
     await details.getByRole('button', { name: 'Markdown', exact: true }).click()
     const markdown = testDialog.getByRole('textbox', { name: 'Test markdown editor' })
     await expect(markdown).toContainText('Record water temperature')
@@ -1767,7 +1771,7 @@ test.describe('teacher Pattern Lab', () => {
     await testDialog.getByRole('button', { name: 'Apply Markdown' }).click()
     await expect(details.getByRole('textbox', { name: 'Title' })).toHaveValue('Wetland field study revised')
     await details.getByRole('button', { name: 'Write', exact: true }).click()
-    await details.getByRole('button', { name: 'Preview', exact: true }).click()
+    await footer.getByRole('button', { name: 'Preview', exact: true }).click()
     const preview = page.getByRole('region', { name: 'Teacher test preview' })
     const documentsPane = preview.getByRole('region', { name: 'Test documents' })
     const questionsPane = preview.getByRole('region', { name: 'Test questions' })

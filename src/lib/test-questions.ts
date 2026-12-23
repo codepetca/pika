@@ -285,3 +285,15 @@ export function validateTestQuestionUpdate(
 export function isOpenResponseQuestion(question: { question_type?: TestQuestionType | null }): boolean {
   return question.question_type === 'open_response'
 }
+
+export function summarizeQuestionPrompt(questionText: string | null | undefined): string {
+  // Read only the first prompt line. Preserve operators in math and code.
+  const line = questionText?.trimStart().split(/\r?\n/, 1)[0] ?? ''
+  const summary = line
+    .replace(/^([#>]+|[-*+])\s+/, '')
+    .replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/(\*\*|__|~~|`)(.+?)\1/g, '$2')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return summary || 'Untitled question'
+}

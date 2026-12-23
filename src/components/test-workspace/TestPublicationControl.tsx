@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { format, parseISO } from 'date-fns'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Send } from 'lucide-react'
 import { TeacherWorkSurfaceMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { useTestCalendarDate } from '@/hooks/useTestCalendarDate'
 import { getTodayInToronto } from '@/lib/timezone'
@@ -21,13 +21,14 @@ interface Props {
   allowFutureDate?: boolean
   disabled?: boolean
   fullWidth?: boolean
+  compactOnMobile?: boolean
   menuPlacement?: 'up' | 'down'
   onFlushReady?: (flush: (() => Promise<boolean>) | null) => void
 }
 
 /** Test-specific composition shared by the workspace and authoring dialog. */
 export function TestPublicationControl({ test, classroomId, apiBasePath, onPublish, onSaved, onUnpublish,
-  canUnpublish = false, allowFutureDate = false, disabled = false, fullWidth = false, menuPlacement = 'down', onFlushReady }: Props) {
+  canUnpublish = false, allowFutureDate = false, disabled = false, fullWidth = false, compactOnMobile = false, menuPlacement = 'down', onFlushReady }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [date, setDate] = useState('')
   const [busy, setBusy] = useState(false)
@@ -95,7 +96,15 @@ export function TestPublicationControl({ test, classroomId, apiBasePath, onPubli
   return (
     <div className={fullWidth ? 'grid w-full' : 'min-w-0'}>
       <TeacherWorkSurfaceMenuButton
-        label={<span className="inline-flex min-w-0 items-center gap-1"><span className="truncate">{draft ? busy ? 'Preparing...' : 'Publish' : label}</span><ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" /></span>}
+        label={
+          <span className="inline-flex min-w-0 items-center gap-1">
+            {compactOnMobile && draft && <Send className="h-4 w-4 sm:hidden" aria-hidden="true" />}
+            <span className={compactOnMobile && draft ? 'hidden truncate sm:inline' : 'truncate'}>
+              {draft ? busy ? 'Preparing...' : 'Publish' : label}
+            </span>
+            <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </span>
+        }
         variant={draft ? 'primary' : 'subtle'}
         disabled={unavailable || (draft && !onPublish)}
         className={fullWidth ? 'w-full' : undefined}

@@ -25,6 +25,7 @@ interface Props {
   onDocumentsChange?: (documents: TestDocument[]) => void
   addButtonPlacement?: 'footer' | 'header' | 'none'
   headerTitle?: string
+  search?: string
   externalAddRequest?: {
     id: number
     mode: AddDocumentTab
@@ -44,6 +45,7 @@ export function TestDocumentsEditor({
   onDocumentsChange,
   addButtonPlacement = 'footer',
   headerTitle,
+  search = '',
   externalAddRequest,
   onExternalAddRequestHandled,
 }: Props) {
@@ -430,7 +432,7 @@ export function TestDocumentsEditor({
       {!activeModal ? errorAlert : null}
       {localDocs.length > 0 && (
         <div className="space-y-2">
-          {localDocs.map((doc) => (
+          {localDocs.filter((doc) => doc.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map((doc) => (
             <TestDocumentCard
               key={doc.id}
               title={doc.title}
