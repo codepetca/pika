@@ -8,11 +8,13 @@ import { Button, Input } from '@/ui'
 import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
 import { MarkdownContentEditor } from '@/components/editor'
 import { QuestionMarkdown } from '@/components/QuestionMarkdown'
-import { defaultPointsForQuestionType } from '@/lib/test-questions'
+import { defaultPointsForQuestionType, summarizeQuestionPrompt } from '@/lib/test-questions'
 import { MAX_TEST_OPTIONS } from '@/lib/tests'
 import type { TestAssessmentQuestion, TestQuestionType } from '@/types'
 
+
 interface Props {
+  onPromptChange?: (text: string) => void
   question: TestAssessmentQuestion
   imageUpload?: (file: File, signal?: AbortSignal) => Promise<string>
   questionNumber: number
@@ -40,17 +42,6 @@ type LocalQuestionState = {
 
 export interface TestQuestionEditorHandle {
   flush: () => boolean
-}
-
-function summarizeHeaderLine(questionText: string | null | undefined): string {
-  const firstMeaningfulLine =
-    (questionText || '')
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find((line) => line.length > 0) || ''
-
-  const flattened = firstMeaningfulLine.replace(/[#>*_`~-]/g, ' ').replace(/\s+/g, ' ').trim()
-  return flattened || 'Untitled question'
 }
 
 function toLocalState(question: TestAssessmentQuestion): LocalQuestionState {
@@ -86,6 +77,7 @@ export const TestQuestionEditor = forwardRef<TestQuestionEditorHandle, Props>(fu
   structureLocked = false,
   choiceSavePending = false,
   onChange,
+  onPromptChange,
   onDelete,
   onDuplicate,
   variant = 'card',
@@ -105,6 +97,7 @@ export const TestQuestionEditor = forwardRef<TestQuestionEditorHandle, Props>(fu
 
   const [state, setState] = useState<LocalQuestionState>(() => toLocalState(question))
   const [error, setError] = useState('')
+  const [showSample, setShowSample] = useState(Boolean(question.sample_solution))
   const [isAnswerSectionOpen, setIsAnswerSectionOpen] = useState(variant !== 'card')
   const optionHandleRefs = useRef<Array<HTMLButtonElement | null>>([])
   const draggedOptionRef = useRef<number | null>(null)
@@ -116,7 +109,7 @@ export const TestQuestionEditor = forwardRef<TestQuestionEditorHandle, Props>(fu
   const answerKeyLabel = `Question ${questionNumber} answer key`
   const sampleSolutionLabel = `Question ${questionNumber} sample solution`
   const pointsLabel = `${Number.parseInt(state.points, 10) || question.points || defaultPointsForQuestionType(state.question_type)} pts`
-  const collapsedSummary = summarizeHeaderLine(state.question_text)
+  const collapsedSummary = summarizeQuestionPrompt(state.question_text)
 
   useEffect(() => {
     setState(toLocalState(question))
@@ -443,7 +436,7 @@ export const TestQuestionEditor = forwardRef<TestQuestionEditorHandle, Props>(fu
       <div
         data-testid={`question-${question.id}-answer-section`}
         className={
-          variant === 'accordion'
+          variant === 'split' ? 'space-y-3' : variant === 'accordion'
             ? 'border-t border-border bg-surface p-px'
             : 'space-y-3 rounded-md border border-border bg-surface-2 px-4 py-4'
         }
@@ -468,7 +461,7 @@ export const TestQuestionEditor = forwardRef<TestQuestionEditorHandle, Props>(fu
                   : 'Add Grading Notes'}
             </button>
           ) : (
-            <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Answer Key</p>
+            <p className={variant === 'split' ? 'mb-1 text-sm font-medium' : 'text-xs font-semibold uppercase tracking-wide text-text-muted'}>Answer Key</p>
           )}
 
           {variant !== 'card' || isAnswerSectionOpen ? (
@@ -517,11 +510,18 @@ export const TestQuestionEditor = forwardRef<TestQuestionEditorHandle, Props>(fu
                     className="w-full min-h-[128px] resize-none overflow-hidden rounded-md border border-border bg-surface px-3 py-2 font-mono text-sm leading-6 text-text-default focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </>
+              ) : variant === 'split' && !showSample && !state.sample_solution ? (
+                isStructureEditable && (
+                  <Button type="button" variant="ghost" size="sm" className="px-2 text-primary" onClick={() => setShowSample(true)}>
+                    <Plus className="h-4 w-4" aria-hidden="true" /> Add sample solution
+                  </Button>
+                )
               ) : (
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Sample Solution</p>
+                  <p className={variant === 'split' ? 'mb-1 text-sm font-medium' : 'text-xs font-semibold uppercase tracking-wide text-text-muted'}>Sample Solution</p>
                   {isStructureEditable ? (
                     <AutoGrowingTextarea
+                      autoFocus={variant === 'split' && !question.sample_solution && showSample}
                       value={state.sample_solution}
                       onChange={(event) => updateState({ sample_solution: event.target.value })}
                       onBlur={() => handleSave()}
@@ -550,11 +550,15 @@ export const TestQuestionEditor = forwardRef<TestQuestionEditorHandle, Props>(fu
           <MarkdownContentEditor
             imageUpload={imageUpload}
             markdown={state.question_text}
-            onMarkdownChange={(questionText) => updateState({ question_text: questionText })}
+            onMarkdownChange={(questionText) => {
+              updateState({ question_text: questionText })
+              onPromptChange?.(questionText)
+            }}
             onBlur={() => handleSave()}
             aria-label={questionPromptLabel}
             placeholder={questionPlaceholder}
             toolbarPreset="markdown-authoring"
+            compactFormatOnMobile
             className="shrink-0 overflow-hidden rounded-md border border-border bg-surface [&_.ProseMirror]:!min-h-32"
           />
         ) : (
@@ -562,19 +566,7 @@ export const TestQuestionEditor = forwardRef<TestQuestionEditorHandle, Props>(fu
             <QuestionMarkdown content={state.question_text} />
           </div>
         )}
-        {state.question_type === 'multiple_choice' ? splitMultipleChoiceEditor : (
-          <div className="space-y-3">
-            <div className="rounded-md bg-surface-2 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Student response</p>
-              <p className="mt-2 rounded-md border border-dashed border-border-strong bg-surface p-3 text-sm text-text-muted">
-                {state.response_monospace
-                  ? 'Students write code in a monospace response field.'
-                  : 'Students write a paragraph response in a standard text field.'}
-              </p>
-            </div>
-            {openResponseEditor}
-          </div>
-        )}
+        {state.question_type === 'multiple_choice' ? splitMultipleChoiceEditor : openResponseEditor}
         {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
       </div>
     )

@@ -223,6 +223,7 @@ export interface RichTextEditorProps {
    * Prefer this over `showToolbar` for new call sites.
    */
   toolbarPreset?: RichTextToolbarPreset
+  compactFormatOnMobile?: boolean
   /** @deprecated Use toolbarPreset="none" instead. */
   showToolbar?: boolean
   className?: string
@@ -268,6 +269,7 @@ const MainToolbarContent = ({
   enableImageUpload,
   onImageUploadRequest,
   canStartImageUpload,
+  compactFormatOnMobile,
   preset,
 }: {
   onLinkClick: () => void
@@ -276,6 +278,7 @@ const MainToolbarContent = ({
   enableImageUpload: boolean
   onImageUploadRequest: () => void
   canStartImageUpload: boolean
+  compactFormatOnMobile: boolean
   preset: Exclude<RichTextToolbarPreset, 'none' | 'brief'>
 }) => {
   const isDocument = preset === 'document'
@@ -290,7 +293,7 @@ const MainToolbarContent = ({
         onMouseDown={(event) => event.preventDefault()} onClick={onMarkdownImageRequest}>
         <ImageIcon className="tiptap-button-icon" aria-hidden="true" />
       </Button>
-      <MarkdownFormatMenu />
+      <MarkdownFormatMenu compactOnMobile={compactFormatOnMobile} />
     </ToolbarGroup>
   }
 
@@ -384,6 +387,7 @@ export function RichTextEditor({
   autoFocus = false,
   autoFocusScrollIntoView = true,
   toolbarPreset = 'document',
+  compactFormatOnMobile = false,
   showToolbar = true,
   className = '',
   enableImageUpload = false,
@@ -861,6 +865,7 @@ export function RichTextEditor({
                 enableImageUpload={enableImageUpload}
                 onImageUploadRequest={requestImageUpload}
                 canStartImageUpload={imageUploadState.status === 'idle'}
+                compactFormatOnMobile={compactFormatOnMobile}
                 preset={visibleToolbarPreset}
               />
             ) : (

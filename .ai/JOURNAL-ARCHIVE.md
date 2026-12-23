@@ -55248,7 +55248,12 @@ PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner re
 
 Documented when a cloud run can count for an existing feature commit. The owning agent verifies both live refs, dependencies, the complete check plan and actual results. New work still needs local checks before publication. Routed local verification, independent review and PR Gate are unchanged.
 
-<!-- pika-session-log-archive-batch:35477f720f5cb24fb8eab940e6898edabe93fe6c084be3d6e5ad1c33363f04dd -->
+<!-- pika-session-log-archive-batch:19cdc04f9eaa0968f7f00306df9ab911e8621838cc5e83a8f958810fb0c60674 -->
 ## 2026-12-17 — Verify a feature tree before its first push
 
 Documented how the owner of a new branch can verify a reviewed public patch in a clean cloud clone. The final commit must match the checked tree. Only confirmed infrastructure failures qualify for a cloud retry. Routed local checks, independent review and PR Gate still apply.
+
+<!-- pika-session-log-archive-batch:c7c3976a9b95b259385b636fc12b883f652cdb2458a6b0b4e607935578c844d5 -->
+## 2026-12-17 Python paper return spelling
+
+- Compare a narrowly misspelled final return of an agreed accumulator. Grade both literal reads and require matching positive marks and teacher confirmation. Python v7 permits an explicit retry for relevant v6 holds and preserves prior marks. Java and online grading stay unchanged.

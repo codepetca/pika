@@ -15,7 +15,8 @@ question when space runs out.
 Keep title, editing modes, save feedback, preview, release actions and close
 predictable across editors. Distinguish saving a private draft from releasing
 it. An assignment's due date and a test's publication date serve different
-purposes. Keep their labels explicit. Exact control placement remains open.
+purposes. Keep their labels explicit. Use the [test actions](#test-actions)
+as the reference when evaluating the assignment layout.
 
 ## New Assignment
 
@@ -45,7 +46,7 @@ references and check the student experience before publication.
 
 **What should be obvious.** Which question is active, how to move to another
 one, and which changes affect the entire test. Keep question points and
-navigation distinct from test-wide settings and publication. Markdown edits
+navigation distinct from test-wide references and publication. Markdown edits
 the whole test.
 
 **Try without hints.** “You just checked an assignment draft. Now revise the
@@ -68,6 +69,60 @@ noon that day and check when it closes on Monday.” Observe whether the teacher
 can predict the scope before saving. Verify Friday changed and Monday kept
 regular hours. With a simulated Bara failure, check whether the teacher can tell
 what Pika saved and what still needs attention.
+
+## Test actions
+
+**Teacher decision (2026-12-23).** Keep the draft editor focused on writing,
+previewing and publishing. Keep deletion in the test workspace. A separate
+Settings menu in the editor confused authoring with returning results and
+duplicated a destructive action.
+
+**Authoring layout (2026-12-23).** Use one column for an assignment's
+instructions. A test needs a second column so teachers can move between
+questions while keeping the current prompt in view. Keep the title and
+Write / Markdown together. In Write, derive each list entry from the prompt
+as it changes. Teachers never supply question titles. Highlight the current
+question. Anchor a full-width, blue-tinted Add question button below the
+scrolling list. Give the phone plus the same color and outline. Keep Publish
+as the only solid primary action. Put question-specific actions in the
+ellipsis menu. Reveal an empty sample solution on request.
+Markdown edits the entire test and uses the full width.
+
+**Footer.** Keep References and its count on the left. Open an anchored panel
+to find, add or edit documents, with search for more than six. Keep save
+feedback, Preview and Publish on the right. A published test shows its date
+control there. Keep the footer in reach through long lists and long prompts.
+
+**Phone layout.** Open the same list from a list icon beside Add question.
+Use named icons for modes and draft actions. Use a T and chevron for Format.
+Keep desktop action labels and name the choices in the publication menu so
+a teacher can check the action before releasing a test.
+
+**Question points.** Teachers set the maximum for the current question.
+Show a circled star and one editable number on phones and desktop. Label it
+“Maximum points” for screen readers and in the tooltip. A test total beside
+this field can look like an earned score. Keep the question counter separate.
+
+**Question navigation.** Keep the current question number editable. Attach
+the read-only count to its right edge with a shaded background and no slash.
+Announce the total with the field so teachers can tell how far they can jump.
+
+**Try without hints.** “On your phone, make the first question worth five
+points. Find the question about shade, check the field notes, then jump to
+the last question. Check the student view of the draft and leave it private.
+Where would you remove the whole test?” Verify that the teacher can return to
+the draft and find the management action without deleting anything.
+
+## Return test work
+
+**Teacher decision (2026-12-23).** Explain result visibility when the teacher
+returns work. Flag ungraded responses before confirmation so the teacher can
+stop and finish marking. Returning work makes results visible and leaves
+student editing closed.
+
+**Try without hints.** “One student still has an ungraded answer. Check what
+would happen if you gave the class their results now, then leave the work
+private.” Verify that the teacher can identify the consequence and cancel.
 
 ## Reviewing a screen
 

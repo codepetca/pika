@@ -1,15 +1,16 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Code2, Copy, Eye, FileText, GripVertical, Link2, Plus, Settings, Text, Trash2 } from 'lucide-react'
+import { Code2, Copy, FileText, Send, GripVertical, Link2, Plus, Text, Trash2 } from 'lucide-react'
 import { TestDocumentCard } from '@/components/assessment/TestDocumentCard'
 import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
-import { AuthoringModeControl } from '@/components/creation/AuthoringModeControl'
+import { TestEditorLayout } from '@/components/test-workspace/TestEditorLayout'
+import { TestReferencesControl } from '@/components/test-workspace/TestReferencesControl'
+import { TestQuestionNumber, TestQuestionPoints } from '@/components/test-workspace/TestEditorControls'
 import { CreationModalContextLabel, CreationModalTitleField, CreationModalShell } from '@/components/creation/CreationModalShell'
 import { TeacherTestPreviewPage } from '@/components/TeacherTestPreviewPage'
 import type { ExamDocumentItem } from '@/components/ExamDocumentWorkspace'
 import { MarkdownContentEditor } from '@/components/editor'
-import { TeacherWorkSurfaceIconMenuButton, TeacherWorkSurfaceMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { escapeTestMarkdownBody, markdownToTest } from '@/lib/test-markdown'
 import { MAX_TEST_DOCUMENT_TEXT_LENGTH } from '@/lib/test-documents'
 import type { TestAssessmentQuestion, TestDocument } from '@/types'
@@ -19,7 +20,6 @@ import {
   DialogPanel,
   FormField,
   Input,
-  SaveStatus,
   SplitButton,
   Tooltip,
 } from '@/ui'
@@ -429,10 +429,6 @@ export function TestEditSplitPattern() {
   const responseFormat = responseFormats[questionIndex] === 'code' ? 'Code response' : 'Written response'
   const options = optionsByQuestion[questionIndex] ?? []
   const correctOption = correctOptions[questionIndex] ?? 0
-  const totalPoints = useMemo(
-    () => points.reduce((total, value) => total + (Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0), 0),
-    [points]
-  )
   const filledOptions = options.filter((option) => option.trim())
   const filledOptionIndices = options.flatMap((option, index) => option.trim() ? [index] : [])
   const titleError = title.trim() ? undefined : 'Add a title before publishing.'
@@ -502,23 +498,39 @@ export function TestEditSplitPattern() {
         tall
         contentClassName="!overflow-hidden !p-0"
       >
-        <div className="grid h-full min-h-0 w-full auto-rows-max grid-cols-1 overflow-y-auto lg:grid-cols-3 lg:grid-rows-1 lg:overflow-hidden">
-          <div
-            data-testid="test-editor-details-pane"
-            className="flex min-h-0 min-w-0 flex-col gap-3 bg-surface-2 p-3 sm:p-4 lg:overflow-y-auto"
-          >
-            <CreationModalContextLabel itemType="Test" classroomName="Health for Life · Period 2 · Community, wellbeing and lifelong learning" />
-            <CreationModalTitleField
-              error={titleError}
-              actions={
+        <TestEditorLayout
+          prompts={questions}
+          selectedIndex={questionIndex}
+          onSelect={(index) => selectQuestion(index + 1)}
+          status={changed ? 'unsaved' : 'saved'}
+          error={invalidQuestionIndex >= 0 ? `Check question ${invalidQuestionIndex + 1}.` : undefined}
+          title={
+            <>
+              <div className="sr-only"><CreationModalContextLabel itemType="Test" classroomName="Health for Life · Period 2 · Community, wellbeing and lifelong learning" /></div>
+              <CreationModalTitleField error={titleError}>
+                <Input
+                  value={title}
+                  placeholder="Title"
+                  onChange={(event) => {
+                    setTitle(event.target.value)
+                    setChanged(true)
+                  }}
+                />
+              </CreationModalTitleField>
+            </>
+          }
+          references={
+            <TestReferencesControl
+              titles={references.map((item) => item.label)}
+              add={(placement) => (
                 <Tooltip content="Add reference" side="left">
                   <span className="inline-flex shrink-0">
                     <SplitButton
-                      label={<Plus className="h-7 w-7" aria-hidden="true" />}
+                      label={<Plus className="h-5 w-5" aria-hidden="true" />}
                       singleMenuTrigger
                       variant="ghost"
                       size="sm"
-                      menuPlacement="down"
+                      menuPlacement={placement}
                       primaryButtonProps={{
                         'aria-label': 'Add reference',
                         className: 'h-11 w-11 p-0',
@@ -531,395 +543,269 @@ export function TestEditSplitPattern() {
                     />
                   </span>
                 </Tooltip>
-              }
+              )}
             >
-              <Input
-                value={title}
-                placeholder="Title"
-                onChange={(event) => {
-                  setTitle(event.target.value)
-                  setChanged(true)
-                }}
-              />
-            </CreationModalTitleField>
-
-            <div role="group" aria-label="Reference Docs">
-              {references.length > 0 ? (
-                <div className="space-y-2">
-                  {references.map((reference) => (
-                    <TestDocumentCard
-                      key={reference.id}
-                      title={reference.label}
-                      isLink={reference.type === 'link'}
-                      canOpen={false}
-                      disabled={false}
-                      refreshDisabled
-                      onRefresh={() => {}}
-                      onEdit={() => reference.type === 'text' ? editTextReference(reference) : setPlaceholderReferenceEditor(reference)}
-                      onOpen={() => {}}
-                      onRemove={() => {
-                        setReferences((current) => current.filter((item) => item.id !== reference.id))
-                        setChanged(true)
-                      }}
-                    />
-                  ))}
-                </div>
-              ) : null}
-              {references.some((reference) => reference.type !== 'text') ? (
-                <p className="px-3 py-2 text-xs text-text-muted">Link and PDF rows are placeholders in Pattern Lab; they appear in Preview only after attachment in Pika.</p>
-              ) : null}
-            </div>
-
-            <AuthoringModeControl ariaLabel="Test editing mode" value={authoringView === 'questions' ? 'write' : 'markdown'} onChange={(next) => { if ((next === 'write') !== (authoringView === 'questions')) toggleAuthoringView() }} />
-
-            <div className="mt-1 shrink-0 lg:mt-auto">
-              <div className="mb-2 grid grid-cols-2 gap-2">
-                <Button ref={previewButtonRef} type="button" variant="secondary" size="sm" fullWidth onClick={openFullTestPreview}>
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                  Preview
-                </Button>
-                <TeacherWorkSurfaceMenuButton
-                  label={<><Settings className="h-4 w-4" aria-hidden="true" /> Settings</>}
-                  variant="secondary"
-                  className="w-full"
-                  menuAriaLabel="Test settings"
-                  menuPlacement="up"
-                  menuAlign="end"
-                  items={[
-                    {
-                      id: 'after-return',
-                      label: 'Show results after return',
-                      checked: results === 'after-return',
-                      checkedRole: 'menuitemradio',
-                      onSelect: () => {
-                        setResults('after-return')
-                        setChanged(true)
-                      },
-                    },
-                    {
-                      id: 'hidden',
-                      label: 'Keep results hidden',
-                      checked: results === 'hidden',
-                      checkedRole: 'menuitemradio',
-                      onSelect: () => {
-                        setResults('hidden')
-                        setChanged(true)
-                      },
-                    },
-                  ]}
-                />
-              </div>
-              <Button
-                type="button"
-                fullWidth
-                size="sm"
-                className="font-semibold"
-                disabled={validationErrors.length > 0}
-                onClick={() => setChanged(false)}
-              >
-                Publish
-              </Button>
-              {invalidQuestionIndex >= 0 ? (
-                <p className="mt-2 text-xs text-danger" role="alert">Check question {invalidQuestionIndex + 1}.</p>
-              ) : null}
-            </div>
-          </div>
-
-          <div
-            data-testid="test-editor-content-pane"
-            className="flex min-h-96 flex-col gap-3 p-3 sm:p-4 lg:col-span-2 lg:min-h-0 lg:overflow-hidden"
-          >
-            {authoringView === 'code' ? (
-              <div className="modal-controls-row flex min-h-control shrink-0 items-center gap-2 text-sm font-medium text-text-default"><SaveStatus presentation="indicator" status={changed ? 'unsaved' : 'saved'} /><p>Test Markdown</p></div>
-            ) : null}
-
-            {authoringView === 'code' ? (
-              <div className="flex min-h-0 flex-1 flex-col gap-3">
-                <div className="flex shrink-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-xs text-text-muted">Edit the complete test structure in Markdown.</p>
-                  <div className="grid grid-cols-2 gap-2 sm:flex">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={markdownSource === appliedMarkdownSource}
-                      onClick={() => {
-                        setMarkdownSource(appliedMarkdownSource)
-                        setMarkdownError(null)
-                        setChanged(false)
-                      }}
-                    >
-                      Undo
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={!markdownSource.includes('## Questions') || markdownSource === appliedMarkdownSource}
-                      onClick={applyMarkdown}
-                    >
-                      Apply Markdown
-                    </Button>
-                  </div>
-                </div>
-                {!markdownSource.includes('## Questions') ? (
-                  <p className="rounded-md border border-danger bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
-                    Add a “## Questions” section before applying.
-                  </p>
-                ) : null}
-                {markdownError ? (
-                  <p className="whitespace-pre-wrap rounded-md border border-danger bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
-                    {markdownError}
-                  </p>
-                ) : null}
-                <textarea
-                  aria-label="Test markdown editor"
-                  value={markdownSource}
-                  spellCheck={false}
-                  onChange={(event) => {
-                    setMarkdownSource(event.target.value)
-                    setChanged(true)
-                  }}
-                  className="min-h-96 flex-1 resize-none rounded-md border border-border bg-surface p-3 font-mono text-sm text-text-default focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-              </div>
-            ) : (
-              <>
-                <div data-testid="test-question-actionbar" className="modal-question-controls-row grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-                  <div className="col-start-1 row-start-2 flex min-w-0 items-center gap-2 lg:row-start-1">
-                    <SaveStatus presentation="indicator" status={changed ? 'unsaved' : 'saved'} />
-                    <strong className="shrink-0 text-base text-text-default">Q{selectedQuestion}</strong>
-                    <div className="relative w-24 shrink-0">
-                      <label htmlFor="pattern-test-question-points" className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-xs text-text-muted">Points</label>
-                      <Input
-                        id="pattern-test-question-points"
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={points[questionIndex]}
-                        hasError={Boolean(pointsError)}
-                        aria-invalid={pointsError ? 'true' : undefined}
-                        onChange={(event) => {
-                          setPoints((current) => current.map((value, index) => index === questionIndex ? event.target.value : value))
-                          setChanged(true)
-                        }}
-                        className="w-full pl-12 pr-2 text-right"
-                      />
-                    </div>
-                    <span className="shrink-0 whitespace-nowrap text-xs text-text-muted" aria-label={`Total points: ${totalPoints}`}>
-                      / {totalPoints} total
-                    </span>
-                  </div>
-                  <div role="group" aria-label="Question navigation" className="col-span-2 col-start-1 row-start-1 flex items-center justify-self-center gap-1 lg:col-span-1 lg:col-start-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label="Previous question"
-                      disabled={selectedQuestion === 1}
-                      onClick={() => selectQuestion(selectedQuestion - 1)}
-                      className="h-11 w-11 p-0 text-text-muted"
-                    >
-                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                    <Input
-                      type="number"
-                      min="1"
-                      max={questions.length}
-                      step="1"
-                      value={questionNumberDraft}
-                      aria-label="Question number"
-                      onChange={(event) => setQuestionNumberDraft(event.target.value)}
-                      onBlur={applyQuestionNumberDraft}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          applyQuestionNumberDraft()
-                        }
-                      }}
-                      className="w-14 px-2 text-center"
-                    />
-                    <span className="whitespace-nowrap text-xs text-text-muted">/ {questions.length}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label="Next question"
-                      disabled={selectedQuestion === questions.length}
-                      onClick={() => selectQuestion(selectedQuestion + 1)}
-                      className="h-11 w-11 p-0 text-text-muted"
-                    >
-                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </div>
-                  <div role="group" aria-label="Question actions" className="modal-question-controls-tail col-start-2 row-start-2 flex items-center justify-self-end gap-1 lg:col-start-3 lg:row-start-1">
-                    <TeacherWorkSurfaceIconMenuButton
-                      icon={<Plus className="h-5 w-5" aria-hidden="true" />}
-                      ariaLabel="Question actions"
-                      tooltip="Question actions"
-                      menuAriaLabel="Question actions"
-                      variant="primary"
-                      menuPlacement="down"
-                      menuAlign="end"
-                      className="h-11 w-14 shadow-sm"
-                      items={[
-                        { id: 'mc', label: 'Add multiple-choice question', icon: <Plus className="h-4 w-4" aria-hidden="true" />, onSelect: () => addQuestion('mc') },
-                        { id: 'open', label: 'Add open-response question', icon: <Plus className="h-4 w-4" aria-hidden="true" />, onSelect: () => addQuestion('open') },
-                        ...(!isMultipleChoice ? [{
-                          id: 'code-response',
-                          label: 'Code response',
-                          icon: <Code2 className="h-4 w-4" aria-hidden="true" />,
-                          dividerBefore: true,
-                          checked: responseFormats[questionIndex] === 'code',
-                          checkedRole: 'menuitemcheckbox' as const,
-                          onSelect: () => {
-                            setResponseFormats((current) => current.map((value, index) => (
-                              index === questionIndex ? value === 'code' ? 'written' : 'code' : value
-                            )))
+              {(search) => (
+                <div role="group" aria-label="Reference Docs">
+                  {references.length > 0 ? (
+                    <div className="space-y-2">
+                      {references.filter((item) => item.label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map((reference) => (
+                        <TestDocumentCard
+                          key={reference.id}
+                          title={reference.label}
+                          isLink={reference.type === 'link'}
+                          canOpen={false}
+                          disabled={false}
+                          refreshDisabled
+                          onRefresh={() => {}}
+                          onEdit={() => reference.type === 'text' ? editTextReference(reference) : setPlaceholderReferenceEditor(reference)}
+                          onOpen={() => {}}
+                          onRemove={() => {
+                            setReferences((current) => current.filter((item) => item.id !== reference.id))
                             setChanged(true)
-                          },
-                        }] : []),
-                        { id: 'duplicate', label: 'Duplicate question', icon: <Copy className="h-4 w-4" aria-hidden="true" />, dividerBefore: isMultipleChoice, onSelect: duplicateCurrentQuestion },
-                        { id: 'delete', label: 'Delete question', icon: <Trash2 className="h-4 w-4" aria-hidden="true" />, disabled: questions.length <= 1, destructive: true, onSelect: deleteCurrentQuestion },
-                      ]}
-                    />
-                  </div>
+                          }}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                  {references.some((reference) => reference.type !== 'text') ? (
+                    <p className="px-3 py-2 text-xs text-text-muted">Link and PDF rows are placeholders in Pattern Lab; they appear in Preview only after attachment in Pika.</p>
+                  ) : null}
                 </div>
-
-            <MarkdownContentEditor
-              markdown={questions[questionIndex]}
-              onMarkdownChange={(value) => {
-                setQuestions((current) => current.map((question, index) => index === questionIndex ? value : question))
+              )}
+            </TestReferencesControl>
+          }
+          value={authoringView === 'questions' ? 'write' : 'markdown'}
+          onChange={(next) => { if ((next === 'write') !== (authoringView === 'questions')) toggleAuthoringView() }}
+          previewRef={previewButtonRef}
+          onPreview={openFullTestPreview}
+          draft
+          publication={
+            <Button type="button" aria-label="Publish" fullWidth size="sm" className="font-semibold"
+              disabled={validationErrors.length > 0} onClick={() => setChanged(false)}>
+              <Send className="h-4 w-4 sm:hidden" aria-hidden="true" />
+              <span className="hidden sm:inline">Publish</span>
+            </Button>
+          }
+          questionType={isMultipleChoice ? 'Multiple choice' : responseFormat}
+          points={
+            <TestQuestionPoints
+              id="pattern-test-question-points"
+              value={points[questionIndex]}
+              hasError={Boolean(pointsError)}
+              aria-invalid={pointsError ? 'true' : undefined}
+              onChange={(event) => {
+                setPoints((current) => current.map((value, index) => index === questionIndex ? event.target.value : value))
                 setChanged(true)
               }}
-              aria-label={`Question ${selectedQuestion} prompt`}
-              placeholder={`Question ${selectedQuestion}`}
-              toolbarPreset="compact"
-              className="shrink-0 overflow-hidden rounded-md border border-border bg-surface [&_.ProseMirror]:!min-h-32"
             />
-            {questionError ? <p className="-mt-2 text-sm text-danger" role="alert">{questionError}</p> : null}
-            {pointsError ? <p className="-mt-2 text-sm text-danger" role="alert">{pointsError}</p> : null}
+          }
+          numberField={
+            <TestQuestionNumber
+              value={questionNumberDraft}
+              total={questions.length}
+              onChange={setQuestionNumberDraft}
+              onCommit={applyQuestionNumberDraft}
+            />
+          }
+          addItems={[
+            { id: 'mc', label: 'Add multiple-choice question', icon: <Plus className="h-4 w-4" aria-hidden="true" />, onSelect: () => addQuestion('mc') },
+            { id: 'open', label: 'Add open-response question', icon: <Plus className="h-4 w-4" aria-hidden="true" />, onSelect: () => addQuestion('open') },
+          ]}
+          questionItems={[
+            ...(!isMultipleChoice ? [{
+              id: 'code-response',
+              label: 'Code response',
+              icon: <Code2 className="h-4 w-4" aria-hidden="true" />,
+              checked: responseFormats[questionIndex] === 'code',
+              checkedRole: 'menuitemcheckbox' as const,
+              onSelect: () => {
+                setResponseFormats((current) => current.map((value, index) => (
+                  index === questionIndex ? value === 'code' ? 'written' : 'code' : value
+                )))
+                setChanged(true)
+              },
+            }] : []),
+            { id: 'duplicate', label: 'Duplicate question', icon: <Copy className="h-4 w-4" aria-hidden="true" />, dividerBefore: !isMultipleChoice, onSelect: duplicateCurrentQuestion },
+            { id: 'delete', label: 'Delete question', icon: <Trash2 className="h-4 w-4" aria-hidden="true" />, disabled: questions.length <= 1, destructive: true, onSelect: deleteCurrentQuestion },
+          ]}
+        >
+          {authoringView === 'code' ? (
+            <div className="flex min-h-fit flex-1 flex-col gap-3">
+              <div className="flex shrink-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-text-muted">Edit the complete test structure in Markdown.</p>
+                <div className="grid grid-cols-2 gap-2 sm:flex">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={markdownSource === appliedMarkdownSource}
+                    onClick={() => {
+                      setMarkdownSource(appliedMarkdownSource)
+                      setMarkdownError(null)
+                      setChanged(false)
+                    }}
+                  >
+                    Undo
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!markdownSource.includes('## Questions') || markdownSource === appliedMarkdownSource}
+                    onClick={applyMarkdown}
+                  >
+                    Apply Markdown
+                  </Button>
+                </div>
+              </div>
+              {!markdownSource.includes('## Questions') ? (
+                <p className="rounded-md border border-danger bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
+                  Add a “## Questions” section before applying.
+                </p>
+              ) : null}
+              {markdownError ? (
+                <p className="whitespace-pre-wrap rounded-md border border-danger bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
+                  {markdownError}
+                </p>
+              ) : null}
+              <textarea
+                aria-label="Test markdown editor"
+                value={markdownSource}
+                spellCheck={false}
+                onChange={(event) => {
+                  setMarkdownSource(event.target.value)
+                  setChanged(true)
+                }}
+                className="min-h-96 flex-1 resize-none rounded-md border border-border bg-surface p-3 font-mono text-sm text-text-default focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+          ) : (
+            <>
+              <MarkdownContentEditor
+                markdown={questions[questionIndex]}
+                onMarkdownChange={(value) => {
+                  setQuestions((current) => current.map((question, index) => index === questionIndex ? value : question))
+                  setChanged(true)
+                }}
+                aria-label={`Question ${selectedQuestion} prompt`}
+                placeholder={`Question ${selectedQuestion}`}
+                toolbarPreset="compact"
+                className="shrink-0 overflow-hidden rounded-md border border-border bg-surface [&_.ProseMirror]:!min-h-32"
+              />
+              {questionError ? <p className="-mt-2 text-sm text-danger" role="alert">{questionError}</p> : null}
+              {pointsError ? <p className="-mt-2 text-sm text-danger" role="alert">{pointsError}</p> : null}
 
-            {isMultipleChoice ? (
-              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto rounded-md bg-surface-2 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Answer options</p>
-                {optionsError ? <p className="text-sm text-danger" role="alert">{optionsError}</p> : null}
-                {options.map((option, index) => {
-                  const letter = String.fromCharCode(65 + index)
-                  const isBlankOption = !option.trim()
-                  const filledOptionCount = options.filter((candidate) => candidate.trim()).length
-                  return (
-                    <div
-                      key={letter}
-                      draggable={!isBlankOption}
-                      onDragStart={() => {
-                        if (!isBlankOption) setDraggingOption(index)
-                      }}
-                      onDragEnd={() => setDraggingOption(null)}
-                      onDragOver={(event) => event.preventDefault()}
-                      onDrop={() => {
-                        if (draggingOption !== null && !isBlankOption) moveOption(draggingOption, index)
-                        setDraggingOption(null)
-                      }}
-                      className="flex items-center gap-2"
-                    >
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        ref={(element) => { optionHandleRefs.current[index] = element }}
-                        aria-label={`Reorder option ${letter}; use Up and Down arrow keys`}
-                        aria-keyshortcuts="ArrowUp ArrowDown"
-                        disabled={isBlankOption}
-                        onKeyDown={(event) => {
-                          const nextIndex = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : index
-                          if (nextIndex === index || nextIndex < 0 || nextIndex >= options.length || !options[nextIndex]?.trim()) return
-                          event.preventDefault()
-                          moveOption(index, nextIndex)
-                          window.requestAnimationFrame(() => optionHandleRefs.current[nextIndex]?.focus())
+              {isMultipleChoice ? (
+                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto rounded-md bg-surface-2 p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Answer options</p>
+                  {optionsError ? <p className="text-sm text-danger" role="alert">{optionsError}</p> : null}
+                  {options.map((option, index) => {
+                    const letter = String.fromCharCode(65 + index)
+                    const isBlankOption = !option.trim()
+                    const filledOptionCount = options.filter((candidate) => candidate.trim()).length
+                    return (
+                      <div
+                        key={letter}
+                        draggable={!isBlankOption}
+                        onDragStart={() => {
+                          if (!isBlankOption) setDraggingOption(index)
                         }}
-                        className="shrink-0 cursor-grab px-2 text-text-muted active:cursor-grabbing"
-                      >
-                        <GripVertical className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant={!isBlankOption && correctOption === index ? 'subtle' : 'surface'}
-                        size="xs"
-                        aria-pressed={!isBlankOption && correctOption === index}
-                        aria-label={`Mark option ${letter} correct`}
-                        disabled={isBlankOption}
-                        onClick={() => {
-                          setCorrectOptions((current) => current.map((selected, selectedIndex) => selectedIndex === questionIndex ? index : selected))
-                          setChanged(true)
+                        onDragEnd={() => setDraggingOption(null)}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={() => {
+                          if (draggingOption !== null && !isBlankOption) moveOption(draggingOption, index)
+                          setDraggingOption(null)
                         }}
-                        className="shrink-0"
+                        className="flex items-center gap-2"
                       >
-                        {letter}
-                      </Button>
-                      <Input
-                        value={option}
-                        aria-label={`Question ${selectedQuestion} option ${letter}`}
-                        placeholder={`Option ${letter}`}
-                        onChange={(event) => updateOption(index, event.target.value)}
-                      />
-                      {isBlankOption ? (
-                        <span className="h-11 w-11 shrink-0" aria-hidden="true" />
-                      ) : (
                         <Button
                           type="button"
                           variant="ghost"
                           size="xs"
-                          aria-label={`Delete option ${letter}`}
-                          onClick={() => removeOption(index)}
-                          disabled={filledOptionCount <= 2}
-                          className="shrink-0 px-2 text-text-muted hover:text-danger"
+                          ref={(element) => { optionHandleRefs.current[index] = element }}
+                          aria-label={`Reorder option ${letter}; use Up and Down arrow keys`}
+                          aria-keyshortcuts="ArrowUp ArrowDown"
+                          disabled={isBlankOption}
+                          onKeyDown={(event) => {
+                            const nextIndex = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : index
+                            if (nextIndex === index || nextIndex < 0 || nextIndex >= options.length || !options[nextIndex]?.trim()) return
+                            event.preventDefault()
+                            moveOption(index, nextIndex)
+                            window.requestAnimationFrame(() => optionHandleRefs.current[nextIndex]?.focus())
+                          }}
+                          className="shrink-0 cursor-grab px-2 text-text-muted active:cursor-grabbing"
                         >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          <GripVertical className="h-4 w-4" aria-hidden="true" />
                         </Button>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto rounded-md bg-surface-2 p-3 sm:p-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Student response</p>
-                  <div className="mt-2 min-h-24 rounded-md border border-dashed border-border-strong bg-surface px-3 py-3 text-sm text-text-muted">
-                    {responseFormat === 'Code response'
-                      ? 'Students write and format code in a monospace response field.'
-                      : 'Students write a paragraph response in a standard text field.'}
-                  </div>
+                        <Button
+                          type="button"
+                          variant={!isBlankOption && correctOption === index ? 'subtle' : 'surface'}
+                          size="xs"
+                          aria-pressed={!isBlankOption && correctOption === index}
+                          aria-label={`Mark option ${letter} correct`}
+                          disabled={isBlankOption}
+                          onClick={() => {
+                            setCorrectOptions((current) => current.map((selected, selectedIndex) => selectedIndex === questionIndex ? index : selected))
+                            setChanged(true)
+                          }}
+                          className="shrink-0"
+                        >
+                          {letter}
+                        </Button>
+                        <Input
+                          value={option}
+                          aria-label={`Question ${selectedQuestion} option ${letter}`}
+                          placeholder={`Option ${letter}`}
+                          onChange={(event) => updateOption(index, event.target.value)}
+                        />
+                        {isBlankOption ? (
+                          <span className="h-11 w-11 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            aria-label={`Delete option ${letter}`}
+                            onClick={() => removeOption(index)}
+                            disabled={filledOptionCount <= 2}
+                            className="shrink-0 px-2 text-text-muted hover:text-danger"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
-                <FormField label="Answer key" hint="Used for teacher and AI-assisted grading.">
-                  <AutoGrowingTextarea
-                    value={answerKeys[questionIndex]}
-                    aria-label="Answer key"
-                    onChange={(event) => {
-                      setAnswerKeys((current) => current.map((value, index) => index === questionIndex ? event.target.value : value))
-                      setChanged(true)
-                    }}
-                    className="min-h-24 w-full resize-none overflow-hidden rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-default focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </FormField>
-                <FormField label="Sample solution" hint="Shown to students when the test is returned.">
-                  <AutoGrowingTextarea
-                    value={sampleSolutions[questionIndex]}
-                    aria-label="Sample solution"
-                    onChange={(event) => {
-                      setSampleSolutions((current) => current.map((value, index) => index === questionIndex ? event.target.value : value))
-                      setChanged(true)
-                    }}
-                    className="min-h-28 w-full resize-none overflow-hidden rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-default focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </FormField>
-              </div>
-            )}
-
-              </>
-            )}
-          </div>
-        </div>
+              ) : (
+                <div className="space-y-4">
+                  <FormField label="Answer key" hint="Used for teacher and AI-assisted grading.">
+                    <AutoGrowingTextarea
+                      value={answerKeys[questionIndex]}
+                      aria-label="Answer key"
+                      onChange={(event) => {
+                        setAnswerKeys((current) => current.map((value, index) => index === questionIndex ? event.target.value : value))
+                        setChanged(true)
+                      }}
+                      className="min-h-24 w-full resize-none overflow-hidden rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-default focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                  </FormField>
+                  <FormField label="Sample solution" hint="Shown to students when the test is returned.">
+                    <AutoGrowingTextarea
+                      value={sampleSolutions[questionIndex]}
+                      aria-label="Sample solution"
+                      onChange={(event) => {
+                        setSampleSolutions((current) => current.map((value, index) => index === questionIndex ? event.target.value : value))
+                        setChanged(true)
+                      }}
+                      className="min-h-28 w-full resize-none overflow-hidden rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-default focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                  </FormField>
+                </div>
+              )}
+            </>
+          )}
+        </TestEditorLayout>
       </CreationModalShell>
 
       <DialogPanel isOpen={open && placeholderReferenceEditor !== null} onClose={() => setPlaceholderReferenceEditor(null)} maxWidth="max-w-lg" ariaLabelledBy="pattern-placeholder-reference-title">

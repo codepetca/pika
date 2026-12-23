@@ -2238,6 +2238,10 @@ export function TeacherTestsTab({
   const selectedOpenAccessCount = batchSelectedStudents.filter((student) => {
     return getEffectiveStudentAccess(student) === 'open'
   }).length
+  const selectedUngradedCount = batchSelectedStudents.filter((student) => student.ungraded_open_responses > 0).length
+  const returnWarning = selectedUngradedCount === 0
+    ? ''
+    : ` ${selectedUngradedCount} ${selectedUngradedCount === 1 ? 'student has' : 'students have'} ungraded work.`
   const allOpenAccessCount = sortedGradingStudents.filter((student) => {
     return getEffectiveStudentAccess(student) === 'open'
   }).length
@@ -3620,8 +3624,8 @@ export function TeacherTestsTab({
 
       <ConfirmDialog
         isOpen={showReturnConfirm}
-        title={`Return test work to ${batchSelectedCount} selected student(s)?`}
-        description="Return saved work for students with closed access, including ungraded work. Returned work cannot be edited or submitted."
+        title={`Return work to ${batchSelectedCount} ${batchSelectedCount === 1 ? 'student' : 'students'}?`}
+        description={`Students will see their results. They can’t edit or resubmit returned work.${returnWarning}`}
         confirmLabel={
           isBatchReturning
             ? 'Returning...'
