@@ -172,3 +172,5 @@ Added a role and task index, required intent lookup during planning, and linked 
 Removed Settings from the split test editor and its Pattern Lab example. Draft Preview and Publish share a row. Delete Test stays in workspace actions. Return explains visibility and flags selected students with ungraded responses. No change to student access or saved Markdown. Added teacher intent notes and regression coverage.
 
 Restored the approved two-column test layout in the local teacher app and Pattern Lab. Write derives the list from question prompts, with a phone picker and a separate Add question menu. Markdown uses the whole width. References open above the footer with search for longer lists. Save feedback, Preview and publication stay in the footer. Kept named phone icons, T for Format, the circled-star maximum and the attached shaded question count with no slash. Empty sample solutions expand on request. Shared survey header unchanged. See docs/guidance/ui/changes/teacher-screen-intent.md#test-actions.
+
+Made Add question a full-width tinted button below the question list and gave the phone plus the same outline and fill. Publish retains primary emphasis.

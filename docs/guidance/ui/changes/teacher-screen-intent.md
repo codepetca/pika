@@ -52,9 +52,11 @@ instructions. A test needs a second column so teachers can move between
 questions while keeping the current prompt in view. Keep the title and
 Write / Markdown together. In Write, derive each list entry from the prompt
 as it changes. Teachers never supply question titles. Highlight the current
-question and keep Add question within reach as the list scrolls. Keep
-question-specific actions in the ellipsis. Show an empty optional sample
-solution on request. Markdown edits the entire test and uses the full width.
+question. Anchor a full-width, blue-tinted Add question button below the
+scrolling list. Give the phone plus the same color and outline. Keep Publish
+as the only solid primary action. Put question-specific actions in the
+ellipsis menu. Reveal an empty sample solution on request.
+Markdown edits the entire test and uses the full width.
 
 **Footer.** Keep References and its count on the left. Open an anchored panel
 to find, add or edit documents, with search for more than six. Keep save

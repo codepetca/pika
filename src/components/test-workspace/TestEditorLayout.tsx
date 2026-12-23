@@ -82,13 +82,13 @@ export function TestEditorLayout({
 
   const add = (
     narrow ? (
-      <TeacherWorkSurfaceIconMenuButton icon={<Plus className="h-5 w-5" aria-hidden="true" />}
-        ariaLabel="Add question" tooltip="Add question" variant="ghost" className="h-11 w-11 p-0 text-primary"
+      <TeacherWorkSurfaceIconMenuButton icon={<Plus className="h-6 w-6" aria-hidden="true" />}
+        ariaLabel="Add question" tooltip="Add question" variant="subtle" className="h-11 w-11 p-0 text-primary"
         menuPlacement="down" menuAlign="end" items={addItems} interactionActive={interactionActive} exitMotion="opacity" />
     ) : <TeacherWorkSurfaceMenuButton
       label={<><Plus className="h-5 w-5" aria-hidden="true" />Add question</>}
       buttonProps={{ 'aria-label': 'Add question' }}
-      variant="ghost" size="sm" className="h-11 px-2 text-primary"
+      variant="subtle" size="sm" className="h-11 w-full font-semibold text-primary"
       menuAriaLabel="Add question" menuPlacement="up" menuAlign="start"
       items={addItems} interactionActive={interactionActive} exitMotion="opacity"
     />
@@ -126,7 +126,7 @@ export function TestEditorLayout({
           <aside className="flex w-56 shrink-0 flex-col rounded-lg bg-surface-2 p-2 lg:w-64">
             <h2 className="p-2 text-sm font-semibold">Questions ({prompts.length})</h2>
             {list}
-            <div className="mt-1 border-t border-border pt-1">{add}</div>
+            <div className="mt-2 flex shrink-0 flex-col">{add}</div>
           </aside>
         ))}
         <div data-testid="test-editor-content-pane" className="flex min-h-0 min-w-0 flex-1 flex-col">
