@@ -47,8 +47,22 @@ previewing and publishing. Keep deletion in the test workspace. A separate
 Settings menu in the editor confused authoring with returning results and
 duplicated a destructive action.
 
-**Phone layout (2026-12-23).** Keep writing modes, preview and publication
-in one row of named icons on a draft. Use a T and chevron for Format.
+**Authoring layout (2026-12-23).** Use one column for an assignment's
+instructions. A test needs a second column so teachers can move between
+questions while keeping the current prompt in view. Keep the title and
+Write / Markdown together. In Write, derive each list entry from the prompt
+as it changes. Teachers never supply question titles. Highlight the current
+question and keep Add question within reach as the list scrolls. Keep
+question-specific actions in the ellipsis. Show an empty optional sample
+solution on request. Markdown edits the entire test and uses the full width.
+
+**Footer.** Keep References and its count on the left. Open an anchored panel
+to find, add or edit documents, with search for more than six. Keep save
+feedback, Preview and Publish on the right. A published test shows its date
+control there. Keep the footer in reach through long lists and long prompts.
+
+**Phone layout.** Open the same list from a list icon beside Add question.
+Use named icons for modes and draft actions. Use a T and chevron for Format.
 Keep desktop action labels and name the choices in the publication menu so
 a teacher can check the action before releasing a test.
 
@@ -62,7 +76,8 @@ the read-only count to its right edge with a shaded background and no slash.
 Announce the total with the field so teachers can tell how far they can jump.
 
 **Try without hints.** “On your phone, make the first question worth five
-points. Jump to the last question. Check the student view of the draft and leave it private.
+points. Find the question about shade, check the field notes, then jump to
+the last question. Check the student view of the draft and leave it private.
 Where would you remove the whole test?” Verify that the teacher can return to
 the draft and find the management action without deleting anything.
 

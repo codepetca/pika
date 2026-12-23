@@ -1,6 +1,8 @@
 'use client'
 
-import { TestEditorActions, TestQuestionNumber, TestQuestionPoints } from '@/components/test-workspace/TestEditorControls'
+import { TestEditorLayout } from '@/components/test-workspace/TestEditorLayout'
+import { TestReferencesControl } from '@/components/test-workspace/TestReferencesControl'
+import { TestQuestionNumber, TestQuestionPoints } from '@/components/test-workspace/TestEditorControls'
 import { CreationModalContextLabel, CreationModalTitleField } from '@/components/creation/CreationModalShell'
 
 import {
@@ -26,9 +28,8 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Code2, Copy, Eye, Plus, RotateCcw, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Code2, Copy, Eye, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { QuestionAuthoringHeader } from '@/components/assessment/QuestionAuthoringHeader'
 import { uploadMarkdownImage } from '@/lib/markdown-image-upload'
 import { EditableAssessmentTitle } from '@/components/assessment/EditableAssessmentTitle'
 import { Button, DialogCloseButton, EmptyState, IconButton, Input, SaveStatus, SplitButton, Tooltip, cn } from '@/ui'
@@ -226,6 +227,7 @@ export function TestDetailPanel({
   const AUTOSAVE_MIN_INTERVAL_MS = 10_000
   const { showMarkdown } = useMarkdownPreference()
   const questionLayout = testQuestionLayout
+  const [promptDraft, setPromptDraft] = useState<{ question: TestAssessmentQuestion; text: string } | null>(null)
   const [questions, setQuestions] = useState<TestAssessmentQuestion[]>([])
   const [documents, setDocuments] = useState<TestDocument[]>(
     () => normalizeTestDocuments((testAssessment as { documents?: unknown }).documents)
@@ -2337,19 +2339,39 @@ export function TestDetailPanel({
   )
 
   const testsSplitPanel = (
-    <div data-testid="test-split-layout" className="relative grid h-full min-h-0 auto-rows-max grid-cols-1 overflow-y-auto lg:grid-cols-3 lg:grid-rows-1 lg:overflow-hidden">
-      <div data-testid="test-editor-details-pane" className="flex min-w-0 flex-col bg-surface-2 lg:min-h-0 lg:overflow-hidden">
-        <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:p-4 lg:overflow-y-auto">
-          <CreationModalContextLabel itemType="Test" classroomName={classroomName} />
-          <CreationModalTitleField
-            error={titleError}
-            actions={
+    <>
+      {onRequestClose && showCloseButton ? <DialogCloseButton label="Close test editor" onClose={onRequestClose} disabled={isClosing || isPreparingPublish} className="sm:right-4 sm:top-4" /> : null}
+      <TestEditorLayout
+        key={documentEditorScopeKey}
+        prompts={questions.map((question) => promptDraft?.question === question ? promptDraft.text : question.question_text)}
+        selectedIndex={selectedQuestionIndex}
+        onSelect={selectSplitQuestion}
+        interactionActive={documentsOwnerKey === documentEditorScopeKey && !loading && !isClosing && !isPreparingPublish && !openingTestPreview}
+        status={markdownSaving ? 'saving' : hasPendingMarkdownImport ? 'unsaved' : saveStatus}
+        title={
+          <>
+            <div className="sr-only"><CreationModalContextLabel itemType="Test" classroomName={classroomName} /></div>
+            <CreationModalTitleField error={titleError}>
+              <Input
+                value={isGeneratedAssessmentTitle(editTitle) ? '' : editTitle}
+                placeholder={titleGeneratedLabel}
+                disabled={!isEditable}
+                onChange={(event) => handleTitleDraftChange(event.target.value)}
+                onBlur={() => { void handleTitleSave(editTitle) }}
+              />
+            </CreationModalTitleField>
+          </>
+        }
+        references={
+          <TestReferencesControl
+            titles={documents.map((doc) => doc.title)}
+            add={(placement) => (
               <TeacherWorkSurfaceIconMenuButton
-                icon={<Plus className="h-7 w-7" aria-hidden="true" />}
+                icon={<Plus className="h-5 w-5" aria-hidden="true" />}
                 ariaLabel="Add reference"
                 tooltip="Add reference"
                 menuAriaLabel="Reference type"
-                menuPlacement="down"
+                menuPlacement={placement}
                 menuAlign="end"
                 variant="ghost"
                 disabled={!isEditable || hasPendingMarkdownImport}
@@ -2360,141 +2382,95 @@ export function TestDetailPanel({
                   { id: 'text', label: 'Markdown text', onSelect: () => setExternalDocumentAddRequest({ id: Date.now(), mode: 'text' }) },
                 ]}
               />
-            }
-          >
-            <Input
-              value={isGeneratedAssessmentTitle(editTitle) ? '' : editTitle}
-              placeholder={titleGeneratedLabel}
-              disabled={!isEditable}
-              onChange={(event) => handleTitleDraftChange(event.target.value)}
-              onBlur={() => { void handleTitleSave(editTitle) }}
-            />
-          </CreationModalTitleField>
-
-          <TestDocumentsEditor
-            key={documentEditorScopeKey}
-            testId={testAssessment.id}
-            documents={documents}
-            apiBasePath={apiBasePath}
-            isEditable={isEditable && !hasPendingMarkdownImport}
-            onDocumentsChange={handleDocumentsChange}
-            addButtonPlacement="none"
-            externalAddRequest={externalDocumentAddRequest}
-            onExternalAddRequestHandled={() => setExternalDocumentAddRequest(null)}
-          />
-
-          <TestEditorActions
-            value={splitView === 'edit' ? 'write' : 'markdown'}
-            onChange={(next) => { if ((next === 'write' ? 'edit' : 'markdown') !== splitView) toggleSplitMarkdown() }}
-            writeDisabled={hasPendingMarkdownImport || markdownSaving}
-            markdownDisabled={markdownSaving}
-            previewDisabled={hasPendingMarkdownImport || isClosing}
-            openingPreview={openingTestPreview}
-            onPreview={() => { void handleOpenTestPreview() }}
-            draft={testAssessment.status === 'draft'}
-            publication={publicationControl}
-            error={publicationError}
-          >
-            {testAssessment.status !== 'draft' && (
-              <Button type="button" variant="ghost" size="sm" fullWidth disabled={isClosing} onClick={onRequestClose}
-                className={showCloseButton && onRequestClose ? 'hidden sm:inline-flex' : undefined}>
-                {isClosing ? 'Saving...' : 'Close'}
-              </Button>
             )}
-          </TestEditorActions>
-        </div>
-      </div>
-      <div data-testid="test-editor-content-pane" className="flex min-h-96 min-w-0 flex-col lg:col-span-2 lg:min-h-0 lg:overflow-hidden">
-        <QuestionAuthoringHeader
-          testId="test-question-actionbar"
-          questionNumber={selectedQuestionIndex + 1}
-          status={markdownSaving ? 'saving' : hasPendingMarkdownImport ? 'unsaved' : saveStatus}
-          points={selectedQuestion ? (
-            <TestQuestionPoints
-              id="test-split-question-points"
-              value={pointsDraft}
-              disabled={!isStructureEditable || splitView === 'markdown'}
-              aria-invalid={Boolean(pointsError)}
-              aria-describedby={pointsError ? 'test-split-points-error' : undefined}
-              onChange={(event) => setPointsDraft(event.target.value)}
-              onBlur={applySplitPoints}
-              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applySplitPoints() } }}
-            />
-          ) : null}
-          actions={splitView === 'edit' && <div>
-                  <TeacherWorkSurfaceIconMenuButton
-                    key={documentEditorScopeKey}
-                    exitMotion="opacity"
-                    interactionActive={documentsOwnerKey === documentEditorScopeKey && !loading && !isClosing && !isPreparingPublish && !openingTestPreview}
-                    icon={<Plus className="h-6 w-6" aria-hidden="true" />}
-                    ariaLabel="Question actions"
-                    tooltip="Question actions"
-                    disabled={hasPendingMarkdownImport || markdownSaving}
-                    menuAriaLabel="Question actions"
-                    variant="primary"
-                    menuPlacement="down"
-                    menuAlign="end"
-                    className="h-11 w-11 p-0"
-                    items={[
-                      { id: 'mc', label: 'Add multiple-choice question', icon: <Plus className="h-4 w-4" aria-hidden="true" />, disabled: !isStructureEditable || hasPendingMarkdownImport, onSelect: () => addSplitQuestion('multiple_choice') },
-                      { id: 'open', label: 'Add open-response question', icon: <Plus className="h-4 w-4" aria-hidden="true" />, disabled: !isStructureEditable || hasPendingMarkdownImport, onSelect: () => addSplitQuestion('open_response') },
-                      ...(selectedQuestion?.question_type === 'open_response' ? [{ id: 'code-response', label: 'Code response', icon: <Code2 className="h-4 w-4" aria-hidden="true" />, dividerBefore: true, checked: selectedQuestion.response_monospace === true, checkedRole: 'menuitemcheckbox' as const, disabled: !isStructureEditable, onSelect: () => {
-                        if (!flushSplitEditor()) return
-                        const latestQuestion = pendingDraftRef.current?.questions.find((question) => question.id === selectedQuestion.id) ?? selectedQuestion
-                        handleQuestionChange({ ...latestQuestion, response_monospace: !latestQuestion.response_monospace })
-                      } }] : []),
-                      { id: 'duplicate', label: 'Duplicate question', icon: <Copy className="h-4 w-4" aria-hidden="true" />, dividerBefore: selectedQuestion?.question_type !== 'open_response', disabled: !selectedQuestion || !isStructureEditable, onSelect: () => { if (!selectedQuestion || !flushSplitEditor()) return; handleDuplicateQuestion(selectedQuestion.id); setSelectedQuestionIndex(selectedQuestionIndex + 1) } },
-                      { id: 'delete', label: 'Delete question', icon: <Trash2 className="h-4 w-4" aria-hidden="true" />, destructive: true, disabled: !selectedQuestion || !isStructureEditable, onSelect: () => { if (selectedQuestion) handleQuestionDelete(selectedQuestion.id) } },
-                    ]}
-                  />
-                </div>}
-          navigation={<div role="group" aria-label="Question navigation" className="flex items-center gap-1">
-            <Button type="button" variant="ghost" size="sm" aria-label="Previous question" disabled={selectedQuestionIndex <= 0} onClick={() => selectSplitQuestion(selectedQuestionIndex - 1)} className="h-11 w-11 p-0 text-text-muted">
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            </Button>
-            <TestQuestionNumber
-              value={questionNumberDraft}
-              total={questions.length}
-              onChange={setQuestionNumberDraft}
-              onCommit={applySplitQuestionNumber}
-            />
-            <Button type="button" variant="ghost" size="sm" aria-label="Next question" disabled={selectedQuestionIndex >= questions.length - 1} onClick={() => selectSplitQuestion(selectedQuestionIndex + 1)} className="h-11 w-11 p-0 text-text-muted">
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </div>}
-        />
-        {onRequestClose && showCloseButton ? <DialogCloseButton label="Close test editor" onClose={onRequestClose} disabled={isClosing || isPreparingPublish} className="sm:right-4 sm:top-4" /> : null}
-        {splitView === 'markdown' ? (
-          <div className="min-h-0 flex-1 p-3 sm:p-4">{testsMarkdownPanel}</div>
-        ) : (
+          >
+            {(search) => (
+              <TestDocumentsEditor
+                search={search}
+                testId={testAssessment.id}
+                documents={documents}
+                apiBasePath={apiBasePath}
+                isEditable={isEditable && !hasPendingMarkdownImport}
+                onDocumentsChange={handleDocumentsChange}
+                addButtonPlacement="none"
+                externalAddRequest={externalDocumentAddRequest}
+                onExternalAddRequestHandled={() => setExternalDocumentAddRequest(null)}
+              />
+            )}
+          </TestReferencesControl>
+        }
+        value={splitView === 'edit' ? 'write' : 'markdown'}
+        onChange={(next) => { if ((next === 'write' ? 'edit' : 'markdown') !== splitView) toggleSplitMarkdown() }}
+        writeDisabled={hasPendingMarkdownImport || markdownSaving}
+        markdownDisabled={markdownSaving}
+        previewDisabled={hasPendingMarkdownImport || isClosing}
+        openingPreview={openingTestPreview}
+        onPreview={() => { void handleOpenTestPreview() }}
+        draft={testAssessment.status === 'draft'}
+        publication={publicationControl}
+        error={publicationError}
+        questionType={selectedQuestion?.question_type === 'multiple_choice' ? 'Multiple choice' : selectedQuestion?.response_monospace ? 'Code response' : 'Open response'}
+        points={selectedQuestion ? (
+          <TestQuestionPoints
+            id="test-split-question-points"
+            value={pointsDraft}
+            disabled={!isStructureEditable || splitView === 'markdown'}
+            aria-invalid={Boolean(pointsError)}
+            aria-describedby={pointsError ? 'test-split-points-error' : undefined}
+            onChange={(event) => setPointsDraft(event.target.value)}
+            onBlur={applySplitPoints}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applySplitPoints() } }}
+          />
+        ) : null}
+        numberField={
+          <TestQuestionNumber
+            value={questionNumberDraft}
+            total={questions.length}
+            onChange={setQuestionNumberDraft}
+            onCommit={applySplitQuestionNumber}
+          />
+        }
+        addItems={[
+          { id: 'mc', label: 'Add multiple-choice question', icon: <Plus className="h-4 w-4" aria-hidden="true" />, disabled: !isStructureEditable || hasPendingMarkdownImport, onSelect: () => addSplitQuestion('multiple_choice') },
+          { id: 'open', label: 'Add open-response question', icon: <Plus className="h-4 w-4" aria-hidden="true" />, disabled: !isStructureEditable || hasPendingMarkdownImport, onSelect: () => addSplitQuestion('open_response') },
+        ]}
+        questionItems={[
+          ...(selectedQuestion?.question_type === 'open_response' ? [{ id: 'code-response', label: 'Code response', icon: <Code2 className="h-4 w-4" aria-hidden="true" />, checked: selectedQuestion.response_monospace === true, checkedRole: 'menuitemcheckbox' as const, disabled: !isStructureEditable, onSelect: () => {
+            if (!flushSplitEditor()) return
+            const latestQuestion = pendingDraftRef.current?.questions.find((question) => question.id === selectedQuestion.id) ?? selectedQuestion
+            handleQuestionChange({ ...latestQuestion, response_monospace: !latestQuestion.response_monospace })
+          } }] : []),
+          { id: 'duplicate', label: 'Duplicate question', icon: <Copy className="h-4 w-4" aria-hidden="true" />, dividerBefore: selectedQuestion?.question_type === 'open_response', disabled: !selectedQuestion || !isStructureEditable, onSelect: () => { if (!selectedQuestion || !flushSplitEditor()) return; handleDuplicateQuestion(selectedQuestion.id); setSelectedQuestionIndex(selectedQuestionIndex + 1) } },
+          { id: 'delete', label: 'Delete question', icon: <Trash2 className="h-4 w-4" aria-hidden="true" />, destructive: true, disabled: !selectedQuestion || !isStructureEditable, onSelect: () => { if (selectedQuestion) handleQuestionDelete(selectedQuestion.id) } },
+        ]}
+      >
+        {splitView === 'markdown' ? testsMarkdownPanel : (
           <>
-            <div className="min-h-0 flex-1 space-y-3 p-3 sm:p-4 lg:overflow-y-auto">
-              {questionLockHint}
-              {draftSaveFeedback}
-              {pointsError ? <p id="test-split-points-error" role="alert" className="text-sm text-danger">{pointsError}</p> : null}
-              {selectedQuestion ? (
-                <TestQuestionEditor
-                  ref={splitQuestionEditorRef}
-                  key={selectedQuestion.id}
-                  question={selectedQuestion}
-                  questionNumber={selectedQuestionIndex + 1}
-                  isEditable={isEditable}
-                  structureLocked={structureLocked}
-                  choiceSavePending={choiceSavePending}
-                  onChange={handleQuestionChange}
-                  onDelete={handleQuestionDelete}
-                  variant="split"
-                  imageUpload={(file, signal) => uploadMarkdownImage(classroomId, file, signal)}
-                />
-              ) : (
-                <EmptyState title="No questions yet" description="Use Question actions to add a multiple-choice or open-response question." />
-              )}
-            </div>
+            {questionLockHint}
+            {draftSaveFeedback}
+            {pointsError ? <p id="test-split-points-error" role="alert" className="text-sm text-danger">{pointsError}</p> : null}
+            {selectedQuestion ? (
+              <TestQuestionEditor
+                ref={splitQuestionEditorRef}
+                key={selectedQuestion.id}
+                question={selectedQuestion}
+                questionNumber={selectedQuestionIndex + 1}
+                isEditable={isEditable}
+                structureLocked={structureLocked}
+                choiceSavePending={choiceSavePending}
+                onChange={handleQuestionChange}
+                onDelete={handleQuestionDelete}
+                onPromptChange={(text) => setPromptDraft({ question: selectedQuestion, text })}
+                variant="split"
+                imageUpload={(file, signal) => uploadMarkdownImage(classroomId, file, signal)}
+              />
+            ) : (
+              <EmptyState title="No questions yet" />
+            )}
           </>
         )}
-      </div>
-
-    </div>
+      </TestEditorLayout>
+    </>
   )
 
   if (loading) {

@@ -9,7 +9,7 @@ Keep the reason for a design decision here even when its controls change.
 |---|---|---|
 | Teacher | Classwork → New Assignment | [Write or paste instructions and check the draft](./changes/teacher-screen-intent.md#new-assignment) |
 | Teacher | Attendance → Schedule | [Set regular hours and change one date](./changes/teacher-screen-intent.md#attendance-schedule-dialog) |
-| Teacher | Tests → Draft actions | [Check a draft without publishing or deleting it](./changes/teacher-screen-intent.md#test-actions) |
+| Teacher | Tests → Authoring | [Write questions, manage references and check a draft before publishing](./changes/teacher-screen-intent.md#test-actions) |
 | Teacher | Tests → Return work | [Check what students will see](./changes/teacher-screen-intent.md#return-test-work) |
 
 ## Before editing

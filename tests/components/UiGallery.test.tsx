@@ -199,7 +199,8 @@ describe('UiGallery history preview fixture', () => {
     render(<ThemeProvider><TooltipProvider><TestEditSplitPattern /></TooltipProvider></ThemeProvider>)
     await user.click(screen.getByRole('button', { name: 'Open test edit prototype' }))
 
-    const references = within(screen.getByRole('dialog', { name: 'Edit Test' })).getByRole('group', { name: 'Reference Docs' })
+    await user.click(screen.getByRole('button', { name: 'References, 1' }))
+    const references = within(screen.getByRole('dialog', { name: 'References' })).getByRole('group', { name: 'Reference Docs' })
     await user.click(screen.getByRole('button', { name: 'Add reference' }))
     await user.click(screen.getByRole('menuitem', { name: 'Link' }))
     expect(within(references).getByText('Link and PDF rows are placeholders in Pattern Lab; they appear in Preview only after attachment in Pika.')).toBeVisible()

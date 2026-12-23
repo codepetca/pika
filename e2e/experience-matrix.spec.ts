@@ -3025,9 +3025,14 @@ test('shows publication language only at the publish transition', async ({ page 
   await page.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Edit Test' }).click()
   const authoringDialog = page.getByRole('dialog', { name: 'Edit test' })
-  await expect(authoringDialog.getByRole('button', { name: 'Publish' })).toBeVisible()
-  await expect(authoringDialog.getByText('Ready to publish?', { exact: true })).toBeVisible()
-  await expect(authoringDialog.getByTestId('test-editor-details-pane').getByText('Questions', { exact: true })).toHaveCount(0)
+  await expect(authoringDialog.getByRole('button', { name: 'Publish', exact: true })).toBeVisible()
+  await expect(authoringDialog.getByRole('textbox', { name: 'Question 1 prompt' })).toBeVisible()
+  const footer = authoringDialog.getByTestId('test-editor-footer')
+  const list = page.getByRole('navigation', { name: 'Questions' })
+  if (viewport === 'mobile') await authoringDialog.getByRole('button', { name: 'Question list' }).click()
+  await expect(list.getByRole('button', { name: 'Question 1: Ready to publish?' })).toHaveAttribute('aria-current', 'step')
+  if (viewport === 'mobile') await page.getByRole('button', { name: 'Close question list' }).click()
+  await expect(footer.getByRole('button', { name: 'References' })).toBeVisible()
   const bar = authoringDialog.getByTestId('test-question-actionbar')
   const navigation = bar.getByRole('group', { name: 'Question navigation' })
   const number = navigation.getByRole('spinbutton', { name: 'Question number' })
@@ -3048,8 +3053,8 @@ test('shows publication language only at the publish transition', async ({ page 
   await expect(maximum).toBeEnabled()
   if (viewport === 'mobile') {
     const details = authoringDialog.getByTestId('test-editor-details-pane')
-    const actions = ['Write', 'Markdown', 'Preview', 'Publish'].map((name) =>
-      details.getByRole('button', { name, exact: true })
+    const actions = ['Write', 'Markdown', 'Question list', 'Add question', 'References', 'Preview', 'Publish'].map((name) =>
+      authoringDialog.getByRole('button', { name, exact: true })
     )
     const bounds = await Promise.all(actions.map(async (button) => {
       await expect(button).toBeVisible()
@@ -3058,16 +3063,16 @@ test('shows publication language only at the publish transition', async ({ page 
       await expect(button.locator('svg').first()).toBeVisible()
       return (await button.boundingBox())!
     }))
-    for (const box of bounds) {
+    for (const [index, box] of bounds.entries()) {
       expect(box.width).toBeGreaterThanOrEqual(44)
       expect(box.height).toBeGreaterThanOrEqual(44)
-      expect(Math.abs(box.y - bounds[0].y)).toBeLessThanOrEqual(2)
+      expect(Math.abs(box.y - bounds[index < 4 ? 0 : 4].y)).toBeLessThanOrEqual(2)
     }
     const size = page.viewportSize()!
     await page.setViewportSize({ ...size, width: 320 })
     await maximum.fill('100')
     await expect(maximum).toHaveValue('100')
-    const question = (await bar.getByText('Q1', { exact: true }).boundingBox())!
+    const question = (await number.boundingBox())!
     const field = (await maximum.boundingBox())!
     expect(Math.abs(question.y + question.height / 2 - field.y - field.height / 2)).toBeLessThanOrEqual(2)
     await maximum.fill('1')
@@ -3076,9 +3081,9 @@ test('shows publication language only at the publish transition', async ({ page 
     await expect(format.locator('svg.lucide-type')).toBeVisible()
     await expect(format.getByText('Format')).toBeHidden()
     const titleBounds = (await details.getByRole('textbox', { name: 'Title' }).boundingBox())!
-    const referenceBounds = (await details.getByRole('button', { name: 'Add reference' }).boundingBox())!
+    const referenceBounds = (await footer.getByRole('button', { name: 'References' }).boundingBox())!
     const closeBounds = (await authoringDialog.getByRole('button', { name: 'Close test editor' }).boundingBox())!
-    expect(titleBounds.y).toBeGreaterThanOrEqual(closeBounds.y + closeBounds.height)
+    expect(titleBounds.x + titleBounds.width).toBeLessThanOrEqual(closeBounds.x)
     expect(referenceBounds.y).toBeGreaterThanOrEqual(closeBounds.y + closeBounds.height)
   }
   await maximum.fill('5')
@@ -3091,7 +3096,7 @@ test('shows publication language only at the publish transition', async ({ page 
     contentType: 'image/png',
   })
   await expect(authoringDialog.getByText(/Failed to load assessment draft|Unhandled Test publication fixture route/)).toHaveCount(0)
-  await authoringDialog.getByRole('button', { name: 'Publish' }).click()
+  await authoringDialog.getByRole('button', { name: 'Publish', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Publish today', exact: true }).click()
 
   const publishDialog = page.getByRole('dialog', { name: 'Publish test?' })

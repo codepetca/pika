@@ -225,7 +225,7 @@ describe('TestDetailPanel', () => {
     expect(screen.queryByRole('menuitem', { name: /delete test/i })).not.toBeInTheDocument()
   })
 
-  describe('actual split Question actions lifetime', () => {
+  describe('actual split Add question lifetime', () => {
     function props() {
       return { test: makeTestWithStats({ assessment_type: 'test', status: 'draft' }), classroomId: 'classroom-1', onTestUpdate: vi.fn(), onDraftSummaryChange: vi.fn(), testQuestionLayout: 'split' as const }
     }
@@ -234,10 +234,10 @@ describe('TestDetailPanel', () => {
       return (node as unknown as Record<string, { onClick: (event: { stopPropagation: () => void }) => void }>)[key].onClick
     }
     async function open() {
-      fireEvent.click(await screen.findByRole('button', { name: 'Question actions' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Add question' }))
       return screen.getByRole('menuitem', { name: 'Add open-response question' })
     }
-    it('dismisses the actual icon menu with inert presentation and no insertion', async () => {
+    it('dismisses the add menu with inert presentation and no insertion', async () => {
       vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList)
       vi.spyOn(window, 'getComputedStyle').mockReturnValue({ getPropertyValue: () => '100ms' } as unknown as CSSStyleDeclaration)
       const fetchMock = mockFetchForTest(sampleQuestions)
@@ -286,11 +286,11 @@ describe('TestDetailPanel', () => {
       const view = render(<TestDetailPanel {...input} />, { wrapper: Wrapper })
       await open()
       const editor = screen.getByRole('textbox', { name: 'Question 1 prompt' })
-      const trigger = screen.getByRole('button', { name: 'Question actions' })
+      const trigger = screen.getByRole('button', { name: 'Add question' })
       const count = fetchMock.mock.calls.length
       view.rerender(<TestDetailPanel {...input} test={{ ...input.test, title: 'Parent summary', updated_at: '2026-10-11T02:00:00Z' }} />)
       expect(screen.getByRole('textbox', { name: 'Question 1 prompt' })).toBe(editor)
-      expect(screen.getByRole('button', { name: 'Question actions' })).toBe(trigger)
+      expect(screen.getByRole('button', { name: 'Add question' })).toBe(trigger)
       expect(screen.getByRole('menu')).toBeInTheDocument()
       expect(fetchMock.mock.calls).toHaveLength(count)
     })
@@ -562,8 +562,8 @@ describe('TestDetailPanel', () => {
     expect(screen.getByTitle('Test · Health for Life')).toBeInTheDocument()
     expect(title.getAttribute('placeholder')).toBeTruthy()
     expect(document.getElementById(title.getAttribute('aria-labelledby')!)).toHaveClass('sr-only')
-    expect(screen.getByTestId('test-editor-content-pane')).toContainElement(screen.getByText('Saved'))
-    expect(title.closest('.modal-title-field')).toContainElement(screen.getByRole('button', { name: 'Add reference' }))
+    expect(screen.getByTestId('test-editor-footer')).toContainElement(screen.getByText('Saved'))
+    expect(screen.getByTestId('test-editor-footer')).toContainElement(screen.getByRole('button', { name: 'References' }))
     expect(screen.getByTestId('test-question-actionbar')).toHaveTextContent('Q1')
     expect(within(screen.getByTestId('test-question-actionbar')).getByRole('button', { name: 'Question actions' })).toBeInTheDocument()
     expect(within(screen.getByTestId('test-editor-details-pane')).getByRole('button', { name: 'Write' })).toHaveAttribute('aria-pressed', 'true')
@@ -575,12 +575,17 @@ describe('TestDetailPanel', () => {
     expect(number).toHaveValue(1)
     expect(number).toHaveAccessibleDescription('Total questions 2')
     expect(navigation).not.toHaveTextContent('/')
+    const list = screen.getByRole('navigation', { name: 'Questions' })
+    expect(within(list).getByRole('button', { name: 'Question 1: Favorite color?' })).toHaveAttribute('aria-current', 'step')
+    expect(within(list).getByRole('button', { name: 'Question 2: Favorite animal?' })).toBeVisible()
 
     fireEvent.click(screen.getByRole('button', { name: 'Next question' }))
     expect(screen.getByRole('textbox', { name: 'Question 2 prompt' })).toBeInTheDocument()
     expect(screen.getByRole('spinbutton', { name: 'Question number' })).toHaveValue(2)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add reference' }))
+    fireEvent.click(screen.getByRole('button', { name: 'References' }))
+    const panel = screen.getByRole('dialog', { name: 'References' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add reference' }))
     expect(screen.getByRole('menuitem', { name: 'Link' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Upload PDF or image' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Markdown text' })).toBeInTheDocument()
@@ -641,16 +646,19 @@ describe('TestDetailPanel', () => {
     const points = within(screen.getByTestId('test-question-actionbar')).getByRole('spinbutton', { name: 'Maximum points' })
     expect(points).toHaveValue(1)
     expect(screen.queryByLabelText(/^Total points:/)).not.toBeInTheDocument()
-    expect(within(screen.getByTestId('test-editor-details-pane')).queryByText('Questions', { exact: true })).not.toBeInTheDocument()
+    const list = within(screen.getByRole('navigation', { name: 'Questions' }))
+    const second = list.getByRole('button', { name: /^Question 2:/ })
+    expect(list.getByRole('button', { name: /^Question 1:/ })).toHaveAttribute('aria-current', 'step')
     fireEvent.change(points, { target: { value: '0' } })
     expect(points).toHaveValue(0)
-    fireEvent.click(screen.getByRole('button', { name: 'Next question' }))
+    fireEvent.click(second)
     expect(screen.getByRole('spinbutton', { name: 'Question number' })).toHaveValue(1)
     expect(screen.getByRole('alert')).toHaveTextContent('Points must be greater than 0')
     fireEvent.change(points, { target: { value: '8' } })
     expect(points).toHaveValue(8)
-    fireEvent.click(screen.getByRole('button', { name: 'Next question' }))
+    fireEvent.click(second)
     expect(screen.getByRole('spinbutton', { name: 'Question number' })).toHaveValue(2)
+    expect(second).toHaveAttribute('aria-current', 'step')
     expect(points).toHaveValue(1)
     fireEvent.click(screen.getByRole('button', { name: 'Previous question' }))
     expect(screen.getByRole('spinbutton', { name: 'Maximum points' })).toHaveValue(8)
@@ -856,6 +864,7 @@ describe('TestDetailPanel', () => {
       </>
     }
     render(<Parent />, { wrapper: Wrapper })
+    fireEvent.click(await screen.findByRole('button', { name: 'References, 2' }))
     expect(await screen.findByRole('button', { name: 'Edit Coding instructions' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Refresh summary' }))
     expect(screen.getByRole('button', { name: 'Edit Coding instructions' })).toBeInTheDocument()
@@ -933,11 +942,13 @@ describe('TestDetailPanel', () => {
       classroomId="classroom-1" testQuestionLayout="split" onTestUpdate={vi.fn()}
       onRequestTestPreview={onRequestTestPreview} />
     const { rerender } = render(panel('test-old'), { wrapper: Wrapper })
+    fireEvent.click(await screen.findByRole('button', { name: 'References, 1' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Old instructions' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Document text' }), { target: { value: 'Edited old content' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
     await waitFor(() => expect(fetchMock.mock.calls.some(call => call[0].endsWith('/test-old') && call[1]?.method === 'PATCH')).toBe(true))
     rerender(panel('test-current'))
+    fireEvent.click(await screen.findByRole('button', { name: 'References, 1' }))
     expect(await screen.findByRole('button', { name: 'Edit Current instructions' })).toBeInTheDocument()
     await act(async () => {
       staleMutation.resolve(jsonResponse({ test: { documents: staleDocuments } }))
