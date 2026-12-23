@@ -48,10 +48,14 @@ Settings menu in the editor confused authoring with returning results and
 duplicated a destructive action.
 
 **Phone layout (2026-12-23).** Keep writing modes, preview and publication
-in one row of named icons on a draft. Use a T and chevron for Format. Show
-the editable point value beside a star in a circle and keep the total visible.
-Retain desktop labels and name the choices in the publication menu so a
-teacher can check the action before releasing a test.
+in one row of named icons on a draft. Use a T and chevron for Format.
+Keep desktop action labels and name the choices in the publication menu so
+a teacher can check the action before releasing a test.
+
+**Question points.** Teachers set the maximum for the current question.
+Show a circled star and one editable number on phones and desktop. Label it
+“Maximum points” for screen readers and in the tooltip. A test total beside
+this field can look like an earned score. Keep the question counter separate.
 
 **Try without hints.** “On your phone, make the first question worth five
 points. Check the student view of the draft and leave it private.

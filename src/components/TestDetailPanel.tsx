@@ -656,11 +656,6 @@ export function TestDetailPanel({
       ),
     [questions]
   )
-  const draftPoints = Number(pointsDraft)
-  const selectedSavedPoints = selectedQuestion?.points ?? (selectedQuestion?.question_type === 'open_response' ? DEFAULT_OPEN_RESPONSE_POINTS : DEFAULT_MULTIPLE_CHOICE_POINTS)
-  const displayedTotalPoints = selectedQuestion && isStructureEditable && pointsDraft.trim() && Number.isFinite(draftPoints) && draftPoints > 0
-    ? totalQuestionPoints - selectedSavedPoints + draftPoints
-    : totalQuestionPoints
   const areAllQuestionsExpanded =
     questions.length > 0 && questions.every((question) => expandedQuestionIds.includes(question.id))
   const clampedSummaryDetailMarkdownWidthPercent = useMemo(
@@ -2417,7 +2412,6 @@ export function TestDetailPanel({
           points={selectedQuestion ? (
             <TestQuestionPoints
               id="test-split-question-points"
-              total={displayedTotalPoints}
               value={pointsDraft}
               disabled={!isStructureEditable || splitView === 'markdown'}
               aria-invalid={Boolean(pointsError)}

@@ -47,23 +47,15 @@ export function TestEditorActions({
   )
 }
 
-export function TestQuestionPoints({ total, ...input }: InputProps & { total: number }) {
+export function TestQuestionPoints(input: InputProps) {
   return (
-    <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-      <Tooltip content="Points" side="top" className="sm:hidden">
-        <div className="relative w-20 shrink-0 sm:w-24">
-          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-xs text-text-muted">
-            <CircleStar className="size-[18px] sm:hidden" />
-            <span className="hidden sm:inline">Points</span>
-          </span>
-          <FormField label="Points" hideLabel collapseHiddenLabel>
-            <Input {...input} type="number" min="1" step="1" className="w-full pl-7 pr-2 text-right sm:pl-12" />
-          </FormField>
-        </div>
-      </Tooltip>
-      <span className="shrink-0 whitespace-nowrap text-xs text-text-muted" aria-label={`Total points: ${total}`}>
-        / {total}<span className="hidden sm:inline"> total</span>
-      </span>
-    </div>
+    <Tooltip content="Maximum points" side="top">
+      <div className="relative w-20 shrink-0">
+        <CircleStar aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-[18px] -translate-y-1/2 text-text-muted" />
+        <FormField label="Maximum points" hideLabel collapseHiddenLabel>
+          <Input {...input} type="number" min="1" step="1" className="w-full pl-7 pr-2 text-right" />
+        </FormField>
+      </div>
+    </Tooltip>
   )
 }

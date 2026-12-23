@@ -429,10 +429,6 @@ export function TestEditSplitPattern() {
   const responseFormat = responseFormats[questionIndex] === 'code' ? 'Code response' : 'Written response'
   const options = optionsByQuestion[questionIndex] ?? []
   const correctOption = correctOptions[questionIndex] ?? 0
-  const totalPoints = useMemo(
-    () => points.reduce((total, value) => total + (Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0), 0),
-    [points]
-  )
   const filledOptions = options.filter((option) => option.trim())
   const filledOptionIndices = options.flatMap((option, index) => option.trim() ? [index] : [])
   const titleError = title.trim() ? undefined : 'Add a title before publishing.'
@@ -655,7 +651,6 @@ export function TestEditSplitPattern() {
                     <strong className="shrink-0 text-base text-text-default">Q{selectedQuestion}</strong>
                     <TestQuestionPoints
                       id="pattern-test-question-points"
-                      total={totalPoints}
                       value={points[questionIndex]}
                       hasError={Boolean(pointsError)}
                       aria-invalid={pointsError ? 'true' : undefined}

@@ -3028,6 +3028,12 @@ test('shows publication language only at the publish transition', async ({ page 
   await expect(authoringDialog.getByRole('button', { name: 'Publish' })).toBeVisible()
   await expect(authoringDialog.getByText('Ready to publish?', { exact: true })).toBeVisible()
   await expect(authoringDialog.getByTestId('test-editor-details-pane').getByText('Questions', { exact: true })).toHaveCount(0)
+  const bar = authoringDialog.getByTestId('test-question-actionbar')
+  const maximum = bar.getByRole('spinbutton', { name: 'Maximum points' })
+  await expect(bar.locator('svg.lucide-circle-star')).toBeVisible()
+  await expect(bar.getByLabel(/^Total points:/)).toHaveCount(0)
+  await expect(maximum).toHaveValue('1')
+  await expect(maximum).toBeEnabled()
   if (viewport === 'mobile') {
     const details = authoringDialog.getByTestId('test-editor-details-pane')
     const actions = ['Write', 'Markdown', 'Preview', 'Publish'].map((name) =>
@@ -3045,17 +3051,14 @@ test('shows publication language only at the publish transition', async ({ page 
       expect(box.height).toBeGreaterThanOrEqual(44)
       expect(Math.abs(box.y - bounds[0].y)).toBeLessThanOrEqual(2)
     }
-    const bar = authoringDialog.getByTestId('test-question-actionbar')
-    await expect(bar.locator('svg.lucide-circle-star')).toBeVisible()
     const size = page.viewportSize()!
     await page.setViewportSize({ ...size, width: 320 })
-    const value = bar.getByRole('spinbutton', { name: 'Points' })
-    await value.fill('100')
-    await expect(bar.getByLabel('Total points: 100')).toBeVisible()
+    await maximum.fill('100')
+    await expect(maximum).toHaveValue('100')
     const question = (await bar.getByText('Q1', { exact: true }).boundingBox())!
-    const field = (await value.boundingBox())!
+    const field = (await maximum.boundingBox())!
     expect(Math.abs(question.y + question.height / 2 - field.y - field.height / 2)).toBeLessThanOrEqual(2)
-    await value.fill('1')
+    await maximum.fill('1')
     await page.setViewportSize(size)
     const format = authoringDialog.getByRole('button', { name: 'Format', exact: true })
     await expect(format.locator('svg.lucide-type')).toBeVisible()
@@ -3066,16 +3069,13 @@ test('shows publication language only at the publish transition', async ({ page 
     expect(titleBounds.y).toBeGreaterThanOrEqual(closeBounds.y + closeBounds.height)
     expect(referenceBounds.y).toBeGreaterThanOrEqual(closeBounds.y + closeBounds.height)
   }
-  const points = authoringDialog.getByTestId('test-question-actionbar')
-  await expect(points.getByRole('spinbutton', { name: 'Points' })).toHaveValue('1')
-  await expect(points.getByLabel('Total points: 1')).toBeVisible()
-  await expect(points.getByRole('spinbutton', { name: 'Points' })).toBeEnabled()
-  await points.getByRole('spinbutton', { name: 'Points' }).fill('3')
-  await expect(points.getByLabel('Total points: 3')).toBeVisible()
-  await points.getByRole('spinbutton', { name: 'Points' }).fill('1')
-  await expect(points.getByLabel('Total points: 1')).toBeVisible()
-  await testInfo.attach('test-editor-points-total', {
-    body: await authoringDialog.screenshot({ path: testInfo.outputPath('test-editor-points-total.png'), animations: 'disabled' }),
+  await maximum.fill('5')
+  await expect(maximum).toHaveValue('5')
+  await expect(bar.getByText(/^\/\s*5( total)?$/)).toHaveCount(0)
+  await maximum.fill('1')
+  await expect(maximum).toHaveValue('1')
+  await testInfo.attach('test-editor-maximum-points', {
+    body: await authoringDialog.screenshot({ path: testInfo.outputPath('test-editor-maximum-points.png'), animations: 'disabled' }),
     contentType: 'image/png',
   })
   await expect(authoringDialog.getByText(/Failed to load assessment draft|Unhandled Test publication fixture route/)).toHaveCount(0)
