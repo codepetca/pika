@@ -8,6 +8,7 @@ Keep the reason for a design decision here even when its controls change.
 | Role | Surface | Task |
 |---|---|---|
 | Teacher | Classwork → New Assignment | [Write or paste instructions and check the draft](./changes/teacher-screen-intent.md#new-assignment) |
+| Teacher | Tests → Test editor | [Revise one question and check the test draft](./changes/teacher-screen-intent.md#test-editor) |
 | Teacher | Attendance → Schedule | [Set regular hours and change one date](./changes/teacher-screen-intent.md#attendance-schedule-dialog) |
 | Teacher | Tests → Authoring | [Write questions, manage references and check a draft before publishing](./changes/teacher-screen-intent.md#test-actions) |
 | Teacher | Tests → Return work | [Check what students will see](./changes/teacher-screen-intent.md#return-test-work) |

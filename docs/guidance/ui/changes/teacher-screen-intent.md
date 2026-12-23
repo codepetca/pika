@@ -1,8 +1,22 @@
 # Teacher screen intent
 
-These notes capture the 2026-12-22 design discussion. They describe what a teacher
-should be able to do. Layout ideas are open for review. The checks below are
-proposed scenarios, not results.
+The assignment and attendance notes began in the 2026-12-22 design discussion.
+The tasks below are review scenarios. They do not establish what has shipped.
+
+## Authoring layout
+
+**Agreed 2026-12-23.** Apply the [authoring principle](../../../../DESIGN.md#layers-and-overlays)
+to the teacher's task. Use a single column for an assignment because the teacher
+writes one continuous set of instructions. On a wide screen, keep two columns
+for a test so the teacher can consult references and navigate questions without
+losing the current question. On a phone, preserve the task order and current
+question when space runs out.
+
+Keep title, editing modes, save feedback, preview, release actions and close
+predictable across editors. Distinguish saving a private draft from releasing
+it. An assignment's due date and a test's publication date serve different
+purposes. Keep their labels explicit. Use the [test actions](#test-actions)
+as the reference when evaluating the assignment layout.
 
 ## New Assignment
 
@@ -24,6 +38,22 @@ in Pika, check how it will look to students and leave it ready for tomorrow
 without sharing it.” Observe where the teacher goes first. Verify the heading,
 numbered steps and bold text survive in preview and after reopening the draft.
 Check that nothing was posted or scheduled.
+
+## Test editor
+
+**Teacher’s goal (2026-12-23).** Build a test question by question, use shared
+references and check the student experience before publication.
+
+**What should be obvious.** Which question is active, how to move to another
+one, and which changes affect the entire test. Keep question points and
+navigation distinct from test-wide references and publication. Markdown edits
+the whole test.
+
+**Try without hints.** “You just checked an assignment draft. Now revise the
+second question using the test reference, check what students will see and
+leave the test private.” Observe whether the teacher finds the familiar actions
+and can tell what will change before acting. Verify that the other questions
+are intact and that the test remains a draft.
 
 ## Attendance schedule dialog
 

@@ -55252,3 +55252,8 @@ Documented when a cloud run can count for an existing feature commit. The owning
 ## 2026-12-17 — Verify a feature tree before its first push
 
 Documented how the owner of a new branch can verify a reviewed public patch in a clean cloud clone. The final commit must match the checked tree. Only confirmed infrastructure failures qualify for a cloud retry. Routed local checks, independent review and PR Gate still apply.
+
+<!-- pika-session-log-archive-batch:c7c3976a9b95b259385b636fc12b883f652cdb2458a6b0b4e607935578c844d5 -->
+## 2026-12-17 Python paper return spelling
+
+- Compare a narrowly misspelled final return of an agreed accumulator. Grade both literal reads and require matching positive marks and teacher confirmation. Python v7 permits an explicit retry for relevant v6 holds and preserves prior marks. Java and online grading stay unchanged.
