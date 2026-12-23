@@ -4,6 +4,8 @@ Use this brief before starting any non-trivial UI or UX change. The goal is to l
 
 If the task is small but still user-visible, answer this briefly in the plan or PR notes.
 
+For a page or dialog with a non-obvious design decision, link a short [screen intent note](./changes/teacher-screen-intent.md). Capture the user's goal, what should be obvious at first glance and a task to try without hints. Keep proposed controls separate so the reason survives a redesign.
+
 ## Required Brief
 
 Record these items before coding:
