@@ -55317,3 +55317,8 @@ Group up to six neighboring answers sharing a page. Keep one verified raster per
 ## 2026-12-17 Teacher Daily idle reads
 
 Teacher Daily now warms assignments and waits for Classwork or Announcements intent or use before fetching materials or announcements. The real-cache regression with mocked HTTP went from three idle reads to one. All 369 targeted tests and changed-file lint passed. Compare first-use timing separately before rollout.
+
+<!-- pika-session-log-archive-batch:30e78419f5d35f84d6a2d67eb39432829e7e58635ae69517d7f5fa5107f5c7a1 -->
+## 2026-12-18 — Optional paper exam cover
+
+Start the first Instructions reference with `# Question Booklet` for a separate cover with centered details, calculated marks and authored sections. A closing code block and caption share a centered card when space allows. Other tests retain the compact layout. Verified the first question on page two of three Letter previews and unchanged answer sheets. PDF and scan tests passed. Risk profile none.

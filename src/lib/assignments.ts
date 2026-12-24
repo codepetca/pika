@@ -1,5 +1,7 @@
 import { Assignment, AssignmentDoc, AssignmentStatus, AssignmentStats, TiptapContent } from '@/types'
 import { isEmpty } from '@/lib/tiptap-content'
+import { differenceInCalendarDays } from 'date-fns'
+import { toTorontoTime } from '@/lib/timezone'
 import { formatInTimeZone } from 'date-fns-tz'
 
 type AssignmentStatDoc = Pick<AssignmentDoc, 'is_submitted' | 'submitted_at' | 'returned_at' | 'teacher_cleared_at'>
@@ -349,6 +351,10 @@ export function isPastDue(dueAt: string): boolean {
   return new Date() > new Date(dueAt)
 }
 
+export function assignmentCalendarDaysUntil(due: Date, now: Date): number {
+  return differenceInCalendarDays(toTorontoTime(due), toTorontoTime(now))
+}
+
 /**
  * Format relative time (e.g., "Due in 2 days", "Due 3 hours ago")
  */
@@ -358,10 +364,9 @@ export function formatRelativeDueDate(dueAt: string): string {
   const diffMs = due.getTime() - now.getTime()
   const diffMins = Math.round(diffMs / 60000)
   const diffHours = Math.round(diffMs / 3600000)
-  const diffDays = Math.round(diffMs / 86400000)
 
   if (diffMs > 0) {
-    // Future
+    const diffDays = assignmentCalendarDaysUntil(due, now)
     if (diffDays > 1) return `Due in ${diffDays} days`
     if (diffDays === 1) return 'Due tomorrow'
     if (diffHours > 1) return `Due in ${diffHours} hours`
@@ -370,7 +375,7 @@ export function formatRelativeDueDate(dueAt: string): string {
     return 'Due now'
   } else {
     // Past
-    const absDays = Math.abs(diffDays)
+    const absDays = Math.abs(Math.round(diffMs / 86400000))
     const absHours = Math.abs(diffHours)
     const absMins = Math.abs(diffMins)
 

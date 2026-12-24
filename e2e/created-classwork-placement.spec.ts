@@ -97,7 +97,7 @@ for (const mobile of [false, true]) {
       await page.screenshot({ path: testInfo.outputPath('teacher-created-placement.png'), animations: 'disabled' })
       role = 'student'
       await page.goto('/e2e-fixtures/teacher-student-tables?role=student&tab=assignments')
-      await expect(page.getByRole('heading', { name: 'A1 Released assignment', exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: /^A1 Released assignment/ })).toBeVisible()
       await expect(page.getByText('Released material', { exact: true })).toBeVisible()
       await expect(page.getByText(/Existing draft/)).toHaveCount(0)
       await expect(page.getByText('Edited survey', { exact: true })).toHaveCount(0)
