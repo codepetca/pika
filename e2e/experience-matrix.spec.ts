@@ -1373,14 +1373,42 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   else await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toBeVisible()
 
   await dailyOnlyContextBar.getByRole('button', { name: 'More actions' }).click()
-  await expect(page.getByRole('menuitem', { name: 'Sort by first name' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'Sort by last name' })).toBeVisible()
+  const firstName = page.getByRole('menuitemradio', { name: 'First name' })
+  const lastName = page.getByRole('menuitemradio', { name: 'Last name' })
+  await expect(firstName).toHaveAttribute('aria-checked', 'false')
+  await expect(lastName).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByRole('menuitem', { name: 'Hide ID column' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Hide relative date' })).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath(`daily-only-${viewport}-more-menu.png`),
     animations: 'disabled',
   })
+  if (viewport === 'mobile') {
+    const original = page.viewportSize()!
+    await page.setViewportSize({ width: 667, height: 320 })
+    await page.keyboard.press('End')
+    await expect(lastName).toBeFocused()
+    await expect(lastName).toBeInViewport({ ratio: 1 })
+    await expect(dailyOnlyDateButton).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize(original)
+  }
+  await firstName.click()
+  const student = page.getByRole('button', { name: 'Sort by first name' })
+  const header = page.getByRole('columnheader', { name: 'Sort by first name' })
+  await expect(header).toHaveAttribute('aria-sort', 'ascending')
+  await student.press('Enter')
+  await expect(header).toHaveAttribute('aria-sort', 'descending')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await scrollPane.getByRole('button', { name: 'Log', exact: true }).click()
+  await student.click()
+  await expect(header).toHaveAttribute('aria-sort', 'descending')
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(header).toHaveAttribute('aria-sort', 'descending')
+  await dailyOnlyContextBar.getByRole('button', { name: 'More actions' }).click()
+  await expect(firstName).toHaveAttribute('aria-checked', 'true')
+  await expect(lastName).toHaveAttribute('aria-checked', 'false')
+  await lastName.click()
+  await expect(scrollPane.getByRole('columnheader', { name: 'Sort by last name' })).toHaveAttribute('aria-sort', 'ascending')
   await verifyProjectContract(page, testInfo)
 })
 

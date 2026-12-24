@@ -58,6 +58,8 @@ import {
   Tooltip,
   cn,
 } from '@/ui'
+import { useDailyStudentSort } from '@/hooks/useDailyStudentSort'
+import { safeLocalGetJson, safeLocalSetJson } from '@/lib/client-storage'
 import { useDelayedBusy } from '@/hooks/useDelayedBusy'
 import { useScrollPositionMemory } from '@/hooks/useScrollPositionMemory'
 import { useTableColumnWidths } from '@/hooks/useTableColumnWidths'
@@ -65,7 +67,6 @@ import {
   applyDirection,
   compareByNameFields,
   compareNullableStrings,
-  toggleSort,
 } from '@/lib/table-sort'
 import { fetchCachedJSON, fetchJSON } from '@/lib/request-cache'
 import type { BaraRoomResult } from '@/lib/server/bara-attendance-client'
@@ -95,7 +96,6 @@ import {
   attendanceSessionDurationMinutes,
 } from '@/lib/attendance-session-duration'
 
-type SortColumn = 'first_name' | 'last_name' | 'id' | 'log' | 'check_in' | 'attendance_status'
 type ResizableColumn = 'student' | 'id' | 'checkIn'
 
 const COLUMN_LIMITS: Record<ResizableColumn, { defaultWidth: number; min: number; max: number }> = {
@@ -118,6 +118,7 @@ interface LogRow {
 
 interface Props {
   classroom: Classroom
+  teacherId?: string
   attendanceEnabled?: boolean
   classroomQrAvailable?: boolean
   roomAttendanceAvailable?: boolean
@@ -133,6 +134,7 @@ export interface TeacherAttendanceTabHandle {
 
 export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props>(function TeacherAttendanceTab({
   classroom,
+  teacherId = classroom.teacher_id,
   attendanceEnabled = false,
   classroomQrAvailable = false,
   roomAttendanceAvailable = false,
@@ -158,7 +160,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null)
   const [summaryHighlightedStudentId, setSummaryHighlightedStudentId] = useState<string | null>(null)
   const [showIdColumn, setShowIdColumn] = useState(false)
-  const [idPreferenceLoaded, setIdPreferenceLoaded] = useState(false)
+  const [displayPreferencesLoaded, setDisplayPreferencesLoaded] = useState(false)
   const [showRelativeDate, setShowRelativeDate] = useState(true)
   const dateInputRef = useRef<HTMLInputElement | null>(null)
   const selectedWorkspaceRef = useRef<HTMLDivElement | null>(null)
@@ -190,11 +192,10 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
     setToday(currentToday)
     return currentToday
   }, [])
-  const [{ column: sortColumn, direction: sortDirection, status: sortStatus }, setSortState] = useState<{
-    column: SortColumn
-    direction: 'asc' | 'desc'
-    status: TeacherAttendanceMark | null
-  }>({ column: 'last_name', direction: 'asc', status: null })
+  const {
+    nameSort, nameSortActions, sortColumn, sortDirection, sortStatus,
+    handleStudentSort, handleSort, handleAttendanceStatusSort,
+  } = useDailyStudentSort(teacherId)
   const visibleStudentIds = useMemo(
     () => logs.map((log) => log.student_id),
     [logs],
@@ -278,27 +279,16 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
   onSelectEntryRef.current = onSelectEntry
 
   useEffect(() => {
-    const stored = window.localStorage.getItem('teacher-daily:show-id')
-    if (stored === 'true') setShowIdColumn(true)
-    setIdPreferenceLoaded(true)
+    setShowIdColumn(safeLocalGetJson('teacher-daily:show-id') === true)
+    setShowRelativeDate(safeLocalGetJson('teacher-daily:show-relative-date') !== false)
+    setDisplayPreferencesLoaded(true)
   }, [])
 
   useEffect(() => {
-    if (!idPreferenceLoaded) return
-    window.localStorage.setItem('teacher-daily:show-id', String(showIdColumn))
-    if (!showIdColumn && sortColumn === 'id') {
-      setSortState({ column: 'last_name', direction: 'asc', status: null })
-    }
-  }, [idPreferenceLoaded, showIdColumn, sortColumn])
-
-  useEffect(() => {
-    const stored = window.localStorage.getItem('teacher-daily:show-relative-date')
-    if (stored === 'false') setShowRelativeDate(false)
-  }, [])
-
-  useEffect(() => {
-    window.localStorage.setItem('teacher-daily:show-relative-date', String(showRelativeDate))
-  }, [showRelativeDate])
+    if (!displayPreferencesLoaded) return
+    safeLocalSetJson('teacher-daily:show-id', showIdColumn)
+    safeLocalSetJson('teacher-daily:show-relative-date', showRelativeDate)
+  }, [displayPreferencesLoaded, showIdColumn, showRelativeDate])
 
   const isCurrentLogsRequest = useCallback((requestId: number, classroomId: string, date: string) => {
     return (
@@ -506,8 +496,8 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       const compareNames = () => compareByNameFields(
         { firstName: a.student_first_name, lastName: a.student_last_name, id: a.email_username },
         { firstName: b.student_first_name, lastName: b.student_last_name, id: b.email_username },
-        'last_name',
-        'asc',
+        nameSort.column,
+        nameSort.direction,
       )
 
       if (sortColumn === 'attendance_status') {
@@ -527,25 +517,14 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
           return row.entry && entryHasContent(row.entry) ? 0 : 1
         }
         const cmp = rankOf(a) - rankOf(b)
-        if (cmp !== 0) return applyDirection(cmp, sortDirection)
-        return compareByNameFields(
-          { firstName: a.student_first_name, lastName: a.student_last_name, id: a.email_username },
-          { firstName: b.student_first_name, lastName: b.student_last_name, id: b.email_username },
-          'last_name',
-          sortDirection
-        )
+        return applyDirection(cmp, sortDirection) || compareNames()
       }
       if (sortColumn === 'id') {
         return applyDirection(a.email_username.localeCompare(b.email_username), sortDirection)
       }
-      return compareByNameFields(
-        { firstName: a.student_first_name, lastName: a.student_last_name, id: a.email_username },
-        { firstName: b.student_first_name, lastName: b.student_last_name, id: b.email_username },
-        sortColumn,
-        sortDirection
-      )
+      return compareNames()
     })
-  }, [attendanceRowsById, logs, sortColumn, sortDirection, sortStatus])
+  }, [attendanceRowsById, logs, nameSort, sortColumn, sortDirection, sortStatus])
 
   const attendanceStatusCounts = useMemo(() => {
     const counts: Record<TeacherAttendanceMark, number> = { present: 0, late: 0, absent: 0 }
@@ -569,14 +548,6 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       refreshing ? 'refreshing' : 'idle',
     ].join(':'),
   })
-
-  function handleSort(column: SortColumn) {
-    setSortState((prev) => ({ ...toggleSort(prev, column), status: null }))
-  }
-
-  function handleAttendanceStatusSort(status: TeacherAttendanceMark) {
-    setSortState({ column: 'attendance_status', direction: 'asc', status })
-  }
 
   function handleRowClick(row: LogRow) {
     setSummaryHighlightedStudentId(null)
@@ -789,25 +760,18 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       id: 'toggle-id-column',
       label: showIdColumn ? 'Hide ID column' : 'Show ID column',
       dividerBefore: true,
-      onSelect: () => setShowIdColumn((visible) => !visible),
+      onSelect: () => {
+        if (sortColumn === 'id') handleStudentSort()
+        setShowIdColumn((visible) => !visible)
+      },
     },
     {
       id: 'toggle-relative-date',
       label: showRelativeDate ? 'Hide relative date' : 'Show relative date',
       onSelect: () => setShowRelativeDate((visible) => !visible),
     },
-    {
-      id: 'sort-first-name',
-      label: 'Sort by first name',
-      dividerBefore: true,
-      onSelect: () => setSortState({ column: 'first_name', direction: 'asc', status: null }),
-    },
-    {
-      id: 'sort-last-name',
-      label: 'Sort by last name',
-      onSelect: () => setSortState({ column: 'last_name', direction: 'asc', status: null }),
-    },
     gridlinesAction,
+    ...nameSortActions,
   ]
   const qrAvailable = attendanceEnabled
     && attendance.attendanceReady
@@ -909,6 +873,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
           icon={<MoreVertical className="h-4 w-4" aria-hidden="true" />}
           items={moreActions}
           menuAriaLabel="Daily more actions"
+          menuClassName={styles.moreMenu}
           menuAlign="end"
         />
       )}
@@ -952,11 +917,11 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
             <DataTableHead dividers={showGridlines} sticky className="bg-surface-3">
               <DataTableRow>
                 <SortableHeaderCell
-                  label={sortColumn === 'first_name' ? 'Sort by first name' : 'Sort by last name'}
+                  label={nameSort.column === 'first_name' ? 'Sort by first name' : 'Sort by last name'}
                   visualLabel="Student"
                   isActive={sortColumn === 'first_name' || sortColumn === 'last_name'}
                   direction={sortDirection}
-                  onClick={() => handleSort(sortColumn === 'first_name' ? 'first_name' : 'last_name')}
+                  onClick={handleStudentSort}
                   buttonClassName="!pl-2 !pr-5"
                   className={styles.studentColumn}
                   resize={{

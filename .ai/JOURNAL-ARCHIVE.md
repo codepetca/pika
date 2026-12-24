@@ -55297,3 +55297,8 @@ Teacher and student Tests use the same T numbers as Gradebook across reversed li
 ## 2026-12-17 — Share assessment number chips
 
 Classwork and Tests show the Gradebook code beside the title for teachers and students. The Gradebook matrix stacks the same chip above a separately fading title and keeps code-only compact columns. The inspector shares the chip. Stored titles and marks are unchanged. Checked light and dark desktop and mobile layouts, keyboard focus, editor actions, and the forced-colours fallback.
+
+<!-- pika-session-log-archive-batch:ff88988f5b9f421bbb77154b734e440184c6ee0cf674dc67fea2fff061f32852 -->
+## 2026-12-17 — Recover connected strokes on paper answers
+
+Keep valid crops unchanged. On registered high-resolution sheets, trace connected side and bottom strokes onto a white margin. Preserve the upper cut and existing review rules. The synthetic capture matrix covers varied layouts, shifts, scale, contrasting ink, masking and unsafe cuts. No migration or grader change.
