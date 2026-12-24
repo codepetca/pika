@@ -745,7 +745,7 @@ describe('StudentTodayTab history section', () => {
     ])
   })
 
-  it('keeps an empty new entry marked saved', async () => {
+  it('keeps a new Daily Log quiet until there is text to save', async () => {
     const fetchMock = vi.fn((input: RequestInfo) => {
       const url = String(input)
       if (url.startsWith(`/api/student/entries?classroom_id=${classroom.id}`)) {
@@ -761,19 +761,31 @@ describe('StudentTodayTab history section', () => {
     render(<StudentTodayTab classroom={classroom} />)
 
     const editor = await screen.findByLabelText('Daily Log')
-    const saveStatus = screen.getByText('Saved')
-    expect(saveStatus).toHaveAttribute('role', 'status')
-    expect(saveStatus).toHaveAttribute('aria-live', 'polite')
-    expect(saveStatus).toHaveAttribute('aria-atomic', 'true')
     expect(editor).toHaveAttribute('data-toolbar-preset', 'brief')
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument()
 
-    fireEvent.change(editor, { target: { value: '' } })
-
-    expect(screen.getByText('Saved')).toBeInTheDocument()
+    fireEvent.change(editor, { target: { value: '   ' } })
+    fireEvent.blur(editor)
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalledWith(
       '/api/student/entries',
       expect.objectContaining({ method: 'PATCH' })
     )
+  })
+
+  it('announces a previously saved Daily Log with text', async () => {
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo) => {
+      if (String(input).startsWith('/api/student/entries?')) return mockJson({ entries })
+      if (String(input).includes('/lesson-plans')) return mockJson({ lesson_plans: [] })
+      throw new Error(`Unhandled fetch: ${String(input)}`)
+    }))
+
+    render(<StudentTodayTab classroom={classroom} />)
+    expect(await screen.findByLabelText('Daily Log')).toHaveValue(entries[0].text)
+    const saveStatus = screen.getByText('Saved')
+    expect(saveStatus).toHaveAttribute('role', 'status')
+    expect(saveStatus).toHaveAttribute('aria-live', 'polite')
+    expect(saveStatus).toHaveAttribute('aria-atomic', 'true')
   })
 
   it('renders cached entries immediately and refreshes them in the background', async () => {
@@ -1228,7 +1240,8 @@ describe('StudentTodayTab history section', () => {
     await act(async () => retryRead.resolve(await mockJson({ entries: [] })))
     expect(screen.getByRole('textbox', { name: 'Daily Log' })).toBe(editor)
     expect(editor).toHaveValue(readStartedBeforeSave ? 'My first confirmed log.' : '')
-    expect(screen.getByText('Saved')).toBeInTheDocument()
+    if (readStartedBeforeSave) expect(screen.getByText('Saved')).toBeInTheDocument()
+    else expect(screen.queryByText('Saved')).not.toBeInTheDocument()
     fireEvent.change(editor, { target: { value: 'Edit after empty retry.' } })
     fireEvent.blur(editor)
     await waitFor(() => expect(saveBodies).toHaveLength(2))
@@ -2275,7 +2288,10 @@ describe('StudentTodayTab history section', () => {
     } }))
     await waitFor(() => expect(requests).toHaveLength(2))
     expect(requests[1]).toMatchObject({ entry_id: 'cleared-log', version: 1, rich_content: { type: 'doc', content: [] } })
-    await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument())
+    await waitFor(() => expect(window.localStorage.getItem('daily-log-draft:v2:s1:c1:2025-12-16')).toBeNull())
+    expect(screen.queryByText('Saving…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument()
   })
 
   it('attempts a keepalive save on page exit while retaining the recovery draft', async () => {

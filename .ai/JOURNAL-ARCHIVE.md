@@ -55307,3 +55307,8 @@ Keep valid crops unchanged. On registered high-resolution sheets, trace connecte
 ## 2026-12-17 — Paper scan repeat investigation
 
 At 383fffa79 the inline grader checks saved writing per question, fetching page pixels before lookup. Local synthetic PDF experiments with one verified page per action reduced Storage bytes 35.6% across open, explicit grading and save for six 9-line questions plus a bubble page. Separate-page answers saved 0%. Start with bounded saved-reading batches, retain fresh checks on preview and save. No app or production changes. Two orderings, matching outputs and 173 targeted tests passed.
+
+<!-- pika-session-log-archive-batch:43fd7cb154533e662185f40ac026ab530201b51ff8252dd1a8ba946bc00e3e23 -->
+## 2026-12-17 — Batch saved paper readings on panel open
+
+Group up to six neighboring answers sharing a page. Keep one verified raster per request, check each issued question and recheck the booklet before returning any crops. A synthetic six-answer scan plus bubble sheet went from 7 to 4 range reads on open (43.3% fewer bytes), or 17.8% fewer bytes through explicit grading and save. Matching results in both run orders. Explicit grading, preview and import remain separate. No migrations or live data.
