@@ -2,7 +2,7 @@ import React from 'react'
 // Missing-check-in label containment and reduced-motion scrolling are verified
 // in the "Daily scroll containment" browser cases in e2e/experience-matrix.spec.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render as renderUi, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TeacherAttendanceTab } from '@/app/classrooms/[classroomId]/TeacherAttendanceTab'
 import type { TeacherAttendanceView } from '@/lib/teacher-attendance'
@@ -11,6 +11,10 @@ import type { TeacherAttendancePolicy } from '@/lib/teacher-attendance-policy'
 import type { ManualAttendanceView } from '@/lib/manual-attendance'
 import { AppMessageProvider, TooltipProvider } from '@/ui'
 import type { Classroom, Entry } from '@/types'
+
+function render(ui: React.ReactElement) {
+  return renderUi(ui, { wrapper: TooltipProvider })
+}
 
 const todayMock = vi.hoisted(() => ({
   today: '2026-05-06',
@@ -177,7 +181,7 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-function mockLogsFetch() {
+function mockLogsFetch(secondLastName = 'Test') {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input)
     if (url.startsWith('/api/teacher/logs?')) {
@@ -195,7 +199,7 @@ function mockLogsFetch() {
             student_id: 'student-2',
             student_email: 'student2@example.com',
             student_first_name: 'Student2',
-            student_last_name: 'Test',
+            student_last_name: secondLastName,
             entry: null,
             history_preview: [],
           },
@@ -627,7 +631,12 @@ describe('TeacherAttendanceTab', () => {
     expect(logText).toHaveAttribute('title', longLogText)
     expect(screen.getByText('Student1 Test').closest('td')).toHaveClass('!pl-2', '!pr-0')
     expect(screen.getByLabelText('Complete')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Incomplete')).not.toBeInTheDocument()
+    const missing = screen.getAllByText('No log for this date')
+    expect(missing).toHaveLength(2)
+    for (const label of missing) {
+      expect(label).toHaveClass('sr-only')
+      expect(label.closest('td')).not.toHaveTextContent('—')
+    }
     expect(screen.getByTestId('class-log-summary')).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'Class Log Summary' })).not.toBeInTheDocument()
     expect(screen.queryByRole('separator', { name: 'Resize class log summary' })).not.toBeInTheDocument()
@@ -665,7 +674,7 @@ describe('TeacherAttendanceTab', () => {
     expect(screen.queryByRole('button', { name: 'Refresh attendance' })).not.toBeInTheDocument()
   })
 
-  it('preserves a saved ID choice and offers both name sorts', async () => {
+  it('restores the preferred name field when hiding a sorted ID column', async () => {
     window.localStorage.setItem('teacher-daily:show-id', 'true')
     mockLogsFetch()
     const user = userEvent.setup()
@@ -675,57 +684,60 @@ describe('TeacherAttendanceTab', () => {
     expect(window.localStorage.getItem('teacher-daily:show-id')).toBe('true')
     expect(screen.getAllByText('student1')[0].closest('td')).toHaveTextContent('Student1 Test')
     await user.click(screen.getByRole('button', { name: 'More actions' }))
-    expect(screen.getByText('Sort by')).toBeInTheDocument()
-    expect(screen.getByRole('menuitemradio', { name: 'Last name', checked: true })).toBeInTheDocument()
-    await user.click(screen.getByRole('menuitemradio', { name: 'First name', checked: false }))
-    expect(screen.getByRole('button', { name: 'Sort by first name' })).toBeInTheDocument()
+    expect(screen.queryByText('Sort by')).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitemradio', { name: /First name|Last name/ })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Last name, Sort by first name' }))
     await user.click(screen.getByRole('button', { name: 'ID' }))
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     await user.click(screen.getByRole('menuitem', { name: 'Hide ID column' }))
-    expect(screen.getByRole('columnheader', { name: 'Sort by first name' })).toHaveAttribute('aria-sort', 'ascending')
-    await user.click(screen.getByRole('button', { name: 'More actions' }))
-    expect(screen.getByRole('menuitemradio', { name: 'First name', checked: true })).toBeInTheDocument()
-    await user.click(screen.getByRole('menuitemradio', { name: 'Last name', checked: false }))
-    expect(screen.getByRole('button', { name: 'Sort by last name' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /^First name/ })).toHaveAttribute('aria-sort', 'ascending')
   })
 
-  it('remembers the signed-in teacher’s name order across classes and temporary sorts', async () => {
-    mockLogsFetch()
+  it('alternates A–Z fields and remembers the teacher’s choice across classes and temporary sorts', async () => {
+    mockLogsFetch('Adams')
     const user = userEvent.setup()
     const daily = (teacherId: string, course = classroom) => (
       <TooltipProvider><TeacherAttendanceTab classroom={course} teacherId={teacherId} /></TooltipProvider>
     )
     const { unmount } = render(daily('teacher-a'))
-    await user.click(await screen.findByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitemradio', { name: 'First name' }))
-    const student = await screen.findByRole('button', { name: 'Sort by first name' })
+    const student = await screen.findByRole('button', { name: 'Last name, Sort by first name' })
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Student2 Adams')
     await user.click(student)
-    expect(student.closest('th')).toHaveAttribute('aria-sort', 'descending')
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Student2 Test')
+    expect(student).toHaveAccessibleName('First name, Sort by last name')
+    expect(student.closest('th')).toHaveAttribute('aria-sort', 'ascending')
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Student1 Test')
+    await user.keyboard('{Enter}')
+    expect(student).toHaveAccessibleName('Last name, Sort by first name')
+    expect(student.closest('th')).toHaveAttribute('aria-sort', 'ascending')
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Student2 Adams')
+    await user.click(student)
     await user.click(screen.getAllByRole('button', { name: 'Log' })[0])
+    expect(student).toHaveAccessibleName('First name, Restore alphabetical order')
     await user.click(student)
-    expect(student.closest('th')).toHaveAttribute('aria-sort', 'descending')
+    expect(student.closest('th')).toHaveAttribute('aria-sort', 'ascending')
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Student1 Test')
     await user.click(screen.getAllByRole('button', { name: 'Log' })[0])
     unmount()
 
     const { rerender } = render(daily('teacher-b', secondClassroom))
-    expect(await screen.findByRole('columnheader', { name: 'Sort by last name' })).toHaveAttribute('aria-sort', 'ascending')
+    expect(await screen.findByRole('columnheader', { name: /^Last name/ })).toHaveAttribute('aria-sort', 'ascending')
     rerender(daily('teacher-a', secondClassroom))
-    expect(await screen.findByRole('columnheader', { name: 'Sort by first name' })).toHaveAttribute('aria-sort', 'descending')
-    await user.click(screen.getByRole('button', { name: 'More actions' }))
-    expect(screen.getByRole('menuitemradio', { name: 'First name', checked: true })).toBeInTheDocument()
+    expect(await screen.findByRole('columnheader', { name: /^First name/ })).toHaveAttribute('aria-sort', 'ascending')
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Student1 Test')
   })
 
-  it('falls back to last name and still reverses when a saved order is invalid', async () => {
-    window.localStorage.setItem('teacher-daily:name-sort:teacher-1', '{"column":"log","direction":"desc"}')
-    mockLogsFetch()
-    const user = userEvent.setup()
+  it.each([
+    ['first_name', 'First name', 'Student1 Test'],
+    ['last_name', 'Last name', 'Student2 Adams'],
+    ['log', 'Last name', 'Student2 Adams'],
+  ])('ignores a saved reverse direction for %s', async (column, label, firstStudent) => {
+    window.localStorage.setItem('teacher-daily:name-sort:teacher-1', JSON.stringify({ column, direction: 'desc' }))
+    mockLogsFetch('Adams')
     render(<TooltipProvider><TeacherAttendanceTab classroom={classroom} /></TooltipProvider>)
-    const student = await screen.findByRole('button', { name: 'Sort by last name' })
-    expect(student.closest('th')).toHaveAttribute('aria-sort', 'ascending')
-    await user.click(student)
-    expect(student.closest('th')).toHaveAttribute('aria-sort', 'descending')
+    const header = await screen.findByRole('columnheader', { name: new RegExp('^' + label) })
+    expect(header).toHaveAttribute('aria-sort', 'ascending')
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent(firstStudent)
   })
 
   it('keeps cross-noon hours compact while exposing the full range', async () => {
@@ -910,7 +922,7 @@ describe('TeacherAttendanceTab', () => {
     await user.hover(scanSort)
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Time of scan')
     await user.unhover(scanSort)
-    expect(screen.getByRole('columnheader', { name: 'Sort by last name' }).closest('thead')).toHaveClass(
+    expect(screen.getByRole('columnheader', { name: /^Last name/ }).closest('thead')).toHaveClass(
       'sticky',
       'top-0',
     )

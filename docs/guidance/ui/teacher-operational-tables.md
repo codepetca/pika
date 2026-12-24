@@ -61,8 +61,8 @@ scope/actions and condense edge information instead of wrapping another row.
 - Put selection first only when selected rows feed real batch actions.
 - Separate First and Last for people tables so both can sort independently.
   [Daily](./changes/teacher-screen-intent.md#daily-attendance) combines them.
-  Put the checked name choice under More → Sort by. Keep Student available
-  for reversing the order without a menu.
+  Show the current name field in the heading. Tap to switch between first
+  and last name, always A–Z. Remember the field and keep it out of More.
 - Follow identity with only the metadata needed for scanning. Secondary
   metadata may hide on narrow screens.
 - Keep Status trailing so its header controls explain the state marks below.
@@ -186,7 +186,7 @@ screens, implementation owners and verification sequence.
 
 | Section/state | Centered action focus | Table adaptation | Status-chip rule |
 | --- | --- | --- | --- |
-| Daily with QR Attendance | Keep date, joined QR and time, and More on one row. Preserve the time button's accessible name when only the clock fits. | Sortable Student with optional ID, marks, Undo for overrides, log preview and scan time. On phones show scan time under the name and a compact log indicator before the marks. | P/L/A counts sort the roster. Unmarked has no button. Scheduled or closed classrooms retain the stable classroom QR with server-side scan eligibility. |
+| Daily with QR Attendance | Keep date, joined QR and time, and More on one row. Preserve the time button's accessible name when only the clock fits. | Sortable Student with optional ID, marks, Undo for overrides, log preview and scan time. On phones show scan time under the name and a checkmark for completed logs before the marks. Leave unwritten logs blank at every width. | P/L/A counts sort the roster. Unmarked has no button. Scheduled or closed classrooms retain the stable classroom QR with server-side scan eligibility. |
 | Daily with Pika Manual Attendance | Keep date, time and More together. Attendance from log and class-wide commands live in More. | Same Student, marks, Undo and log treatment. Omit QR and scan evidence. | Attendance from log derives Present from a completed Pika log when enabled. Otherwise students start Unmarked. Teachers can undo overrides in either mode. |
 | Classwork operational list | Active collection, range, or selected assignment plus immediate commands | Title or student identity, relevant dates/metadata, Status | Use only for a small set of row states teachers actively triage |
 | Tests summary | Active filter/scope and immediate create or management command | Test title, availability, response metadata, Status | Use only when counts map to visible test rows |

@@ -85,18 +85,22 @@ specific to Daily. Keep the [general attendance counts](./status-catalog-audit.m
 number-only. Preserve undo, scan evidence, sorting and the existing rules for
 manual corrections.
 
-**Name order (2026-12-24).** Keep the frequent action one tap away. Tap the
-Student heading to reverse the order. Tap a name to open that student's log.
-In More, show First name and Last name together under Sort by, with one
-checkmark. Keep both choices reachable on short screens.
+**Name order (2026-12-24).** Teachers should be able to switch between a
+class list and the names students use in class with one tap. Show the active
+field in the heading, First name or Last name. Shorten it to First or Last
+on narrow rosters. Tap the heading to switch fields. Both always run A–Z.
+Keep sorting out of More. Tapping a student still opens their log.
 
-Start with last name A–Z. Switching fields starts A–Z. Remember the field and
-direction for the signed-in teacher across classes and sessions in this browser.
-A temporary ID, log, scan or attendance sort keeps the saved order for ties.
-The first tap on Student restores that order. The next tap reverses it.
+Default to last name and remember the field for each signed-in teacher across
+classes and sessions in this browser. Ignore any previously saved direction.
+Temporary ID, log, scan and attendance sorts preserve that preference. Use it
+for name tie-breaks. The first tap on the name heading restores the saved
+field after a temporary sort. The next tap switches fields.
 
-**Desktop.** Put marks next to the student, followed by the Daily log preview.
-**Narrow roster.** Show a check for a completed log and a dash when missing.
+**Log cells.** Leave an unwritten log blank at every width so completed work
+stands out. Keep the missing status available to screen readers. On desktop,
+put marks next to the student, followed by the log preview. On narrow rosters,
+show a checkmark for a completed log.
 Keep the student's log one tap away. Use the same layout when the open log
 narrows the desktop roster. On phones, keep touch targets at least 44px.
 

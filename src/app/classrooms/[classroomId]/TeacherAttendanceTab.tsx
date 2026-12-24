@@ -193,7 +193,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
     return currentToday
   }, [])
   const {
-    nameSort, nameSortActions, sortColumn, sortDirection, sortStatus,
+    nameColumn, nameLabel, nameAction, sortColumn, sortDirection, sortStatus,
     handleStudentSort, handleSort, handleAttendanceStatusSort,
   } = useDailyStudentSort(teacherId)
   const visibleStudentIds = useMemo(
@@ -496,8 +496,8 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       const compareNames = () => compareByNameFields(
         { firstName: a.student_first_name, lastName: a.student_last_name, id: a.email_username },
         { firstName: b.student_first_name, lastName: b.student_last_name, id: b.email_username },
-        nameSort.column,
-        nameSort.direction,
+        nameColumn,
+        'asc',
       )
 
       if (sortColumn === 'attendance_status') {
@@ -524,7 +524,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       }
       return compareNames()
     })
-  }, [attendanceRowsById, logs, nameSort, sortColumn, sortDirection, sortStatus])
+  }, [attendanceRowsById, logs, nameColumn, sortColumn, sortDirection, sortStatus])
 
   const attendanceStatusCounts = useMemo(() => {
     const counts: Record<TeacherAttendanceMark, number> = { present: 0, late: 0, absent: 0 }
@@ -771,7 +771,6 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       onSelect: () => setShowRelativeDate((visible) => !visible),
     },
     gridlinesAction,
-    ...nameSortActions,
   ]
   const qrAvailable = attendanceEnabled
     && attendance.attendanceReady
@@ -917,10 +916,11 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
             <DataTableHead dividers={showGridlines} sticky className="bg-surface-3">
               <DataTableRow>
                 <SortableHeaderCell
-                  label={nameSort.column === 'first_name' ? 'Sort by first name' : 'Sort by last name'}
-                  visualLabel="Student"
+                  label={`${nameLabel} name, ${nameAction}`}
+                  visualLabel={<>{nameLabel}<span className={styles.wideOnly}>&nbsp;name</span></>}
+                  tooltipContent={nameAction}
                   isActive={sortColumn === 'first_name' || sortColumn === 'last_name'}
-                  direction={sortDirection}
+                  direction="asc"
                   onClick={handleStudentSort}
                   buttonClassName="!pl-2 !pr-5"
                   className={styles.studentColumn}
@@ -1021,13 +1021,12 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                 )
                 const hasLog = Boolean(row.entry && entryHasContent(row.entry))
                 const logText = hasLog ? row.entry?.text || '' : ''
-                const completionLabel = hasLog ? 'Complete' : 'Incomplete'
                 const studentName = [row.student_first_name, row.student_last_name]
                   .filter(Boolean)
                   .join(' ') || row.email_username
                 const logIndicator = hasLog
-                  ? <Check className="mx-auto h-4 w-4" aria-label={completionLabel} />
-                  : <span aria-label="No log for this date">—</span>
+                  ? <Check className="mx-auto h-4 w-4" aria-label="Complete" />
+                  : <span className="sr-only">No log for this date</span>
                 const checkInTime = formatTeacherAttendanceTime(attendanceStudent?.checkedInAt ?? null)
                 return (
                   <DataTableRow

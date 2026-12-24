@@ -108,9 +108,9 @@ export function DailyMockup({
   const [sessionEndDay, setSessionEndDay] = useState<'same' | 'next'>('same')
   const [opensAutomatically, setOpensAutomatically] = useState(true)
   const {
-    nameSort, nameSortActions, sortStatus: statusSort, handleStudentSort, handleAttendanceStatusSort,
+    nameColumn, nameLabel, nameAction, sortStatus: statusSort, handleStudentSort, handleAttendanceStatusSort,
   } = useDailyStudentSort()
-  const sortKey = nameSort.column === 'first_name' ? 'first' : 'last'
+  const sortKey = nameColumn === 'first_name' ? 'first' : 'last'
   const [automaticStatuses, setAutomaticStatuses] = useState<Record<DailyStudentId, TeacherAttendanceStatus>>(() => (
     initialStudentRecord((student) => (
       hasQrCheckIn ? student.automaticStatus : manualAttendanceMode === 'log' && student.log ? 'present' : 'unmarked'
@@ -155,9 +155,8 @@ export function DailyMockup({
       const statusDifference = Number(statuses[b.id] === statusSort) - Number(statuses[a.id] === statusSort)
       if (statusDifference !== 0) return statusDifference
     }
-    const direction = nameSort.direction === 'asc' ? 1 : -1
-    return direction * a[sortKey].localeCompare(b[sortKey])
-  }), [nameSort.direction, sortKey, statuses, statusSort])
+    return a[sortKey].localeCompare(b[sortKey])
+  }), [sortKey, statuses, statusSort])
   const statusCounts = useMemo(() => Object.values(statuses).reduce((counts, status) => {
     if (status !== 'unmarked') counts[status] += 1
     return counts
@@ -265,7 +264,6 @@ export function DailyMockup({
       checkedRole: 'menuitemcheckbox',
       onSelect: () => setShowRelativeDate((current) => !current),
     },
-    ...nameSortActions,
     {
       id: 'markdown',
       label: 'Edit all logs in Markdown',
@@ -397,7 +395,15 @@ export function DailyMockup({
                 </colgroup>
                 <DataTableHead sticky className="bg-surface-3">
                   <DataTableRow>
-                    <SortableHeaderCell label={sortKey === 'first' ? 'Sort by first name' : 'Sort by last name'} visualLabel="Student" isActive={!statusSort} direction={nameSort.direction} onClick={handleStudentSort} density="tight" />
+                    <SortableHeaderCell
+                      label={`${nameLabel} name, ${nameAction}`}
+                      visualLabel={<>{nameLabel}<span className="hidden md:inline">&nbsp;name</span></>}
+                      tooltipContent={nameAction}
+                      isActive={!statusSort}
+                      direction="asc"
+                      onClick={handleStudentSort}
+                      density="tight"
+                    />
                     <DataTableHeaderCell density="tight" className="md:hidden !p-0" align="center">Log</DataTableHeaderCell>
                     {SORTABLE_ATTENDANCE_STATUSES.map((status) => (
                       <DataTableHeaderCell
@@ -428,7 +434,7 @@ export function DailyMockup({
                   {students.map((student) => (
                     <DataTableRow key={student.id} data-summary-student-id={student.id} tabIndex={-1} aria-selected={summaryStudentId === student.id} className={cn('group', summaryStudentId === student.id ? 'bg-info-bg hover:bg-info-bg-hover' : 'hover:bg-surface-hover')}>
                       <DataTableCell density="tight" className="!pl-2 !pr-0 md:!pr-2"><span className="block whitespace-normal break-words">{student.first} {student.last}</span>{hasQrCheckIn && checkIns[student.id] ? <span className="block text-xs text-text-muted md:hidden">{checkIns[student.id]}</span> : null}</DataTableCell>
-                      <DataTableCell density="tight" className="!p-0 text-center text-text-muted md:hidden">{student.log ? <Check className="mx-auto h-4 w-4" aria-label="Complete" /> : <span aria-label="No log for this date">—</span>}</DataTableCell>
+                      <DataTableCell density="tight" className="!p-0 text-center text-text-muted md:hidden">{student.log ? <Check className="mx-auto h-4 w-4" aria-label="Complete" /> : <span className="sr-only">No log for this date</span>}</DataTableCell>
                       {SORTABLE_ATTENDANCE_STATUSES.map((status) => (
                         <DataTableCell
                           key={status}
@@ -457,7 +463,9 @@ export function DailyMockup({
                           />
                         ) : null}
                       </DataTableCell>
-                      <DataTableCell density="tight" className="hidden text-text-muted md:table-cell"><span className="block truncate">{student.log ?? '—'}</span></DataTableCell>
+                      <DataTableCell density="tight" className="hidden text-text-muted md:table-cell">
+                        {student.log ? <span className="block truncate">{student.log}</span> : <span className="sr-only">No log for this date</span>}
+                      </DataTableCell>
                       {hasQrCheckIn ? <DataTableCell density="tight" className="hidden text-text-muted md:table-cell">{checkIns[student.id] ?? <span aria-label="No QR check-in">—</span>}</DataTableCell> : null}
                     </DataTableRow>
                   ))}

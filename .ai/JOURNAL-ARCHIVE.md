@@ -55302,3 +55302,8 @@ Classwork and Tests show the Gradebook code beside the title for teachers and st
 ## 2026-12-17 — Recover connected strokes on paper answers
 
 Keep valid crops unchanged. On registered high-resolution sheets, trace connected side and bottom strokes onto a white margin. Preserve the upper cut and existing review rules. The synthetic capture matrix covers varied layouts, shifts, scale, contrasting ink, masking and unsafe cuts. No migration or grader change.
+
+<!-- pika-session-log-archive-batch:75186ffd4b89e50f52978c20e4ea6e1a556bfd8322940f00f4a4ad320c6f8f15 -->
+## 2026-12-17 — Paper scan repeat investigation
+
+At 383fffa79 the inline grader checks saved writing per question, fetching page pixels before lookup. Local synthetic PDF experiments with one verified page per action reduced Storage bytes 35.6% across open, explicit grading and save for six 9-line questions plus a bubble page. Separate-page answers saved 0%. Start with bounded saved-reading batches, retain fresh checks on preview and save. No app or production changes. Two orderings, matching outputs and 173 targeted tests passed.
