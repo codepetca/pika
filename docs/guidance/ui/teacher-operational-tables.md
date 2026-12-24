@@ -76,9 +76,9 @@ scope/actions and condense edge information instead of wrapping another row.
   do not rely on color or opacity alone.
 - A compact visible status mark may sit inside a larger interaction target. Keep
   the shared 44px target and focus treatment for headers and ordinary controls.
-  Daily's repeated direct row marks use a documented 32px target so the table
-  retains its tight scan rhythm; keep their accessible names, tooltips, keyboard
-  operation, and visible focus treatment.
+  Daily uses 44px row targets on phones and compact 32px targets on desktop.
+  Keep accessible names, tooltips, keyboard operation and visible focus.
+  Include P, L or A inside each selected mark and the corresponding count.
 
 Daily provides the column and sorting rhythm. Attendance provides the approved
 density and table composition. Selected Test grading provides the approved
@@ -99,7 +99,8 @@ visible pressed state, and a tooltip. Activating it prioritizes matching rows;
 feature-owned tie breakers should keep ordering predictable. Column sorting
 clears the active status priority, and activating another chip replaces it.
 
-Count chips use colored fills and numbers only, without added status icons.
+Count chips use colored fills and numbers. Daily adds P, L or A so the
+status is clear without color.
 Keep contextual tooltips and accessible names so the status and count remain
 identifiable on hover and keyboard focus. Use the domain's approved colors.
 
@@ -182,8 +183,8 @@ screens, implementation owners and verification sequence.
 
 | Section/state | Centered action focus | Table adaptation | Status-chip rule |
 | --- | --- | --- | --- |
-| Daily with QR Attendance | Date plus an equal-height joined QR/time control; session and class-wide commands live in More actions | Daily Log plus First, Last, ID, a tooltip-backed clock header for Time of scan, and tight far-right Present/Late/Absent columns; no row-selection column; an untitled trailing Undo action appears only for manual overrides | Present/Late/Absent counts remain inside their fixed trailing headers; Unmarked has no control; the stable classroom QR remains available while attendance is scheduled or closed because scan-time eligibility is enforced server-side |
-| Daily with Pika Manual Attendance | Date plus an optional passive time control; the off-by-default Attendance from log checkbox, time, and class-wide commands live in More actions | Daily Log plus First, Last, ID, and the same far-right status/Undo columns; no Check-in or QR evidence | Attendance from log derives Present from a completed Pika log when checked; unchecked leaves the baseline Unmarked, and teacher overrides remain reversible in either mode |
+| Daily with QR Attendance | Keep date, joined QR and time, and More on one row. Preserve the time button's accessible name when only the clock fits. | Sortable Student with optional ID, marks, Undo for overrides, log preview and scan time. On phones show scan time under the name and a compact log indicator before the marks. | P/L/A counts sort the roster. Unmarked has no button. Scheduled or closed classrooms retain the stable classroom QR with server-side scan eligibility. |
+| Daily with Pika Manual Attendance | Keep date, time and More together. Attendance from log and class-wide commands live in More. | Same Student, marks, Undo and log treatment. Omit QR and scan evidence. | Attendance from log derives Present from a completed Pika log when enabled. Otherwise students start Unmarked. Teachers can undo overrides in either mode. |
 | Classwork operational list | Active collection, range, or selected assignment plus immediate commands | Title or student identity, relevant dates/metadata, Status | Use only for a small set of row states teachers actively triage |
 | Tests summary | Active filter/scope and immediate create or management command | Test title, availability, response metadata, Status | Use only when counts map to visible test rows |
 | Selected Test grading roster | Persistent Open All/Close All icons plus the disabled-until-selection student-actions menu | First, Last, Access, score/activity metadata, Status | Suitable for a small mutually meaningful set such as submission/review states |

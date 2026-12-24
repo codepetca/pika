@@ -72,6 +72,27 @@ leave the test private.” Observe whether the teacher finds the familiar action
 and can tell what will change before acting. Verify that the other questions
 are intact and that the test remains a draft.
 
+## Daily attendance
+
+**Teacher decision (2026-12-24).** Find the right student and mark attendance
+without losing your place. Keep the date, hours, available QR action and More
+together on one row. Use a named clock button when the hours cannot fit.
+
+Use one sortable Student column. Wrap names when space is tight. Keep IDs
+available through More and hidden by default. Show P, L and A on the totals
+and the selected marks so color alone never conveys the decision. Preserve
+undo, scan evidence, sorting and the existing rules for manual corrections.
+
+**Desktop.** Put marks next to the student, followed by the Daily log preview.
+**Narrow roster.** Show a check for a completed log and a dash when missing.
+Keep the student's log one tap away. Use the same layout when the open log
+narrows the desktop roster. On phones, keep touch targets at least 44px.
+
+**Try without hints.** “Alexander Chen is here and Alexandra Chen is late.
+Record both, correct a mistake and find who wrote a log today. Check today's
+hours and then go back one day.” Look for wrong-row taps and whether the
+teacher can distinguish log completion from attendance.
+
 ## Attendance schedule dialog
 
 **Teacher’s goal.** Set regular hours once. Most days should need no work.

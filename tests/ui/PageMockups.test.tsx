@@ -189,9 +189,9 @@ describe('PageMockups', () => {
     expect(target).toHaveFocus()
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest', behavior: 'auto' })
     expect(within(daily).getByRole('button', { name: 'Mark Maya Chen present' }))
-      .toHaveClass('h-8', 'min-h-8', 'w-8', 'min-w-8')
+      .toHaveClass('h-11', 'min-h-11', 'w-11', 'min-w-11')
     expect(within(daily).getByRole('button', { name: 'Undo override for Noah Williams' }))
-      .toHaveClass('h-8', 'min-h-8', 'w-8', 'min-w-8')
+      .toHaveClass('h-11', 'min-h-11', 'w-11', 'min-w-11')
   })
 
   it('keeps every named tab target mounted and supports keyboard tab changes', async () => {
@@ -229,12 +229,12 @@ describe('PageMockups', () => {
     expect(dateControl).toHaveClass('flex-col')
     expect(within(daily).getByRole('group', { name: 'Attendance time and QR check-in' })).toHaveTextContent('9:00 - 10:00 AM')
     const scanHeader = within(daily).getByRole('columnheader', { name: 'Time of scan' })
-    const logHeader = within(daily).getByRole('columnheader', { name: /^Log/ })
+    const logHeader = within(daily).getAllByRole('columnheader', { name: /^Log/ }).at(-1)!
     const presentHeader = within(daily).getByRole('columnheader', { name: /present/i })
     expect(scanHeader).not.toHaveTextContent('Check-in')
     expect(scanHeader.querySelector('svg')).toBeInTheDocument()
     expect(scanHeader.cellIndex).toBe(logHeader.cellIndex + 1)
-    expect(scanHeader.cellIndex).toBeLessThan(presentHeader.cellIndex)
+    expect(presentHeader.cellIndex).toBeLessThan(logHeader.cellIndex)
     const openQr = within(daily).getByRole('button', { name: 'Check in for attendance' })
     expect(openQr).toBeEnabled()
     await user.click(openQr)
@@ -314,7 +314,7 @@ describe('PageMockups', () => {
     await user.unhover(openQr)
     expect(within(daily).queryByRole('checkbox')).not.toBeInTheDocument()
     expect(within(daily).queryByRole('button', { name: /Student actions/ })).not.toBeInTheDocument()
-    expect(within(daily).queryByLabelText('Complete')).not.toBeInTheDocument()
+    expect(within(daily).getAllByLabelText('Complete').length).toBeGreaterThan(0)
 
     expect(within(daily).queryByRole('button', { name: 'Undo override for Maya Chen' })).not.toBeInTheDocument()
     const noahUndo = within(daily).getByRole('button', { name: 'Undo override for Noah Williams' })
@@ -323,11 +323,10 @@ describe('PageMockups', () => {
     const noahLate = within(daily).getByRole('button', { name: 'Mark Noah Williams late' })
     const presentSort = within(daily).getByRole('button', { name: 'Sort Present first, 2 students' })
     expect(noahUndo).toBeVisible()
-    // The mockup must pin the same status columns as the production Daily table.
-    expect(noahAbsent.closest('td')).toHaveClass('sticky', 'right-attendance-one')
-    expect(noahLate.closest('td')).toHaveClass('sticky', 'right-attendance-two')
-    expect(noahPresent.closest('td')).toHaveClass('sticky', 'right-attendance-three')
-    expect(noahUndo.closest('td')).toHaveClass('sticky', 'right-0')
+    // Marks and undo stay adjacent to the student in the production-shaped table.
+    for (const button of [noahAbsent, noahLate, noahPresent, noahUndo]) {
+      expect(button.closest('td')).not.toHaveClass('sticky')
+    }
     expect(noahUndo.closest('td')?.cellIndex).toBe((noahAbsent.closest('td')?.cellIndex ?? 0) + 1)
     await user.hover(noahUndo)
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Undo override$/)

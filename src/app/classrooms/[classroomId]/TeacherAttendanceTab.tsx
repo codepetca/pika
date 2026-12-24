@@ -1,9 +1,9 @@
 'use client'
 
+import styles from './TeacherAttendanceTab.module.css'
 import { useStudentTableGridlines } from '@/hooks/useStudentTableGridlines'
 
 import {
-  type CSSProperties,
   forwardRef,
   useCallback,
   useEffect,
@@ -14,6 +14,7 @@ import {
   useState,
 } from 'react'
 import {
+  Check,
   ClipboardCopy,
   Clock3,
   MoreVertical,
@@ -76,9 +77,10 @@ import { useTeacherAttendancePolicy } from '@/hooks/useTeacherAttendancePolicy'
 import {
   ATTENDANCE_STATUS_DOT_CLASSES,
   AttendanceMarkButton,
+  attendanceTimeLabels,
+  useCompactAttendanceDate,
   AttendanceStatusSortChip,
   SORTABLE_ATTENDANCE_STATUSES,
-  STICKY_ATTENDANCE_OFFSETS,
 } from './TeacherAttendanceControls'
 import {
   formatTeacherAttendanceTime,
@@ -94,29 +96,15 @@ import {
 } from '@/lib/attendance-session-duration'
 
 type SortColumn = 'first_name' | 'last_name' | 'id' | 'log' | 'check_in' | 'attendance_status'
-type ResizableColumn = 'first' | 'last' | 'id' | 'checkIn'
+type ResizableColumn = 'student' | 'id' | 'checkIn'
 
 const COLUMN_LIMITS: Record<ResizableColumn, { defaultWidth: number; min: number; max: number }> = {
-  first: { defaultWidth: 104, min: 60, max: 160 },
-  last: { defaultWidth: 104, min: 60, max: 160 },
+  student: { defaultWidth: 208, min: 120, max: 320 },
   id: { defaultWidth: 100, min: 56, max: 180 },
   checkIn: { defaultWidth: 92, min: 76, max: 140 },
 }
 
 const getAttendanceStudentRowId = (studentId: string) => `attendance-student-row-${studentId}`
-
-function manualAttendanceTimeDate(time: string) {
-  const [hours, minutes] = time.split(':').map(Number)
-  return new Date(2000, 0, 1, hours, minutes)
-}
-
-function formatManualAttendanceRange(startsAt: string, endsAt: string) {
-  const start = manualAttendanceTimeDate(startsAt)
-  const end = manualAttendanceTimeDate(endsAt)
-  return format(start, 'a') === format(end, 'a')
-    ? `${format(start, 'h:mm')} - ${format(end, 'h:mm a')}`
-    : `${format(start, 'h:mm a')} - ${format(end, 'h:mm a')}`
-}
 
 interface LogRow {
   student_id: string
@@ -169,7 +157,8 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
   const [selectedDate, setSelectedDate] = useState<string>('')
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null)
   const [summaryHighlightedStudentId, setSummaryHighlightedStudentId] = useState<string | null>(null)
-  const [showIdColumn, setShowIdColumn] = useState(true)
+  const [showIdColumn, setShowIdColumn] = useState(false)
+  const [idPreferenceLoaded, setIdPreferenceLoaded] = useState(false)
   const [showRelativeDate, setShowRelativeDate] = useState(true)
   const dateInputRef = useRef<HTMLInputElement | null>(null)
   const selectedWorkspaceRef = useRef<HTMLDivElement | null>(null)
@@ -194,6 +183,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
     columns: COLUMN_LIMITS,
   })
   const showBlockingSpinner = useDelayedBusy(loading && logs.length === 0)
+  const compactDate = useCompactAttendanceDate()
   const [today, setToday] = useState(() => getTodayInToronto())
   const refreshToday = useCallback(() => {
     const currentToday = getTodayInToronto()
@@ -264,13 +254,13 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       : hours.state === 'loading'
         ? 'Loading attendance hours'
         : 'Set attendance hours'
-  const manualTimeLabel = manualAttendance.settings.sessionStartsLocal
-    && manualAttendance.settings.sessionEndsLocal
-    ? formatManualAttendanceRange(
-      manualAttendance.settings.sessionStartsLocal,
-      manualAttendance.settings.sessionEndsLocal,
-    )
-    : null
+  const { full: manualTimeLabel, compact: compactManualTimeLabel } = attendanceTimeLabels(
+    manualAttendance.settings.sessionStartsLocal,
+    manualAttendance.settings.sessionEndsLocal,
+  )
+  const timeTooltip = attendanceEnabled
+    ? hoursActionLabel
+    : manualTimeLabel ? `Attendance time, ${manualTimeLabel}` : 'Set attendance time'
   const manualDraftDuration = attendanceSessionDurationMinutes(
     manualDraftStartsAt,
     manualDraftEndsAt,
@@ -289,15 +279,17 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
 
   useEffect(() => {
     const stored = window.localStorage.getItem('teacher-daily:show-id')
-    if (stored === 'false') setShowIdColumn(false)
+    if (stored === 'true') setShowIdColumn(true)
+    setIdPreferenceLoaded(true)
   }, [])
 
   useEffect(() => {
+    if (!idPreferenceLoaded) return
     window.localStorage.setItem('teacher-daily:show-id', String(showIdColumn))
     if (!showIdColumn && sortColumn === 'id') {
       setSortState({ column: 'last_name', direction: 'asc', status: null })
     }
-  }, [showIdColumn, sortColumn])
+  }, [idPreferenceLoaded, showIdColumn, sortColumn])
 
   useEffect(() => {
     const stored = window.localStorage.getItem('teacher-daily:show-relative-date')
@@ -734,7 +726,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
     ? [selectedRow.student_first_name, selectedRow.student_last_name].filter(Boolean).join(' ') ||
       selectedRow.email_username
     : ''
-  const selectedDateLabel = selectedDate ? format(parseISO(selectedDate), 'EEE MMM d') : 'Select date'
+  const selectedDateLabel = selectedDate ? format(parseISO(selectedDate), attendanceEnabled && compactDate ? 'MMM d' : 'EEE MMM d') : 'Select date'
   const relativeDateLabel = selectedDate ? getPastRelativeDateLabel(selectedDate, today) : null
   const summaryFirstNames = useMemo(() => Object.fromEntries(logs.map((row) => [
     [row.student_first_name, row.student_last_name].filter(Boolean).join(' '),
@@ -804,6 +796,17 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       label: showRelativeDate ? 'Hide relative date' : 'Show relative date',
       onSelect: () => setShowRelativeDate((visible) => !visible),
     },
+    {
+      id: 'sort-first-name',
+      label: 'Sort by first name',
+      dividerBefore: true,
+      onSelect: () => setSortState({ column: 'first_name', direction: 'asc', status: null }),
+    },
+    {
+      id: 'sort-last-name',
+      label: 'Sort by last name',
+      onSelect: () => setSortState({ column: 'last_name', direction: 'asc', status: null }),
+    },
     gridlinesAction,
   ]
   const qrAvailable = attendanceEnabled
@@ -818,8 +821,10 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       ariaLabel="Daily controls"
       testId="daily-context-bar"
       reserveActionSpace
+      className="grid-cols-[minmax(0,1fr)_auto] gap-0 px-0 sm:grid-cols-[minmax(0,1fr)_auto_minmax(min-content,1fr)] sm:gap-2 sm:px-3"
+      contextClassName="hidden sm:block"
       primary={(
-        <div className="flex min-w-0 flex-wrap items-center justify-center gap-1" data-testid="daily-primary-control">
+        <div className="flex min-w-0 flex-nowrap items-center justify-center gap-1" data-testid="daily-primary-control">
           <input
             ref={dateInputRef}
             type="date"
@@ -839,7 +844,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
             labelAriaLabel="Select Daily date"
             prevAriaLabel="Previous day"
             nextAriaLabel="Next day"
-            labelClassName="min-w-24 px-2 sm:min-w-28 sm:px-3"
+            labelClassName={cn("min-w-0 px-1 sm:min-w-28 sm:px-3", attendanceEnabled ? styles.qrDateLabel : "min-w-20")}
             joined
           />
           {showAttendance ? (
@@ -848,44 +853,50 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
               aria-label={attendanceEnabled ? 'Attendance time and QR check-in' : 'Attendance time'}
               className="inline-flex shrink-0 overflow-hidden rounded-control border border-border-strong bg-surface"
             >
-            {attendanceEnabled ? (
-              <IconButton
-                label={classroomQrAvailable ? 'Check in for attendance' : 'Show attendance QR'}
-                tooltip={classroomQrAvailable
-                  ? 'Check in for attendance'
-                  : qrAvailable
-                    ? 'Show attendance QR'
-                    : 'QR unavailable until attendance is open'}
-                icon={QrCodeIcon}
-                variant="primary"
-                size="sm"
-                className="h-11 w-11 rounded-none border-0"
-                disabled={classroomQrAvailable ? Boolean(classroom.archived_at) : !qrAvailable}
-                onClick={() => void openAttendanceQr()}
-              />
-            ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label={attendanceEnabled
-                ? classroom.archived_at && qrTimeLabel
-                  ? `Attendance hours, ${qrTimeLabel.replace(' - ', ' to ')}`
-                  : hoursActionLabel
-                : `${manualTimeLabel ? 'Edit' : 'Set'} attendance time, manual attendance${manualTimeLabel ? `, ${manualTimeLabel}` : ''}`}
-              disabled={attendanceSettingsPending || Boolean(classroom.archived_at)}
-              onClick={openTimeEditor}
-              className={cn(
-                'min-h-control rounded-none border-0 px-2 text-xs font-medium sm:px-3 sm:text-sm',
-                attendanceEnabled && 'border-l border-border-strong',
-                attendanceEnabled && qrAvailable
-                  ? 'bg-success-bg text-success hover:bg-success-bg-muted'
-                  : 'bg-surface text-text-muted',
-              )}
-            >
-              <Clock3 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {attendanceEnabled ? qrTimeLabel : manualTimeLabel}
-            </Button>
+              {attendanceEnabled ? (
+                <IconButton
+                  label={classroomQrAvailable ? 'Check in for attendance' : 'Show attendance QR'}
+                  tooltip={classroomQrAvailable
+                    ? 'Check in for attendance'
+                    : qrAvailable
+                      ? 'Show attendance QR'
+                      : 'QR unavailable until attendance is open'}
+                  icon={QrCodeIcon}
+                  variant="primary"
+                  size="sm"
+                  className="h-11 w-11 rounded-none border-0"
+                  disabled={classroomQrAvailable ? Boolean(classroom.archived_at) : !qrAvailable}
+                  onClick={() => void openAttendanceQr()}
+                />
+              ) : null}
+              <Tooltip content={timeTooltip}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={attendanceEnabled
+                    ? classroom.archived_at && qrTimeLabel
+                      ? `Attendance hours, ${qrTimeLabel.replace(' - ', ' to ')}`
+                      : hoursActionLabel
+                    : `${manualTimeLabel ? 'Edit' : 'Set'} attendance time, manual attendance${manualTimeLabel ? `, ${manualTimeLabel}` : ''}`}
+                  disabled={attendanceSettingsPending || Boolean(classroom.archived_at)}
+                  title={timeTooltip}
+                  onClick={openTimeEditor}
+                  className={cn(
+                    'min-h-control rounded-none border-0 px-2 text-xs font-medium sm:px-3 sm:text-sm',
+                    attendanceEnabled && 'border-l border-border-strong',
+                    attendanceEnabled && qrAvailable
+                      ? 'bg-success-bg text-success hover:bg-success-bg-muted'
+                      : 'bg-surface text-text-muted',
+                  )}
+                >
+                  <Clock3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {!attendanceEnabled && compactManualTimeLabel ? (
+                    <span className={styles.manualTime}>{compactManualTimeLabel}</span>
+                  ) : null}
+                  <span className="hidden sm:inline">{attendanceEnabled ? qrTimeLabel : manualTimeLabel}</span>
+                </Button>
+              </Tooltip>
             </div>
           ) : null}
         </div>
@@ -920,80 +931,40 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
         onDeselect={handleKeyboardDeselect}
         getRowId={getAttendanceStudentRowId}
       >
-        <div
-          className={cn(
-            '[--daily-first:min(var(--first-width),4rem)] sm:[--daily-first:var(--first-width)]',
-            '[--daily-last:min(var(--last-width),4rem)] sm:[--daily-last:var(--last-width)]',
-            attendanceEnabled && '[--daily-id:0px] sm:[--daily-id:var(--id-width)] [--daily-scan:0px] md:[--daily-scan:var(--scan-width)]',
-          )}
-          // Leave at least 4rem for Log beside the visible columns and four pinned attendance controls.
-          style={{
-            '--first-width': columnWidths.first + 'px',
-            '--last-width': columnWidths.last + 'px',
-            '--id-width': (showIdColumn ? columnWidths.id : 0) + 'px',
-            '--scan-width': (attendanceEnabled ? columnWidths.checkIn : 0) + 'px',
-            '--attendance-width': showAttendance ? '11rem' : '0px',
-            '--log-min-width': '4rem',
-            minWidth: 'calc(var(--daily-first) + var(--daily-last) + var(--daily-id, var(--id-width)) + var(--daily-scan, var(--scan-width)) + var(--attendance-width) + var(--log-min-width))',
-          } as CSSProperties}
-        >
+        <div className={cn('min-w-0', styles.roster)}>
           {(refreshing || attendance.refreshing || manualAttendance.refreshing) && (
             <RefreshingIndicator />
           )}
           <DataTable density="tight" className="table-fixed">
             <colgroup>
-              <col style={{ width: 'var(--daily-first)' }} />
-              <col style={{ width: 'var(--daily-last)' }} />
-              {showIdColumn ? (
-                <col
-                  className={attendanceEnabled ? 'hidden sm:table-column' : undefined}
-                  style={{ width: `${columnWidths.id}px` }}
-                />
-              ) : null}
-              <col />
-              {attendanceEnabled ? (
-                <col
-                  className="hidden md:table-column"
-                  style={{ width: `${columnWidths.checkIn}px` }}
-                />
-              ) : null}
+              <col className={styles.studentColumn} style={{ width: `${columnWidths.student}px` }} />
+              {showIdColumn ? <col className={styles.wideOnly} style={{ width: `${columnWidths.id}px` }} /> : null}
+              <col className={cn('w-9', styles.compactOnly)} />
               {showAttendance ? (
                 <>
-                  <col className="w-11" />
-                  <col className="w-11" />
-                  <col className="w-11" />
+                  {SORTABLE_ATTENDANCE_STATUSES.map(status => <col key={status} className="w-11" />)}
                   <col className="w-11" />
                 </>
               ) : null}
+              <col className={styles.wideOnly} />
+              {attendanceEnabled ? <col className={styles.wideOnly} style={{ width: `${columnWidths.checkIn}px` }} /> : null}
             </colgroup>
             <DataTableHead dividers={showGridlines} sticky className="bg-surface-3">
               <DataTableRow>
                 <SortableHeaderCell
-                  label="First"
-                  className="[&>[role=separator]]:hidden sm:[&>[role=separator]]:flex"
-                  isActive={sortColumn === 'first_name'}
+                  label={sortColumn === 'first_name' ? 'Sort by first name' : 'Sort by last name'}
+                  visualLabel="Student"
+                  isActive={sortColumn === 'first_name' || sortColumn === 'last_name'}
                   direction={sortDirection}
-                  onClick={() => handleSort('first_name')}
+                  onClick={() => handleSort(sortColumn === 'first_name' ? 'first_name' : 'last_name')}
                   buttonClassName="!pl-2 !pr-5"
+                  className={styles.studentColumn}
                   resize={{
-                    value: columnWidths.first,
-                    min: COLUMN_LIMITS.first.min,
-                    max: COLUMN_LIMITS.first.max,
-                    onChange: (width) => setColumnWidth('first', width),
-                  }}
-                />
-                <SortableHeaderCell
-                  label="Last"
-                  className="[&>[role=separator]]:hidden sm:[&>[role=separator]]:flex"
-                  isActive={sortColumn === 'last_name'}
-                  direction={sortDirection}
-                  onClick={() => handleSort('last_name')}
-                  buttonClassName="!pl-2 !pr-5"
-                  resize={{
-                    value: columnWidths.last,
-                    min: COLUMN_LIMITS.last.min,
-                    max: COLUMN_LIMITS.last.max,
-                    onChange: (width) => setColumnWidth('last', width),
+                    label: 'Student',
+                    value: columnWidths.student,
+                    min: COLUMN_LIMITS.student.min,
+                    max: COLUMN_LIMITS.student.max,
+                    onChange: (width) => setColumnWidth('student', width),
                   }}
                 />
                 {showIdColumn ? (
@@ -1003,7 +974,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                     direction={sortDirection}
                     onClick={() => handleSort('id')}
                     buttonClassName="!pl-2 !pr-5"
-                    className={attendanceEnabled ? 'hidden sm:table-cell' : undefined}
+                    className={styles.wideOnly}
                     resize={{
                       value: columnWidths.id,
                       min: COLUMN_LIMITS.id.min,
@@ -1017,34 +988,14 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                   isActive={sortColumn === 'log'}
                   direction={sortDirection}
                   onClick={() => handleSort('log')}
-                  align={showLogColumn ? 'left' : 'center'}
-                  className={showLogColumn ? 'min-w-0' : ''}
+                  align="center"
+                  className={styles.compactOnly}
+                  buttonClassName="!min-w-0 !gap-0 !px-0 [&>svg]:hidden"
                 />
-                {attendanceEnabled ? (
-                  <SortableHeaderCell
-                    label="Time of scan"
-                    visualLabel={<Clock3 className="h-4 w-4" aria-hidden="true" />}
-                    tooltipContent="Time of scan"
-                    isActive={sortColumn === 'check_in'}
-                    direction={sortDirection}
-                    onClick={() => handleSort('check_in')}
-                    buttonClassName="!pl-2 !pr-5"
-                    className="hidden md:table-cell"
-                    resize={{
-                      value: columnWidths.checkIn,
-                      min: COLUMN_LIMITS.checkIn.min,
-                      max: COLUMN_LIMITS.checkIn.max,
-                      onChange: (width) => setColumnWidth('checkIn', width),
-                    }}
-                  />
-                ) : null}
                 {showAttendance ? SORTABLE_ATTENDANCE_STATUSES.map((status) => (
                   <DataTableHeaderCell
                     key={status}
-                    className={cn(
-                      'sticky z-sticky-table !p-0 bg-surface-3 text-center',
-                      STICKY_ATTENDANCE_OFFSETS[status],
-                    )}
+                    className="!p-0 bg-surface-3 text-center"
                     aria-sort={sortColumn === 'attendance_status' && sortStatus === status ? 'other' : 'none'}
                   >
                     <span className="sr-only">{status}</span>
@@ -1059,10 +1010,37 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                 )) : null}
                 {showAttendance ? (
                   <DataTableHeaderCell
-                    className="sticky right-0 z-sticky-table !p-0 bg-surface-3"
+                    className="!p-0 bg-surface-3"
                   >
                     <span className="sr-only">Undo override</span>
                   </DataTableHeaderCell>
+                ) : null}
+                <SortableHeaderCell
+                  label="Log"
+                  isActive={sortColumn === 'log'}
+                  direction={sortDirection}
+                  onClick={() => handleSort('log')}
+                  align={showLogColumn ? 'left' : 'center'}
+                  className={cn('min-w-0', styles.wideOnly)}
+                />
+                {attendanceEnabled ? (
+                  <SortableHeaderCell
+                    label="Time of scan"
+                    visualLabel={<Clock3 className="h-4 w-4" aria-hidden="true" />}
+                    tooltipContent="Time of scan"
+                    isActive={sortColumn === 'check_in'}
+                    direction={sortDirection}
+                    onClick={() => handleSort('check_in')}
+                    buttonClassName="!pl-2 !pr-5"
+                    className={styles.wideOnly}
+                    resize={{
+                      value: columnWidths.checkIn,
+                      edge: 'left',
+                      min: COLUMN_LIMITS.checkIn.min,
+                      max: COLUMN_LIMITS.checkIn.max,
+                      onChange: (width) => setColumnWidth('checkIn', width),
+                    }}
+                  />
                 ) : null}
               </DataTableRow>
             </DataTableHead>
@@ -1081,6 +1059,9 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                 const studentName = [row.student_first_name, row.student_last_name]
                   .filter(Boolean)
                   .join(' ') || row.email_username
+                const logIndicator = hasLog
+                  ? <Check className="mx-auto h-4 w-4" aria-label={completionLabel} />
+                  : <span aria-label="No log for this date">—</span>
                 const checkInTime = formatTeacherAttendanceTime(attendanceStudent?.checkedInAt ?? null)
                 return (
                   <DataTableRow
@@ -1096,52 +1077,29 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                     ].join(' ')}
                     onClick={() => handleRowClick(row)}
                   >
-                    <DataTableCell className="min-w-0">
-                      <span className="block truncate" title={row.student_first_name || undefined}>
-                        {row.student_first_name || '—'}
-                      </span>
-                    </DataTableCell>
-                    <DataTableCell className="min-w-0">
-                      <span className="block truncate" title={row.student_last_name || undefined}>
-                        {row.student_last_name || '—'}
-                      </span>
+                    <DataTableCell className="min-w-0 !pl-2 !pr-0 md:!pr-2">
+                      <span className="block whitespace-normal break-words" title={studentName}>{studentName}</span>
+                      {showIdColumn ? <span className={cn('block break-all text-xs text-text-muted', styles.compactOnly)}>{row.email_username}</span> : null}
                       {attendanceEnabled && checkInTime ? (
-                        <span className="block whitespace-nowrap text-xs tabular-nums text-text-muted md:hidden">
-                          {checkInTime}
-                        </span>
+                        <span className={cn('block whitespace-nowrap text-xs tabular-nums text-text-muted', styles.compactOnly)}>{checkInTime}</span>
                       ) : null}
                     </DataTableCell>
                     {showIdColumn ? (
                       <DataTableCell
-                        className={attendanceEnabled ? 'hidden text-text-muted sm:table-cell' : 'text-text-muted'}
+                        className={cn('text-text-muted', styles.wideOnly)}
                       >
                         <span className="block truncate" title={row.email_username}>
                           {row.email_username}
                         </span>
                       </DataTableCell>
                     ) : null}
-                    <DataTableCell
-                      align={showLogColumn ? 'left' : 'center'}
-                      className={showLogColumn ? 'min-w-0 text-text-muted' : ''}
-                    >
-                      {showLogColumn && hasLog ? (
-                        <span className="block truncate" title={logText}>{logText}</span>
-                      ) : (
-                        <span aria-label={hasLog ? completionLabel : 'No log for this date'}>—</span>
-                      )}
+                    <DataTableCell align="center" className={cn('!p-0 text-text-muted', styles.compactOnly)}>
+                      {logIndicator}
                     </DataTableCell>
-                    {attendanceEnabled ? (
-                      <DataTableCell className="hidden min-w-0 text-text-muted md:table-cell">
-                        {checkInTime ? <span>{checkInTime}</span> : <span className="sr-only">No QR check-in</span>}
-                      </DataTableCell>
-                    ) : null}
                     {showAttendance ? SORTABLE_ATTENDANCE_STATUSES.map((status) => (
                       <DataTableCell
                         key={status}
-                        className={cn(
-                          'sticky !p-0 bg-inherit text-center',
-                          STICKY_ATTENDANCE_OFFSETS[status],
-                        )}
+                        className="!p-0 bg-inherit text-center leading-none"
                       >
                         {attendanceStudent ? (
                           <span onClick={(event) => event.stopPropagation()}>
@@ -1161,31 +1119,39 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                       </DataTableCell>
                     )) : null}
                     {showAttendance ? (
-                    <DataTableCell
-                      className="sticky right-0 !p-0 bg-inherit text-center"
-                    >
-                      {attendanceStudent?.hasManualOverride ? (
-                        <span onClick={(event) => event.stopPropagation()}>
-                          <IconButton
-                            label={`Undo override for ${studentName}`}
-                            tooltip="Undo override"
-                            icon={RotateCcw}
-                            variant="ghost"
-                            size="xs"
-                            className="h-8 min-h-8 w-8 min-w-8"
-                            disabled={!attendanceEditable}
-                            onClick={() => void submitAttendanceMarks(
-                              [row.student_id],
-                              'automatic',
-                              { successText: attendanceEnabled
-                                ? `${studentName}'s automatic attendance restored`
-                                : `${studentName}'s manual change undone` },
-                            )}
-                          />
-                        </span>
-                      ) : null}
-                      {attendancePending ? <span className="sr-only">Updating attendance</span> : null}
+                      <DataTableCell
+                        className="!p-0 bg-inherit text-center leading-none"
+                      >
+                        {attendanceStudent?.hasManualOverride ? (
+                          <span onClick={(event) => event.stopPropagation()}>
+                            <IconButton
+                              label={`Undo override for ${studentName}`}
+                              tooltip="Undo override"
+                              icon={RotateCcw}
+                              variant="ghost"
+                              size="xs"
+                              className="h-11 min-h-11 w-11 min-w-11 md:h-8 md:min-h-8 md:w-8 md:min-w-8"
+                              disabled={!attendanceEditable}
+                              onClick={() => void submitAttendanceMarks(
+                                [row.student_id],
+                                'automatic',
+                                { successText: attendanceEnabled
+                                  ? `${studentName}'s automatic attendance restored`
+                                  : `${studentName}'s manual change undone` },
+                              )}
+                            />
+                          </span>
+                        ) : null}
+                        {attendancePending ? <span className="sr-only">Updating attendance</span> : null}
+                      </DataTableCell>
+                    ) : null}
+                    <DataTableCell align={showLogColumn ? 'left' : 'center'} className={cn('min-w-0 text-text-muted', styles.wideOnly)}>
+                      {showLogColumn && hasLog ? <span className="block truncate" title={logText}>{logText}</span> : logIndicator}
                     </DataTableCell>
+                    {attendanceEnabled ? (
+                      <DataTableCell className={cn('min-w-0 text-text-muted', styles.wideOnly)}>
+                        {checkInTime ? <span>{checkInTime}</span> : <span className="sr-only">No QR check-in</span>}
+                      </DataTableCell>
                     ) : null}
                   </DataTableRow>
                 )

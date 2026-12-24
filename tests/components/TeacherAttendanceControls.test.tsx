@@ -53,13 +53,15 @@ describe('TeacherAttendanceControls', () => {
 
     const mark = screen.getByRole('button', { name: 'Mark Blair Chen present' })
     expect(mark).toHaveAttribute('aria-pressed', 'true')
-    expect(mark).toHaveClass('h-8', 'min-h-8', 'w-8', 'min-w-8')
+    expect(mark).toHaveTextContent('P')
+    expect(mark).toHaveClass('h-11', 'min-h-11', 'w-11', 'min-w-11')
     expect(mark).not.toHaveClass('min-h-control', 'min-w-control')
     await user.click(mark)
     expect(onMark).toHaveBeenCalledOnce()
 
     const sort = screen.getByRole('button', { name: 'Sort Present first, 2 students' })
     expect(sort).toHaveAttribute('aria-pressed', 'true')
+    expect(sort).toHaveTextContent('P 2')
     expect(sort.querySelector('svg')).not.toBeInTheDocument()
     await user.click(sort)
     expect(onSort).toHaveBeenCalledOnce()

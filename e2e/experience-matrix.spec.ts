@@ -963,11 +963,17 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
     await expect(hours).toBeInViewport({ ratio: 1 })
     const more = contextBar.getByRole('button', { name: 'More actions' })
     const hoursBox = (await hours.boundingBox())!
-    expect(hoursBox.x + hoursBox.width).toBeLessThanOrEqual((await more.boundingBox())!.x)
+    const moreBox = (await more.boundingBox())!
+    expect(hoursBox.x + hoursBox.width).toBeLessThanOrEqual(moreBox.x)
+    expect(Math.abs(hoursBox.y - (await dateButton.boundingBox())!.y)).toBeLessThan(3)
+    await expect(primaryControl.getByRole('button', { name: 'Previous day' })).toBeInViewport({ ratio: 1 })
+    const roster = page.getByTestId('daily-student-scroll-pane')
+    await expect(roster.getByRole('button', { name: 'Undo override for Student 03 Alpha03' })).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => roster.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await primaryControl.getByRole('button', { name: 'Next day' }).click()
-    await expect(dateButton.getByText('Sun Aug 30', { exact: true })).toBeVisible()
+    await expect(dateButton.getByText('Aug 30', { exact: true })).toBeVisible()
     await primaryControl.getByRole('button', { name: 'Previous day' }).click()
-    await expect(dateButton.getByText('Sat Aug 29', { exact: true })).toBeVisible()
+    await expect(dateButton.getByText('Aug 29', { exact: true })).toBeVisible()
     await page.setViewportSize(originalSize)
   }
   await primaryControl.getByRole('button', { name: 'Previous day' }).click()
@@ -1169,7 +1175,7 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await expect.poll(() => scrollPane.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   await summaryStudent.click()
   const summaryStudentRow = scrollPane.getByRole('row').filter({
-    has: page.getByRole('cell', { name: 'Student 02', exact: true }),
+    has: page.getByRole('cell', { name: /^Student 02 Alpha02/ }),
   })
   await expect(summaryStudentRow).toHaveAttribute('aria-selected', 'true')
   await expect(summaryStudentRow).toBeFocused()
@@ -1178,14 +1184,14 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   const verifyRowHover = async (reducedMotion = false) => {
     await page.mouse.move(0, 0)
     await summaryStudentRow.getByRole('cell').first().hover()
-    // Sample before the hover settles: sticky cells and the row must match on every frame.
+    // Sample before the hover settles: mark and undo cells and the row must match on every frame.
     const frames = await summaryStudentRow.evaluate(async (row) => {
       const samples = []
       for (let frame = 0; frame < 3; frame += 1) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
         const rowColor = getComputedStyle(row).backgroundColor
-        const stickyCells = Array.from(row.querySelectorAll('td.sticky'))
-        samples.push(stickyCells.length === 4 && stickyCells.every(
+        const markCells = Array.from(row.querySelectorAll('td.bg-inherit'))
+        samples.push(markCells.length === 4 && markCells.every(
           (cell) => getComputedStyle(cell).backgroundColor === rowColor,
         ))
       }
@@ -1207,11 +1213,28 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await verifyRowHover(true)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  const longLog = page.getByText(/Completed a detailed reflection for Student 01/)
-  await expect(longLog).toHaveAttribute('title', /Completed a detailed reflection/)
-  await expect.poll(() => longLog.evaluate(element => element.clientWidth)).toBeGreaterThan(0)
-  const nameResizeHandles = page.getByRole('separator', { name: /^Resize (First|Last) column$/ })
-  await expect(nameResizeHandles).toHaveCount((page.viewportSize()?.width ?? 0) < 640 ? 0 : 2)
+  const studentResize = scrollPane.getByRole('separator', { name: 'Resize Student column' })
+  await expect(studentResize).toHaveCount(viewport === 'desktop' ? 1 : 0)
+  const firstRow = scrollPane.getByRole('row').filter({ hasText: 'Student 01 Alpha01' })
+  const present = firstRow.getByRole('button', { name: 'Mark Student 01 Alpha01 present' })
+  await expect(present).toHaveAttribute('aria-pressed', 'true')
+  await expect(present).toHaveText('P')
+  const logHeader = scrollPane.getByRole('columnheader', { name: /^Log/ })
+  const presentHeader = scrollPane.getByRole('button', { name: /^Sort Present first/ })
+  await expect(presentHeader).toHaveText(/^P\s*\d+$/)
+  const logLeft = (await logHeader.boundingBox())!.x
+  const presentLeft = (await presentHeader.boundingBox())!.x
+  if (viewport === 'mobile') {
+    expect(logLeft).toBeLessThan(presentLeft)
+    await expect(firstRow.getByLabel('Complete', { exact: true })).toBeVisible()
+    await expect.poll(async () => (await present.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await expect.poll(async () => (await present.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+  } else {
+    expect(logLeft).toBeGreaterThan(presentLeft)
+    const longLog = firstRow.getByText(/Completed a detailed reflection for Student 01/)
+    await expect(longLog).toHaveAttribute('title', /Completed a detailed reflection/)
+    await expect.poll(() => longLog.evaluate(element => element.clientWidth)).toBeGreaterThan(0)
+  }
   const overrideUndo = page.getByRole('button', {
     name: 'Undo override for Student 03 Alpha03',
   })
@@ -1224,7 +1247,7 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
     animations: 'disabled',
   })
 
-  const firstStudentCell = page.getByRole('cell', { name: 'Student 01', exact: true })
+  const firstStudentCell = page.getByRole('cell', { name: /^Student 01 Alpha01/ })
   await firstStudentCell.click()
   await expect(page.getByTestId('daily-selected-student-workspace')).toBeVisible()
   await page.screenshot({
@@ -1259,7 +1282,25 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await expect(page.getByRole('button', { name: 'Mark Student 01 Alpha01 present' })).toBeVisible()
 
   await contextBar.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Show ID column' }).click()
+  await expect(firstRow.getByText('student01', { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect.poll(() => scrollPane.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  if (viewport === 'desktop') {
+    const original = page.viewportSize()!
+    await page.setViewportSize({ ...original, width: 1100 })
+    await firstStudentCell.click()
+    await expect(page.getByTestId('daily-selected-student-workspace')).toBeVisible()
+    await expect.poll(() => scrollPane.evaluate(el => el.clientWidth)).toBeLessThan(640)
+    await expect(firstStudentCell.getByText('student01', { exact: true })).toBeVisible()
+    await expect(overrideUndo).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => scrollPane.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.keyboard.press('Escape')
+    await page.setViewportSize(original)
+    await expect(studentResize).toBeVisible()
+  }
+  await contextBar.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Hide ID column' }).click()
+  await expect(firstRow.getByText('student01', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toHaveCount(0)
   await expect(page.getByRole('separator', { name: 'Resize ID column' })).toHaveCount(0)
 
@@ -1328,10 +1369,12 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await expect(page.getByRole('checkbox', { name: /Select Student/ })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Time of scan' })).toHaveCount(0)
   await expect(page.getByRole('group', { name: 'Sort attendance by status' })).toHaveCount(0)
-  await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toBeVisible()
+  if (viewport === 'mobile') await expect(scrollPane.getByText('student01', { exact: true }).filter({ visible: true })).toBeVisible()
+  else await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toBeVisible()
 
   await dailyOnlyContextBar.getByRole('button', { name: 'More actions' }).click()
-  await expect(page.getByRole('menuitem')).toHaveCount(2)
+  await expect(page.getByRole('menuitem', { name: 'Sort by first name' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Sort by last name' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Hide ID column' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Hide relative date' })).toBeVisible()
   await page.screenshot({
@@ -1428,7 +1471,7 @@ test.describe('Daily scroll containment', () => {
         await verifyScrollContainment('table')
         const originalScroller = await scrollPane.elementHandle()
         await scrollPane.evaluate((element) => { element.scrollTop = 0 })
-        const firstCell = page.getByRole('cell', { name: 'Student 01', exact: true })
+        const firstCell = page.getByRole('cell', { name: /^Student 01 Alpha01/ })
         const originalRow = await firstCell.locator('..').elementHandle()
         const measurements = await firstCell.evaluate(async (cell) => {
           const samples: Array<{ elapsedMs: number; width: number; opacity: number }> = []
