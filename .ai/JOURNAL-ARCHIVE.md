@@ -55292,3 +55292,8 @@ Rebuilt the rolling log and archive from 383fffa79 and the four student assignme
 ## 2026-12-17 — Number Tests from Gradebook order
 
 Teacher and student Tests use the same T numbers as Gradebook across reversed lists, progressive loading and selected work. Teacher draft overlays retain the canonical title for ties. Published student rows receive the derived code while draft ordering keys stay server-side. Calendar and test access are unchanged. Checked desktop/mobile light and dark lists, submitted detail, loading and retry, keyboard navigation, deleting, drag cancellation and unpublishing. No schema or saved-title changes.
+
+<!-- pika-session-log-archive-batch:62636ddafda71d41e6ae7f1227cf0d3ddb08029e76891ad2cd8eceb260ff5d38 -->
+## 2026-12-17 — Share assessment number chips
+
+Classwork and Tests show the Gradebook code beside the title for teachers and students. The Gradebook matrix stacks the same chip above a separately fading title and keeps code-only compact columns. The inspector shares the chip. Stored titles and marks are unchanged. Checked light and dark desktop and mobile layouts, keyboard focus, editor actions, and the forced-colours fallback.

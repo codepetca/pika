@@ -157,7 +157,7 @@ export const patternLabPageMockups: VerificationScript = {
                 && await manualDaily.getByRole('columnheader', { name: 'Time of scan' }).count() === 0
                 && (await manualTime.getAttribute('class'))?.includes('bg-surface') === true
                 && (await manualTime.getAttribute('class'))?.includes('bg-success-bg') === false
-                && (await manualPresentCell.getAttribute('class'))?.includes('sticky') === true
+                && await manualPresentCell.evaluate(cell => getComputedStyle(cell).position !== 'sticky')
                 && await manualDaily.getByRole('button', { name: 'Undo override for Noah Williams' }).isVisible(),
             })
             const manualArtifact = path.join(artifactDir, `${viewportName}-${theme}-daily-manual.png`)
@@ -293,8 +293,8 @@ export const patternLabPageMockups: VerificationScript = {
       dailyPresentHeader.evaluate((cell) => (cell as HTMLTableCellElement).cellIndex),
     ])
     checks.push({
-      name: 'Daily places Log before Time of scan and attendance statuses',
-      passed: dailyScanIndex === dailyLogIndex + 1 && dailyScanIndex < dailyPresentIndex,
+      name: 'Daily places attendance marks before Log and Time of scan',
+      passed: dailyPresentIndex < dailyLogIndex && dailyScanIndex === dailyLogIndex + 1,
     })
     checks.push({
       name: 'Daily shows undo only for rows with manual attendance changes',
@@ -312,9 +312,9 @@ export const patternLabPageMockups: VerificationScript = {
     await page.mouse.move(0, 0)
     await presentSort.click()
     checks.push({
-      name: 'Daily active attendance sort shows a chevron without widening its column',
+      name: 'Daily active attendance sort highlights the count without widening its column',
       passed: await presentSort.getAttribute('aria-pressed') === 'true'
-        && await presentSort.locator('svg').evaluate((element) => getComputedStyle(element).opacity === '1')
+        && await presentSort.locator('span[aria-hidden=true]').evaluate(element => getComputedStyle(element).boxShadow !== 'none')
         && await presentSort.locator('xpath=ancestor::th').evaluate((element) => element.getBoundingClientRect().width <= 45),
     })
     const dailyStatusSortArtifact = path.join(artifactDir, 'desktop-light-daily-status-sort.png')
