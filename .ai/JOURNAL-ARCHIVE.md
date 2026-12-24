@@ -55262,3 +55262,18 @@ Documented how the owner of a new branch can verify a reviewed public patch in a
 ## 2026-12-17 Prototype shorter student assignment reads
 
 Isolated experiment on 11f867c34. Migration 357 adds service-only page and document reads. Keep the initial, terminal, release and final checks. On 200 paired ten-assignment runs, six Supabase calls produced 6,218 → 1,806 local gateway bytes and 34,009 → 33,185 response bytes. All 290 paired API responses matched across four fixtures. Disposable database permission transitions, diagnostics, SDK and 370 targeted tests passed. No hosted access, rollout or billing claim. Recheck the migration number and calendar read overlap before adopting.
+
+<!-- pika-session-log-archive-batch:919317db4213e299d41a8b21fb440f2b6162f342614fd69e5cde527e5801df47 -->
+## 2026-12-17 Review student assignment reads
+
+Two independent reviews found the same missing migration 357 replay coverage. Pin its digest and filename, retain accepted historical chains, reject an unknown 358 and add rollback-only access, cutoff, ownership and batch checks. The fresh disposable replay and SQL proof passed with zero fixture users remaining. No runtime changes in the review batch.
+
+<!-- pika-session-log-archive-batch:5498516a7fc185dbc814d9e16037ec4f70cd119d03b230392b6315636f4b234e -->
+## 2026-12-17 Keep Calendar reads narrow after #1943
+
+Synced the student assignment query branch with 9269c5d3c. Use migration 357 only for full student lists. Calendar keeps the narrow projection, publication filters and final permission check. The combined reader and teacher and student API rehearsal passed 164 tests. Full-list savings do not apply to the narrow Today or Calendar paths.
+
+<!-- pika-session-log-archive-batch:13c74fde500758aaf79d14c5adf82e890f9068590373eced555f7496e9f378e7 -->
+## 2026-12-17 Preserve final Gradebook authorization after #1960
+
+Synced the student assignment branch with c3dab8de7. Reproduced a stale proof assertion on the final membership query and pinned the Gradebook ordering fields, cutoff, cursor and role filters. All 267 targeted reader, API and proof tests passed, including empty lists, 1,001 hidden rows, visibility and rejection of extra fields. No production changes.

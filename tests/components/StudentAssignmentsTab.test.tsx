@@ -10,7 +10,7 @@ import type { Classroom, AssignmentWithStatus, ClassworkMaterial, StudentSurveyV
 
 const mockPush = vi.fn()
 let searchParamsMap = new Map<string, string>()
-let mockEditorState = {
+let mockEditorState: { isSubmitted: boolean; canSubmit: boolean; canUnsubmit: boolean; submitting: boolean; hasOutstanding?: boolean } = {
   isSubmitted: false,
   canSubmit: false,
   canUnsubmit: false,
@@ -483,87 +483,24 @@ describe('StudentAssignmentsTab', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('first-time view: auto-shows instructions modal', async () => {
-    const unviewed = makeAssignment({ doc: null })
-    searchParamsMap.set('assignmentId', 'asgn-1')
-    mockFetchAssignments([unviewed])
-
-    render(
-      <StudentAssignmentsTab
-        classroom={classroom}
-        selectedAssignmentId={searchParamsMap.get('assignmentId') ?? null}
-      />
-    )
-
-    // Modal should auto-appear for first-time view with assignment description
-    await waitFor(() => {
-      expect(screen.getByText('Write an essay')).toBeInTheDocument()
-    })
-    // Modal heading "Instructions" + action bar button "Instructions" = 2 matches
-    expect(screen.getAllByText('Instructions').length).toBeGreaterThanOrEqual(1)
+  it('shows the complete assignment name and Toronto deadline above the editor without a modal', async () => {
+    mockFetchAssignments([makeAssignment({ doc: null, gradebook_code: 'A1' })])
+    render(<StudentAssignmentsTab classroom={classroom} selectedAssignmentId="asgn-1" />)
+    await screen.findByTestId('student-editor')
+    const heading = screen.getByRole('heading', { name: /A1.*Essay Assignment/ })
+    expect(heading).toBeVisible()
+    expect(screen.getByText('Essay Assignment')).toHaveClass('break-words')
+    expect(screen.getByText('Due Sat, May 31 at 8:00 PM')).toHaveAttribute('datetime', '2025-06-01T00:00:00Z')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('Instructions button reopens modal for viewed assignment', async () => {
-    const viewed = makeAssignment({
-      doc: {
-        id: 'doc-1',
-        assignment_id: 'asgn-1',
-        student_id: 'stu-1',
-        content: { type: 'doc', content: [] },
-        is_submitted: false,
-        submitted_at: null,
-        viewed_at: '2024-06-01T00:00:00Z',
-        created_at: '2024-01-01T00:00:00Z',
-        updated_at: '2024-01-01T00:00:00Z',
-      } as any,
-    })
-    searchParamsMap.set('assignmentId', 'asgn-1')
-    mockFetchAssignments([viewed])
-
-    render(
-      <StudentAssignmentsTab
-        classroom={classroom}
-        selectedAssignmentId={searchParamsMap.get('assignmentId') ?? null}
-      />
-    )
-
-    // Wait for the Instructions button to appear
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Instructions', hidden: true })).toBeInTheDocument()
-    })
-
-    // Click the Instructions button
-    fireEvent.click(screen.getByRole('button', { name: 'Instructions' }))
-
-    // Modal should now be visible
-    expect(screen.getByRole('dialog', { name: 'Instructions' })).toBeInTheDocument()
-    expect(screen.getByText('Write an essay')).toBeInTheDocument()
-  })
-
-  it('closing modal dismisses it', async () => {
-    const unviewed = makeAssignment({ doc: null })
-    searchParamsMap.set('assignmentId', 'asgn-1')
-    mockFetchAssignments([unviewed])
-
-    render(
-      <StudentAssignmentsTab
-        classroom={classroom}
-        selectedAssignmentId={searchParamsMap.get('assignmentId') ?? null}
-      />
-    )
-
-    // Wait for modal
-    await waitFor(() => {
-      expect(screen.getByText('Write an essay')).toBeInTheDocument()
-    })
-
-    // Close via the dialog header button
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-
-    // Modal should be gone
-    await waitFor(() => {
-      expect(screen.queryByText('Write an essay')).not.toBeInTheDocument()
-    })
+  it.each([true, false])('keeps Submit available and adjusts emphasis for outstanding items (%s)', async outstanding => {
+    mockEditorState = { ...mockEditorState, canSubmit: true, hasOutstanding: outstanding }
+    mockFetchAssignments([makeAssignment()])
+    render(<StudentAssignmentsTab classroom={classroom} selectedAssignmentId="asgn-1" />)
+    const submit = await screen.findByRole('button', { name: 'Submit' })
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(submit).toHaveClass(outstanding ? 'bg-surface-2' : 'bg-primary-solid')
   })
 
   it('does not show a separate Repo action when editing an assignment', async () => {
@@ -591,7 +528,7 @@ describe('StudentAssignmentsTab', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Instructions' })).toBeInTheDocument()
+      expect(screen.getByTestId('student-editor')).toBeInTheDocument()
     })
     expect(screen.queryByRole('button', { name: 'Repo' })).not.toBeInTheDocument()
   })
@@ -629,7 +566,7 @@ describe('StudentAssignmentsTab', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Instructions' })).toBeInTheDocument()
+      expect(screen.getByTestId('student-editor')).toBeInTheDocument()
     })
     expect(screen.queryByRole('button', { name: 'Unsubmit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()

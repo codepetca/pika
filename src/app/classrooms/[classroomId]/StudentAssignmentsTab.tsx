@@ -1,10 +1,13 @@
 'use client'
 
+import { RichTextViewer } from '@/components/editor'
+import { CalendarDays } from 'lucide-react'
+import { formatInTimeZone } from 'date-fns-tz'
 import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Card, ContentDialog, EmptyState, PageState, RefreshingIndicator } from '@/ui'
+import { Button, Card, EmptyState, PageState, RefreshingIndicator } from '@/ui'
 import { PageActionBar, PageContent, PageLayout, PageStack } from '@/components/PageLayout'
 import {
   formatAssignmentTiming,
@@ -17,11 +20,8 @@ import type {
   Classroom,
   ClassworkMaterial,
   StudentSurveyView,
-  TiptapContent,
 } from '@/types'
 import { StudentAssignmentEditor, type StudentAssignmentEditorHandle } from '@/components/StudentAssignmentEditor'
-import { RichTextViewer } from '@/components/editor'
-import { LimitedMarkdown } from '@/components/LimitedMarkdown'
 import { StudentSurveyPanel } from '@/components/surveys/StudentSurveyPanel'
 import { StudentReturnedMarks } from '@/components/gradebook/StudentReturnedMarks'
 import { fetchCachedJSON, invalidateCachedJSON } from '@/lib/request-cache'
@@ -59,10 +59,10 @@ export function StudentAssignmentsTab({
   const [hasClassworkSnapshot, setHasClassworkSnapshot] = useState(false)
   const [classworkLoadError, setClassworkLoadError] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [showInstructions, setShowInstructions] = useState(false)
   const [editorState, setEditorState] = useState({
     isSubmitted: false,
     canSubmit: false,
+    hasOutstanding: true,
     canUnsubmit: false,
     submitting: false,
   })
@@ -237,85 +237,29 @@ export function StudentAssignmentsTab({
     await editorRef.current?.unsubmit()
   }, [])
 
-  // Determine if this is a first-time view (needs auto-show)
-  const isFirstTimeView = selectedAssignment && (!selectedAssignment.doc || selectedAssignment.doc.viewed_at === null)
-
-  // Auto-show instructions modal for unviewed assignments
-  useEffect(() => {
-    if (isFirstTimeView) {
-      setShowInstructions(true)
-    } else {
-      setShowInstructions(false)
-    }
-  }, [isFirstTimeView])
-
-  // Mark assignment as viewed locally when closing first-time instructions
-  const markAsViewed = useCallback(() => {
-    if (selectedAssignmentId) {
-      const now = new Date().toISOString()
-      setAssignments((prev) =>
-        prev.map((a) => {
-          if (a.id !== selectedAssignmentId) return a
-          const updatedDoc = a.doc
-            ? { ...a.doc, viewed_at: now }
-            : {
-                id: '',
-                assignment_id: a.id,
-                student_id: '',
-                content: { type: 'doc', content: [] } as TiptapContent,
-                repo_url: null,
-                github_username: null,
-                is_submitted: false,
-                submitted_at: null,
-                viewed_at: now,
-                score_completion: null,
-                score_thinking: null,
-                score_workflow: null,
-                feedback: null,
-                teacher_feedback_draft: null,
-                teacher_feedback_draft_updated_at: null,
-                feedback_returned_at: null,
-                ai_feedback_suggestion: null,
-                ai_feedback_suggested_at: null,
-                ai_feedback_model: null,
-                teacher_cleared_at: null,
-                graded_at: null,
-                graded_by: null,
-                returned_at: null,
-                authenticity_score: null,
-                authenticity_flags: null,
-                created_at: now,
-                updated_at: now,
-              }
-          return { ...a, doc: updatedDoc }
-        })
-      )
-    }
-  }, [selectedAssignmentId])
-
-  const handleCloseInstructions = useCallback(() => {
-    setShowInstructions(false)
-    if (isFirstTimeView) {
-      markAsViewed()
-    }
-  }, [isFirstTimeView, markAsViewed])
-
   return (
     <PageLayout className="h-full flex flex-col">
-      {selectedAssignment ? (
+      {view === 'edit' && selectedAssignment ? (
         <PageActionBar
+          className="mx-auto max-w-standard shrink-0"
           primary={
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="secondary" onClick={() => setShowInstructions(true)}>
-                Instructions
-              </Button>
+            <div className="min-w-0">
+              <h1 className="max-h-24 overflow-y-auto text-sm font-semibold leading-tight text-text-default sm:text-xl">
+                <AssessmentTitle title={selectedAssignment.title} code={selectedAssignment.gradebook_code} wrap />
+              </h1>
+              <div className="mt-1 flex items-center gap-1.5 text-xs text-text-muted sm:text-sm">
+                <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <time dateTime={selectedAssignment.due_at}>
+                  Due {formatInTimeZone(selectedAssignment.due_at, 'America/Toronto', "EEE, MMM d 'at' h:mm a")}
+                </time>
+              </div>
             </div>
           }
           trailing={
             !editorState.isSubmitted || editorState.canUnsubmit ? (
               <Button
                 size="sm"
-                variant={editorState.isSubmitted ? 'secondary' : 'primary'}
+                variant={editorState.isSubmitted || editorState.hasOutstanding ? 'secondary' : 'primary'}
                 onClick={editorState.isSubmitted ? handleUnsubmit : handleSubmit}
                 disabled={editorState.submitting || (!editorState.isSubmitted && !editorState.canSubmit)}
               >
@@ -335,7 +279,7 @@ export function StudentAssignmentsTab({
           }
         />
       ) : null}
-      <PageContent className="flex-1 min-h-0">
+      <PageContent className={`flex-1 min-h-0 ${view === 'edit' ? 'mx-auto w-full max-w-standard overflow-y-auto' : selectedAssignmentId ? 'overflow-y-auto' : ''}`}>
         <div
           ref={classworkRegionRef}
           role="region"
@@ -513,28 +457,6 @@ export function StudentAssignmentsTab({
             )}
         </div>
       </PageContent>
-      <ContentDialog
-        isOpen={showInstructions && !!selectedAssignment}
-        onClose={handleCloseInstructions}
-        title="Instructions"
-        subtitle={selectedAssignment ? <AssessmentTitle title={selectedAssignment.title} code={selectedAssignment.gradebook_code} /> : undefined}
-        maxWidth="max-w-4xl"
-        showFooterClose={false}
-      >
-        {selectedAssignment?.instructions_markdown ? (
-          <LimitedMarkdown content={selectedAssignment.instructions_markdown} />
-        ) : selectedAssignment?.rich_instructions ? (
-          <RichTextViewer content={selectedAssignment.rich_instructions} />
-        ) : selectedAssignment?.description ? (
-          <div className="text-sm text-text-muted whitespace-pre-wrap">
-            {selectedAssignment.description}
-          </div>
-        ) : (
-          <div className="text-sm text-text-muted">
-            No assignment details provided.
-          </div>
-        )}
-      </ContentDialog>
     </PageLayout>
   )
 }
