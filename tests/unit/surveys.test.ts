@@ -3,6 +3,7 @@ import {
   MAX_SURVEY_OPTIONS,
   aggregateSurveyResults,
   canStudentRespondToSurvey,
+  canStudentViewSurveyResults,
   getStudentSurveyStatus,
   normalizeSurveyQuestionInput,
   validateSurveyOptions,
@@ -58,6 +59,15 @@ function makeResponse(overrides: Partial<SurveyResponse> = {}): SurveyResponse {
 }
 
 describe('survey utilities', () => {
+  it('keeps open unanswered surveys in To do while allowing live results', () => {
+    const survey = makeSurvey({ show_results: true })
+    const now = new Date('2026-01-02T00:00:00Z')
+    expect(getStudentSurveyStatus(survey, false, now)).toBe('not_started')
+    expect(canStudentViewSurveyResults(survey, now)).toBe(true)
+    expect(getStudentSurveyStatus(survey, true, now)).toBe('can_view_results')
+    expect(getStudentSurveyStatus({ ...survey, status: 'closed' }, false, now)).toBe('can_view_results')
+  })
+
   it('allows dynamic surveys to be updated while open', () => {
     const survey = makeSurvey({ dynamic_responses: true })
 

@@ -230,6 +230,14 @@ describe('existing Survey transports under shared admission', () => {
     }
     expect(mocks.from).not.toHaveBeenCalled()
   })
+  it('reports an open survey as unanswered even when results are shared', async () => {
+    const response = await memberList(request(), context)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      surveys: [{ id: surveyId, show_results: true, student_status: 'not_started' }],
+    })
+  })
+
   it.each([ownerList, ownerDetail, memberList, memberDetail, memberResults])('lets either account role use the contextual read without the global role guard', async handler => {
     const response = await handler(request(), context)
     expect(response.status).toBe(200)

@@ -73,7 +73,8 @@ export function getStudentSurveyStatus(
   now: Date = new Date()
 ): StudentSurveyStatus {
   const canViewResults = canStudentViewSurveyResults(survey, now)
-  if (!hasResponded) return canViewResults ? 'can_view_results' : 'not_started'
+  // Open surveys still need a response even when the teacher shares live results.
+  if (!hasResponded) return survey.status === 'closed' && canViewResults ? 'can_view_results' : 'not_started'
   if (canStudentRespondToSurvey(survey, hasResponded, now)) return 'can_update'
   if (canViewResults) return 'can_view_results'
   return 'responded'
