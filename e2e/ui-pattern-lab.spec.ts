@@ -1025,7 +1025,10 @@ for (const role of ['teacher', 'student'] as const) {
     const example = page.getByTestId('student-grades-pattern')
     await example.scrollIntoViewIfNeeded()
 
-    const visibility = example.getByRole('switch', { name: 'Student grades visibility' })
+    const visibility = example.getByRole('switch', { name: 'Reveal Grades for the whole class' })
+    const label = example.getByText('Reveal Grades', { exact: true })
+    if (page.viewportSize()!.width >= 1024) await expect(label).toBeVisible()
+    else await expect(label).toBeHidden()
     const target = (await visibility.boundingBox())!
     expect(target.width).toBeGreaterThanOrEqual(44)
     expect(target.height).toBeGreaterThanOrEqual(44)

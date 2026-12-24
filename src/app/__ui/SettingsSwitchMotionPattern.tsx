@@ -24,13 +24,12 @@ export function SettingsSwitchMotionPattern() {
           >
             Example setting
           </SettingsSwitchRow>
-          <div className="flex items-center gap-3">
+          <div>
             <TeacherGradebookVisibilityControl
               gradesVisible={visible}
               onChange={setVisible}
               saving={saving}
             />
-            <span className="text-sm text-text-default">Grade visibility</span>
           </div>
           <Button variant="ghost" aria-pressed={saving} onClick={() => setSaving(value => !value)}>
             {saving ? 'Make switches available' : 'Simulate saving'}

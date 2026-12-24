@@ -67,19 +67,23 @@ export function GradebookToolbar({ preferences, onChange, selectedCount, isReadO
   onCompactZeroWeightAssessmentsChange?: (hide: boolean) => void
   savingStudentGradesVisibility?: boolean
 }) {
-  return <TeacherWorkSurfaceContextBar ariaLabel="Gradebook controls" primaryClassName="max-w-44 sm:max-w-none" className="grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" contextClassName="col-span-2 lg:col-span-1"
+  return <TeacherWorkSurfaceContextBar
+    ariaLabel="Gradebook controls"
+    primaryClassName="max-w-44 sm:max-w-none"
+    className="grid-cols-[minmax(0,1fr)_auto_auto] px-0 sm:px-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+    contextClassName="w-full"
     context={<>
-      <span className="hidden whitespace-nowrap lg:inline" aria-label={`Class Average ${classAverage} · Median ${classMedian}`}>
-        Class Average <strong className="font-semibold tabular-nums text-text-default">{classAverage}</strong>
+      <span className="hidden whitespace-nowrap lg:inline" aria-label={`Average ${classAverage} · Median ${classMedian}`}>
+        Average <strong className="font-semibold tabular-nums text-text-default">{classAverage}</strong>
         <span aria-hidden="true"> · </span>
         Median <strong className="font-semibold tabular-nums text-text-default">{classMedian}</strong>
       </span>
-      <FormField label="Student" htmlFor="gradebook-mobile-student" hideLabel collapseHiddenLabel className="w-48 max-w-full lg:hidden">
+      <FormField label="Student" htmlFor="gradebook-mobile-student" hideLabel collapseHiddenLabel className="w-full sm:max-w-64 lg:hidden">
         <Select
           value={mobileStudentId}
           options={mobileStudentOptions}
           placeholder="Select student"
-          className="min-h-8 py-1 text-sm"
+          className="truncate py-1 pl-2 pr-1 text-sm"
           onChange={(event) => onMobileStudentChange(event.target.value)}
         />
       </FormField>

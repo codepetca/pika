@@ -287,7 +287,7 @@ describe('Gradebook surface owners', () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(<TooltipProvider><GradebookToolbar preferences={DEFAULT_GRADEBOOK_PREFERENCES} onChange={onChange} selectedCount={1} isReadOnly={false} classAverage="84.6%" classMedian="86%" mobileStudentOptions={[{ value: 's1', label: 'Demo Student' }]} mobileStudentId="s1" onMobileStudentChange={vi.fn()} onEditCategories={vi.fn()} onCopyEmails={vi.fn()} onExport={vi.fn()} studentGradesVisible={false} onStudentGradesVisibilityChange={vi.fn()} /></TooltipProvider>)
-    expect(screen.getByLabelText('Class Average 84.6% · Median 86%')).toBeInTheDocument()
+    expect(screen.getByLabelText('Average 84.6% · Median 86%')).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Class summary' })).not.toBeInTheDocument()
     const percentToggle = screen.getByRole('button', { name: 'Show %' })
     expect(percentToggle).toHaveAttribute('aria-pressed', 'true')

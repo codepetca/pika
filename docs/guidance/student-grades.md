@@ -17,7 +17,7 @@ answers two questions only:
 
 Each classroom has one aggregate Grades visibility control:
 
-**Show grades to students**
+**Reveal Grades**
 
 - The default is off.
 - When off, the aggregate Grades area is absent from student classroom
@@ -28,9 +28,11 @@ Each classroom has one aggregate Grades visibility control:
 - There is no second item-level publication control. Returning an assignment or
   test remains the release action for that result.
 
-Use `Show grades to students`, not `Publish`, in the interface. `Publish` can
-imply that the teacher is creating a frozen snapshot, while this control changes
-visibility for a live view.
+The [Gradebook switch](./ui/changes/teacher-screen-intent.md#gradebook-visibility)
+controls the live Grades tab for the whole class. The phone toolbar retains
+the group icon without a visible label. The tooltip describes the next action,
+“Show Grades tab to class” or “Hide Grades tab from class”. Choosing an
+individual student has no effect on the scope of this switch.
 
 The Gradebook **More actions** menu has **Compact 0-weight assessments**, on
 by default. This classroom setting applies to the teacher Gradebook, its student

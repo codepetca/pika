@@ -142,6 +142,26 @@ student editing closed.
 would happen if you gave the class their results now, then leave the work
 private.” Verify that the teacher can identify the consequence and cancel.
 
+## Gradebook visibility
+
+**Teacher decision (2026-12-23).** A teacher looking at one student should
+know before touching the switch that it affects the whole class. Turning it
+on lets each student see their own live Grades tab. Turning it off leaves
+returned marks and feedback available in Classwork and Tests.
+
+**Toolbar refinement (2026-12-24).** On desktop, show Average and Median
+at the left and “Reveal Grades” beside the switch. On phones, give the student
+picker the available width and keep percentage display, the audience switch
+and More beside it in a single row. Omit the visible switch label on phones.
+Keep the group icon, the accessible name “Reveal Grades for the whole class”
+and an action tooltip that names the class. Selecting a different student
+changes only the marks in view. Keep all controls within reach while saving.
+
+**Try without hints.** “On your phone, open one student's marks. How would
+you let students check their current grade? Before you make that change,
+who would it affect? If you turn it off later, where can students still
+read feedback you returned?”
+
 ## Reviewing a screen
 
 Use the local app with a sample teacher on desktop and phone. Give only the

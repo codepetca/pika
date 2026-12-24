@@ -71,8 +71,8 @@ describe('UiGallery history preview fixture', () => {
     const reference = screen.getByRole('region', { name: 'Settings switch motion' })
     const controls = within(reference)
     const paired = within(screen.getByTestId('student-grades-pattern'))
-      .getByRole('switch', { name: 'Student grades visibility' })
-    const visibility = controls.getByRole('switch', { name: 'Student grades visibility' })
+      .getByRole('switch', { name: 'Reveal Grades for the whole class' })
+    const visibility = controls.getByRole('switch', { name: 'Reveal Grades for the whole class' })
 
     expect(catalog).not.toContainElement(reference)
     fireEvent.click(visibility)

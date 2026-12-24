@@ -691,7 +691,7 @@ export const patternLabPageMockups: VerificationScript = {
     ])
     checks.push({
       name: 'Gradebook shows class metrics in the action bar and keeps the average row pinned',
-      passed: await section.getByLabel('Class Average 84.6% · Median 86%').isVisible()
+      passed: await section.getByLabel('Average 84.6% · Median 86%').isVisible()
         && await gradebookSummaryFooter.getByRole('row', { name: 'Class average' }).isVisible()
         && summaryFooterPosition === 'sticky'
         && ((summaryFrameBounds?.y ?? 0) + (summaryFrameBounds?.height ?? 0))

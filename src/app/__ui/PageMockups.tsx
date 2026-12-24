@@ -773,20 +773,20 @@ function GradebookMockup({ fixtureState, onPrototypeAction }: { fixtureState: Fi
       <TeacherWorkSurfaceContextBar
         ariaLabel="Gradebook mockup controls"
         primaryClassName="max-w-44 sm:max-w-none"
-        className="grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
-        contextClassName="col-span-2 lg:col-span-1"
+        className="grid-cols-[minmax(0,1fr)_auto_auto] px-0 sm:px-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+        contextClassName="w-full"
         context={<>
-          <span className="hidden whitespace-nowrap lg:inline" aria-label={`Class Average ${formatGradebookFinalSummary(rows, 'average')} · Median ${formatGradebookFinalSummary(rows, 'median')}`}>
-            Class Average <strong className="font-semibold tabular-nums text-text-default">{formatGradebookFinalSummary(rows, 'average')}</strong>
+          <span className="hidden whitespace-nowrap lg:inline" aria-label={`Average ${formatGradebookFinalSummary(rows, 'average')} · Median ${formatGradebookFinalSummary(rows, 'median')}`}>
+            Average <strong className="font-semibold tabular-nums text-text-default">{formatGradebookFinalSummary(rows, 'average')}</strong>
             <span aria-hidden="true"> · </span>
             Median <strong className="font-semibold tabular-nums text-text-default">{formatGradebookFinalSummary(rows, 'median')}</strong>
           </span>
-          <FormField label="Student" hideLabel collapseHiddenLabel className="w-32 lg:hidden">
+          <FormField label="Student" hideLabel collapseHiddenLabel className="w-full sm:max-w-64 lg:hidden">
             <Select
               value={mobileStudent?.student_id ?? ''}
               options={rows.map((student) => ({ value: student.id, label: `${student.first} ${student.last}` }))}
               placeholder="Select student"
-              className="min-h-8 py-1 text-sm"
+              className="truncate py-1 pl-2 pr-1 text-sm"
               onChange={(event) => setMobileStudentId(event.target.value)}
             />
           </FormField>
