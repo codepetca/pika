@@ -14,7 +14,7 @@ describe('Status catalog examples', () => {
     renderPatterns()
     const chip = screen.getByRole('button', { name: 'Sort Absent first, 1 student' })
     expect(chip.querySelector('svg')).toBeNull()
-    expect(chip).toHaveTextContent('1')
+    expect(chip).toHaveTextContent('A 1')
     await user.click(chip)
     expect(chip).toHaveAttribute('aria-pressed', 'true')
     const rows = within(screen.getByRole('table', { name: 'Sample attendance' })).getAllByRole('row')
@@ -30,11 +30,11 @@ describe('Status catalog examples', () => {
     within(blair).getByRole('button', { name: 'Late', exact: true }).focus()
     await user.keyboard('{ArrowLeft}')
     expect(within(blair).getByRole('button', { name: 'Present', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Sort Present first, 3 students' })).toHaveTextContent('3')
-    expect(screen.getByRole('button', { name: 'Sort Late first, 0 students' })).toHaveTextContent('0')
+    expect(screen.getByRole('button', { name: 'Sort Present first, 3 students' })).toHaveTextContent('P 3')
+    expect(screen.getByRole('button', { name: 'Sort Late first, 0 students' })).toHaveTextContent('L 0')
     expect(screen.queryByRole('button', { name: /Sort Unmarked/ })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Reset example' }))
-    expect(screen.getByRole('button', { name: 'Sort Late first, 1 student' })).toHaveTextContent('1')
+    expect(screen.getByRole('button', { name: 'Sort Late first, 1 student' })).toHaveTextContent('L 1')
   })
 
   it('keeps grading, return, and check-in meanings explicit', () => {
