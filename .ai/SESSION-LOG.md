@@ -11,14 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-17 — Batch saved paper readings on panel open
-
-Group up to six neighboring answers sharing a page. Keep one verified raster per request, check each issued question and recheck the booklet before returning any crops. A synthetic six-answer scan plus bubble sheet went from 7 to 4 range reads on open (43.3% fewer bytes), or 17.8% fewer bytes through explicit grading and save. Matching results in both run orders. Explicit grading, preview and import remain separate. No migrations or live data.
-
-## 2026-12-17 Teacher Daily idle reads
-
-Teacher Daily now warms assignments and waits for Classwork or Announcements intent or use before fetching materials or announcements. The real-cache regression with mocked HTTP went from three idle reads to one. All 369 targeted tests and changed-file lint passed. Compare first-use timing separately before rollout.
-
 ## 2026-12-18 — Optional paper exam cover
 
 Start the first Instructions reference with `# Question Booklet` for a separate cover with centered details, calculated marks and authored sections. A closing code block and caption share a centered card when space allows. Other tests retain the compact layout. Verified the first question on page two of three Letter previews and unchanged answer sheets. PDF and scan tests passed. Risk profile none.
@@ -177,3 +169,11 @@ Keep the resizable References panel pinned on desktop whenever a test has refere
 - Leave missing logs visually blank. Keep the accessible status, desktop previews and compact completion checks.
 - Tap the name heading to alternate first and last name A–Z. Remember the field per teacher in this browser and ignore legacy directions. Removed name choices from More and aligned the Daily example and intent.
 - Checked the local classroom, mobile and desktop in both themes, keyboard navigation, reloads and temporary sorts. No changes to attendance data or Bara.
+
+## 2026-12-24 Student Daily Log save feedback
+- Promoted #1997 through #2008 in #2009 and verified production c724c1ffe and the public login page.
+- Student Daily now reserves Saved for confirmed text. Empty logs stay quiet and pending changes, failed clears and retry actions remain visible. Added the Daily Log intent and regression checks. The writing layout and autosave logic are unchanged.
+
+## 2026-12-24 Student Daily writing field
+
+Student Daily keeps the dated, outlined editor inline with the lesson. Past logs opens beneath the editor on phones. Both layouts label the current lesson Today and earlier lessons by date. [Intent and first-tap task](../docs/guidance/ui/changes/student-screen-intent.md#daily-log). Exercise field-edge focus, autosave recovery and separate history controls in the local classroom.

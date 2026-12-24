@@ -3,6 +3,7 @@
 import { dashboardRequest, studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
 import { useContext, useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button, PageState, SaveStatus } from '@/ui'
 import { Spinner } from '@/components/Spinner'
 import { RichTextEditor } from '@/components/editor'
@@ -123,6 +124,7 @@ export function StudentTodayTab({
   const [entriesSnapshotClassroomId, setEntriesSnapshotClassroomId] = useState<string | null>(null)
   const [today, setToday] = useState('')
   const [content, setContent] = useState<TiptapContent>(EMPTY_DOC)
+  const [pastLogsOpen, setPastLogsOpen] = useState(false)
   const [historyEntries, setHistoryEntries] = useState<Entry[]>([])
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved'>('saved')
   const [saveError, setSaveError] = useState('')
@@ -186,6 +188,7 @@ export function StudentTodayTab({
       setEntriesError(null)
       if (!hasCurrentSnapshot) {
         setLoading(true)
+        setPastLogsOpen(false)
         setHistoryEntries([])
         setEntriesSnapshotClassroomId(null)
         setToday(todayDate)
@@ -1110,6 +1113,8 @@ export function StudentTodayTab({
       entry: historyEntries.find(entry => entry.date === day.date) ?? null,
     }))
 
+  const pastLogsId = `student-past-logs-${classroom.id}`
+  const HistoryChevron = pastLogsOpen ? ChevronUp : ChevronDown
   const todayContent = (
     <PageStack>
       {classDaysError && hasClassDaysSnapshot && (
@@ -1164,28 +1169,51 @@ export function StudentTodayTab({
           </div>
         </div>
       ))}
-      <div className="rounded-lg bg-surface p-6 pb-2 lg:pb-6">
+      <div className="rounded-lg bg-surface px-6 py-2 lg:py-6">
+        <div className="flex items-center justify-between gap-2 lg:mb-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 lg:justify-between">
+            <h2 id="student-daily-log-heading" className="text-sm font-medium text-text-default">
+              {isClassDay && <span id="student-daily-log-label" className="sr-only">{DAILY_LOG_TITLE} </span>}
+              <time id="student-daily-log-date" dateTime={today}>{format(parseISO(today), 'EEE MMM d')}</time>
+            </h2>
+            {isClassDay && (saveStatus !== 'saved' || !isEmpty(content)) && (
+              <SaveStatus status={saveStatus} className="text-sm" />
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-mr-2 shrink-0 gap-1 px-2 lg:hidden"
+            aria-label={pastLogsOpen ? 'Hide past logs' : 'Show past logs'}
+            aria-expanded={pastLogsOpen}
+            aria-controls={pastLogsId}
+            onClick={() => setPastLogsOpen(open => !open)}
+          >
+            Past logs
+            <HistoryChevron className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
         {!isClassDay ? (
           <div className="bg-page border border-border rounded-lg p-4 text-center">
             <p className="text-text-muted">No class today</p>
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex items-start justify-between mb-2">
-              <h2 id="student-daily-log-heading" className="text-sm font-medium text-text-default">
-                {DAILY_LOG_TITLE}
-              </h2>
-              <SaveStatus status={saveStatus} className="text-sm" />
-            </div>
             <RichTextEditor
               content={content}
               onChange={handleContentChange}
               onBlur={flushAutosave}
               placeholder="What is your plan today?"
-              aria-labelledby="student-daily-log-heading"
+              aria-labelledby="student-daily-log-label"
+              aria-describedby="student-daily-log-date"
               editable={true}
               toolbarPreset="brief"
-              className="[&_.tiptap.ProseMirror]:!min-h-[100px] [&_.tiptap.ProseMirror]:!p-0 lg:[&_.tiptap.ProseMirror]:!min-h-[200px]"
+              className="[&_.tiptap.ProseMirror]:!min-h-control lg:[&_.tiptap.ProseMirror]:!min-h-[200px]
+                [&_.tiptap.ProseMirror]:rounded-control [&_.tiptap.ProseMirror]:border [&_.tiptap.ProseMirror]:border-border-strong
+                [&_.tiptap.ProseMirror]:bg-surface-2 [&_.tiptap.ProseMirror]:!px-3 [&_.tiptap.ProseMirror]:!py-2
+                [&_.tiptap.ProseMirror:focus]:border-primary [&_.tiptap.ProseMirror:focus]:bg-surface
+                [&_.tiptap.ProseMirror:focus]:ring-inset [&_.tiptap.ProseMirror:focus]:ring-foundation [&_.tiptap.ProseMirror:focus]:ring-focus"
             />
 
             {(saveError || conflictEntry) && (
@@ -1217,7 +1245,9 @@ export function StudentTodayTab({
             )}
           </div>
         )}
-        <StudentPastLogs key={classroom.id} logs={pastHistoryEntries} inline />
+        <div id={pastLogsId} className="lg:hidden" hidden={!pastLogsOpen}>
+          {pastLogsOpen && <StudentPastLogs key={classroom.id} logs={pastHistoryEntries} inline />}
+        </div>
       </div>
 
       <StudentPastLogs key={classroom.id} logs={pastHistoryEntries} />

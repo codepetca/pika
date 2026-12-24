@@ -2,7 +2,6 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { format, parseISO } from 'date-fns'
-import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/ui'
 import type { Entry } from '@/types'
 
@@ -13,7 +12,6 @@ export function StudentPastLogs({ logs, inline = false }: { logs: PastLog[]; inl
   const panelRef = useRef<HTMLElement>(null)
   const [visibleCount, setVisibleCount] = useState(10)
   const [expandedDate, setExpandedDate] = useState<string | null>(null)
-  const [open, setOpen] = useState(false)
 
   useLayoutEffect(() => {
     if (inline) return
@@ -50,20 +48,12 @@ export function StudentPastLogs({ logs, inline = false }: { logs: PastLog[]; inl
 
   return (
     <section ref={panelRef} aria-label="Past logs" className={inline ? 'lg:hidden' : 'hidden rounded-lg bg-surface lg:block'}>
-      {inline ? (
-        <div className="flex justify-center">
-          <Button type="button" variant="ghost" className="min-h-11 max-w-full whitespace-normal px-2 text-sm"
-            aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? 'Hide past logs' : 'Show past logs'}
-            {open ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
-          </Button>
-        </div>
-      ) : (
+      {!inline && (
         <header className="px-4 py-3">
           <h2 className="text-sm font-semibold text-text-default">Past logs</h2>
         </header>
       )}
-      {(!inline || open) && <div>
+      <div>
         {logs.length === 0 ? (
           <p className={`${inline ? 'py-3' : 'px-4 py-6'} text-sm text-text-muted`}>No past logs yet</p>
         ) : visibleLogs.map(({ date, entry }) => {
@@ -95,8 +85,7 @@ export function StudentPastLogs({ logs, inline = false }: { logs: PastLog[]; inl
             <div key={date} data-past-log-row className={`flex min-h-control items-start gap-3 ${inline ? 'px-0' : 'px-4'} py-3`}>{content}</div>
           )
         })}
-      </div>}
-
+      </div>
     </section>
   )
 }

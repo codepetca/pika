@@ -386,7 +386,7 @@ test.describe('student Daily attendance scanner', () => {
     const viewport = page.viewportSize()!
     const [bounds, log] = await Promise.all([
       scan.boundingBox(),
-      page.getByRole('heading', { name: 'Daily Log', exact: true }).boundingBox(),
+      page.getByRole('heading', { name: /^Daily Log / }).boundingBox(),
     ])
     expect(bounds).toMatchObject({ width: viewport.width - 32, height: 80 })
     expect(bounds!.y + bounds!.height).toBeLessThan(log!.y)
@@ -491,13 +491,15 @@ test.describe('student Daily attendance scanner', () => {
 
     const calendar = page.locator('[data-student-today-plan-region]').filter({ visible: true })
     const todayCard = calendar.locator('section').filter({
-      has: page.getByRole('heading', { name: dateLabels[0], level: 2 }),
+      has: page.getByRole('heading', { name: 'Today', level: 2 }),
     })
     const previousCards = calendar.locator('section').filter({ hasNot: page.locator('time[aria-current="date"]') })
     const showDays = todayCard.getByRole('button', { name: 'Show previous class days' })
     const hideDays = todayCard.getByRole('button', { name: 'Hide previous class days' })
     await expect(calendar.getByRole('heading', { name: 'Calendar', exact: true })).toHaveCount(0)
-    await expect(todayCard.locator('time[aria-current="date"]')).toHaveText(dateLabels[0])
+    await expect(todayCard.locator('time[aria-current="date"]')).toHaveText('Today')
+    await expect(todayCard.locator('time[aria-current="date"]')).toHaveAttribute('datetime', dates[0])
+    await expect(page.getByRole('textbox', { name: 'Daily Log' })).toHaveAccessibleDescription(dateLabels[0])
     await expect(todayCard.getByText(lessons[dates[0]], { exact: true })).toBeVisible()
     await expect(showDays).toHaveAttribute('aria-expanded', 'false')
     await expect(showDays).toHaveAttribute('aria-controls', `student-previous-class-days-${dailyClassroomId}`)
@@ -512,13 +514,15 @@ test.describe('student Daily attendance scanner', () => {
       const card = button.closest('div.rounded-lg.bg-surface')!
       const bounds = card.getBoundingClientRect()
       return {
-        below: bounds.bottom - button.getBoundingClientRect().bottom,
+        aboveField: button.getBoundingClientRect().bottom <= card.querySelector('[role="textbox"]')!.getBoundingClientRect().top,
+        text: button.textContent,
         target: button.getBoundingClientRect().height,
         width: bounds.width,
         left: bounds.left,
       }
     })
-    expect(logLayout.below).toBe(8)
+    expect(logLayout.aboveField).toBe(true)
+    expect(logLayout.text).toBe('Past logs')
     expect(logLayout.target).toBeGreaterThanOrEqual(44)
     const fullCardWidth = { x: logLayout.left, width: logLayout.width }
     expect(await todayCard.boundingBox()).toMatchObject(fullCardWidth)

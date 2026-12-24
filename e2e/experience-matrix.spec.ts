@@ -1669,14 +1669,25 @@ test('preserves student Daily layout with long past logs', async ({ page }, test
   await page.clock.setFixedTime(new Date('2026-08-17T15:00:00Z'))
   await mockTableShellReads(page, 'student')
   await page.goto('/e2e-fixtures/teacher-student-tables?role=student&tab=today')
+  const editor = page.getByRole('textbox', { name: 'Daily Log', exact: true })
+  await expect(editor).toBeVisible()
+  await expect(editor).toHaveText('')
+  await expect(editor).toHaveAccessibleDescription('Mon Aug 17')
+  await expect(editor).toHaveCSS('border-top-style', 'solid')
+  const field = (await editor.boundingBox())!
+  expect(field.height).toBeGreaterThanOrEqual(44)
+  await editor.click({ position: { x: field.width - 6, y: field.height - 6 } })
+  await expect(editor).toBeFocused()
+  await expect(page.getByText('Saved', { exact: true })).toHaveCount(0)
   const pastLogs = page.getByRole('region', { name: 'Past logs', exact: true })
   const latestLog = pastLogs.getByText('Past daily log 1', { exact: true })
   if (getExperienceMetadata(testInfo).viewport === 'mobile') {
-    const showPastLogs = pastLogs.getByRole('button', { name: 'Show past logs', exact: true })
+    const showPastLogs = page.getByRole('button', { name: 'Show past logs', exact: true })
     await expect(showPastLogs).toHaveAttribute('aria-expanded', 'false')
     await expect(latestLog).toHaveCount(0)
-    await showPastLogs.click()
-    await expect(pastLogs.getByRole('button', { name: 'Hide past logs', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await showPastLogs.press('Enter')
+    await expect(page.getByRole('button', { name: 'Hide past logs' })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Hide past logs', exact: true })).toHaveAttribute('aria-expanded', 'true')
   } else {
     await expect(pastLogs.getByRole('heading', { name: 'Past logs', exact: true })).toBeVisible()
   }
@@ -3986,7 +3997,7 @@ test.describe('student experience matrix', () => {
     await expect(page.getByRole('textbox', { name: 'Daily Log', exact: true })).toBeVisible()
     const pastLogs = page.getByRole('region', { name: 'Past logs', exact: true })
     if (getExperienceMetadata(testInfo).viewport === 'mobile') {
-      await expect(pastLogs.getByRole('button', { name: 'Show past logs', exact: true })).toHaveAttribute('aria-expanded', 'false')
+      await expect(page.getByRole('button', { name: 'Show past logs', exact: true })).toHaveAttribute('aria-expanded', 'false')
     } else {
       await expect(pastLogs.getByRole('heading', { name: 'Past logs', exact: true })).toBeVisible()
     }
