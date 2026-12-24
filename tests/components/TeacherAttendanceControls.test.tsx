@@ -41,6 +41,7 @@ describe('TeacherAttendanceControls', () => {
           onClick={onMark}
         />
         <AttendanceStatusSortChip
+          showInitial
           status="present"
           count={2}
           active

@@ -322,6 +322,9 @@ describe('PageMockups', () => {
     const noahPresent = within(daily).getByRole('button', { name: 'Mark Noah Williams present' })
     const noahLate = within(daily).getByRole('button', { name: 'Mark Noah Williams late' })
     const presentSort = within(daily).getByRole('button', { name: 'Sort Present first, 2 students' })
+    expect(presentSort).toHaveTextContent(/^P 2$/)
+    expect(within(daily).getByRole('button', { name: 'Sort Late first, 1 student' })).toHaveTextContent(/^L 1$/)
+    expect(within(daily).getByRole('button', { name: 'Sort Absent first, 1 student' })).toHaveTextContent(/^A 1$/)
     expect(noahUndo).toBeVisible()
     // Marks and undo stay adjacent to the student in the production-shaped table.
     for (const button of [noahAbsent, noahLate, noahPresent, noahUndo]) {

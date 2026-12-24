@@ -1108,7 +1108,7 @@ for (const role of ['teacher', 'student'] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
   })
 
-  test(`${role} pairs attendance counts with status initials`, async ({ page }, testInfo) => {
+  test(`${role} demonstrates colored number-only attendance chips`, async ({ page }, testInfo) => {
     await openPatternLab(page, testInfo, role)
     const examples = page.getByTestId('status-pattern-examples')
     const chips = page.getByRole('group', { name: 'Sort sample attendance by status' })
@@ -1118,7 +1118,6 @@ for (const role of ['teacher', 'student'] as const) {
     })
     await expect(chips.locator('svg')).toHaveCount(0)
     const absent = chips.getByRole('button', { name: 'Sort Absent first, 1 student' })
-    await expect(absent).toHaveText('A 1')
     const bounds = (await absent.boundingBox())!
     expect(bounds.width).toBeGreaterThanOrEqual(44)
     expect(bounds.height).toBeGreaterThanOrEqual(44)
@@ -1137,10 +1136,10 @@ for (const role of ['teacher', 'student'] as const) {
       body: await page.getByTestId('attendance-chip-example').screenshot({ path: testInfo.outputPath('status-colors-sorted.png'), animations: 'disabled' }), contentType: 'image/png',
     })
     await page.getByRole('group', { name: 'Attendance status for Blair' }).getByRole('button', { name: 'Present', exact: true }).click()
-    await expect(chips.getByRole('button', { name: 'Sort Late first, 0 students' })).toHaveText('L 0')
-    await expect(chips.getByRole('button', { name: 'Sort Present first, 3 students' })).toHaveText('P 3')
+    await expect(chips.getByRole('button', { name: 'Sort Late first, 0 students' })).toHaveText('0')
+    await expect(chips.getByRole('button', { name: 'Sort Present first, 3 students' })).toHaveText('3')
     await page.getByRole('button', { name: 'Reset example' }).click()
-    await expect(chips.getByRole('button', { name: 'Sort Late first, 1 student' })).toHaveText('L 1')
+    await expect(chips.getByRole('button', { name: 'Sort Late first, 1 student' })).toHaveText('1')
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
   })
 

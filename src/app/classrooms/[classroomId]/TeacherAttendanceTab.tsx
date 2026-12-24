@@ -1000,6 +1000,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                   >
                     <span className="sr-only">{status}</span>
                     <AttendanceStatusSortChip
+                      showInitial
                       status={status}
                       count={attendanceStatusCounts[status]}
                       active={sortColumn === 'attendance_status' && sortStatus === status}

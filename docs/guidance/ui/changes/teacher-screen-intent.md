@@ -80,8 +80,10 @@ together on one row. Use a named clock button when the hours cannot fit.
 
 Use one sortable Student column. Wrap names when space is tight. Keep IDs
 available through More and hidden by default. Show P, L and A on the totals
-and the selected marks so color alone never conveys the decision. Preserve
-undo, scan evidence, sorting and the existing rules for manual corrections.
+and the selected marks so color alone never conveys the decision. This is
+specific to Daily. Keep the [general attendance counts](./status-catalog-audit.md#shared-catalog-boundary)
+number-only. Preserve undo, scan evidence, sorting and the existing rules for
+manual corrections.
 
 **Desktop.** Put marks next to the student, followed by the Daily log preview.
 **Narrow roster.** Show a check for a completed log and a dash when missing.

@@ -62,7 +62,7 @@ export function StatusPatterns() {
     <section id="status-colors" aria-label="Status colors and count chips" className="scroll-mt-6 space-y-4" data-testid="status-pattern-examples">
       <div>
         <h3 className="font-semibold">Status colors &amp; count chips</h3>
-        <p className="mt-1 text-sm text-text-muted">Daily pairs each count with P, L or A. Test grading shows one status icon and count at a time.</p>
+        <p className="mt-1 text-sm text-text-muted">Attendance uses number-only chips. Test grading shows one status icon and count at a time.</p>
       </div>
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Card tone="panel" padding="md">

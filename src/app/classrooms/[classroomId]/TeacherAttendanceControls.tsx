@@ -121,12 +121,14 @@ export function AttendanceStatusSortChip({
   active,
   onClick,
   tooltipContent,
+  showInitial = false,
 }: {
   status: TeacherAttendanceMark
   count: number
   active: boolean
   onClick: () => void
   tooltipContent?: string
+  showInitial?: boolean
 }) {
   const label = ATTENDANCE_STATUS_LABELS[status]
   const studentLabel = count === 1 ? 'student' : 'students'
@@ -145,12 +147,13 @@ export function AttendanceStatusSortChip({
         <span
           aria-hidden="true"
           className={cn(
-            'inline-flex h-5 w-9 items-center justify-center rounded-badge px-0 text-xs font-semibold tabular-nums',
+            'inline-flex h-5 items-center justify-center rounded-badge px-0 text-xs font-semibold tabular-nums',
+            showInitial ? 'w-9' : 'w-7',
             STATUS_CHIP_CLASSES[status],
             active && 'ring-foundation ring-focus ring-offset-2 ring-offset-surface',
           )}
         >
-          {label[0]} {count}
+          {showInitial ? `${label[0]} ${count}` : count}
         </span>
       </Button>
     </Tooltip>

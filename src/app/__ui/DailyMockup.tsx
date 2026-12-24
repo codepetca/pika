@@ -412,6 +412,7 @@ export function DailyMockup({
                       >
                         <span className="sr-only">{ATTENDANCE_STATUS_LABELS[status]}</span>
                         <AttendanceStatusSortChip
+                          showInitial
                           status={status}
                           count={statusCounts[status]}
                           active={statusSort === status}
