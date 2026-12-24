@@ -1064,6 +1064,13 @@ describe('assignment utilities', () => {
         expect(result).toMatch(/Due in \d+ days/)
       })
 
+      it('uses Toronto calendar days even when the next midnight is less than an hour away', () => {
+        vi.setSystemTime(new Date('2026-10-05T13:00:00Z'))
+        expect(formatRelativeDueDate('2026-10-06T03:59:00Z')).toBe('Due in 15 hours')
+        vi.setSystemTime(new Date('2026-10-06T03:59:00Z'))
+        expect(formatRelativeDueDate('2026-10-06T04:01:00Z')).toBe('Due tomorrow')
+      })
+
       it('should return "Due tomorrow" for next day', () => {
         vi.setSystemTime(new Date('2024-10-19T12:00:00Z'))
 

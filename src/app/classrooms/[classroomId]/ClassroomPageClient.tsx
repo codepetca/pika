@@ -2263,6 +2263,8 @@ function ClassroomPageContent({
                   {mountedTabs.assignments && (
                     <TabContentTransition isActive={activeTab === 'assignments'}>
                       <StudentAssignmentsTab
+                        key={user.id}
+                        studentId={user.id}
                         classroom={classroom}
                         selectedAssignmentId={assignmentIdParam}
                         selectedMaterialId={materialIdParam}

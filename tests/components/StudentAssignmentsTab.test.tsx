@@ -1,10 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { forwardRef, useEffect, useImperativeHandle } from 'react'
+import { act, render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react'
+import { type ReactElement, forwardRef, useEffect, useImperativeHandle } from 'react'
 import { StudentAssignmentsTab } from '@/app/classrooms/[classroomId]/StudentAssignmentsTab'
-import { AppMessageProvider } from '@/ui'
+import { AppMessageProvider, TooltipProvider } from '@/ui'
 import { invalidateCachedJSONMatching } from '@/lib/request-cache'
 import type { Classroom, AssignmentWithStatus, ClassworkMaterial, StudentSurveyView } from '@/types'
+
+function render(ui: ReactElement) {
+  return rtlRender(ui, {
+    wrapper: ({ children }) => <TooltipProvider><AppMessageProvider>{children}</AppMessageProvider></TooltipProvider>,
+  })
+}
 
 // --- Mocks ---
 
@@ -364,12 +370,13 @@ describe('StudentAssignmentsTab', () => {
       if (url.includes('/api/student/surveys')) return mockJSONResponse({ surveys: [makeSurvey()] })
       throw new Error(`Unexpected request: ${url}`)
     }))
-    const view = render(<StudentAssignmentsTab classroom={classroom} isActive />, { wrapper: AppMessageProvider })
+    const view = render(<StudentAssignmentsTab classroom={classroom} isActive />)
     const assignment = await screen.findByTestId('assignment-card')
     const material = screen.getByTestId('material-card')
     const survey = screen.getByTestId('survey-card')
     for (const card of [assignment, material, survey]) {
-      expect(card).toHaveClass('motion-reduce:transition-none', 'motion-reduce:hover:translate-y-0')
+      expect(card).toHaveClass('motion-reduce:transition-none')
+      expect(card.className).not.toContain('hover:-translate')
     }
     for (const card of [assignment, material, survey]) {
       expect(card.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
@@ -377,7 +384,7 @@ describe('StudentAssignmentsTab', () => {
     shouldFail = true
     invalidateCachedJSONMatching('student-')
     view.rerender(<StudentAssignmentsTab classroom={classroom} isActive={false} />)
-    view.rerender(<StudentAssignmentsTab classroom={classroom} isActive />, { wrapper: AppMessageProvider })
+    view.rerender(<StudentAssignmentsTab classroom={classroom} isActive />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Showing the last loaded classwork')
     for (const [id, node] of [['assignment-card', assignment], ['material-card', material], ['survey-card', survey]] as const) {
       expect(screen.getByTestId(id)).toBe(node)
@@ -407,7 +414,7 @@ describe('StudentAssignmentsTab', () => {
       throw new Error(`Unexpected request: ${url}`)
     }))
     const props = { classroom, selectedAssignmentId: assignment.id }
-    const view = render(<StudentAssignmentsTab {...props} isActive />, { wrapper: AppMessageProvider })
+    const view = render(<StudentAssignmentsTab {...props} isActive />)
     const editor = await screen.findByTestId('student-editor')
     const draft = screen.getByRole('textbox', { name: 'Assignment response' })
     fireEvent.change(draft, { target: { value: 'Keep this unsaved response' } })
@@ -415,7 +422,7 @@ describe('StudentAssignmentsTab', () => {
     shouldFail = true
     invalidateCachedJSONMatching('student-')
     view.rerender(<StudentAssignmentsTab {...props} isActive={false} />)
-    view.rerender(<StudentAssignmentsTab {...props} isActive />, { wrapper: AppMessageProvider })
+    view.rerender(<StudentAssignmentsTab {...props} isActive />)
     await screen.findByRole('alert')
     expect(screen.getByTestId('student-editor')).toBe(editor)
     expect(draft).toHaveValue('Keep this unsaved response')
@@ -433,7 +440,7 @@ describe('StudentAssignmentsTab', () => {
   it('retains a successful empty snapshot when its background refresh fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mockFetchClasswork([])
-    const view = render(<StudentAssignmentsTab classroom={classroom} isActive />, { wrapper: AppMessageProvider })
+    const view = render(<StudentAssignmentsTab classroom={classroom} isActive />)
     await screen.findByText('No classwork yet')
     invalidateCachedJSONMatching('student-')
     ;(global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: false, json: async () => ({ error: 'Temporary failure' }) })
@@ -463,7 +470,7 @@ describe('StudentAssignmentsTab', () => {
       if (url.includes('/api/student/surveys')) return mockJSONResponse({ surveys: [] })
       throw new Error(`Unexpected request: ${url}`)
     }))
-    const view = render(<StudentAssignmentsTab classroom={classroom} isActive />, { wrapper: AppMessageProvider })
+    const view = render(<StudentAssignmentsTab classroom={classroom} isActive />)
     await screen.findByText('Current classroom work')
     refreshing = true
     invalidateCachedJSONMatching('student-')
@@ -585,6 +592,75 @@ describe('StudentAssignmentsTab', () => {
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
   })
 
+  it('groups pending, undated, survey and completed work and skips empty sections', async () => {
+    mockFetchClasswork([
+      makeAssignment({ id: 'later', title: 'Later', due_at: '2026-10-09T16:00:00Z' }),
+      makeAssignment({ id: 'undated', title: 'Undated', due_at: 'invalid' }),
+      makeAssignment({ id: 'submitted', title: 'Handed in', status: 'submitted_on_time' }),
+      makeAssignment({ id: 'earlier', title: 'Earlier', status: 'in_progress_late', due_at: '2026-10-01T16:00:00Z' }),
+      makeAssignment({ id: 'resubmitted', position: 1, title: 'Revision', status: 'resubmitted' }),
+    ], [], [makeSurvey(), makeSurvey({ id: 'results', title: 'Poll results', student_status: 'can_view_results' })])
+    render(<StudentAssignmentsTab classroom={classroom} />)
+    await screen.findByText('Earlier')
+    expect(screen.getAllByRole('heading', { level: 2 }).map(el => el.textContent)).toEqual([
+      'To do', 'Surveys', 'Submitted & returned',
+    ])
+    const rows = screen.getAllByTestId(/-card$/)
+    const titles = ['Earlier', 'Later', 'Undated', 'Class survey', 'Poll results', 'Handed in', 'Revision']
+    expect(rows).toHaveLength(titles.length)
+    titles.forEach((title, i) => expect(rows[i]).toHaveTextContent(title))
+    expect(rows[0]).toHaveTextContent('In progress')
+    expect(rows[0]).not.toHaveTextContent('(late)')
+    expect(rows[5]).not.toHaveTextContent(/Overdue|On time/)
+  })
+
+  it('refreshes the Toronto deadline across midnight and the daylight saving change', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-11-01T03:59:00Z'))
+      mockFetchClasswork([makeAssignment({ due_at: '2026-11-02T04:59:00Z' })])
+      render(<StudentAssignmentsTab classroom={classroom} />)
+      const row = await screen.findByTestId('assignment-card')
+      expect(row).toHaveTextContent('Due tomorrow, 11:59 PM')
+      vi.setSystemTime(new Date('2026-11-01T04:00:00Z'))
+      fireEvent(document, new Event('visibilitychange'))
+      expect(row).toHaveTextContent('Due today, 11:59 PM')
+      vi.setSystemTime(new Date('2026-11-02T05:00:00Z'))
+      fireEvent(document, new Event('visibilitychange'))
+      expect(row).toHaveTextContent('Overdue · Sun Nov 1, 11:59 PM')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('remembers the student’s view across classrooms without sharing it with other students', async () => {
+    mockFetchClasswork([makeAssignment()])
+    const { rerender } = render(<StudentAssignmentsTab studentId="first" classroom={classroom} />)
+    fireEvent.click(await screen.findByRole('button', { name: /View classwork, By task/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Newest first' }))
+    expect(screen.getByRole('heading', { name: 'Newest first' })).toBeVisible()
+
+    const otherClass = { ...classroom, id: 'class-2' }
+    mockFetchClasswork([], [makeMaterial({ classroom_id: otherClass.id })])
+    rerender(<StudentAssignmentsTab studentId="first" classroom={otherClass} />)
+    await screen.findByTestId('material-card')
+    expect(screen.getByRole('heading', { name: 'Newest first' })).toBeVisible()
+    rerender(<StudentAssignmentsTab studentId="second" classroom={otherClass} />)
+    expect(screen.getByRole('heading', { name: 'Materials' })).toBeVisible()
+    rerender(<StudentAssignmentsTab studentId="first" classroom={otherClass} />)
+    expect(screen.getByRole('heading', { name: 'Newest first' })).toBeVisible()
+  })
+
+  it('keeps the view usable when preference storage is unavailable', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+    mockFetchClasswork([makeAssignment()])
+    render(<StudentAssignmentsTab studentId="blocked" classroom={classroom} />)
+    fireEvent.click(await screen.findByRole('button', { name: /View classwork, By task/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Newest first' }))
+    expect(screen.getByRole('heading', { name: 'Newest first' })).toBeVisible()
+  })
+
   it('renders assignments, materials and surveys newest-posted first', async () => {
     const mixedClassroom = { ...classroom, id: 'cls-mixed' }
     mockFetchClasswork(
@@ -602,6 +678,10 @@ describe('StudentAssignmentsTab', () => {
       expect(screen.getByText('Opening Reading')).toBeInTheDocument()
     })
 
+    expect(screen.getByRole('heading', { name: 'To do' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /View classwork/ }))
+    expect(screen.getByRole('menuitemradio', { name: 'By task' })).toBeChecked()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Newest first' }))
     const cards = screen.getAllByTestId(/^(assignment|material|survey)-card$/)
 
     expect(cards[0]).toHaveTextContent('Class Survey')
@@ -735,6 +815,8 @@ describe('StudentAssignmentsTab', () => {
       expect(screen.getByText('Submitted 1 day late')).toBeInTheDocument()
     })
     expect(screen.getByText('Returned')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Submitted & returned' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'To do' })).toBeNull()
     expect(screen.queryByText(/days overdue/i)).not.toBeInTheDocument()
   })
 })

@@ -28,6 +28,31 @@ their first tap. Can they find yesterday's entry and lesson without losing
 today's writing? Ask them to clear the log during a slow save. Can they tell
 when the change has gone through and what to do if it fails?
 
+## Classwork list
+
+Student · Classwork · 2026-12-24 · Agreed views and priority
+
+**Goal** Spot what needs doing next, or find the newest post from class.
+
+**By task** Start with **To do**. Put unfinished assignments in deadline order,
+including overdue work. Follow dated tasks with undated work and unanswered
+open surveys. Keep **Materials**, other **Surveys** and **Submitted & returned**
+below in posting order within each section. Skip empty sections.
+
+**View** Put a list icon and View beside the first heading. Keep just the icon
+on phones. Check the active choice in the menu. **Newest first** mixes every
+type in reverse posting order. Remember the choice for this student across
+classes and visits in this browser. Default to **By task**.
+
+**Rows** Make the whole row tappable. Keep full titles, type icons and one
+status. Give materials a compact document row without repeated labels. Show
+exact Toronto times and emphasize work due today. Keep overdue work distinct
+and freeze submission timing when work is handed in or returned.
+
+**Try without hints** Bury tonight's task under a new reading and later work.
+Can a student find it, tell when it's due, then find the teacher's latest post?
+Switch classes and come back. Check the same tasks with a keyboard and on a phone.
+
 ## Assignment workspace
 
 Student · Classwork · 2026-12-23 · Agreed design direction

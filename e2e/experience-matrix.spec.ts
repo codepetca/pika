@@ -1758,6 +1758,45 @@ async function navigateStudentClassworkTab(page: Page, testInfo: TestInfo, name:
   await page.getByRole('link', { name }).click()
 }
 
+test('student Classwork prioritizes tonight and remembers the newest-first view', async ({ page }, testInfo) => {
+  await applyProjectTheme(page, testInfo)
+  await page.clock.setFixedTime(new Date('2026-10-05T13:00:00Z'))
+  await mockTableShellReads(page, 'student')
+  await page.route('**/api/student/classrooms/*/gradebook-items', route => route.fulfill({ json: { items: [] } }))
+  await page.route('**/api/student/surveys?*', route => route.fulfill({ json: { surveys: [] } }))
+  const common = { classroom_id: TABLE_CLASSROOM_ID, is_draft: false, status: 'not_started', doc: null }
+  await page.route('**/api/student/assignments?*', route => route.fulfill({ json: { assignments: [
+    { ...common, id: 'later', title: 'Report', released_at: '2026-10-05T12:20Z', due_at: '2026-10-06T15:30Z' },
+    { ...common, id: 'tonight', title: 'Field reflection', released_at: '2026-09-30T14:15Z', due_at: '2026-10-06T03:59Z' },
+    { ...common, id: 'done', title: 'Map', status: 'returned', released_at: '2026-09-28T14:00Z',
+      due_at: '2026-10-03T19:00Z', doc: { is_submitted: false, submitted_at: '2026-10-02T14:10Z' } },
+  ] } }))
+  await page.route('**/api/student/classrooms/*/materials*', route => route.fulfill({ json: { materials: [
+    { id: 'rubric', classroom_id: TABLE_CLASSROOM_ID, title: 'Rubric', released_at: '2026-10-05T12:25Z' },
+  ] } }))
+  await page.goto('/e2e-fixtures/teacher-student-tables?role=student&tab=assignments')
+  const rows = page.getByTestId(/^(assignment|material)-card$/)
+  await expect(rows).toHaveText([
+    /Field reflection.*Due today, 11:59 PM/, /Report.*Due tomorrow, 11:30 AM/, /Rubric/, /Map.*On time · Fri Oct 2/,
+  ])
+  await verifyProjectContract(page, testInfo)
+  const trigger = page.getByRole('button', { name: /View classwork/ })
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitemradio', { name: 'By task' })).toBeChecked()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await expect(trigger).toBeFocused()
+  await expect(rows).toHaveText([/Rubric/, /Report/, /Field reflection.*Due today/, /Map/])
+  await page.reload()
+  await expect(rows.first()).toContainText('Rubric')
+  await trigger.click()
+  await expect(page.getByRole('menuitemradio', { name: 'Newest first' })).toBeChecked()
+  await page.getByRole('menuitemradio', { name: 'By task' }).click()
+  await expect(rows.first()).toContainText('Field reflection')
+  await verifyProjectContract(page, testInfo)
+})
+
 test('retains student Classwork and editor draft across failed refresh and recovery', async ({ page }, testInfo) => {
   await applyProjectTheme(page, testInfo)
   await page.clock.setFixedTime(new Date('2026-08-17T15:00:00Z'))

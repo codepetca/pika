@@ -2,20 +2,14 @@
 
 import { RichTextViewer } from '@/components/editor'
 import { CalendarDays } from 'lucide-react'
-import { isValid, parseISO } from 'date-fns'
+import { parseAssignmentDate } from '@/lib/student-classwork'
 import { formatInTimeZone } from 'date-fns-tz'
 import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
-import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
+import { StudentClassworkList } from './StudentClassworkList'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, EmptyState, PageState, RefreshingIndicator } from '@/ui'
 import { PageActionBar, PageContent, PageLayout, PageStack } from '@/components/PageLayout'
-import {
-  formatAssignmentTiming,
-  formatDueDate,
-  getAssignmentStatusLabel,
-  getAssignmentStatusBadgeClass,
-} from '@/lib/assignments'
 import type {
   AssignmentWithStatus,
   Classroom,
@@ -27,9 +21,10 @@ import { StudentSurveyPanel } from '@/components/surveys/StudentSurveyPanel'
 import { StudentReturnedMarks } from '@/components/gradebook/StudentReturnedMarks'
 import { fetchCachedJSON, invalidateCachedJSON } from '@/lib/request-cache'
 import { buildStudentClassworkItems } from '@/lib/classwork-order'
-import { getStudentSurveyStatus, getSurveyStatusBadgeClass, getSurveyStatusLabel } from '@/lib/surveys'
+import { getStudentSurveyStatus } from '@/lib/surveys'
 
 interface Props {
+  studentId?: string
   classroom: Classroom
   selectedAssignmentId?: string | null
   selectedMaterialId?: string | null
@@ -43,35 +38,21 @@ type StudentAssignmentsResponse = { assignments?: AssignmentWithStatus[] }
 type StudentMaterialsResponse = { materials?: ClassworkMaterial[] }
 type StudentSurveysResponse = { surveys?: StudentSurveyView[] }
 
-function AssignmentDeadline({ assignment, detail = false }: {
-  assignment: AssignmentWithStatus
-  detail?: boolean
-}) {
-  const dueAt = assignment.due_at
-  const deadline = typeof dueAt === 'string' ? parseISO(dueAt) : null
-  if (!deadline || !isValid(deadline) || !Number.isFinite(Date.parse(dueAt))) {
+function AssignmentDeadline({ assignment }: { assignment: AssignmentWithStatus }) {
+  const deadline = parseAssignmentDate(assignment.due_at)
+  if (!deadline) {
     return <span className="text-xs text-text-muted">Due date not set</span>
   }
 
-  if (detail) {
-    return (
-      <time dateTime={dueAt}>
-        Due {formatInTimeZone(deadline, 'America/Toronto', "EEE, MMM d 'at' h:mm a")}
-      </time>
-    )
-  }
-
   return (
-    <>
-      <p className="mt-1 text-sm text-text-muted">{formatDueDate(dueAt)}</p>
-      <p className="mt-1 text-xs uppercase tracking-[0.16em] text-text-muted">
-        {formatAssignmentTiming(dueAt, assignment.doc)}
-      </p>
-    </>
+    <time dateTime={assignment.due_at}>
+      Due {formatInTimeZone(deadline, 'America/Toronto', "EEE, MMM d 'at' h:mm a")}
+    </time>
   )
 }
 
 export function StudentAssignmentsTab({
+  studentId,
   classroom,
   selectedAssignmentId = null,
   selectedMaterialId = null,
@@ -278,7 +259,7 @@ export function StudentAssignmentsTab({
               </h1>
               <div className="mt-1 flex items-center gap-1.5 text-xs text-text-muted sm:text-sm">
                 <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <AssignmentDeadline assignment={selectedAssignment} detail />
+                <AssignmentDeadline assignment={selectedAssignment} />
               </div>
             </div>
           }
@@ -346,92 +327,13 @@ export function StudentAssignmentsTab({
                   description="When your teacher posts assignments, materials, or surveys, they will show up here."
                 />
               ) : (
-                <PageStack>
-                  {classworkItems.map((item) => {
-                    if (item.type === 'material') {
-                      const material = item.material
-                      return (
-                        <button
-                          key={material.id}
-                          type="button"
-                          data-testid="material-card"
-                          onClick={() => navigate({ materialId: material.id })}
-                          className="block w-full rounded-card border-0 bg-info-bg px-5 py-4 text-left transition-[background-color,box-shadow,transform] hover:-translate-y-px motion-reduce:transition-none motion-reduce:hover:translate-y-0 hover:bg-info-bg-hover hover:shadow-panel"
-                        >
-                          <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
-                            <div className="min-w-0">
-                              <h3 className="flex items-baseline gap-2 text-base font-semibold text-text-default">
-                                <ClassworkTypeIcon type="material" /><span className="min-w-0 break-words">{material.title}</span>
-                              </h3>
-                              <p className="mt-1 text-sm text-primary">
-                                Material
-                              </p>
-                            </div>
-                            <span className="shrink-0 rounded-badge bg-info-bg px-2.5 py-1 text-xs font-semibold text-primary">
-                              Posted
-                            </span>
-                          </div>
-                        </button>
-                      )
-                    }
-
-                    if (item.type === 'survey') {
-                      const survey = item.survey
-                      return (
-                        <button
-                          key={survey.id}
-                          type="button"
-                          data-testid="survey-card"
-                          onClick={() => navigate({ surveyId: survey.id })}
-                          className="block w-full rounded-card border-0 bg-surface-panel px-5 py-4 text-left transition-[background-color,box-shadow,transform] hover:-translate-y-px motion-reduce:transition-none motion-reduce:hover:translate-y-0 hover:bg-surface-accent hover:shadow-panel"
-                        >
-                          <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
-                            <div className="min-w-0">
-                              <h3 className="flex items-baseline gap-2 text-base font-semibold text-text-default">
-                                <ClassworkTypeIcon type="survey" /><span className="min-w-0 break-words">{survey.title}</span>
-                              </h3>
-                              <p className="mt-1 text-sm text-primary">
-                                Survey
-                              </p>
-                            </div>
-                            <span className={`shrink-0 rounded-badge px-2.5 py-1 text-xs font-semibold ${getSurveyStatusBadgeClass(survey.status)}`}>
-                              {survey.student_status === 'not_started'
-                                ? getSurveyStatusLabel(survey.status)
-                                : survey.student_status === 'can_update'
-                                  ? 'Update'
-                                  : survey.student_status === 'can_view_results'
-                                    ? 'Results'
-                                    : 'Done'}
-                            </span>
-                          </div>
-                        </button>
-                      )
-                    }
-
-                    const assignment = item.assignment
-                    return (
-                      <button
-                        key={assignment.id}
-                        type="button"
-                        data-testid="assignment-card"
-                        onClick={() => navigate({ assignmentId: assignment.id })}
-                        className="block w-full rounded-card border-0 bg-surface-panel px-5 py-4 text-left transition-[background-color,box-shadow,transform] hover:-translate-y-px motion-reduce:transition-none motion-reduce:hover:translate-y-0 hover:bg-surface-accent hover:shadow-panel"
-                      >
-                        <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
-                          <div className="min-w-0">
-                            <h3 className="flex items-baseline gap-2 text-base font-semibold text-text-default">
-                              <ClassworkTypeIcon type="assignment" /><AssessmentTitle title={assignment.title} code={assignment.gradebook_code} wrap />
-                            </h3>
-                            <AssignmentDeadline assignment={assignment} />
-                          </div>
-                          <span className={getAssignmentStatusBadgeClass(assignment.status)}>
-                            {getAssignmentStatusLabel(assignment.status)}
-                          </span>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </PageStack>
+                <StudentClassworkList
+                  key={studentId}
+                  studentId={studentId}
+                  items={classworkItems}
+                  isActive={isActive}
+                  navigate={navigate}
+                />
               )}
               <StudentReturnedMarks classroomId={classroom.id} isActive={isActive} />
             </PageStack>
