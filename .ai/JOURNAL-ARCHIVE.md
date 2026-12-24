@@ -55277,3 +55277,8 @@ Synced the student assignment query branch with 9269c5d3c. Use migration 357 onl
 ## 2026-12-17 Preserve final Gradebook authorization after #1960
 
 Synced the student assignment branch with c3dab8de7. Reproduced a stale proof assertion on the final membership query and pinned the Gradebook ordering fields, cutoff, cursor and role filters. All 267 targeted reader, API and proof tests passed, including empty lists, 1,001 hidden rows, visibility and rejection of extra fields. No production changes.
+
+<!-- pika-session-log-archive-batch:b49ed6cf0682ad1e522c504c25c4f9f7f86414b5351db06b9f8def69d9eadd5b -->
+## 2026-12-17 Resolve #1966 journal conflict
+
+Rebuilt the rolling log and archive from 383fffa79 and the four student assignment entries. Kept the reviewed feature code and the Gradebook integration fixture from 7102f0d1c. The final local test run on that revision passed 6,272 tests with eight skipped. Migration 357 still needs to precede any application rollout.

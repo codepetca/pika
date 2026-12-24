@@ -1,7 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, ConfirmDialog, SaveStatus } from '@/ui'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, ConfirmDialog, ContentDialog, SaveStatus, Tooltip } from '@/ui'
+import { ArrowUp, Flag } from 'lucide-react'
+import { StudentTestNavigation } from '@/components/StudentTestNavigation'
 import { QuestionMarkdown } from '@/components/QuestionMarkdown'
 import {
   DEFAULT_OPEN_RESPONSE_MAX_CHARS,
@@ -13,7 +15,6 @@ import { applyTextareaIndent, applyBracketIndent } from '@/lib/textarea-indent'
 import {
   clearFlaggedQuestions,
   getFlaggedQuestions,
-  isQuestionFlagged,
   toggleFlaggedQuestion,
 } from '@/lib/flag-questions'
 import type { TestAssessmentQuestion, TestResponseDraftValue } from '@/types'
@@ -53,6 +54,8 @@ function matchesResponses(first: TestResponses, second: TestResponses) {
 }
 
 interface Props {
+  title?: ReactNode
+  references?: ReactNode
   testId: string
   questions: TestAssessmentQuestion[]
   initialDraftRevision?: number | null
@@ -79,6 +82,8 @@ function isAssessmentAvailabilityError(message: string): boolean {
 }
 
 export function StudentTestForm({
+  title,
+  references,
   testId,
   questions,
   initialResponses,
@@ -118,7 +123,8 @@ export function StudentTestForm({
   const [previewSubmitMessage, setPreviewSubmitMessage] = useState('')
   const [flaggedQuestions, setFlaggedQuestions] = useState<string[]>([])
   const [flagAnnouncement, setFlagAnnouncement] = useState('')
-  const [showFlaggedWarning, setShowFlaggedWarning] = useState(false)
+  const tabMovesFocus = useRef(false)
+  const questionNodes = useRef(new Map<string, HTMLDivElement>())
   const shouldAutosave = enableDraftAutosave && !previewMode
 
   useEffect(() => {
@@ -134,9 +140,27 @@ export function StudentTestForm({
   const initializedTestIdRef = useRef<string | null>(null)
   const draftScopeRef = useRef<DraftScope>(createDraftScope(testId, initialDraftRevision))
 
-  const allAnswered = questions.every((question) =>
-    isCompleteTestResponseForQuestion(question, responses[question.id])
-  )
+  const disabled = isInteractionLocked || submitting || loadingSaved
+  const flags = new Set(flaggedQuestions)
+  const progress = questions.map((question, index) => ({
+    id: question.id,
+    number: index + 1,
+    answered: isCompleteTestResponseForQuestion(question, responses[question.id]),
+    flagged: flags.has(question.id),
+  }))
+  const missing = progress.find(question => !question.answered)
+  const review = progress.filter(question => question.flagged)
+  const canSubmit = !disabled && !revisionConflict && !missing && questions.length > 0
+
+  function jumpToQuestion(id: string) {
+    const node = questionNodes.current.get(id)
+    if (!node || disabled) return
+    const answer = node.querySelector<HTMLElement>('input:checked') ?? node.querySelector<HTMLElement>('textarea, input')
+    answer?.focus({ preventScroll: true })
+    node.scrollIntoView?.({ block: 'start' })
+    // Long prompts can push the focused answer below the visible pane.
+    answer?.scrollIntoView?.({ block: 'nearest' })
+  }
 
   const submitActions = (
     <div
@@ -156,7 +180,7 @@ export function StudentTestForm({
           ) : 'Submitting your answers… Please keep this page open.'}
         </div>
       )}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1">
           {shouldAutosave && (
             <>
@@ -172,23 +196,17 @@ export function StudentTestForm({
               </p>
             </>
           )}
-          {!allAnswered && (
-            <p className="text-sm text-text-muted">Answer all questions to submit</p>
-          )}
         </div>
-        <Button
-          onClick={() => {
-            if (flaggedQuestions.length > 0) {
-              setShowFlaggedWarning(true)
-            } else {
-              setShowConfirm(true)
-            }
-          }}
-          disabled={isInteractionLocked || revisionConflict || !allAnswered || submitting || loadingSaved}
-          className="w-full sm:min-w-[10rem] sm:w-auto"
-        >
-          Submit
-        </Button>
+        {missing ? (
+          <Button type="button" disabled={disabled} onClick={() => jumpToQuestion(missing.id)}>
+            <ArrowUp aria-hidden="true" className="size-4" />
+            Go to question {missing.number}
+          </Button>
+        ) : (
+          <Button type="button" disabled={!canSubmit} onClick={() => setShowConfirm(true)} className="sm:min-w-[10rem]">
+            Submit
+          </Button>
+        )}
       </div>
     </div>
   )
@@ -201,6 +219,7 @@ export function StudentTestForm({
     draftScopeRef.current = createDraftScope(testId, initialDraftRevision)
     setRevisionConflict(false)
     setShowLoadSaved(false)
+    setShowConfirm(false)
     setError('')
     setResponses(normalized)
     pendingResponsesRef.current = normalized
@@ -484,13 +503,20 @@ export function StudentTestForm({
   function handleOpenResponseKeyDown(
     event: React.KeyboardEvent<HTMLTextAreaElement>,
     questionId: string,
-    maxChars: number
+    maxChars: number,
+    isCode: boolean
   ) {
     if (isInteractionLocked || submitting || loadingSaved) return
 
     const target = event.currentTarget
 
+    if (isCode && event.ctrlKey && event.key === 'm') {
+      event.preventDefault()
+      tabMovesFocus.current = !tabMovesFocus.current
+      return
+    }
     if (event.key === 'Tab') {
+      if (!isCode || tabMovesFocus.current) return
       event.preventDefault()
 
       const next = applyTextareaIndent({
@@ -660,6 +686,7 @@ export function StudentTestForm({
   }
 
   async function handleSubmit() {
+    if (!canSubmit) return
     const scope = draftScopeRef.current
     setSubmitting(true)
     onSubmissionStateChange?.(true)
@@ -700,7 +727,6 @@ export function StudentTestForm({
           onSubmissionStateChange?.(false)
         }
         setShowConfirm(false)
-        setShowFlaggedWarning(false)
       }
     }
   }
@@ -708,7 +734,7 @@ export function StudentTestForm({
   function handleToggleFlagged(questionId: string, questionNumber: number) {
     if (isInteractionLocked || submitting || loadingSaved) return
 
-    const wasFlagged = isQuestionFlagged(testId, questionId)
+    const wasFlagged = flags.has(questionId)
     toggleFlaggedQuestion(testId, questionId)
     const updated = getFlaggedQuestions(testId)
     setFlaggedQuestions(updated)
@@ -730,166 +756,155 @@ export function StudentTestForm({
       >
         {flagAnnouncement}
       </p>
-      <div className="mt-4 flex min-h-full flex-col gap-6">
-        <div className="space-y-6">
-          {questions.map((question, index) => (
-            <div key={question.id} data-question-id={question.id} className="space-y-2">
-              {(() => {
-                const response = responses[question.id]
-                const openResponseText =
-                  response?.question_type === 'open_response' ? response.response_text : ''
-                const selectedOption =
-                  response?.question_type === 'multiple_choice' ? response.selected_option : null
-                const isFlagged = isQuestionFlagged(testId, question.id)
+      <StudentTestNavigation
+        key={testId}
+        title={title}
+        references={references}
+        questions={progress}
+        disabled={disabled}
+        onJump={jumpToQuestion}
+      />
+      <div className="mt-3 space-y-5">
+        {questions.map((question, index) => {
+          const response = responses[question.id]
+          const openResponseText =
+            response?.question_type === 'open_response' ? response.response_text : ''
+          const selectedOption =
+            response?.question_type === 'multiple_choice' ? response.selected_option : null
+          const isFlagged = flags.has(question.id)
+          return (
+            <div
+              key={question.id}
+              ref={node => {
+                if (node) questionNodes.current.set(question.id, node)
+                else questionNodes.current.delete(question.id)
+              }}
+              data-question-id={question.id}
+              className="space-y-2"
+            >
+              <div data-question-title-id={question.id} className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+                    Q{index + 1}
+                    {typeof question.points === 'number' && ` · ${question.points} ${question.points === 1 ? 'pt' : 'pts'}`}
+                  </p>
+                  <QuestionMarkdown content={question.question_text} />
+                </div>
+                <Tooltip content={isFlagged ? 'Unflag question' : 'Flag for review'}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className={`shrink-0 px-0 ${isFlagged ? 'text-primary' : ''}`}
+                    aria-label={`Flag question ${index + 1} for review`}
+                    aria-pressed={isFlagged}
+                    disabled={disabled}
+                    onClick={() => handleToggleFlagged(question.id, index + 1)}
+                  >
+                    <Flag className={`size-[18px] ${isFlagged ? 'fill-current' : ''}`} aria-hidden="true" />
+                  </Button>
+                </Tooltip>
+              </div>
+              {question.question_type === 'open_response' ? (
+                <div className="space-y-2">
+                  <textarea
+                    aria-label={`Response for question ${index + 1}`}
+                    aria-description={question.response_monospace ? 'Tab indents code. Press Control+M to switch Tab to navigation.' : undefined}
+                    onBlur={() => { tabMovesFocus.current = false }}
+                    value={openResponseText}
+                    disabled={isInteractionLocked || submitting || loadingSaved}
+                    onChange={(event) =>
+                      handleOpenResponseChange(
+                        question.id,
+                        event.target.value,
+                        Number(question.response_max_chars ?? DEFAULT_OPEN_RESPONSE_MAX_CHARS)
+                      )
+                    }
+                    onKeyDown={(event) =>
+                      handleOpenResponseKeyDown(
+                        event,
+                        question.id,
+                        Number(question.response_max_chars ?? DEFAULT_OPEN_RESPONSE_MAX_CHARS),
+                        question.response_monospace === true
+                      )
+                    }
+                    rows={6}
+                    maxLength={Number(question.response_max_chars ?? DEFAULT_OPEN_RESPONSE_MAX_CHARS)}
+                    className={`w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-default focus:outline-none focus:ring-2 focus:ring-primary ${
+                      question.response_monospace ? 'font-mono leading-6' : ''
+                    }`}
+                    style={{ tabSize: OPEN_RESPONSE_TAB_SIZE }}
+                    placeholder="Write your response..."
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {question.options.map((option, optionIndex) => {
+                    const isSelected = selectedOption === optionIndex
 
-                return (
-                  <>
-                    <div
-                      data-question-title-id={question.id}
-                      className={`group relative space-y-1 cursor-pointer rounded-lg px-3 py-2 transition-colors ${
-                        isFlagged ? 'bg-info-bg' : 'hover:bg-surface-hover'
-                      } ${isInteractionLocked ? 'cursor-not-allowed opacity-50' : ''}`}
-                      onClick={() =>
-                        !isInteractionLocked && handleToggleFlagged(question.id, index + 1)
-                      }
-                      title={isFlagged ? 'Unflag question' : 'Flag for review'}
-                      role="button"
-                      aria-label={`Flag question ${index + 1} for review`}
-                      aria-pressed={isFlagged}
-                      aria-disabled={isInteractionLocked || submitting || loadingSaved}
-                      tabIndex={isInteractionLocked ? -1 : 0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                        }
-                        if (
-                          (e.key === 'Enter' || e.key === ' ') &&
-                          !e.repeat &&
-                          !isInteractionLocked
-                        ) {
-                          handleToggleFlagged(question.id, index + 1)
-                        }
-                      }}
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                            Q{index + 1}
-                            {typeof question.points === 'number'
-                              ? ` · ${question.points} pts`
-                              : ''}
-                          </p>
-                          <QuestionMarkdown content={question.question_text} />
-                        </div>
-                        <div
-                          className={`text-2xl leading-none flex-shrink-0 pt-1 transition-opacity ${
-                            isFlagged ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                    return (
+                      <div
+                        key={optionIndex}
+                        data-question-option
+                        className={`relative flex items-center gap-3 p-3 rounded-lg border transition-colors ${
+                          isSelected
+                            ? 'border-primary bg-primary/5'
+                            : 'border-border hover:bg-surface-hover'
+                        } ${isInteractionLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+                        onClick={() => {
+                          if (!isInteractionLocked) {
+                            handleOptionSelect(question.id, optionIndex)
+                          }
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name={`question-${question.id}`}
+                          checked={isSelected}
+                          disabled={isInteractionLocked || submitting || loadingSaved}
+                          aria-label={option}
+                          onChange={() => handleOptionSelect(question.id, optionIndex)}
+                          className="peer absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 cursor-pointer opacity-0 disabled:cursor-not-allowed"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 ${
+                            isSelected ? 'border-primary' : 'border-border'
                           }`}
                         >
-                          {isFlagged ? '★' : '☆'}
-                        </div>
+                          {isSelected && (
+                            <span className="w-2.5 h-2.5 rounded-full bg-primary" />
+                          )}
+                        </span>
+                        <QuestionMarkdown content={option} className="min-w-0 flex-1" />
                       </div>
-                    </div>
-                    {question.question_type === 'open_response' ? (
-                      <div className="space-y-2">
-                        <textarea
-                          aria-label={`Response for question ${index + 1}`}
-                          value={openResponseText}
-                          disabled={isInteractionLocked || submitting || loadingSaved}
-                          onChange={(event) =>
-                            handleOpenResponseChange(
-                              question.id,
-                              event.target.value,
-                              Number(question.response_max_chars ?? DEFAULT_OPEN_RESPONSE_MAX_CHARS)
-                            )
-                          }
-                          onKeyDown={(event) =>
-                            handleOpenResponseKeyDown(
-                              event,
-                              question.id,
-                              Number(question.response_max_chars ?? DEFAULT_OPEN_RESPONSE_MAX_CHARS)
-                            )
-                          }
-                          rows={6}
-                          maxLength={Number(question.response_max_chars ?? DEFAULT_OPEN_RESPONSE_MAX_CHARS)}
-                          className={`w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-default focus:outline-none focus:ring-2 focus:ring-primary ${
-                            question.response_monospace ? 'font-mono leading-6' : ''
-                          }`}
-                          style={{ tabSize: OPEN_RESPONSE_TAB_SIZE }}
-                          placeholder="Write your response..."
-                        />
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        {question.options.map((option, optionIndex) => {
-                          const isSelected = selectedOption === optionIndex
-
-                          return (
-                            <div
-                              key={optionIndex}
-                              data-question-option
-                              className={`relative flex items-center gap-3 p-3 rounded-lg border transition-colors ${
-                                isSelected
-                                  ? 'border-primary bg-primary/5'
-                                  : 'border-border hover:bg-surface-hover'
-                              } ${isInteractionLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
-                              onClick={() => {
-                                if (!isInteractionLocked) {
-                                  handleOptionSelect(question.id, optionIndex)
-                                }
-                              }}
-                            >
-                              <input
-                                type="radio"
-                                name={`question-${question.id}`}
-                                checked={isSelected}
-                                disabled={isInteractionLocked || submitting || loadingSaved}
-                                aria-label={option}
-                                onChange={() => handleOptionSelect(question.id, optionIndex)}
-                                className="peer absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 cursor-pointer opacity-0 disabled:cursor-not-allowed"
-                              />
-                              <span
-                                aria-hidden="true"
-                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 ${
-                                  isSelected ? 'border-primary' : 'border-border'
-                                }`}
-                              >
-                                {isSelected && (
-                                  <span className="w-2.5 h-2.5 rounded-full bg-primary" />
-                                )}
-                              </span>
-                              <QuestionMarkdown content={option} className="min-w-0 flex-1" />
-                            </div>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </>
-                )
-              })()}
+                    )
+                  })}
+                </div>
+              )}
             </div>
-          ))}
+          )
+        })}
 
-          {error && (
-            <div
-              className="rounded-lg bg-danger-bg p-3 text-sm text-danger"
-              role="alert"
-              aria-live="assertive"
-              aria-atomic="true"
-            >
-              <p>{error}</p>
-              {revisionConflict && <Button variant="surface" className="mt-3" onClick={() => setShowLoadSaved(true)} disabled={loadingSaved}>Load saved answers</Button>}
-            </div>
-          )}
+        {error && (
+          <div
+            className="rounded-lg bg-danger-bg p-3 text-sm text-danger"
+            role="alert"
+            aria-live="assertive"
+            aria-atomic="true"
+          >
+            <p>{error}</p>
+            {revisionConflict && <Button variant="surface" className="mt-3" onClick={() => setShowLoadSaved(true)} disabled={loadingSaved}>Load saved answers</Button>}
+          </div>
+        )}
 
-          {previewSubmitMessage && (
-            <div className="rounded-lg border border-success bg-success-bg px-3 py-2 text-sm text-success">
-              {previewSubmitMessage}
-            </div>
-          )}
+        {previewSubmitMessage && (
+          <div className="rounded-lg border border-success bg-success-bg px-3 py-2 text-sm text-success">
+            {previewSubmitMessage}
+          </div>
+        )}
 
-          {submitActions}
-        </div>
+        {submitActions}
       </div>
 
       <ConfirmDialog
@@ -904,38 +919,36 @@ export function StudentTestForm({
         onConfirm={loadSavedAnswers}
       />
 
-      <ConfirmDialog
-        isOpen={showFlaggedWarning}
-        title="Questions flagged for review"
-        description={`You have ${flaggedQuestions.length} question${flaggedQuestions.length === 1 ? '' : 's'} flagged for review. Are you sure you want to submit?`}
-        confirmLabel="Submit Anyway"
-        cancelLabel="Cancel"
-        isConfirmDisabled={submitting}
-        isCancelDisabled={submitting}
-        onCancel={() => {
-          setShowFlaggedWarning(false)
-        }}
-        onConfirm={() => {
-          setShowFlaggedWarning(false)
-          setShowConfirm(true)
-        }}
-      />
-
-      <ConfirmDialog
-        isOpen={showConfirm && !showFlaggedWarning}
+      <ContentDialog
+        isOpen={showConfirm && !isInteractionLocked}
         title={previewMode ? 'Simulate submit?' : 'Submit your answers?'}
-        description={
-          previewMode
-            ? 'This preview does not save data.'
-            : 'You cannot change your answers after submitting.'
-        }
-        confirmLabel={submitting ? 'Submitting...' : previewMode ? 'Simulate Submit' : 'Submit'}
-        cancelLabel="Cancel"
-        isConfirmDisabled={submitting}
-        isCancelDisabled={submitting}
-        onCancel={() => setShowConfirm(false)}
-        onConfirm={handleSubmit}
-      />
+        maxWidth="max-w-sm"
+        onClose={() => setShowConfirm(false)}
+        footer={(
+          <>
+            <Button
+              variant="secondary"
+              className="flex-1"
+              onClick={() => {
+                setShowConfirm(false)
+                const first = review[0]
+                if (first) requestAnimationFrame(() => jumpToQuestion(first.id))
+              }}
+            >
+              {review.length ? `Review Q${review[0].number}` : 'Cancel'}
+            </Button>
+            <Button className="flex-1" disabled={!canSubmit} onClick={handleSubmit}>
+              {previewMode ? 'Simulate Submit' : 'Submit'}
+            </Button>
+          </>
+        )}
+      >
+        <p className="text-sm text-text-muted">
+          {review.length === 1 && `Question ${review[0].number} is flagged for review. `}
+          {review.length > 1 && `${review.length} questions are flagged for review. `}
+          {previewMode ? 'This preview does not save data.' : 'You cannot change your answers after submitting.'}
+        </p>
+      </ContentDialog>
     </>
   )
 }

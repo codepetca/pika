@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -13,11 +14,12 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, PanelLeftClose, X } from 'lucide-react'
 import { TestTextDocumentViewer } from '@/components/TestTextDocumentViewer'
 import { TestImageDocumentViewer } from '@/components/TestImageDocumentViewer'
 import { WorkspaceSplitPane } from '@/components/WorkspaceSplitPane'
-import { Button, cn } from '@/ui'
+import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
+import { Button, Tooltip, cn } from '@/ui'
 
 export interface ExamDocumentItem {
   id: string
@@ -32,11 +34,10 @@ export interface ExamDocumentItem {
 interface ExamDocumentWorkspaceProps {
   activeDocument: ExamDocumentItem | null
   documents: ExamDocumentItem[]
-  questionsPane: ReactNode
+  questionsPane: ReactNode | ((references: ReactNode) => ReactNode)
   onCloseDocument: () => void
   onOpenDocument: (document: ExamDocumentItem) => void
   className?: string
-  documentListFooter?: ReactNode
   documentsPaneTestId?: string
   documentOpenIconTestId?: string
   onDocumentInteraction?: () => void
@@ -67,7 +68,6 @@ export function ExamDocumentWorkspace({
   onCloseDocument,
   onOpenDocument,
   className,
-  documentListFooter,
   documentsPaneTestId,
   documentOpenIconTestId,
   onDocumentInteraction,
@@ -77,6 +77,41 @@ export function ExamDocumentWorkspace({
   splitTestId,
   textViewerClassName,
 }: ExamDocumentWorkspaceProps) {
+  const paneId = useId()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const collapseRef = useRef<HTMLButtonElement>(null)
+  const compact = useIsBreakpoint('max', 1024)
+  const [expanded, setExpanded] = useState<boolean | null>(null)
+  const showReferences = documents.length > 0 && (expanded ?? !compact)
+
+  useEffect(() => setExpanded(null), [compact])
+
+  function toggleReferences() {
+    onDocumentInteraction?.()
+    setExpanded(!showReferences)
+    requestAnimationFrame(() => {
+      const target = showReferences ? triggerRef.current : backButtonRef.current ?? collapseRef.current
+      target?.focus({ preventScroll: true })
+    })
+  }
+
+  const trigger = documents.length > 0 && !showReferences ? (
+    <Button
+      ref={triggerRef}
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="shrink-0 gap-1 px-1 text-primary"
+      aria-controls={paneId}
+      aria-expanded={false}
+      onClick={toggleReferences}
+    >
+      <BookOpen className="size-4" aria-hidden="true" />
+      References
+      <span className="rounded-md bg-surface-2 px-1.5 text-xs text-text-muted">{documents.length}</span>
+    </Button>
+  ) : null
+
   const splitRef = useRef<HTMLDivElement | null>(null)
   const backButtonRef = useRef<HTMLButtonElement | null>(null)
   const listHeadingRef = useRef<HTMLHeadingElement | null>(null)
@@ -103,6 +138,7 @@ export function ExamDocumentWorkspace({
 
   useEffect(() => {
     removePointerResizeListenersRef.current?.()
+    setExpanded(null)
     setDocumentsWidth(DOCUMENTS_DEFAULT_WIDTH_PERCENT)
     setIsPointerResizing(false)
     returnFocusDocumentIdRef.current = null
@@ -115,7 +151,7 @@ export function ExamDocumentWorkspace({
 
   useEffect(() => {
     if (activeDocument) {
-      backButtonRef.current?.focus()
+      backButtonRef.current?.focus({ preventScroll: true })
       return
     }
 
@@ -231,16 +267,19 @@ export function ExamDocumentWorkspace({
       <WorkspaceSplitPane
         data-testid={splitTestId}
         orientation="responsive"
-        className="gap-2"
+        className="justify-center gap-2"
         leftPaneClassName={cn(
           'min-w-0 flex-1 lg:flex-none lg:basis-0 lg:grow-[var(--exam-documents-grow)]',
+          !showReferences && 'hidden',
+          !activeDocument?.imageType && !activeDocument?.isPdf && 'max-h-56 lg:max-h-none',
           paneTransitionClass,
         )}
         rightPaneClassName={cn(
           'min-w-0 flex-1 lg:flex-none lg:basis-0 lg:grow-[var(--exam-questions-grow)]',
+          !showReferences && 'max-w-4xl',
           paneTransitionClass,
         )}
-        divider={{
+        divider={showReferences ? {
           label: 'Resize documents and questions panes',
           lineClassName: 'bg-transparent',
           onPointerDown: handleResizeStart,
@@ -249,14 +288,16 @@ export function ExamDocumentWorkspace({
           ariaValueMin: DOCUMENTS_MIN_WIDTH_PERCENT,
           ariaValueMax: DOCUMENTS_MAX_WIDTH_PERCENT,
           ariaValueNow: documentsWidth,
-        }}
-        left={(
+        } : undefined}
+        left={documents.length > 0 && (
           <section
+            id={paneId}
+            hidden={!showReferences}
             aria-label="Test documents"
             data-testid={documentsPaneTestId}
             className={cn(
               'relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface',
-              activeDocument?.imageType && 'min-h-96 lg:min-h-0',
+              !showReferences && 'hidden',
             )}
             onPointerDown={onDocumentInteraction}
             onPointerMove={onDocumentInteraction}
@@ -267,9 +308,7 @@ export function ExamDocumentWorkspace({
             <div
               className={cn(
                 'grid min-h-control shrink-0 items-center border-b border-border bg-surface-2 px-2 sm:px-3',
-                documentIsOpen
-                  ? 'grid-cols-[auto_minmax(0,1fr)_auto]'
-                  : 'grid-cols-[minmax(0,1fr)]',
+                'grid-cols-[auto_minmax(0,1fr)_auto]',
               )}
             >
               {documentIsOpen ? (
@@ -285,7 +324,7 @@ export function ExamDocumentWorkspace({
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   Back
                 </Button>
-              ) : null}
+              ) : <span className="min-w-control" />}
 
               <h2
                 ref={listHeadingRef}
@@ -293,7 +332,7 @@ export function ExamDocumentWorkspace({
                 className="relative flex min-h-5 min-w-0 items-center justify-center overflow-hidden text-center text-sm font-semibold text-text-default focus:outline-none"
               >
                 <span className="sr-only">
-                  {activeDocument?.title || 'Documents'}
+                  {activeDocument?.title || 'References'}
                 </span>
                 <span
                   aria-hidden="true"
@@ -302,7 +341,7 @@ export function ExamDocumentWorkspace({
                     documentIsOpen ? 'opacity-0' : 'opacity-100',
                   )}
                 >
-                  Documents
+                  References
                 </span>
                 <span
                   aria-hidden="true"
@@ -315,11 +354,21 @@ export function ExamDocumentWorkspace({
                 </span>
               </h2>
 
-              {documentIsOpen ? (
-                <span aria-hidden="true" className="invisible min-h-control min-w-control px-2 text-xs">
-                  Back
-                </span>
-              ) : null}
+              <Tooltip content="Collapse references">
+                <Button
+                  type="button"
+                  ref={collapseRef}
+                  variant="ghost"
+                  size="sm"
+                  className="px-0"
+                  aria-label="Collapse references"
+                  aria-controls={paneId}
+                  aria-expanded={true}
+                  onClick={toggleReferences}
+                >
+                  {compact ? <X className="size-4" /> : <PanelLeftClose className="size-4" />}
+                </Button>
+              </Tooltip>
             </div>
 
             <div className="relative min-h-0 flex-1">
@@ -330,35 +379,30 @@ export function ExamDocumentWorkspace({
                   documentIsOpen ? 'pointer-events-none opacity-0' : 'opacity-100',
                 )}
               >
-                {documents.length > 0 ? (
-                  <div className="space-y-2">
-                    {documents.map((document) => (
-                      <Button
-                        key={document.id}
-                        ref={(node) => {
-                          if (node) documentButtonRefs.current.set(document.id, node)
-                          else documentButtonRefs.current.delete(document.id)
-                        }}
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="w-full justify-between gap-2 text-left"
-                        onClick={() => handleOpenDocument(document)}
-                        tabIndex={documentIsOpen ? -1 : 0}
-                      >
-                        <span className="min-w-0 truncate">{document.title}</span>
-                        <ChevronRight
-                          aria-hidden="true"
-                          data-testid={documentOpenIconTestId}
-                          className="h-4 w-4 flex-shrink-0 text-text-muted"
-                        />
-                      </Button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-text-muted">No documents provided for this test.</p>
-                )}
-                {documentListFooter ? <div className="mt-4">{documentListFooter}</div> : null}
+                <div className="space-y-2">
+                  {documents.map((document) => (
+                    <Button
+                      key={document.id}
+                      ref={(node) => {
+                        if (node) documentButtonRefs.current.set(document.id, node)
+                        else documentButtonRefs.current.delete(document.id)
+                      }}
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="w-full justify-between gap-2 text-left"
+                      onClick={() => handleOpenDocument(document)}
+                      tabIndex={documentIsOpen ? -1 : 0}
+                    >
+                      <span className="min-w-0 truncate">{document.title}</span>
+                      <ChevronRight
+                        aria-hidden="true"
+                        data-testid={documentOpenIconTestId}
+                        className="h-4 w-4 flex-shrink-0 text-text-muted"
+                      />
+                    </Button>
+                  ))}
+                </div>
               </div>
 
               <div
@@ -433,7 +477,7 @@ export function ExamDocumentWorkspace({
             </div>
           </section>
         )}
-        right={questionsPane}
+        right={typeof questionsPane === 'function' ? questionsPane(trigger) : questionsPane}
       />
     </div>
   )

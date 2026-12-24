@@ -3413,9 +3413,13 @@ test('keeps a student answer while viewing and zooming a PNG reference image', a
     await separator.press('ArrowRight')
     await expect(separator).toHaveAttribute('aria-valuenow', '40')
   }
+  if (viewport === 'mobile') {
+    await expect(documentsPane).toBeHidden()
+    await page.getByRole('button', { name: /^References/ }).click()
+  }
   const bounds = async () => {
     const panes = [await documentsPane.boundingBox(), await questionsPane.boundingBox()]
-    // Mobile stacks panes; image references already reserve additional reading height.
+    // The mobile reference area sits above the questions.
     return viewport === 'desktop' ? panes : panes.map((pane) => pane?.width)
   }
   await page.waitForTimeout(350)
@@ -3566,6 +3570,7 @@ test('uploads PNG and JPEG references, projects them into teacher preview, and r
   await page.getByRole('button', { name: 'Maximize Window' }).click()
   await expect.poll(() => pngFileRequests).toBe(1)
   await expect.poll(() => page.locator('img[alt="Karel grid PNG"]').evaluate((image: HTMLImageElement) => image.complete)).toBe(true)
+  if (viewport === 'mobile') await page.getByRole('button', { name: /^References/ }).click()
   await page.getByRole('button', { name: 'karel-grid.jpeg', exact: true }).click()
   if (viewport === 'desktop') {
     await expect(page.getByRole('separator', { name: 'Resize documents and questions panes' })).toHaveAttribute('aria-valuenow', '50')
@@ -4223,6 +4228,7 @@ test('student long test scroll reaches final questions and submit', async ({ pag
   const pane = page.getByTestId('student-test-detail-pane')
   const firstAnswer = page.getByLabel('Response for question 1', { exact: true })
   const answer = 'def solve():\n    move()'
+  await expect(pane.locator('[data-question-id]').first()).toBeInViewport()
   await firstAnswer.fill(answer)
   const { viewport } = getExperienceMetadata(testInfo)
   if (viewport === 'desktop') {
@@ -4233,8 +4239,8 @@ test('student long test scroll reaches final questions and submit', async ({ pag
   // Wheel scrolling must reach the bottom without locator auto-scrolling hiding a layout bug.
   await page.mouse.move(bounds!.x + bounds!.width - 30, Math.min(bounds!.y + 100, 600))
   await page.mouse.wheel(0, 10_000)
-  const submit = page.getByRole('button', { name: 'Submit', exact: true })
-  await expect(submit).toBeInViewport()
+  const missing = page.getByRole('button', { name: 'Go to question 2' })
+  await expect(missing).toBeInViewport()
   await expect(page.getByText('Multiple choice question 5', { exact: true })).toBeInViewport()
   await page.getByRole('radio', { name: 'First answer for Q5', exact: true }).check()
   await verifyProjectContract(page, testInfo)
@@ -4243,6 +4249,7 @@ test('student long test scroll reaches final questions and submit', async ({ pag
   await page.mouse.wheel(0, -10_000)
   if (viewport === 'desktop') await expect(firstAnswer).toBeInViewport()
   await expect(firstAnswer).toHaveValue(answer)
+  if (viewport === 'mobile') await page.getByRole('button', { name: /^References/ }).click()
   await page.getByRole('button', { name: 'Karel reference', exact: true }).click()
   await expect(firstAnswer).toHaveValue(answer)
   if (viewport === 'desktop') {
@@ -4253,6 +4260,15 @@ test('student long test scroll reaches final questions and submit', async ({ pag
     await expect(divider).toHaveAttribute('aria-valuenow', '35')
   }
   await page.screenshot({ path: testInfo.outputPath('student-test-scroll-reference.png'), animations: 'disabled' })
+  await page.getByRole('button', { name: 'Collapse references' }).click()
+  await missing.click()
+  await expect(page.getByLabel('Response for question 2', { exact: true })).toBeFocused()
+  await page.getByRole('button', { name: 'Flag question 2 for review' }).click()
+  await page.getByRole('button', { name: '2 of 5 answered' }).click()
+  await page.getByRole('tab', { name: 'Flagged 1' }).click()
+  await page.getByRole('button', { name: 'Question 2, Unanswered, flagged' }).click()
+  await expect(page.getByLabel('Response for question 2', { exact: true })).toBeFocused()
+  await expect(firstAnswer).toHaveValue(answer)
 })
 
 for (const surface of ['manual', 'integrated', 'live'] as const) {

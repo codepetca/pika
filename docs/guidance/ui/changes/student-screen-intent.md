@@ -21,3 +21,35 @@ first.
 **Try without hints** Open the schoolyard assignment, identify the deadline
 and both photos, start a response, check what measurement to include, and
 continue writing without losing the draft.
+
+## Test attempt
+
+Student · Tests · 2026-12-23 · Agreed design direction
+
+**Goal** Start answering immediately. Read a reference, revisit skipped or
+flagged work and hand in the test without losing your place.
+
+**Hierarchy** Keep the first question in view. Show the test title once and
+keep progress within reach. Open the resizable References panel beside the
+questions on desktop. On a phone, let the student open it above the questions.
+Omit it when there are no references. Preserve answers and position when
+opening, folding or resizing it. Show exam indicators once in the app header.
+
+**Review** Use the answered count to navigate all, unanswered or flagged
+questions in test order. Center a neutral empty or checked circle between
+the question number and the review flag. A check means answered and says
+nothing about correctness. Flagging is independent of answering. Keep an
+outline flag visible by each question and fill it when marked for review.
+Reserve the star for points. Jump directly to the answer. Tab moves on from
+a written answer. In code answers, Tab indents and Control+M switches it
+to keyboard navigation.
+
+**Submission** At the end, offer a direct return to the first missing answer.
+When all answers are complete, offer Submit. Use one confirmation that explains
+finality and offers a route back to flagged work. Keep save, retry, exam lock
+and submission feedback available.
+
+**Try without hints** Start a test with schoolyard readings. Use a reading,
+leave a question for later and mark both an answered and a skipped question
+for review. Find both, complete the missing answers, review one last time,
+then hand in the test and check that it was received.

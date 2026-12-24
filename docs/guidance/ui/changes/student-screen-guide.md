@@ -14,7 +14,7 @@ the labels Daily and Course Guide.
 | Classrooms | Check both the [shared home with Teaching and Joined](../../../../src/app/classrooms/TeacherClassroomsIndex.tsx) and the [student-only list](../../../../src/app/classrooms/StudentClassroomsIndex.tsx). At 320 px, keep the heading and Join classroom visible. Let course names wrap beside the separate check-in button. |
 | Daily | Distinguish past log entries from previous class days. Opening history preserves editor state and the save indicator. |
 | Classwork | Show the whole title, gradebook code when present, due date and status. Stack the status below the title on narrow screens. Verify assignment, material and survey cards. |
-| Tests | Use the existing wrapped assessment title. Keep progress, availability and starting an attempt distinct. |
+| Tests | Use the existing wrapped assessment title. Keep progress, availability and starting an attempt distinct. In the [attempt](./student-screen-intent.md#test-attempt), check both filters with an unanswered flagged question, then review it before submitting. |
 | Grades | Link returned work to feedback and keep standalone marks plain. Check a long title and zero-weight mark against the [visibility contract](../../student-grades.md). |
 | Calendar | Check both Grid and List. List gives deadlines room to wrap. Preserve the classroom's view preference. |
 | Course Guide | Check only the published sections in the student view. |

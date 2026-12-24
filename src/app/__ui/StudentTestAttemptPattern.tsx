@@ -17,7 +17,7 @@ export function StudentTestAttemptPattern({ interactive = false }: { interactive
   return <PageDensityProvider density="student">
     <section id="student-test-attempt" className="mx-auto max-w-3xl space-y-3">
       <h3 className="text-base font-semibold text-text-default">Student test answers</h3>
-      <p className="text-sm text-text-muted">Production response form, save feedback and recovery controls. Preview uses synthetic answers; interactive verification requires intercepted fixture requests.</p>
+      <p className="text-sm text-text-muted">A neutral check marks an answer. A flag marks work to revisit. Use the answered count to find either state. Preview uses synthetic answers; interactive verification requires intercepted fixture requests.</p>
       {submitted ? <p role="status" className="text-success">Submitted successfully — your answers were saved.</p> : <StudentTestForm
         testId="pattern-test-attempt" questions={questions} initialDraftRevision={41}
         enableDraftAutosave previewMode={!interactive} apiBasePath="/api/__fixtures/test-attempts"
