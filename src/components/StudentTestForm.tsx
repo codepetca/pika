@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, ConfirmDialog, ContentDialog, SaveStatus, Tooltip } from '@/ui'
 import { ArrowUp, Flag } from 'lucide-react'
 import { StudentTestNavigation } from '@/components/StudentTestNavigation'
@@ -123,6 +123,7 @@ export function StudentTestForm({
   const [previewSubmitMessage, setPreviewSubmitMessage] = useState('')
   const [flaggedQuestions, setFlaggedQuestions] = useState<string[]>([])
   const [flagAnnouncement, setFlagAnnouncement] = useState('')
+  const codeHintId = useId()
   const tabMovesFocus = useRef(false)
   const questionNodes = useRef(new Map<string, HTMLDivElement>())
   const shouldAutosave = enableDraftAutosave && !previewMode
@@ -756,6 +757,7 @@ export function StudentTestForm({
       >
         {flagAnnouncement}
       </p>
+      <span hidden id={codeHintId}>Tab indents code. Press Control+M to switch Tab to navigation.</span>
       <StudentTestNavigation
         key={testId}
         title={title}
@@ -809,7 +811,7 @@ export function StudentTestForm({
                 <div className="space-y-2">
                   <textarea
                     aria-label={`Response for question ${index + 1}`}
-                    aria-description={question.response_monospace ? 'Tab indents code. Press Control+M to switch Tab to navigation.' : undefined}
+                    aria-describedby={question.response_monospace ? codeHintId : undefined}
                     onBlur={() => { tabMovesFocus.current = false }}
                     value={openResponseText}
                     disabled={isInteractionLocked || submitting || loadingSaved}

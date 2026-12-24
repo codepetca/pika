@@ -603,6 +603,7 @@ describe('StudentTestForm', () => {
       createMockTestQuestion({ id: 'q1', question_type: 'open_response', response_monospace: true, options: [] }),
     ]} onSubmitted={vi.fn()} />)
     const answer = screen.getByRole('textbox')
+    expect(answer).toHaveAccessibleDescription('Tab indents code. Press Control+M to switch Tab to navigation.')
     await user.click(answer)
     await user.tab()
     expect(answer).toHaveFocus()
