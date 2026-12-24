@@ -80,6 +80,7 @@ vi.mock('@/components/editor', async () => {
   return {
     RichTextEditor: ({
       'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
       className,
       content,
       onBlur,
@@ -89,6 +90,7 @@ vi.mock('@/components/editor', async () => {
     }: any) =>
       React.createElement('textarea', {
         'aria-labelledby': ariaLabelledBy,
+        'aria-describedby': ariaDescribedBy,
         className,
         'data-toolbar-preset': toolbarPreset,
         onBlur,
@@ -218,15 +220,19 @@ describe('StudentTodayTab history section', () => {
     const toggle = screen.getByRole('button', { name: 'Show past logs' })
     const card = editor.closest('.rounded-lg.bg-surface')!
     expect(card).toContainElement(toggle)
-    expect(toggle).toHaveTextContent('Show past logs')
+    expect(toggle).toHaveTextContent(/^Past logs$/)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(within(card as HTMLElement).queryByText('Past logs')).not.toBeInTheDocument()
+    expect(toggle.compareDocumentPosition(editor)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).not.toBeVisible()
     expect(within(card as HTMLElement).queryByText('Mon Dec 15')).not.toBeInTheDocument()
     fireEvent.click(toggle)
-    expect(toggle).toHaveTextContent('Hide past logs')
+    expect(toggle).toHaveTextContent(/^Past logs$/)
     expect(screen.getByRole('button', { name: 'Hide past logs' })).toHaveAttribute('aria-expanded', 'true')
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toBeVisible()
     expect(within(card as HTMLElement).getByText('Mon Dec 15')).toBeInTheDocument()
-    expect(within(card as HTMLElement).getByText(entries[1].text)).toBeInTheDocument()
+    const previousLog = within(card as HTMLElement).getByText(entries[1].text)
+    expect(editor.compareDocumentPosition(previousLog)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(screen.getByRole('textbox', { name: 'Daily Log' })).toBe(editor)
     expect(editor).toHaveValue(entries[0].text)
     fireEvent.click(screen.getByRole('button', { name: 'Hide past logs' }))
     expect(within(card as HTMLElement).queryByText('Mon Dec 15')).not.toBeInTheDocument()
@@ -252,11 +258,11 @@ describe('StudentTodayTab history section', () => {
       />
     )
 
-    await screen.findByText('Past logs')
+    await screen.findByRole('heading', { name: 'Past logs' })
 
-    const dailyPlanPrompt = screen.getByRole('heading', { name: 'Daily Log' })
+    const dailyPlanPrompt = screen.getByRole('heading', { name: 'Daily Log Tue Dec 16' })
     const mobilePlan = screen.getByTestId('mobile-today-plan')
-    const pastLogsHeading = screen.getByText('Past logs')
+    const pastLogsHeading = screen.getByRole('heading', { name: 'Past logs' })
     const editor = await screen.findByRole('textbox', { name: 'Daily Log' })
 
     expect(dailyPlanPrompt).toHaveClass('font-medium')
@@ -264,10 +270,11 @@ describe('StudentTodayTab history section', () => {
     expect(dailyPlanPrompt.compareDocumentPosition(mobilePlan)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(pastLogsHeading.compareDocumentPosition(mobilePlan)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(mobilePlan.parentElement).toHaveClass('lg:hidden')
-    expect(editor.className).toContain('[&_.tiptap.ProseMirror]:!min-h-[100px]')
+    expect(editor).toHaveAccessibleDescription('Tue Dec 16')
+    expect(within(dailyPlanPrompt).getByText('Tue Dec 16')).toHaveAttribute('datetime', '2025-12-16')
     expect(editor.className).toContain('lg:[&_.tiptap.ProseMirror]:!min-h-[200px]')
     expect(screen.queryByText('What do you want to get better at?')).not.toBeInTheDocument()
-    expect(screen.queryByText('Tue Dec 16')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('heading', { name: 'Past logs' }).closest('section')!).queryByText('Tue Dec 16')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /hide history/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /show history/i })).not.toBeInTheDocument()
 
@@ -328,7 +335,7 @@ describe('StudentTodayTab history section', () => {
 
     render(<StudentTodayTab classroom={classroom} />)
 
-    await screen.findByText('Past logs')
+    await screen.findByRole('heading', { name: 'Past logs' })
 
     expect(screen.getByText('Past log 1')).toBeInTheDocument()
     expect(screen.getByText('Past log 10')).toBeInTheDocument()
@@ -374,9 +381,9 @@ describe('StudentTodayTab history section', () => {
     try {
       render(<StudentTodayTab classroom={classroom} />)
       await screen.findByText('Resize log 10')
-      const desktopPanel = screen.getByText('Past logs').closest('section')!
+      const desktopPanel = screen.getByRole('heading', { name: 'Past logs' }).closest('section')!
       const layoutParent = desktopPanel.parentElement!
-      expect(layoutParent).toContainElement(screen.getByRole('heading', { name: 'Daily Log' }))
+      expect(layoutParent).toContainElement(screen.getByRole('heading', { name: 'Daily Log Tue Dec 16' }))
       expect(observed.has(layoutParent)).toBe(true)
       panelTop = window.innerHeight - 160
       act(() => notifyResize?.([{ target: layoutParent } as ResizeObserverEntry], {} as ResizeObserver))
@@ -460,7 +467,7 @@ describe('StudentTodayTab history section', () => {
 
     render(<StudentTodayTab classroom={classroom} />)
 
-    await screen.findByText('Past logs')
+    await screen.findByRole('heading', { name: 'Past logs' })
 
     expect(screen.getByText(entries[1].text)).toBeInTheDocument()
     expect(screen.queryByText('Weekend log')).not.toBeInTheDocument()
@@ -483,7 +490,7 @@ describe('StudentTodayTab history section', () => {
 
     expect(await screen.findAllByText('No log submitted')).toHaveLength(3)
     expect(screen.getByText('Mon Dec 15')).toBeInTheDocument()
-    expect(screen.queryByText('Tue Dec 16')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('heading', { name: 'Past logs' }).closest('section')!).queryByText('Tue Dec 16')).not.toBeInTheDocument()
   })
 
   it('shows a retryable entry error instead of an empty saved editor after the initial read fails', async () => {
@@ -814,7 +821,7 @@ describe('StudentTodayTab history section', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     render(<StudentTodayTab classroom={classroom} />)
-    await screen.findByText('Past logs')
+    await screen.findByRole('heading', { name: 'Past logs' })
     expect(screen.getByText('Mon Dec 15')).toBeInTheDocument()
     expect(screen.getByText(entries[1].text)).toBeInTheDocument()
 
