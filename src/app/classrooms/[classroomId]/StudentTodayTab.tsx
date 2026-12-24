@@ -1175,7 +1175,9 @@ export function StudentTodayTab({
               <h2 id="student-daily-log-heading" className="text-sm font-medium text-text-default">
                 {DAILY_LOG_TITLE}
               </h2>
-              <SaveStatus status={saveStatus} className="text-sm" />
+              {(saveStatus !== 'saved' || !isEmpty(content)) && (
+                <SaveStatus status={saveStatus} className="text-sm" />
+              )}
             </div>
             <RichTextEditor
               content={content}

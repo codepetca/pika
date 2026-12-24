@@ -1669,6 +1669,10 @@ test('preserves student Daily layout with long past logs', async ({ page }, test
   await page.clock.setFixedTime(new Date('2026-08-17T15:00:00Z'))
   await mockTableShellReads(page, 'student')
   await page.goto('/e2e-fixtures/teacher-student-tables?role=student&tab=today')
+  const editor = page.getByRole('textbox', { name: 'Daily Log', exact: true })
+  await expect(editor).toBeVisible()
+  await expect(editor).toHaveText('')
+  await expect(page.getByText('Saved', { exact: true })).toHaveCount(0)
   const pastLogs = page.getByRole('region', { name: 'Past logs', exact: true })
   const latestLog = pastLogs.getByText('Past daily log 1', { exact: true })
   if (getExperienceMetadata(testInfo).viewport === 'mobile') {

@@ -1,5 +1,20 @@
 # Student screen intent
 
+## Daily Log
+
+Student · Daily · 2026-12-24 · Agreed save feedback
+
+**Goal** Start writing today's log and know when Pika has saved the text.
+
+**Feedback** Leave the status area blank for an empty or whitespace-only log.
+Show **Saved** only for confirmed text, including an existing log on return.
+Keep **Saving…**, **Unsaved**, failures and recovery actions visible even when
+the student clears the editor. Once that change saves, leave the status blank.
+
+**Try without hints** Open a fresh log, write a plan and come back to it.
+Clear the log during a slow save. Can you tell when the change has gone
+through and what to do if it fails?
+
 ## Assignment workspace
 
 Student · Classwork · 2026-12-23 · Agreed design direction
