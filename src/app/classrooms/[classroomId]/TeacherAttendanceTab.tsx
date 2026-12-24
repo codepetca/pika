@@ -1021,13 +1021,12 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
                 )
                 const hasLog = Boolean(row.entry && entryHasContent(row.entry))
                 const logText = hasLog ? row.entry?.text || '' : ''
-                const completionLabel = hasLog ? 'Complete' : 'Incomplete'
                 const studentName = [row.student_first_name, row.student_last_name]
                   .filter(Boolean)
                   .join(' ') || row.email_username
                 const logIndicator = hasLog
-                  ? <Check className="mx-auto h-4 w-4" aria-label={completionLabel} />
-                  : <span aria-label="No log for this date">—</span>
+                  ? <Check className="mx-auto h-4 w-4" aria-label="Complete" />
+                  : <span className="sr-only">No log for this date</span>
                 const checkInTime = formatTeacherAttendanceTime(attendanceStudent?.checkedInAt ?? null)
                 return (
                   <DataTableRow

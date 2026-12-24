@@ -434,7 +434,7 @@ export function DailyMockup({
                   {students.map((student) => (
                     <DataTableRow key={student.id} data-summary-student-id={student.id} tabIndex={-1} aria-selected={summaryStudentId === student.id} className={cn('group', summaryStudentId === student.id ? 'bg-info-bg hover:bg-info-bg-hover' : 'hover:bg-surface-hover')}>
                       <DataTableCell density="tight" className="!pl-2 !pr-0 md:!pr-2"><span className="block whitespace-normal break-words">{student.first} {student.last}</span>{hasQrCheckIn && checkIns[student.id] ? <span className="block text-xs text-text-muted md:hidden">{checkIns[student.id]}</span> : null}</DataTableCell>
-                      <DataTableCell density="tight" className="!p-0 text-center text-text-muted md:hidden">{student.log ? <Check className="mx-auto h-4 w-4" aria-label="Complete" /> : <span aria-label="No log for this date">—</span>}</DataTableCell>
+                      <DataTableCell density="tight" className="!p-0 text-center text-text-muted md:hidden">{student.log ? <Check className="mx-auto h-4 w-4" aria-label="Complete" /> : <span className="sr-only">No log for this date</span>}</DataTableCell>
                       {SORTABLE_ATTENDANCE_STATUSES.map((status) => (
                         <DataTableCell
                           key={status}
@@ -463,7 +463,9 @@ export function DailyMockup({
                           />
                         ) : null}
                       </DataTableCell>
-                      <DataTableCell density="tight" className="hidden text-text-muted md:table-cell"><span className="block truncate">{student.log ?? '—'}</span></DataTableCell>
+                      <DataTableCell density="tight" className="hidden text-text-muted md:table-cell">
+                        {student.log ? <span className="block truncate">{student.log}</span> : <span className="sr-only">No log for this date</span>}
+                      </DataTableCell>
                       {hasQrCheckIn ? <DataTableCell density="tight" className="hidden text-text-muted md:table-cell">{checkIns[student.id] ?? <span aria-label="No QR check-in">—</span>}</DataTableCell> : null}
                     </DataTableRow>
                   ))}

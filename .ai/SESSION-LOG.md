@@ -173,6 +173,7 @@ Keep the resizable References panel pinned on desktop whenever a test has refere
 
 - Daily keeps the signed-in teacher’s choice of name and direction across classes in this browser. More groups the two choices under Sort by. Student restores the saved order after a temporary sort and otherwise reverses it. Updated the Daily intent and Pattern Lab example. Verified local teacher and student views, keyboard access in a short viewport, 124 component tests and 20 Daily browser cases.
 
-## 2026-12-24 Daily alphabetical name switch
+## 2026-12-24 Daily alphabetical name switch and log cells
+- Leave missing logs visually blank. Keep the accessible status, desktop previews and compact completion checks.
 - Tap the name heading to alternate first and last name A–Z. Remember the field per teacher in this browser and ignore legacy directions. Removed name choices from More and aligned the Daily example and intent.
 - Checked the local classroom, mobile and desktop in both themes, keyboard navigation, reloads and temporary sorts. No changes to attendance data or Bara.

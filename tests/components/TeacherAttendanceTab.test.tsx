@@ -631,7 +631,12 @@ describe('TeacherAttendanceTab', () => {
     expect(logText).toHaveAttribute('title', longLogText)
     expect(screen.getByText('Student1 Test').closest('td')).toHaveClass('!pl-2', '!pr-0')
     expect(screen.getByLabelText('Complete')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Incomplete')).not.toBeInTheDocument()
+    const missing = screen.getAllByText('No log for this date')
+    expect(missing).toHaveLength(2)
+    for (const label of missing) {
+      expect(label).toHaveClass('sr-only')
+      expect(label.closest('td')).not.toHaveTextContent('—')
+    }
     expect(screen.getByTestId('class-log-summary')).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'Class Log Summary' })).not.toBeInTheDocument()
     expect(screen.queryByRole('separator', { name: 'Resize class log summary' })).not.toBeInTheDocument()

@@ -97,8 +97,10 @@ Temporary ID, log, scan and attendance sorts preserve that preference. Use it
 for name tie-breaks. The first tap on the name heading restores the saved
 field after a temporary sort. The next tap switches fields.
 
-**Desktop.** Put marks next to the student, followed by the Daily log preview.
-**Narrow roster.** Show a check for a completed log and a dash when missing.
+**Log cells.** Leave an unwritten log blank at every width so completed work
+stands out. Keep the missing status available to screen readers. On desktop,
+put marks next to the student, followed by the log preview. On narrow rosters,
+show a checkmark for a completed log.
 Keep the student's log one tap away. Use the same layout when the open log
 narrows the desktop roster. On phones, keep touch targets at least 44px.
 
