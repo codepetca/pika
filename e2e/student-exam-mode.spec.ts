@@ -113,6 +113,7 @@ async function findSharedClassroom(studentPage: Page, teacherPage: Page): Promis
 
 async function createActiveOpenResponseTest(
   teacherPage: Page,
+  studentPage: Page,
   classroomId: string,
   title: string,
 ): Promise<AssessmentRecord> {
@@ -122,9 +123,21 @@ async function createActiveOpenResponseTest(
   })
 
   const testRecord = created.test
+  try {
+    const { user } = await loadJson<AuthMeRecord>(studentPage, '/api/auth/me')
+    await publishOpenResponseTest(teacherPage, testRecord.id, title)
+    await updateStudentTestAccess(teacherPage, testRecord.id, user.id, 'open')
+    return testRecord
+  } catch (error) {
+    await sendJson(teacherPage, 'DELETE', `/api/teacher/tests/${testRecord.id}`)
+    throw error
+  }
+}
+
+async function publishOpenResponseTest(teacherPage: Page, testId: string, title: string) {
   const draft = await loadJson<{ draft: AssessmentDraftRecord }>(
     teacherPage,
-    `/api/teacher/tests/${testRecord.id}/draft`,
+    `/api/teacher/tests/${testId}/draft`,
   )
 
   const questionId = crypto.randomUUID()
@@ -148,15 +161,14 @@ async function createActiveOpenResponseTest(
     ],
   }
 
-  await sendJson(teacherPage, 'PATCH', `/api/teacher/tests/${testRecord.id}/draft`, {
+  const saved = await sendJson<{ draft: AssessmentDraftRecord }>(teacherPage, 'PATCH', `/api/teacher/tests/${testId}/draft`, {
     version: draft.draft.version,
     content,
   })
-  await sendJson(teacherPage, 'PATCH', `/api/teacher/tests/${testRecord.id}`, {
-    status: 'active',
+  await sendJson(teacherPage, 'PATCH', `/api/teacher/tests/${testId}`, {
+    status: 'closed',
+    draft_version: saved.draft.version,
   })
-
-  return testRecord
 }
 
 async function cleanupTest(browser: Browser, testId: string | null): Promise<void> {
@@ -208,7 +220,7 @@ test.describe('student exam mode', () => {
       const testTitle = uniqueTitle()
       const classroom = await withTeacherPage(browser, async (teacherPage) => {
         const shared = await findSharedClassroom(page, teacherPage)
-        const testRecord = await createActiveOpenResponseTest(teacherPage, shared.id, testTitle)
+        const testRecord = await createActiveOpenResponseTest(teacherPage, page, shared.id, testTitle)
         testId = testRecord.id
         return shared
       })
@@ -257,7 +269,7 @@ test.describe('student exam mode', () => {
         return detail.focus_summary?.route_exit_attempts ?? 0
       }).toBe(0)
       await expect(
-        page.locator('[data-testid="student-test-documents-pane"]').getByLabel(/window\/full-screen exits 1/)
+        page.locator('[data-testid="student-test-detail-pane"]').getByLabel(/window\/full-screen exits 1/)
       ).toBeVisible()
 
       await page.reload({ waitUntil: 'domcontentloaded' })
@@ -283,7 +295,7 @@ test.describe('student exam mode', () => {
       const testTitle = uniqueTitle()
       const classroom = await withTeacherPage(browser, async (teacherPage) => {
         const shared = await findSharedClassroom(page, teacherPage)
-        const testRecord = await createActiveOpenResponseTest(teacherPage, shared.id, testTitle)
+        const testRecord = await createActiveOpenResponseTest(teacherPage, page, shared.id, testTitle)
         testId = testRecord.id
         return shared
       })
@@ -315,7 +327,7 @@ test.describe('student exam mode', () => {
         return detail.focus_summary?.route_exit_attempts ?? 0
       }).toBeGreaterThanOrEqual(1)
       await expect(
-        page.locator('[data-testid="student-test-documents-pane"]').getByLabel(/Exits [1-9]/)
+        page.locator('[data-testid="student-test-detail-pane"]').getByLabel(/Exits [1-9]/)
       ).toBeVisible()
     } finally {
       await cleanupTest(browser, testId)
@@ -332,7 +344,7 @@ test.describe('student exam mode', () => {
       const testTitle = uniqueTitle()
       const classroom = await withTeacherPage(browser, async (teacherPage) => {
         const shared = await findSharedClassroom(page, teacherPage)
-        const testRecord = await createActiveOpenResponseTest(teacherPage, shared.id, testTitle)
+        const testRecord = await createActiveOpenResponseTest(teacherPage, page, shared.id, testTitle)
         testId = testRecord.id
         return shared
       })
@@ -349,6 +361,9 @@ test.describe('student exam mode', () => {
 
       const responseBox = page.locator('textarea[placeholder="Write your response..."]')
       await expect(responseBox).toBeVisible()
+      const flag = page.getByRole('button', { name: 'Flag question 1 for review' })
+      await flag.click()
+      await expect(flag).toHaveAttribute('aria-pressed', 'true')
       await responseBox.fill('Draft resumes after a browser reload.')
       await expect(page.getByTestId('student-test-autosave-status')).toHaveText('Unsaved changes')
       await expect(page.getByTestId('student-test-autosave-status')).toHaveText('Saved', { timeout: 20_000 })
@@ -361,6 +376,17 @@ test.describe('student exam mode', () => {
 
       await expect(splitShell).toBeVisible({ timeout: 15_000 })
       await expect(responseBox).toBeVisible()
+      await expect(flag).toHaveAttribute('aria-pressed', 'true')
+      await page.getByRole('button', { name: '1 of 1 answered' }).click()
+      await page.getByRole('tab', { name: 'Flagged 1' }).click()
+      await page.getByRole('button', { name: 'Question 1, Answered, flagged' }).click()
+      await expect(responseBox).toBeFocused()
+      await page.keyboard.press('Tab')
+      const submit = page.getByRole('button', { name: 'Submit', exact: true })
+      await expect(submit).toBeFocused()
+      await submit.click()
+      await page.getByRole('button', { name: 'Review Q1' }).click()
+      await expect(responseBox).toBeFocused()
       await expect(responseBox).toHaveValue('Draft resumes after a browser reload.')
 
       await expect.poll(async () => {
@@ -395,7 +421,7 @@ test.describe('student exam mode', () => {
       const currentStudent = await loadJson<AuthMeRecord>(page, '/api/auth/me')
       const classroom = await withTeacherPage(browser, async (teacherPage) => {
         const shared = await findSharedClassroom(page, teacherPage)
-        const testRecord = await createActiveOpenResponseTest(teacherPage, shared.id, testTitle)
+        const testRecord = await createActiveOpenResponseTest(teacherPage, page, shared.id, testTitle)
         testId = testRecord.id
         return shared
       })
@@ -452,7 +478,7 @@ test.describe('student exam mode', () => {
       const testTitle = uniqueTitle()
       const classroom = await withTeacherPage(browser, async (teacherPage) => {
         const shared = await findSharedClassroom(page, teacherPage)
-        const testRecord = await createActiveOpenResponseTest(teacherPage, shared.id, testTitle)
+        const testRecord = await createActiveOpenResponseTest(teacherPage, page, shared.id, testTitle)
         testId = testRecord.id
         return shared
       })
@@ -507,7 +533,7 @@ test.describe('student exam mode', () => {
         return detail.focus_summary?.away_total_seconds ?? 0
       }).toBeGreaterThan(0)
       await expect(
-        page.locator('[data-testid="student-test-documents-pane"]').getByLabel(/Away\/focus 1/)
+        page.locator('[data-testid="student-test-detail-pane"]').getByLabel(/Away\/focus 1/)
       ).toBeVisible()
     } finally {
       await cleanupTest(browser, testId)
@@ -524,7 +550,7 @@ test.describe('student exam mode', () => {
       const testTitle = uniqueTitle()
       const classroom = await withTeacherPage(browser, async (teacherPage) => {
         const shared = await findSharedClassroom(page, teacherPage)
-        const testRecord = await createActiveOpenResponseTest(teacherPage, shared.id, testTitle)
+        const testRecord = await createActiveOpenResponseTest(teacherPage, page, shared.id, testTitle)
         testId = testRecord.id
         return shared
       })
@@ -566,7 +592,7 @@ test.describe('student exam mode', () => {
         awayTotalSeconds: 0,
       })
       await expect(
-        page.locator('[data-testid="student-test-documents-pane"]').getByLabel(/Away\/focus 0/)
+        page.locator('[data-testid="student-test-detail-pane"]').getByLabel(/Away\/focus 0/)
       ).toBeVisible()
     } finally {
       await cleanupTest(browser, testId)

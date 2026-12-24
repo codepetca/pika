@@ -2,7 +2,7 @@
 
 import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ClockAlert, LogOut, Maximize } from 'lucide-react'
+import { ChevronLeft, Maximize } from 'lucide-react'
 import {
   ExamDocumentWorkspace,
   type ExamDocumentItem,
@@ -1581,7 +1581,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
           >
             {showSplitExamShell ? (
                 <ExamDocumentWorkspace
-                  className="lg:h-[calc(100dvh-3rem)] lg:min-h-0"
+                  className="h-[calc(100dvh-3.25rem)]"
                   resetKey={selectedTestId!}
                   activeDocument={activeDoc}
                   documents={allowedDocs}
@@ -1593,137 +1593,54 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
                   splitTestId="student-test-split-container"
                   documentsPaneTestId="student-test-documents-pane"
                   documentOpenIconTestId="student-test-document-open-icon"
-                  documentListFooter={(
-                    <div className="flex flex-wrap items-center gap-2 text-sm text-text-muted">
-                      <span
-                        className="inline-flex items-center gap-1.5 rounded-md bg-surface-2 px-2 py-1 tabular-nums"
-                        aria-label={`Exits ${exitsCount}. Away/focus ${awayCount}, in-app exits ${routeExitAttempts}, window/full-screen exits ${windowUnmaximizeAttempts}.`}
-                      >
-                        <LogOut className="h-4 w-4" />
-                        <span>{exitsCount}</span>
-                      </span>
-                      <span
-                        className="inline-flex items-center gap-1.5 rounded-md bg-surface-2 px-2 py-1 tabular-nums"
-                        aria-label={`Away time ${awayDurationLabel}.`}
-                      >
-                        <ClockAlert className="h-4 w-4" />
-                        <span>{awayDurationLabel}</span>
-                      </span>
-                    </div>
-                  )}
-                  questionsPane={(
-                  <section
-                    data-testid="student-test-detail-pane"
-                    className={`rounded-xl bg-surface p-3 sm:p-4 ${
-                      showCurrentTestInfoPanel
-                        ? 'h-full min-h-0 overflow-y-auto scrollbar-hover'
-                        : 'lg:h-full'
-                    } ${
-                      showNotMaximizedWarning ? 'border border-warning bg-warning-bg/20' : ''
-                    }`}
-                    onPointerDownCapture={markExamFormInteraction}
-                    onKeyDownCapture={markExamFormInteraction}
-                  >
-                    {selectedTestId && loadingTest ? (
-                      <div className="flex justify-center py-12">
-                        <Spinner size="lg" />
+                  questionsPane={references => (
+                    <section
+                      data-testid="student-test-detail-pane"
+                      className="h-full min-h-0 overflow-y-auto scroll-pt-16 rounded-xl bg-surface px-3 py-3 scrollbar-hover [container-type:size] lg:pt-0 sm:px-4"
+                      onPointerDownCapture={markExamFormInteraction}
+                      onKeyDownCapture={markExamFormInteraction}
+                    >
+                      <div className="sr-only">
+                        <span aria-label={`Exits ${exitsCount}. Away/focus ${awayCount}, in-app exits ${routeExitAttempts}, window/full-screen exits ${windowUnmaximizeAttempts}.`}>{exitsCount}</span>
+                        <span aria-label={`Away time ${awayDurationLabel}.`}>{awayDurationLabel}</span>
                       </div>
-                    ) : hasSelectedTest ? (
-                      <div className="space-y-4">
-                        <div className="space-y-1">
-                          <h2 className="text-xl font-bold text-text-default"><AssessmentTitle title={selectedTestPanelTitle} code={selectedCode} wrap /></h2>
-                          {selectedTestOverviewLabel ? (
-                            <p className="text-sm text-text-muted">{selectedTestOverviewLabel}</p>
-                          ) : null}
+                      {loadingTest ? (
+                        <div className="flex justify-center py-12"><Spinner size="lg" /></div>
+                      ) : remoteClosureNotice ? (
+                        <div className="rounded-xl border border-warning bg-warning-bg/20 p-4">
+                          <div className="space-y-3">
+                            <p className="text-base font-semibold text-text-default">
+                              {remoteClosureNotice.title}
+                            </p>
+                            <p className="text-sm text-text-muted">
+                              {remoteClosureNotice.description}
+                            </p>
+                            <Button
+                              type="button"
+                              className="w-full sm:w-auto"
+                              onClick={performBackToAssessmentList}
+                            >
+                              Return to tests
+                            </Button>
+                          </div>
                         </div>
-
-                        {remoteClosureNotice ? (
-                          <div className="rounded-xl border border-warning bg-warning-bg/20 p-4">
-                            <div className="space-y-3">
-                              <p className="text-base font-semibold text-text-default">
-                                {remoteClosureNotice.title}
-                              </p>
-                              <p className="text-sm text-text-muted">
-                                {remoteClosureNotice.description}
-                              </p>
-                              <Button
-                                type="button"
-                                className="w-full sm:w-auto"
-                                onClick={performBackToAssessmentList}
-                              >
-                                Return to tests
-                              </Button>
-                            </div>
-                          </div>
-                        ) : requiresStart ? (
-                          <Button
-                            type="button"
-                            className="w-full sm:w-auto"
-                            onClick={() => handleRequestStartTest(selectedTest.test.id)}
-                          >
-                            Start the Test
-                          </Button>
-                        ) : hasResponded && selectedTest.test.student_status === 'can_view_results' ? (
-                          <StudentTestResults
-                            testId={selectedTestId!}
-                            apiBasePath={apiBasePath}
-                            showSubmissionBanner={false}
-                          />
-                        ) : hasResponded ? (
-                          <div className="p-4 bg-success-bg rounded-lg text-center">
-                            <p role="status" className="text-success font-medium">{submissionReceiptTestId === selectedTestId ? 'Submitted successfully — your answers were saved.' : 'Response Submitted'}</p>
-                            {selectedTest.test.status !== 'closed' ? (
-                              <p className="text-sm text-text-muted mt-1">
-                                Results will be available after this test is closed and returned by your teacher.
-                              </p>
-                            ) : (
-                              <p className="text-sm text-text-muted mt-1">
-                                Results will be available after your teacher returns this test.
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <StudentTestForm
-                            testId={selectedTestId!}
-                            questions={selectedTest.questions}
-                            initialResponses={selectedTest.studentResponses}
-                            initialDraftRevision={selectedTest.draftRevision}
-                            enableDraftAutosave
-                            isInteractionLocked={showNotMaximizedWarning}
-                            apiBasePath={apiBasePath}
-                            onAvailabilityLoss={handleAvailabilityLoss}
-                            onSubmissionStateChange={handleSubmissionStateChange}
-                            onSubmitted={handleTestSubmitted}
-                          />
-                        )}
-
-                        {!showCurrentTestInfoPanel && (
-                          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2 text-sm text-text-muted">
-                            <span
-                              className="inline-flex items-center gap-1.5 rounded-md bg-surface-2 px-2 py-1 tabular-nums"
-                              aria-label={`Exits ${exitsCount}. Away/focus ${awayCount}, in-app exits ${routeExitAttempts}, window/full-screen exits ${windowUnmaximizeAttempts}.`}
-                            >
-                              <LogOut className="h-4 w-4" />
-                              <span>{exitsCount}</span>
-                            </span>
-                            <span
-                              className="inline-flex items-center gap-1.5 rounded-md bg-surface-2 px-2 py-1 tabular-nums"
-                              aria-label={`Away time ${awayDurationLabel}.`}
-                            >
-                              <ClockAlert className="h-4 w-4" />
-                              <span>{awayDurationLabel}</span>
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex h-full min-h-[240px] items-center justify-center rounded-lg border border-dashed border-border bg-surface-2 px-4 text-center">
-                        <p className="text-sm text-text-muted">
-                          Select a test from the list to view and complete it.
-                        </p>
-                      </div>
-                    )}
-                  </section>
+                      ) : (
+                        <StudentTestForm
+                          testId={selectedTestId!}
+                          title={<AssessmentTitle title={selectedTestPanelTitle} code={selectedCode} wrap />}
+                          references={references}
+                          questions={selectedTest.questions}
+                          initialResponses={selectedTest.studentResponses}
+                          initialDraftRevision={selectedTest.draftRevision}
+                          enableDraftAutosave
+                          isInteractionLocked={showNotMaximizedWarning}
+                          apiBasePath={apiBasePath}
+                          onAvailabilityLoss={handleAvailabilityLoss}
+                          onSubmissionStateChange={handleSubmissionStateChange}
+                          onSubmitted={handleTestSubmitted}
+                        />
+                      )}
+                    </section>
                   )}
                 />
             ) : selectedTestId && (loadingTest || detailError) ? (

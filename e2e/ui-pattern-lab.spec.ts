@@ -1673,6 +1673,9 @@ test.describe('teacher Pattern Lab', () => {
     await expect(studentPreview.locator('[data-question-id="00000000-0000-4000-8000-000000000001"]')).toContainText('Updated multiple-choice option.')
     await expect(studentPreview.locator('[data-question-id="00000000-0000-4000-8000-000000000004"]')).toContainText('Several native species use the same habitat.')
     await expect(studentPreview.getByRole('textbox', { name: 'Response for question 3' })).toHaveClass(/font-mono/)
+    if (testInfo.project.name.includes('mobile')) {
+      await studentPreview.getByRole('button', { name: /^References/ }).click()
+    }
     await studentPreview.getByRole('button', { name: 'Wetland field notes' }).click()
     await expect(studentPreview.getByRole('heading', { name: 'Field notes', exact: true })).toBeVisible()
     await expect(studentPreview.getByText('Count native species')).toBeVisible()
@@ -1779,6 +1782,9 @@ test.describe('teacher Pattern Lab', () => {
     await details.getByRole('button', { name: 'Write', exact: true }).click()
     await footer.getByRole('button', { name: 'Preview', exact: true }).click()
     const preview = page.getByRole('region', { name: 'Teacher test preview' })
+    if (testInfo.project.name.includes('mobile')) {
+      await preview.getByRole('button', { name: /^References/ }).click()
+    }
     const documentsPane = preview.getByRole('region', { name: 'Test documents' })
     const questionsPane = preview.getByRole('region', { name: 'Test questions' })
     const separator = preview.getByRole('separator', { name: 'Resize documents and questions panes' })

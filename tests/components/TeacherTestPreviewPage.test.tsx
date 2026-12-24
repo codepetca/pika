@@ -1,21 +1,24 @@
+import { renderWithTooltips as render } from '../helpers/renderWithTooltips'
 import { startTransition, Suspense, useState } from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DialogPanel, TooltipProvider } from '@/ui'
+import { DialogPanel } from '@/ui'
 import { TeacherTestPreviewPage } from '@/components/TeacherTestPreviewPage'
 import { TEACHER_TESTS_UPDATED_EVENT } from '@/lib/events'
 
 vi.mock('@/components/StudentTestForm', () => ({
   StudentTestForm: ({
+    title,
     questions,
     testId,
   }: {
+    title: React.ReactNode
     questions: Array<{ question_text?: string }>
     testId: string
   }) => (
-    <div data-testid="student-test-form">
+    <><h2>{title}</h2><div data-testid="student-test-form">
       {testId}:{questions.map((question) => question.question_text).join('|')}
-    </div>
+    </div></>
   ),
 }))
 
@@ -533,7 +536,6 @@ describe('TeacherTestPreviewPage', () => {
         testId="test-1"
         embedded
       />,
-      { wrapper: TooltipProvider },
     )
 
     fireEvent.click(await screen.findByRole('button', {
@@ -612,7 +614,7 @@ describe('TeacherTestPreviewPage', () => {
       detail: { classroomId: 'classroom-1' },
     }))
 
-    expect(await screen.findByText('No documents provided for this test.')).toBeVisible()
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Test documents' })).not.toBeInTheDocument())
     expect(screen.queryByTestId('text-document-viewer')).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })

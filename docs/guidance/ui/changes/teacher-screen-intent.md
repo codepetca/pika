@@ -60,6 +60,12 @@ one, and which changes affect the entire test. Keep question points and
 navigation distinct from test-wide references and publication. Markdown edits
 the whole test.
 
+**Preview (2026-12-23).** Match the [student test workspace](./student-screen-intent.md#test-attempt),
+including flags, navigation and review. Keep references pinned and resizable
+on desktop and available on demand on mobile. A teacher can try a
+submission without changing student work. The star sets maximum points.
+The flag marks a question to revisit.
+
 **Try without hints.** “You just checked an assignment draft. Now revise the
 second question using the test reference, check what students will see and
 leave the test private.” Observe whether the teacher finds the familiar actions

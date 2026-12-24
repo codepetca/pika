@@ -51,8 +51,9 @@ function Harness({ onDocumentInteraction = vi.fn() }: { onDocumentInteraction?: 
     <ExamDocumentWorkspace
       activeDocument={activeDocument}
       documents={DOCUMENTS}
-      questionsPane={(
+      questionsPane={references => (
         <section aria-label="Test questions">
+          {references}
           <label htmlFor="answer">Answer</label>
           <input id="answer" />
         </section>
@@ -98,13 +99,51 @@ describe('ExamDocumentWorkspace', () => {
     expect(screen.getByText('Fit', { selector: 'span' })).toBeInTheDocument()
   })
 
+  it('keeps desktop references pinned while opening a document and returning to the list', () => {
+    render(<Harness />)
+    const panel = screen.getByRole('region', { name: 'Test documents' })
+    const divider = screen.getByRole('separator')
+    for (const action of ['Unit 1 Docs', 'Back to documents list']) {
+      fireEvent.click(screen.getByRole('button', { name: action }))
+      expect(panel).toBeVisible()
+      expect(divider).toBeVisible()
+      expect(screen.queryByRole('button', { name: /collapse references/i })).toBeNull()
+    }
+  })
+
+  it('opens mobile references on demand and keeps the document and draft when folded', async () => {
+    const matchMedia = window.matchMedia
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+      ...matchMedia(query),
+      matches: query === '(max-width: 1023px)',
+    }))
+    try {
+      render(<Harness />)
+    } finally {
+      media.mockRestore()
+    }
+    expect(screen.queryByRole('region', { name: 'Test documents' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /References/ }))
+    const answer = screen.getByRole('textbox')
+    fireEvent.change(answer, { target: { value: 'A draft' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Unit 1 Docs' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse references' }))
+    expect(screen.queryByRole('separator')).toBeNull()
+    const expand = screen.getByRole('button', { name: /References/ })
+    await waitFor(() => expect(expand).toHaveFocus())
+    fireEvent.click(expand)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Back to documents list' })).toHaveFocus())
+    expect(screen.getByRole('textbox')).toBe(answer)
+    expect(answer).toHaveValue('A draft')
+  })
+
   it('keeps the list at 30/70 and preloads iframe documents before one is opened', () => {
     render(<Harness />)
 
     const split = screen.getByTestId('exam-document-split').parentElement
     expect(split).toHaveStyle('--exam-documents-grow: 30')
     expect(split).toHaveStyle('--exam-questions-grow: 70')
-    expect(screen.getByRole('heading', { name: 'Documents' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'References' })).toBeInTheDocument()
     expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '30')
     expect(screen.getByTitle('API reference')).toHaveAttribute('loading', 'eager')
     expect(screen.getByTitle('API reference')).toHaveAttribute('tabindex', '-1')
@@ -131,7 +170,7 @@ describe('ExamDocumentWorkspace', () => {
 
     fireEvent.click(backButton)
     await waitFor(() => expect(documentButton).toHaveFocus())
-    expect(screen.getByRole('heading', { name: 'Documents' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'References' })).toBeInTheDocument()
   })
 
   it('mounts an unsandboxed PDF only while its document is open', () => {

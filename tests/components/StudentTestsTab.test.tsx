@@ -1,6 +1,6 @@
-import { TooltipProvider } from '@/ui'
+import { renderWithTooltips as render } from '../helpers/renderWithTooltips'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { StudentTestsTab } from '@/app/classrooms/[classroomId]/StudentTestsTab'
@@ -772,7 +772,7 @@ describe('StudentTestsTab exam mode', () => {
     expect(screen.getByText('2 + 2 = ?')).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument()
     expect(screen.getByText('4')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to question 1' })).toBeInTheDocument()
     expect(screen.queryByText('Exit Test')).not.toBeInTheDocument()
     expect(screen.queryByText('Leave this test?')).not.toBeInTheDocument()
   })
@@ -791,10 +791,10 @@ describe('StudentTestsTab exam mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try Start Again' }))
     fetchMock.mockResolvedValueOnce(jsonResponse({ started: true, attempt: { draft_revision: 41 } }))
     fireEvent.click(await screen.findByText('Start test'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Go to question 1' })).toBeInTheDocument())
   })
 
-  it('shows total test points before starting and during the attempt', async () => {
+  it('shows total points before starting and progress during the attempt', async () => {
     queueTestList()
     queueTestDetail()
 
@@ -822,7 +822,8 @@ describe('StudentTestsTab exam mode', () => {
       expect(screen.getByText('2 + 2 = ?')).toBeInTheDocument()
     })
 
-    expect(screen.getByText('1 question · 1 pt total')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '0 of 1 answered' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Test documents' })).not.toBeInTheDocument()
   })
 
   it('dispatches exam mode state changes for active test sessions', async () => {
@@ -1274,7 +1275,7 @@ describe('StudentTestsTab exam mode', () => {
     expect(screen.getByText('Your current work has been submitted. Results are now available from the tests list.')).toBeInTheDocument()
   })
 
-  it('shows left-panel exits and away indicators in active test detail', async () => {
+  it('keeps detailed exit and away indicators accessible in active test detail', async () => {
     mockFullscreenSuccess()
 
     fetchMock.mockImplementation(async (url: string) => {
@@ -1514,7 +1515,7 @@ describe('StudentTestsTab exam mode', () => {
       '--exam-documents-grow': '30',
       '--exam-questions-grow': '70',
     })
-    expect(screen.getByRole('heading', { name: 'Documents' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'References' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Exam Mode' })).not.toBeInTheDocument()
 
     const sections = container.querySelectorAll('section')
@@ -1524,8 +1525,8 @@ describe('StudentTestsTab exam mode', () => {
     const documentButton = within(leftPane).getByRole('button', { name: 'Node.js API' })
     expect(documentButton).toBeInTheDocument()
     expect(within(documentButton).getByTestId('student-test-document-open-icon')).toBeInTheDocument()
-    expect(within(leftPane).getByLabelText(/Exits /)).toBeInTheDocument()
-    expect(within(leftPane).getByLabelText(/Away time/)).toBeInTheDocument()
+    expect(within(leftPane).queryByLabelText(/Exits /)).not.toBeInTheDocument()
+    expect(within(leftPane).queryByLabelText(/Away time/)).not.toBeInTheDocument()
   })
 
   it('preserves the user pane width when opening reference documents and returning', async () => {
@@ -1629,7 +1630,7 @@ describe('StudentTestsTab exam mode', () => {
       throw new Error(`Unexpected fetch call: ${url}`)
     })
 
-    const { container } = render(<StudentTestsTab classroom={classroom} />, { wrapper: TooltipProvider })
+    const { container } = render(<StudentTestsTab classroom={classroom} />)
 
     await waitFor(() => {
       expect(screen.getByText('Midterm Test')).toBeInTheDocument()
@@ -1656,8 +1657,8 @@ describe('StudentTestsTab exam mode', () => {
       '--exam-documents-grow': '30',
       '--exam-questions-grow': '70',
     })
-    expect(splitContainerExamMode.parentElement?.className || '').toContain('lg:h-[calc(100dvh-3rem)]')
-    expect(splitContainerExamMode.parentElement?.className || '').toContain('lg:min-h-0')
+    expect(splitContainerExamMode.parentElement?.className || '').toContain('h-[calc(100dvh-3.25rem)]')
+    expect(splitContainerExamMode.parentElement?.className || '').toContain('min-h-0')
 
     const documentsPane = screen.getByTestId('student-test-documents-pane')
     const detailPane = screen.getByTestId('student-test-detail-pane')
@@ -1809,8 +1810,8 @@ describe('StudentTestsTab exam mode', () => {
     expect(detailPane.className).toContain('overflow-y-auto')
     expect(questionsStack?.lastElementChild).toBe(actionFooter)
     expect(actionFooter.className).not.toContain('sticky')
-    expect(within(actionFooter).getByRole('button', { name: 'Submit' })).toBeInTheDocument()
-    expect(within(actionFooter).getByText('Answer all questions to submit')).toBeInTheDocument()
+    expect(within(actionFooter).getByRole('button', { name: 'Go to question 1' })).toBeEnabled()
+    expect(within(actionFooter).queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
   })
 
   it('does not record exam exits for in-window pointer dragging during an active test', async () => {

@@ -440,7 +440,7 @@ describe('UiGallery accessibility contracts', () => {
     const headers = references.getAllByRole('banner')
     expect(within(headers[0]).getByRole('heading', { name: 'Classrooms' })).toBeInTheDocument()
     expect(within(headers[0]).getByRole('button', { name: 'Enter fullscreen' })).toBeInTheDocument()
-    expect(within(headers[2]).getByText('Exam header reference')).toBeInTheDocument()
+    expect(within(headers[2]).queryByText('Exam header reference')).not.toBeInTheDocument()
     expect(within(headers[2]).getByLabelText('Exits 0')).toBeInTheDocument()
     expect(within(headers[2]).queryByRole('button', { name: 'Enter fullscreen' })).not.toBeInTheDocument()
     for (const header of headers) {

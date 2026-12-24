@@ -8,6 +8,7 @@ Keep the reason for a design decision here even when its controls change.
 | Role | Surface | Task |
 |---|---|---|
 | Student | Classwork → Assignment | [Read the task and begin work](./changes/student-screen-intent.md#assignment-workspace) |
+| Student | Tests → Take a test | [Answer, review and submit](./changes/student-screen-intent.md#test-attempt) |
 | Teacher | Classwork → New Assignment | [Write or paste instructions and check the draft](./changes/teacher-screen-intent.md#new-assignment) |
 | Teacher | Tests → Test editor | [Revise one question and check the test draft](./changes/teacher-screen-intent.md#test-editor) |
 | Teacher | Attendance → Schedule | [Set regular hours and change one date](./changes/teacher-screen-intent.md#attendance-schedule-dialog) |
