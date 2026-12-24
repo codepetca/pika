@@ -494,6 +494,19 @@ describe('StudentAssignmentsTab', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it.each([null, '', 'invalid', '2026-02-30T04:59:00Z'])('keeps Classwork and the editor usable without a valid deadline (%s)', async dueAt => {
+    // Some responses have no deadline even though the published assignment type requires a string.
+    mockFetchAssignments([makeAssignment({ due_at: dueAt as string })])
+    const view = render(<StudentAssignmentsTab classroom={classroom} />)
+    const card = await screen.findByTestId('assignment-card')
+    expect(card).toHaveTextContent('Due date not set')
+    expect(card).not.toHaveTextContent(/overdue|Dec 31/i)
+    view.rerender(<StudentAssignmentsTab classroom={classroom} selectedAssignmentId="asgn-1" />)
+    expect(await screen.findByTestId('student-editor')).toBeVisible()
+    expect(screen.getByText('Due date not set')).toBeVisible()
+    expect(document.querySelector('time')).toBeNull()
+  })
+
   it.each([true, false])('keeps Submit available and adjusts emphasis for outstanding items (%s)', async outstanding => {
     mockEditorState = { ...mockEditorState, canSubmit: true, hasOutstanding: outstanding }
     mockFetchAssignments([makeAssignment()])

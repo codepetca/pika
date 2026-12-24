@@ -7,7 +7,7 @@ Student · Classwork · 2026-12-23 · Agreed design direction
 **Goal** Understand the task and deadline on first open, then keep the assignment
 in reach while adding evidence and writing a response.
 
-**Hierarchy** Keep the whole title and due time visible. Show instructions in
+**Hierarchy** Keep the whole title and due time visible. When a deadline is missing or invalid, show **Due date not set** in both the list and workspace and omit relative timing. Show instructions in
 context, with a way to fold them. Put the requested items beside their actions.
 Keep save state visible and make history available on demand.
 

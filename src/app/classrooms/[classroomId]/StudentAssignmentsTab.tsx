@@ -2,6 +2,7 @@
 
 import { RichTextViewer } from '@/components/editor'
 import { CalendarDays } from 'lucide-react'
+import { isValid, parseISO } from 'date-fns'
 import { formatInTimeZone } from 'date-fns-tz'
 import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
@@ -41,6 +42,34 @@ type StudentAssignmentsView = 'summary' | 'edit' | 'material' | 'survey'
 type StudentAssignmentsResponse = { assignments?: AssignmentWithStatus[] }
 type StudentMaterialsResponse = { materials?: ClassworkMaterial[] }
 type StudentSurveysResponse = { surveys?: StudentSurveyView[] }
+
+function AssignmentDeadline({ assignment, detail = false }: {
+  assignment: AssignmentWithStatus
+  detail?: boolean
+}) {
+  const dueAt = assignment.due_at
+  const deadline = typeof dueAt === 'string' ? parseISO(dueAt) : null
+  if (!deadline || !isValid(deadline) || !Number.isFinite(Date.parse(dueAt))) {
+    return <span className="text-xs text-text-muted">Due date not set</span>
+  }
+
+  if (detail) {
+    return (
+      <time dateTime={dueAt}>
+        Due {formatInTimeZone(deadline, 'America/Toronto', "EEE, MMM d 'at' h:mm a")}
+      </time>
+    )
+  }
+
+  return (
+    <>
+      <p className="mt-1 text-sm text-text-muted">{formatDueDate(dueAt)}</p>
+      <p className="mt-1 text-xs uppercase tracking-[0.16em] text-text-muted">
+        {formatAssignmentTiming(dueAt, assignment.doc)}
+      </p>
+    </>
+  )
+}
 
 export function StudentAssignmentsTab({
   classroom,
@@ -249,9 +278,7 @@ export function StudentAssignmentsTab({
               </h1>
               <div className="mt-1 flex items-center gap-1.5 text-xs text-text-muted sm:text-sm">
                 <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <time dateTime={selectedAssignment.due_at}>
-                  Due {formatInTimeZone(selectedAssignment.due_at, 'America/Toronto', "EEE, MMM d 'at' h:mm a")}
-                </time>
+                <AssignmentDeadline assignment={selectedAssignment} detail />
               </div>
             </div>
           }
@@ -395,12 +422,7 @@ export function StudentAssignmentsTab({
                             <h3 className="flex items-baseline gap-2 text-base font-semibold text-text-default">
                               <ClassworkTypeIcon type="assignment" /><AssessmentTitle title={assignment.title} code={assignment.gradebook_code} wrap />
                             </h3>
-                            <p className="mt-1 text-sm text-text-muted">
-                              {formatDueDate(assignment.due_at)}
-                            </p>
-                            <p className="mt-1 text-xs uppercase tracking-[0.16em] text-text-muted">
-                              {formatAssignmentTiming(assignment.due_at, assignment.doc)}
-                            </p>
+                            <AssignmentDeadline assignment={assignment} />
                           </div>
                           <span className={getAssignmentStatusBadgeClass(assignment.status)}>
                             {getAssignmentStatusLabel(assignment.status)}
