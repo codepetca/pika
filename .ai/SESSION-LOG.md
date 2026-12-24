@@ -175,4 +175,4 @@ Replaced the first-open dialog with inline instructions in the student editor. K
 
 ## 2026-12-23 Student test workspace and teacher preview
 
-Use the shared exam workspace for desktop references and on-demand mobile reading. Students can filter questions by completion and review flags, jump to missing answers and review flagged work in a single confirmation. Recorded both roles' intent. Component checks cover keyboard navigation, draft retention and submission. Browser checks cover long tests, references and exam-mode focus. The calibration captures use synthetic test data.
+Keep the resizable References panel pinned on desktop whenever a test has references. Only narrow screens offer open and close controls. Use the same layout in teacher preview. Students can filter questions by completion and review flags, jump to missing answers and review flagged work in a single confirmation. Recorded both roles' intent. Component checks cover keyboard navigation, draft retention and submission. Browser checks cover long tests, references and exam-mode focus. The calibration captures use synthetic test data.

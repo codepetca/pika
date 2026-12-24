@@ -30,10 +30,11 @@ Student · Tests · 2026-12-23 · Agreed design direction
 flagged work and hand in the test without losing your place.
 
 **Hierarchy** Keep the first question in view. Show the test title once and
-keep progress within reach. Open the resizable References panel beside the
-questions on desktop. On a phone, let the student open it above the questions.
-Omit it when there are no references. Preserve answers and position when
-opening, folding or resizing it. Show exam indicators once in the app header.
+keep progress within reach. When a test has references, keep the desktop
+sidebar open beside the questions throughout the attempt. Students can resize
+it. Only phones and other narrow screens offer controls to open and close
+references above the questions. Omit the panel when there are no references.
+Preserve answers and position while reading or resizing. Show exam indicators once in the app header.
 
 **Review** Use the answered count to navigate all, unanswered or flagged
 questions in test order. Center a neutral empty or checked circle between

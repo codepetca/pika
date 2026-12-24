@@ -4260,7 +4260,9 @@ test('student long test scroll reaches final questions and submit', async ({ pag
     await expect(divider).toHaveAttribute('aria-valuenow', '35')
   }
   await page.screenshot({ path: testInfo.outputPath('student-test-scroll-reference.png'), animations: 'disabled' })
-  await page.getByRole('button', { name: 'Collapse references' }).click()
+  const collapse = page.getByRole('button', { name: 'Collapse references' })
+  if (viewport === 'mobile') await collapse.click()
+  else await expect(collapse).toHaveCount(0)
   await missing.click()
   await expect(page.getByLabel('Response for question 2', { exact: true })).toBeFocused()
   await page.getByRole('button', { name: 'Flag question 2 for review' }).click()
@@ -4269,6 +4271,7 @@ test('student long test scroll reaches final questions and submit', async ({ pag
   await page.getByRole('button', { name: 'Question 2, Unanswered, flagged' }).click()
   await expect(page.getByLabel('Response for question 2', { exact: true })).toBeFocused()
   await expect(firstAnswer).toHaveValue(answer)
+  if (viewport === 'desktop') await expect(page.getByTestId('student-test-documents-pane')).toBeVisible()
 })
 
 for (const surface of ['manual', 'integrated', 'live'] as const) {

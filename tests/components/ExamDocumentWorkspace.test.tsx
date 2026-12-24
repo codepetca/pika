@@ -99,8 +99,31 @@ describe('ExamDocumentWorkspace', () => {
     expect(screen.getByText('Fit', { selector: 'span' })).toBeInTheDocument()
   })
 
-  it('folds and reopens the active reference without replacing the response or its draft', async () => {
+  it('keeps desktop references pinned while opening a document and returning to the list', () => {
     render(<Harness />)
+    const panel = screen.getByRole('region', { name: 'Test documents' })
+    const divider = screen.getByRole('separator')
+    for (const action of ['Unit 1 Docs', 'Back to documents list']) {
+      fireEvent.click(screen.getByRole('button', { name: action }))
+      expect(panel).toBeVisible()
+      expect(divider).toBeVisible()
+      expect(screen.queryByRole('button', { name: /collapse references/i })).toBeNull()
+    }
+  })
+
+  it('opens mobile references on demand and keeps the document and draft when folded', async () => {
+    const matchMedia = window.matchMedia
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+      ...matchMedia(query),
+      matches: query === '(max-width: 1023px)',
+    }))
+    try {
+      render(<Harness />)
+    } finally {
+      media.mockRestore()
+    }
+    expect(screen.queryByRole('region', { name: 'Test documents' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /References/ }))
     const answer = screen.getByRole('textbox')
     fireEvent.change(answer, { target: { value: 'A draft' } })
     fireEvent.click(screen.getByRole('button', { name: 'Unit 1 Docs' }))

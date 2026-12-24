@@ -14,7 +14,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { BookOpen, ChevronLeft, ChevronRight, PanelLeftClose, X } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { TestTextDocumentViewer } from '@/components/TestTextDocumentViewer'
 import { TestImageDocumentViewer } from '@/components/TestImageDocumentViewer'
 import { WorkspaceSplitPane } from '@/components/WorkspaceSplitPane'
@@ -81,14 +81,14 @@ export function ExamDocumentWorkspace({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const collapseRef = useRef<HTMLButtonElement>(null)
   const compact = useIsBreakpoint('max', 1024)
-  const [expanded, setExpanded] = useState<boolean | null>(null)
-  const showReferences = documents.length > 0 && (expanded ?? !compact)
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const showReferences = documents.length > 0 && (!compact || mobileOpen)
 
-  useEffect(() => setExpanded(null), [compact])
+  useEffect(() => setMobileOpen(false), [compact])
 
   function toggleReferences() {
     onDocumentInteraction?.()
-    setExpanded(!showReferences)
+    setMobileOpen(!mobileOpen)
     requestAnimationFrame(() => {
       const target = showReferences ? triggerRef.current : backButtonRef.current ?? collapseRef.current
       target?.focus({ preventScroll: true })
@@ -138,7 +138,7 @@ export function ExamDocumentWorkspace({
 
   useEffect(() => {
     removePointerResizeListenersRef.current?.()
-    setExpanded(null)
+    setMobileOpen(false)
     setDocumentsWidth(DOCUMENTS_DEFAULT_WIDTH_PERCENT)
     setIsPointerResizing(false)
     returnFocusDocumentIdRef.current = null
@@ -354,21 +354,23 @@ export function ExamDocumentWorkspace({
                 </span>
               </h2>
 
-              <Tooltip content="Collapse references">
-                <Button
-                  type="button"
-                  ref={collapseRef}
-                  variant="ghost"
-                  size="sm"
-                  className="px-0"
-                  aria-label="Collapse references"
-                  aria-controls={paneId}
-                  aria-expanded={true}
-                  onClick={toggleReferences}
-                >
-                  {compact ? <X className="size-4" /> : <PanelLeftClose className="size-4" />}
-                </Button>
-              </Tooltip>
+              {compact ? (
+                <Tooltip content="Collapse references">
+                  <Button
+                    type="button"
+                    ref={collapseRef}
+                    variant="ghost"
+                    size="sm"
+                    className="px-0"
+                    aria-label="Collapse references"
+                    aria-controls={paneId}
+                    aria-expanded={true}
+                    onClick={toggleReferences}
+                  >
+                    <X className="size-4" />
+                  </Button>
+                </Tooltip>
+              ) : <span className="min-w-control" />}
             </div>
 
             <div className="relative min-h-0 flex-1">
