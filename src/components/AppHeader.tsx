@@ -1,6 +1,5 @@
 'use client'
 
-import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import Link from 'next/link'
 import { ClockAlert, LogOut, Maximize, Menu, Minimize } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -9,6 +8,7 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { UserMenu } from './UserMenu'
 import { PikaLogo } from './PikaLogo'
 import { Tooltip } from '@/ui'
+import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
 import { useFullscreen } from '@/hooks/use-fullscreen'
 import { useKeyboardShortcutHint } from '@/hooks/use-keyboard-shortcut-hint'
 import { getClassroomThemeDefinition, getClassroomThemeStyle, type ClassroomThemeColor } from '@/lib/classroom-theme'
@@ -80,6 +80,7 @@ export function AppHeader({
   }, [])
 
   const isExamMode = Boolean(examModeHeader)
+  const compactExam = useIsBreakpoint('max', 360) && isExamMode
   const examExitCount = examModeHeader?.exitsCount ?? null
   const isTextPageTitle = typeof pageTitle === 'string'
   const pageTitleClassName =
@@ -138,7 +139,10 @@ export function AppHeader({
     <header
       className={[
         'sticky top-0 z-app-chrome grid h-12 items-center bg-surface px-4',
-        usesFullWidthClassroomTitle ? 'grid-cols-[minmax(0,1fr)_auto] gap-3' : 'grid-cols-[1fr_minmax(0,1fr)_1fr]',
+        isExamMode ? 'grid-cols-[minmax(0,1fr)_auto_auto] gap-2'
+          : usesFullWidthClassroomTitle ? 'grid-cols-[minmax(0,1fr)_auto] gap-3'
+          : pageTitle === 'Classrooms' && !isExamMode ? 'grid-cols-[1fr_minmax(0,2fr)_1fr] sm:grid-cols-[1fr_minmax(0,1fr)_1fr]'
+            : 'grid-cols-[1fr_minmax(0,1fr)_1fr]',
         classroomTheme ? 'classroom-theme classroom-theme-appbar' : '',
       ].filter(Boolean).join(' ')}
       data-classroom-theme-color={classroomTheme?.value}
@@ -197,10 +201,10 @@ export function AppHeader({
         </Tooltip>
 
         {/* Classroom title */}
-        {currentClassroom && (
+        {currentClassroom && !compactExam && (
           <div
             title={currentClassroom.title}
-            className="ml-1 max-w-full min-w-0 truncate text-xl font-bold text-text-default sm:ml-4"
+            className={`ml-1 max-w-full min-w-0 truncate font-bold text-text-default sm:ml-4 ${isExamMode ? 'text-base' : 'text-xl'}`}
           >
             {currentClassroom.title}
           </div>
@@ -216,8 +220,7 @@ export function AppHeader({
           ].join(' ')}
         >
           {examModeHeader ? (
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-6 text-sm text-text-default">
-              <span className="min-w-0 font-semibold"><AssessmentTitle title={examModeHeader.testTitle} code={examModeHeader.gradebookCode} /></span>
+            <div className="text-sm text-text-default">
               <div className="inline-flex items-center gap-3 whitespace-nowrap text-text-muted tabular-nums">
                 <span
                   className={[

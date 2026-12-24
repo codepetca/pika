@@ -4,11 +4,14 @@ Use this brief before starting any non-trivial UI or UX change. The goal is to l
 
 If the task is small but still user-visible, answer this briefly in the plan or PR notes.
 
+Even for small page, tab or modal changes, follow the [screen intent workflow](./screen-intent.md) before editing and again during verification.
+
 ## Required Brief
 
 Record these items before coding:
 
 - Surface: page, tab, modal, menu, card, or shell being changed
+- Screen intent: link each affected role’s note and name the task to try without hints
 - Reference: existing Pika surface, Pattern Lab entry, or governed canon that the new work should resemble
 - Affected roles: teacher, student, unauthenticated, or not-applicable
 - Required viewports: desktop, mobile, or both

@@ -64,6 +64,23 @@ describe('StudentClassroomsIndex', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('keeps Join classroom and long course names usable in a wrapping layout', () => {
+    const title = 'Biology 11 — Environmental Science and Field Studies'
+    const classroom = createMockClassroom({ id: 'c1', title })
+    render(<StudentClassroomsIndex initialClassrooms={[classroom]} />)
+
+    const join = screen.getByRole('button', { name: 'Join classroom' })
+    expect(join.parentElement).toHaveClass('flex-wrap')
+    fireEvent.click(join)
+    expect(push).toHaveBeenCalledWith('/join')
+
+    const card = screen.getByRole('button', { name: /^Biology 11/ })
+    expect(within(card).getByText(title)).toHaveClass('min-w-0', 'break-words')
+    expect(within(card).getByText(title)).not.toHaveClass('truncate')
+    fireEvent.click(card)
+    expect(push).toHaveBeenCalledWith('/classrooms/c1?tab=today')
+  })
+
   it('shows immediate feedback while opening a classroom', () => {
     const classrooms = [createMockClassroom({ id: 'c1', title: 'Math 101' })]
     render(<StudentClassroomsIndex initialClassrooms={classrooms} />)

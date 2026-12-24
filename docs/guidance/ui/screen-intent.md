@@ -1,0 +1,61 @@
+# Screen intent
+
+Use this index whenever you work on a page, tab or modal, including small fixes.
+Keep the reason for a design decision here even when its controls change.
+
+## Find the task
+
+| Role | Surface | Task |
+|---|---|---|
+| Student | Classwork → Assignment | [Read the task and begin work](./changes/student-screen-intent.md#assignment-workspace) |
+| Student | Tests → Take a test | [Answer, review and submit](./changes/student-screen-intent.md#test-attempt) |
+| Teacher | Classwork → New Assignment | [Write or paste instructions and check the draft](./changes/teacher-screen-intent.md#new-assignment) |
+| Teacher | Tests → Test editor | [Revise one question and check the test draft](./changes/teacher-screen-intent.md#test-editor) |
+| Teacher | Gradebook → Visibility | [Control Grades tab visibility for the whole class](./changes/teacher-screen-intent.md#gradebook-visibility) |
+| Teacher | Daily → Attendance | [Identify a student, mark attendance and check the log](./changes/teacher-screen-intent.md#daily-attendance) |
+| Teacher | Attendance → Schedule | [Set regular hours and change one date](./changes/teacher-screen-intent.md#attendance-schedule-dialog) |
+| Teacher | Tests → Authoring | [Write questions, manage references and check a draft before publishing](./changes/teacher-screen-intent.md#test-actions) |
+| Teacher | Tests → Return work | [Check what students will see](./changes/teacher-screen-intent.md#return-test-work) |
+
+## Before editing
+
+1. Identify each affected role and task. Check the page and any changed modal.
+   A modal can share its parent's note when they serve the same goal. Give a
+   distinct decision its own section. For shared controls, check the affected
+   workflows without creating a note for each button.
+2. Read the linked section. If missing, search the UI guidance by task and
+   surface, including earlier names. Link an existing note or add a short
+   section to the relevant file under `changes/` and index it above.
+   Introduce notes as screens are touched. In read-only reviews, report gaps.
+3. Link the section in the [change brief](./change-brief.md). Compare the
+   proposed change with the intent. Preserve the user's decisions and flag
+   conflicting proposals for discussion before changing direction.
+
+## What to record
+
+Keep each note short. Include the role, surface and date of the decision.
+
+- **Goal** — What is the person trying to do when they arrive?
+- **Hierarchy** — What action or state should be obvious immediately? What can
+  stay secondary? What costly mistake should be easy to avoid?
+- **Rationale** — Why does that priority matter? Label assumptions and open
+  design choices separately from agreed intent. Follow [UI guidance](./README.md)
+  for stable patterns.
+- **Try without hints** — Give a realistic starting situation and an observable
+  outcome. Leave out button names and click instructions.
+
+## Before handing off
+
+Run the task in the local app with the relevant sample role. Inspect the first
+view before interacting. Compare the visible choices, feedback and outcome with
+the note. Record any detour, ambiguity or missing evidence. Keep automated
+outcomes distinct from observations of an unaided person.
+
+Update the note in the same change when the agreed goal, hierarchy, rationale
+or task changes. Date the decision and keep the index links current. If the
+implementation misses the goal, fix it within scope or flag the gap. Never
+rewrite the goal just to match the screen.
+
+For each task, report the note link, `created`, `updated` or `unchanged`, and the
+verification result or limitation in the PR or handoff. Leave accurate notes
+untouched for cosmetic fixes. Keep run-specific results in the handoff.

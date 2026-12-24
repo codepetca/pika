@@ -176,7 +176,7 @@ export function StudentAnnouncementsSection({ classroom, className }: Props) {
               {announcement.updated_at !== announcement.created_at && ' (edited)'}
             </p>
             {title && (
-              <h3 className="mb-2 truncate text-sm font-semibold text-text-default">
+              <h3 className="mb-2 break-words text-sm font-semibold text-text-default">
                 {title}
               </h3>
             )}

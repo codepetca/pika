@@ -260,10 +260,14 @@ records the implementation and verification matrix. Pattern Lab
   horizontal space beside mode switches and title controls. The same close
   callback and busy guard govern X, Escape and backdrop; X cancels rather than
   confirms. Side drawers, inline panes and item removal keep their own controls.
-- Compact authoring modals align their title input with the right-pane controls.
-  Keep Title as an accessible label and empty-field placeholder, without a visible
-  label/status row. Show circular saving feedback in existing authoring controls;
-  keep saved/unsaved announcements accessible and failures visible.
+- Use one column for continuous authoring. Add a second column when it helps
+  someone see or navigate related parts of the work while editing. Keep common
+  actions predictable across both layouts. See [teacher authoring intent](./docs/guidance/ui/changes/teacher-screen-intent.md#authoring-layout).
+- In compact authoring modals, align the title input with right-pane controls
+  when present. Keep Title as an accessible label and empty-field placeholder,
+  without a visible label/status row. Show circular saving feedback in existing
+  authoring controls. Keep saved/unsaved announcements accessible and failures
+  visible.
 - Portable layer-responsibility and light/dark scrim tokens back the shared
   owners. They do not grant feature code permission to choose a global layer.
 - Overlay containment remains a behavioral boundary: new work reuses an

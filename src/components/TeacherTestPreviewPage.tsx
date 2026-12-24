@@ -450,21 +450,26 @@ export function TeacherTestPreviewPage({
             onCloseDocument={() => setActiveDoc(null)}
             splitTestId="teacher-test-split-container"
             textViewerClassName="scrollbar-none"
-            questionsPane={(
+            questionsPane={references => (
               <section
                 aria-label="Test questions"
-                className="h-full overflow-y-auto rounded-xl border border-border bg-surface p-3 scrollbar-none sm:p-4"
+                className="h-full overflow-y-auto scroll-pt-16 rounded-xl border border-border bg-surface p-3 scrollbar-none [container-type:size] sm:px-4 lg:pt-0"
               >
-                <h2 className="text-xl font-bold text-text-default"><AssessmentTitle title={draftPreview?.title ?? title} code={gradebookCode} wrap /></h2>
                 {previewQuestions.length > 0 ? (
                   <StudentTestForm
                     testId={testId}
+                    title={<AssessmentTitle title={draftPreview?.title ?? title} code={gradebookCode} wrap />}
+                    references={references}
                     questions={previewQuestions}
                     previewMode
                     onSubmitted={() => {}}
                   />
                 ) : (
-                  <p className="mt-4 text-sm text-text-muted">No questions to preview.</p>
+                  <>
+                    <h2 className="font-bold"><AssessmentTitle title={draftPreview?.title ?? title} code={gradebookCode} wrap /></h2>
+                    {references}
+                    <p className="mt-4 text-sm text-text-muted">No questions to preview.</p>
+                  </>
                 )}
               </section>
             )}

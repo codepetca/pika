@@ -54,6 +54,52 @@ function artifact(
 }
 
 describe('StudentAssignmentSubmissionChecklist', () => {
+  it('lets students fold and recheck saved work, and reveals items that need attention', () => {
+    const props = {
+      assignmentId: 'assignment-1', requirements: [requirement({})],
+      githubIdentity: null, onArtifactsChange: vi.fn(), onError: vi.fn(),
+    }
+    const { rerender } = render(<StudentAssignmentSubmissionChecklist {...props} artifacts={[]} />)
+    const header = () => screen.queryByRole('button', { name: /Turn in.*1 of 1 added/ })
+    expect(header()).toBeNull()
+    rerender(<StudentAssignmentSubmissionChecklist {...props} artifacts={[artifact({})]} />)
+    expect(header()).toHaveAttribute('aria-expanded', 'true')
+    const input = screen.getByLabelText('URL')
+    fireEvent.click(header()!)
+    expect(header()).toHaveAttribute('aria-expanded', 'false')
+    expect(input).not.toBeVisible()
+    fireEvent.click(header()!)
+    expect(input).toBeVisible()
+    fireEvent.click(header()!)
+    rerender(<StudentAssignmentSubmissionChecklist {...props} artifacts={[artifact({ validation_status: 'warning' })]} />)
+    expect(header()).toBeNull()
+    expect(screen.getByText('Needs review')).toBeVisible()
+    rerender(<StudentAssignmentSubmissionChecklist {...props} artifacts={[]} />)
+    expect(screen.getByText('Missing')).toBeVisible()
+  })
+
+  it('keeps the checklist open until both overlapping image replacements finish', async () => {
+    const images = ['north', 'south'].map(id => requirement({ id, type: 'image', label: id }))
+    const saved = images.map(item => artifact({ requirement_id: item.id, type: 'image', storage_path: item.id }))
+    const pending: Array<(response: Response) => void> = []
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => pending.push(resolve))))
+    render(<StudentAssignmentSubmissionChecklist
+      assignmentId="assignment-1" requirements={images} artifacts={saved} githubIdentity={null}
+      onArtifactsChange={vi.fn()} onError={vi.fn()}
+    />)
+    const north = screen.getByLabelText('Replace north')
+    const south = screen.getByLabelText('Replace south')
+    for (const input of [north, south]) {
+      fireEvent.change(input, { target: { files: [new File(['x'], 'test.png', { type: 'image/png' })] } })
+    }
+    await act(async () => pending[1](Response.json({ artifact: saved[1] })))
+    expect(north).toBeDisabled()
+    expect(south).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /Turn in/ })).toBeNull()
+    await act(async () => pending[0](Response.json({ artifact: saved[0] })))
+    expect(screen.getByRole('button', { name: /Turn in/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('keeps a saved attachment available while validation is pending', () => {
     render(
       <StudentAssignmentSubmissionChecklist
@@ -272,11 +318,12 @@ describe('StudentAssignmentSubmissionChecklist', () => {
       />
     )
 
-    fireEvent.change(screen.getByLabelText('Upload'), {
+    fireEvent.change(screen.getByLabelText('Upload Image'), {
       target: { files: [new File(['image'], 'work.png', { type: 'image/png' })] },
     })
     await waitFor(() => expect(onError).toHaveBeenCalledWith('Image upload failed'))
 
+    expect(screen.getByText('Upload failed')).toBeVisible()
     await expect(ref.current!.savePendingArtifacts()).rejects.toThrow('Retry the failed image upload')
     expect(screen.getByRole('button', { name: 'Continue without image' })).toBeInTheDocument()
 

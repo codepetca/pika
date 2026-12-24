@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Button, SaveStatus, Tooltip } from '@/ui'
 import { Card, ConfirmDialog, PageState } from '@/ui'
 import { History } from 'lucide-react'
+import { StudentAssignmentSection } from '@/components/StudentAssignmentSection'
 import { Spinner } from '@/components/Spinner'
 import { RichTextEditor, RichTextViewer } from '@/components/editor'
 import { LimitedMarkdown } from '@/components/LimitedMarkdown'
@@ -13,7 +14,7 @@ import { ACTIONBAR_BUTTON_CLASSNAME, PageActionBar, PageContent, PageLayout } fr
 import {
   formatAssignmentTiming,
   formatDueDate,
-  calculateAssignmentStatus,
+  calculateStudentAssignmentStatus,
   canUnsubmitAssignmentDoc,
   getAssignmentStatusLabel,
   getAssignmentStatusBadgeClass,
@@ -76,7 +77,7 @@ interface Props {
   gradebookCode?: string
   variant?: 'standalone' | 'embedded'
   onExit?: () => void
-  onStateChange?: (state: { isSubmitted: boolean; canSubmit: boolean; canUnsubmit: boolean; submitting: boolean }) => void
+  onStateChange?: (state: { hasOutstanding: boolean; isSubmitted: boolean; canSubmit: boolean; canUnsubmit: boolean; submitting: boolean }) => void
 }
 
 type AssignmentDocResponse = {
@@ -251,7 +252,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
   const [previewContent, setPreviewContent] = useState<TiptapContent | null>(null)
   const [previewChange, setPreviewChange] = useState<AssignmentHistoryChange | null>(null)
   const [lockedEntryId, setLockedEntryId] = useState<string | null>(null)
-  const [isHistoryOpen, setIsHistoryOpen] = useState(true)
+  const [isHistoryOpen, setIsHistoryOpen] = useState(!isEmbedded)
   const [showRestoreModal, setShowRestoreModal] = useState(false)
   const [restoringId, setRestoringId] = useState<string | null>(null)
   const [missingAttachmentConfirmation, setMissingAttachmentConfirmation] = useState<{
@@ -505,7 +506,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
     'aria-label': 'Assignment work',
     'aria-busy': loading || undefined,
     tabIndex: -1,
-    className: 'min-w-0 h-full flex flex-col outline-none focus-visible:ring-foundation focus-visible:ring-focus focus-visible:ring-offset-foundation focus-visible:ring-offset-surface',
+    className: 'min-w-0 min-h-0 h-full flex flex-col outline-none focus-visible:ring-foundation focus-visible:ring-focus focus-visible:ring-offset-foundation focus-visible:ring-offset-surface',
   } as const
 
   const applyUnsubmittedDoc = useCallback((nextDoc: AssignmentDoc) => {
@@ -1509,10 +1510,11 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
     submitting,
   }), [handleSubmit, handleUnsubmit, isSubmitted, canSubmit, canUnsubmit, submitting])
 
+  const hasOutstanding = !assignment || submissionCompletion.completedRequiredCount < submissionCompletion.requiredCount
   // Notify parent of state changes
   useEffect(() => {
-    onStateChange?.({ isSubmitted, canSubmit, canUnsubmit, submitting })
-  }, [isSubmitted, canSubmit, canUnsubmit, submitting, onStateChange])
+    onStateChange?.({ hasOutstanding, isSubmitted, canSubmit, canUnsubmit, submitting })
+  }, [isSubmitted, canSubmit, canUnsubmit, submitting, hasOutstanding, onStateChange])
 
   if (loading) {
     return (
@@ -1555,7 +1557,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
     return null
   }
 
-  const status = calculateAssignmentStatus(assignment, doc)
+  const status = calculateStudentAssignmentStatus(assignment, doc)
   const isPreviewLocked = lockedEntryId !== null
   const hasCompletionScore = doc?.score_completion != null
   const hasThinkingScore = doc?.score_thinking != null
@@ -1579,20 +1581,23 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
           }]
         : [])
 
+  const instructions = assignment.instructions_markdown ? (
+    <LimitedMarkdown content={assignment.instructions_markdown} />
+  ) : assignment.rich_instructions ? (
+    <RichTextViewer content={assignment.rich_instructions} />
+  ) : assignment.description ? (
+    <p className="whitespace-pre-wrap text-sm text-text-muted">{assignment.description}</p>
+  ) : null
+
   const editorContent = (
-    <div className="flex flex-col gap-6 h-full min-h-0">
-      {/* Instructions */}
-      {!isEmbedded && (assignment.instructions_markdown || assignment.rich_instructions || assignment.description) && (
-        <Card tone="muted" padding="md">
-          {assignment.instructions_markdown ? (
-            <LimitedMarkdown content={assignment.instructions_markdown} />
-          ) : assignment.rich_instructions ? (
-            <RichTextViewer content={assignment.rich_instructions} />
-          ) : (
-            <p className="text-text-muted whitespace-pre-wrap">{assignment.description}</p>
-          )}
-        </Card>
-      )}
+    <div className={isEmbedded ? 'flex flex-col gap-3 h-full min-h-0 overflow-y-auto pb-4' : 'flex flex-col gap-6 h-full min-h-0'}>
+      {instructions && (isEmbedded ? (
+        <StudentAssignmentSection title="Instructions">
+          <div className="px-4 pb-4 pt-1">{instructions}</div>
+        </StudentAssignmentSection>
+      ) : (
+        <Card tone="muted" padding="md">{instructions}</Card>
+      ))}
 
       {submissionRequirements.length > 0 && (
         <StudentAssignmentSubmissionChecklist
@@ -1610,30 +1615,31 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
       )}
 
       {/* Editor with History Column */}
-      <div className="flex min-h-0 flex-1 flex-col rounded-card bg-surface-panel shadow-elevated">
+      <div className={`flex flex-1 flex-col rounded-card bg-surface-panel shadow-sm ${isHistoryOpen ? 'min-h-96 md:min-h-72' : 'min-h-72'}`}>
         {/* Header */}
-        <div className="p-4 border-b border-border">
+        <div className="shrink-0 pl-4 pr-1 border-b border-border">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium text-text-muted">
+            <div className="min-w-0 flex-auto text-sm font-medium text-text-muted">
+              {isEmbedded ? (
+                <h2 className="font-semibold text-text-default">Your response</h2>
+              ) : (
                 <AssessmentTitle title={assignment.title} code={gradebookCode} />
-              </div>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {isEmbedded ? (
+              {isEmbedded && (isSubmitted || status === 'returned') ? (
                 <span data-testid="assignment-status-badge" className={getAssignmentStatusBadgeClass(status)}>
                   {getAssignmentStatusLabel(status)}
                 </span>
               ) : null}
-              <SaveStatus
-                data-testid="assignment-save-status"
-                status={saveStatus}
-              />
+              {(!isEmbedded || saveStatus !== 'saved' || hasAssignmentSubmissionContent({ content })) && (
+                <SaveStatus data-testid="assignment-save-status" status={saveStatus} />
+              )}
               <Tooltip content={isHistoryOpen ? 'Hide history' : 'Show history'}>
                 <button
                   type="button"
                   onClick={handleHistoryToggle}
-                  className="p-1.5 rounded-md border border-border text-text-muted hover:bg-surface-hover"
+                  className="flex h-11 w-11 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover focus-visible:ring-foundation focus-visible:ring-focus focus-visible:ring-inset"
                   aria-expanded={isHistoryOpen}
                   aria-label={isHistoryOpen ? 'Hide history' : 'Show history'}
                 >
@@ -1643,6 +1649,43 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
             </div>
           </div>
         </div>
+
+        {isHistoryOpen && (
+          <section aria-label="Mobile version history" className="max-h-36 shrink-0 overflow-y-auto border-b border-border bg-page px-4 py-3 md:hidden">
+            <h3 className="mb-2 text-sm font-medium text-text-muted">Version history</h3>
+            {historyLoading ? (
+              <div className="p-4 text-center">
+                <Spinner size="sm" />
+              </div>
+            ) : historyError ? (
+              <p role="alert" className="text-xs text-danger">{historyError}</p>
+            ) : historyEntries.length === 0 ? (
+              <p className="text-xs text-text-muted">No saves yet</p>
+            ) : (
+              <HistoryList
+                entries={historyEntries}
+                activeEntryId={previewEntry?.id ?? null}
+                onEntryClick={handlePreviewLock}
+                audience="student"
+                showHeading={false}
+                variant="mobile"
+                hoverEnabled={!isPreviewLocked}
+              />
+            )}
+            {isPreviewLocked && previewEntry && (
+              <div className="pt-4 flex flex-col gap-2">
+                {!isSubmitted && (
+                  <Button onClick={handleRestoreClick} disabled={restoringId !== null}>
+                    {restoringId ? 'Restoring...' : 'Restore'}
+                  </Button>
+                )}
+                <Button onClick={() => handleExitPreview()} variant="secondary">
+                  Cancel
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Main Content Area: Editor + History Column */}
         <div className="flex flex-1 min-h-0 flex-col md:flex-row">
@@ -1679,6 +1722,8 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
           {/* History Column (Desktop) */}
           {isHistoryOpen && (
             <div
+              role="region"
+              aria-label="Version history"
               className="hidden md:flex w-60 bg-page flex-col min-h-0"
               onMouseLeave={handleHistoryMouseLeave}
             >
@@ -1730,60 +1775,6 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
           )}
         </div>
 
-        {/* Mobile History Drawer */}
-        {isHistoryOpen && (
-          <div className="md:hidden border-t border-border">
-          <details
-            className="group"
-            onToggle={(event) => {
-              const target = event.currentTarget
-              if (!target.open && !lockedEntryId) {
-                handleExitPreview()
-              }
-            }}
-          >
-            <summary className="px-4 py-3 cursor-pointer text-sm font-medium text-text-muted hover:bg-surface-hover flex items-center justify-between">
-              <span>View History ({historyEntries.length})</span>
-              <svg className="w-5 h-5 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-              </svg>
-            </summary>
-            <div className="px-4 pb-4 max-h-80 overflow-y-auto bg-page">
-              {historyLoading ? (
-                <div className="p-4 text-center">
-                  <Spinner size="sm" />
-                </div>
-              ) : historyError ? (
-                <p role="alert" className="text-xs text-danger">{historyError}</p>
-              ) : historyEntries.length === 0 ? (
-                <p className="text-xs text-text-muted">No saves yet</p>
-              ) : (
-                <HistoryList
-                  entries={historyEntries}
-                  activeEntryId={previewEntry?.id ?? null}
-                  onEntryClick={handlePreviewLock}
-                  audience="student"
-                  showHeading={false}
-                  variant="mobile"
-                  hoverEnabled={!isPreviewLocked}
-                />
-              )}
-              {isPreviewLocked && previewEntry && (
-                <div className="pt-4 flex flex-col gap-2">
-                  {!isSubmitted && (
-                    <Button onClick={handleRestoreClick} disabled={restoringId !== null}>
-                      {restoringId ? 'Restoring...' : 'Restore'}
-                    </Button>
-                  )}
-                  <Button onClick={() => handleExitPreview()} variant="secondary">
-                    Cancel
-                  </Button>
-                </div>
-              )}
-            </div>
-          </details>
-        </div>
-        )}
       </div>
 
       {isSubmitted && !canUnsubmit && preservedRecoveryContent && (

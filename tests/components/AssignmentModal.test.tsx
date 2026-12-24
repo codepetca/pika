@@ -60,7 +60,7 @@ describe('AssignmentModal', () => {
       render(<AssignmentModal classworkAuthoring isOpen classroomId="classroom-1" assignment={baseAssignment} onClose={onClose} onSuccess={vi.fn()} />)
       const date = document.querySelector('input[type=date]')!
       const buttons = within(screen.getByTestId('assignment-editor-primary-actions')).getAllByRole('button')
-      expect(buttons).toHaveLength(3)
+      expect(buttons).toHaveLength(4)
       expect(date).toBeDisabled()
       buttons.forEach(button => expect(button).toBeDisabled())
       fireEvent.change(date, { target: { value: '2099-05-02' } })
@@ -128,9 +128,9 @@ describe('AssignmentModal', () => {
       if (!cancel) {
         fireEvent.change(document.querySelector('input[type=date]')!, { target: { value: '2099-03-02' } })
         fireEvent.change(screen.getByLabelText(/Title/), { target: { value: draft.title } })
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Choose assignment action' })).toBeEnabled(), { timeout: 3000 })
-        fireEvent.click(screen.getByRole('button', { name: 'Choose assignment action' }))
-        fireEvent.click(await screen.findByRole('menuitem', { name: 'Schedule' }))
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled(), { timeout: 3000 })
+        fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Schedule assignment' }))
       } else {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule' })).toBeEnabled())
         fireEvent.click(screen.getByRole('button', { name: 'Schedule' }))
@@ -143,6 +143,71 @@ describe('AssignmentModal', () => {
       fireEvent.click(dialog.getByRole('button', { name: cancel ? 'Cancel schedule' : 'Schedule' }))
       await waitFor(() => expect(onClose).toHaveBeenCalled())
       expect(onSuccess).toHaveBeenCalledWith(updated)
+    })
+
+    it('keeps the draft mounted through the first save and previews unsaved requirements without releasing', async () => {
+      const saved = { ...baseAssignment, due_at: toTorontoEndOfDayIso('2099-05-02') }
+      const onClose = vi.fn()
+      const onSuccess = vi.fn()
+      vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({
+        item: saved, sourceRevision: 'a'.repeat(64), draft: null,
+      }) } as Response)
+      render(<AssignmentModal classworkAuthoring isOpen classroomId="classroom-1" onClose={onClose} onSuccess={onSuccess} />)
+      const title = screen.getByRole('textbox', { name: 'Title' })
+      const editor = screen.getByRole('textbox', { name: 'Instructions' })
+      const publish = screen.getByRole('button', { name: 'Publish' })
+      expect(publish).toBeDisabled()
+      fireEvent.change(document.querySelector('input[type=date]')!, { target: { value: '2099-05-02' } })
+      fireEvent.change(title, { target: { value: saved.title } })
+      fireEvent.blur(title)
+      await waitFor(() => expect(publish).toBeEnabled())
+      expect(screen.getByRole('textbox', { name: 'Instructions' })).toBe(editor)
+      const preview = screen.getByRole('button', { name: 'Preview' })
+      fireEvent.click(preview)
+      const first = within(screen.getByRole('dialog', { name: saved.title }))
+      expect(first.getByText(/May 2 at 11:59 PM/)).toBeVisible()
+      expect(first.queryByText('Turn in')).not.toBeInTheDocument()
+      fireEvent.click(first.getByRole('button', { name: 'Close' }))
+      const requirements = screen.getByRole('button', { name: 'Requirements' })
+      fireEvent.click(requirements)
+      fireEvent.click(screen.getByRole('button', { name: 'Add submission requirement' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Image' }))
+      const input = screen.getByRole('textbox', { name: 'Image label' })
+      fireEvent.change(input, { target: { value: 'Photo of site' } })
+      act(() => input.focus())
+      expect(input).toHaveFocus()
+      fireEvent.keyDown(input, { key: 'Escape' })
+      expect(requirements).toHaveFocus()
+      expect(requirements).toHaveAccessibleName('Requirements, 1')
+      fireEvent.click(preview)
+      const second = within(screen.getByRole('dialog', { name: saved.title }))
+      expect(second.getByRole('region', { name: 'Turn in' })).toHaveTextContent('Photo of site')
+      expect(second.getAllByRole('button')).toHaveLength(1)
+      fireEvent.click(second.getByRole('button', { name: 'Close' }))
+      expect(screen.getByRole('textbox', { name: 'Instructions' })).toBe(editor)
+      expect(onSuccess).not.toHaveBeenCalled()
+      expect(onClose).not.toHaveBeenCalled()
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps deletion separate and requires confirmation to publish a reopened draft', async () => {
+      const onDelete = vi.fn()
+      vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({
+        item: baseAssignment, sourceRevision: 'a'.repeat(64), draft: null,
+      }) } as Response)
+      render(<AssignmentModal classworkAuthoring isOpen classroomId="classroom-1" assignment={baseAssignment}
+        onRequestDelete={onDelete} onClose={vi.fn()} onSuccess={vi.fn()} />)
+      const publish = screen.getByRole('button', { name: 'Publish' })
+      await waitFor(() => expect(publish).toBeEnabled())
+      fireEvent.click(publish)
+      expect(screen.queryByRole('menuitem', { name: 'Delete assignment' })).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Publish now' }))
+      const confirm = screen.getByRole('dialog', { name: 'Publish assignment to students?' })
+      fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+      fireEvent.click(screen.getByRole('button', { name: 'More assignment actions' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete assignment' }))
+      expect(onDelete).toHaveBeenCalledOnce()
+      expect(fetch).toHaveBeenCalledTimes(1)
     })
 
     it('opens and closes an untouched new assignment without a server draft', async () => {

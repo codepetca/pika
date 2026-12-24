@@ -1,0 +1,43 @@
+.manualTime { display: none; }
+
+@media (24rem <= width < 40rem) {
+  .manualTime { display: inline; }
+}
+
+/* Opening the log can leave a phone-sized roster on a desktop. */
+.roster {
+  container: daily-roster / inline-size;
+}
+
+@container daily-roster (width < 40rem) {
+  .roster .wideOnly,
+  .studentColumn > [role="separator"] {
+    display: none;
+  }
+
+  .studentColumn {
+    width: auto !important;
+    max-width: none !important;
+  }
+}
+
+@container daily-roster (width >= 40rem) {
+  .roster .compactOnly { display: none; }
+}
+
+.qrDateLabel { width: calc(var(--space-control) * 12); }
+
+@media (width < 22.5rem) {
+  .qrDateLabel { width: calc(var(--space-control) * 8); }
+}
+
+@media (width >= 40rem) {
+  .qrDateLabel { width: auto; }
+}
+
+/* Leave room for the classroom header and controls on short screens. */
+.moreMenu {
+  max-height: calc(100dvh - 8rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

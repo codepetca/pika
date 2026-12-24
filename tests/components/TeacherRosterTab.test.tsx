@@ -767,6 +767,32 @@ describe('TeacherRosterTab', () => {
     ])
   })
 
+  it('keeps the inspected row separate from checked students and names individual actions', async () => {
+    const user = userEvent.setup()
+    mockRosterFetch()
+    renderRoster()
+    await user.click(await screen.findByText('Ada'))
+    const batch = screen.getByRole('button', { name: 'Student actions' })
+    expect(batch).toBeDisabled()
+    const grace = screen.getByRole('checkbox', { name: 'Select Grace Hopper' })
+    await user.click(grace)
+    expect(batch).toHaveAccessibleName('1 selected')
+    await user.click(batch)
+    await user.click(screen.getByRole('menuitem', { name: 'Remove student' }))
+    const dialog = screen.getByRole('dialog', { name: 'Remove student from class?' })
+    expect(dialog).toHaveTextContent('Grace Hopper')
+    expect(dialog).not.toHaveTextContent('Ada Lovelace')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    await user.click(grace)
+    expect(batch).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Actions for Ada Lovelace' }))
+    const menu = screen.getByRole('menu', { name: 'Actions for Ada Lovelace' })
+    expect(within(menu).getByText('Ada Lovelace')).toBeVisible()
+    expect(within(menu).getAllByRole('menuitem')[0]).toHaveTextContent('Copy emails')
+    expect(screen.getByRole('menuitem', { name: 'Remove student' })).toBeEnabled()
+  })
+
   it('supports direct roster row navigation and Escape focus recovery', async () => {
     mockRosterFetch()
     renderRoster()
@@ -1139,7 +1165,7 @@ describe('TeacherRosterTab', () => {
 
     renderRoster()
     await user.click(await screen.findByText('Grace'))
-    await user.click(screen.getByRole('button', { name: '1 selected' }))
+    await user.click(screen.getByRole('button', { name: 'Actions for Grace Hopper' }))
     await user.click(screen.getByRole('menuitem', { name: 'Remove student' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Remove student from class?' }))
       .getByRole('button', { name: 'Remove from class' }))
@@ -1379,7 +1405,7 @@ describe('TeacherRosterTab', () => {
 
     expect(screen.queryByRole('button', { name: /^Remove$/ })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '1 selected' }))
+    await user.click(screen.getByRole('button', { name: 'Actions for Ada Lovelace' }))
     await user.click(screen.getByRole('menuitem', { name: 'Remove student' }))
 
     expect(getRemovalCalls(fetchMock)).toHaveLength(0)
@@ -1426,7 +1452,7 @@ describe('TeacherRosterTab', () => {
 
     renderRoster()
     await user.click(await screen.findByText('Ada'))
-    await user.click(screen.getByRole('button', { name: '1 selected' }))
+    await user.click(screen.getByRole('button', { name: 'Actions for Ada Lovelace' }))
 
     const removeStudent = screen.getByRole('menuitem', { name: /Remove student/ })
     expect(removeStudent).toBeEnabled()
@@ -1489,7 +1515,7 @@ describe('TeacherRosterTab', () => {
 
     renderRoster()
     await user.click(await screen.findByText('Ada'))
-    await user.click(screen.getByRole('button', { name: '1 selected' }))
+    await user.click(screen.getByRole('button', { name: 'Actions for Ada Lovelace' }))
     await user.click(screen.getByRole('menuitem', { name: 'Remove student' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Remove student from class?' }))
       .getByRole('button', { name: 'Remove from class' }))
@@ -1498,7 +1524,7 @@ describe('TeacherRosterTab', () => {
     await waitFor(() => expect(rosterLoads).toBe(2))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '1 selected' }))
+    await user.click(screen.getByRole('button', { name: 'Actions for Ada Lovelace' }))
     await user.click(screen.getByRole('menuitem', { name: 'Remove student' }))
     expect(await screen.findByRole('dialog', { name: 'Remove student from class?' })).toHaveTextContent('recovery is not guaranteed')
   })
@@ -1515,7 +1541,7 @@ describe('TeacherRosterTab', () => {
     renderRoster({ ...classroom, archived_at: '2026-08-01T00:00:00.000Z' })
     await user.click(await screen.findByText('Ada'))
     expect(screen.getByRole('button', { name: 'Add students' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: '1 selected' }))
+    await user.click(screen.getByRole('button', { name: 'Actions for Ada Lovelace' }))
     expect(screen.getByRole('menuitem', { name: 'Remove student' })).toBeDisabled()
     expect(screen.queryByRole('menuitem', { name: /Permanently delete class data|Clean up live class data/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Purge classroom data' })).not.toBeInTheDocument()
@@ -1592,9 +1618,9 @@ describe('TeacherRosterTab', () => {
 
     await screen.findByText('Ada')
 
-    const studentActionsButton = screen.getByRole('button', { name: 'Student Actions' })
+    const studentActionsButton = screen.getByRole('button', { name: 'Student actions' })
     expect(studentActionsButton).toBeDisabled()
-    expect(studentActionsButton).toHaveClass('w-36')
+    expect(studentActionsButton).toHaveClass('w-28', 'sm:w-36')
     expect(screen.getByRole('region', { name: 'Roster controls' }).children[1].contains(studentActionsButton)).toBe(true)
 
     await user.click(screen.getByRole('checkbox', { name: 'Select Ada Lovelace' }))
@@ -1603,7 +1629,7 @@ describe('TeacherRosterTab', () => {
     expect(screen.getByRole('button', { name: 'Add students' })).toBeInTheDocument()
     const selectedStudentActionsButton = screen.getByRole('button', { name: '2 selected' })
     expect(selectedStudentActionsButton).toBeEnabled()
-    expect(selectedStudentActionsButton).toHaveClass('w-36')
+    expect(selectedStudentActionsButton).toHaveClass('w-28', 'sm:w-36')
 
     await user.click(selectedStudentActionsButton)
     const studentActionsMenu = screen.getByRole('menu', { name: 'Student actions' })
@@ -1710,7 +1736,7 @@ describe('TeacherRosterTab', () => {
 
     renderRoster()
     await user.click(await screen.findByText('Ada'))
-    await user.click(screen.getByRole('button', { name: '1 selected' }))
+    await user.click(screen.getByRole('button', { name: 'Actions for Ada Lovelace' }))
     await user.click(screen.getByRole('menuitem', { name: 'Remove student' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Remove student from class?' }))
       .getByRole('button', { name: 'Remove from class' }))

@@ -31,6 +31,7 @@ import {
 import { ArrowDownUp, ChevronDown, ClockAlert, Code, EllipsisVertical, Lock, LogOut, Pencil, Printer, Reply, ScanLine, RotateCcw, Sparkles, Trash2, Unlock, X } from 'lucide-react'
 import { Spinner } from '@/components/Spinner'
 import { TeacherTestCard } from '@/components/TeacherTestCard'
+import { BlueprintDraftButton } from './BlueprintDraftButton'
 import { ClassroomBlueprintDraftDialog } from '@/components/ClassroomBlueprintDraftDialog'
 import {
   AssessmentStatusIndicator,
@@ -91,7 +92,6 @@ import {
 } from '@/hooks/useTestWorkspaceNavigation'
 import {
   Button,
-  IconButton,
   ConfirmDialog,
   ColumnResizeHandle,
   DataTable,
@@ -2238,6 +2238,10 @@ export function TeacherTestsTab({
   const selectedOpenAccessCount = batchSelectedStudents.filter((student) => {
     return getEffectiveStudentAccess(student) === 'open'
   }).length
+  const selectedUngradedCount = batchSelectedStudents.filter((student) => student.ungraded_open_responses > 0).length
+  const returnWarning = selectedUngradedCount === 0
+    ? ''
+    : ` ${selectedUngradedCount} ${selectedUngradedCount === 1 ? 'student has' : 'students have'} ungraded work.`
   const allOpenAccessCount = sortedGradingStudents.filter((student) => {
     return getEffectiveStudentAccess(student) === 'open'
   }).length
@@ -2892,6 +2896,10 @@ export function TeacherTestsTab({
       />
       <div role="toolbar" aria-label="Test grading actions" className="flex max-w-full items-center justify-center gap-2">
         <TeacherWorkSurfaceActionCluster className="gap-0 overflow-hidden p-0">
+          <span className="whitespace-nowrap pl-2 text-xs font-medium text-text-muted">
+            <span className="lg:hidden">All</span>
+            <span className="hidden lg:inline">Whole class</span>
+          </span>
           <TeacherWorkSurfaceIconButton
             ariaLabel="Open All"
             tooltip="Open access for all students"
@@ -2931,7 +2939,7 @@ export function TeacherTestsTab({
               size="sm"
               className="w-36"
               menuPlacement="down"
-              menuAlign="center"
+              menuAlign="end"
               menuAriaLabel="Selected student actions"
               buttonProps={{
                 'aria-label': batchSelectedCount > 0
@@ -3036,7 +3044,7 @@ export function TeacherTestsTab({
       primary={selectedTestControls}
       primaryClassName="col-start-2 row-start-2 sm:row-start-1"
       actions={selectedTestUtilities}
-      trailingClassName="col-start-3 row-start-2 overflow-visible sm:row-start-1"
+      trailingClassName="col-start-3 row-start-2 self-start overflow-visible sm:row-start-1 sm:self-center"
     />
   ) : (
     <TeacherWorkSurfaceContextBar
@@ -3080,24 +3088,12 @@ export function TeacherTestsTab({
       trailingClassName="overflow-visible"
       primary={
         <TeacherWorkSurfaceActionCluster>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => setIsBlueprintDraftOpen(true)}
-            disabled={isReadOnly || loading}
-          >
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            Draft with Blueprint
+          <BlueprintDraftButton onClick={() => setIsBlueprintDraftOpen(true)} disabled={isReadOnly || loading} />
+          <Button type="button" size="sm" aria-label="Create test" onClick={handleNewTest}
+            loading={isCreatingTest} disabled={isReadOnly || loading}>
+            {!isCreatingTest && <Plus className="h-4 w-4" aria-hidden="true" />}
+            Create test
           </Button>
-          <IconButton
-            icon={Plus}
-            label="Create test"
-            variant="primary"
-            onClick={handleNewTest}
-            loading={isCreatingTest}
-            disabled={isReadOnly || loading}
-          />
         </TeacherWorkSurfaceActionCluster>
       }
     />
@@ -3628,8 +3624,8 @@ export function TeacherTestsTab({
 
       <ConfirmDialog
         isOpen={showReturnConfirm}
-        title={`Return test work to ${batchSelectedCount} selected student(s)?`}
-        description="Return saved work for students with closed access, including ungraded work. Returned work cannot be edited or submitted."
+        title={`Return work to ${batchSelectedCount} ${batchSelectedCount === 1 ? 'student' : 'students'}?`}
+        description={`Students will see their results. They can’t edit or resubmit returned work.${returnWarning}`}
         confirmLabel={
           isBatchReturning
             ? 'Returning...'

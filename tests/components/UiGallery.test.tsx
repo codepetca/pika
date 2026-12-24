@@ -71,8 +71,8 @@ describe('UiGallery history preview fixture', () => {
     const reference = screen.getByRole('region', { name: 'Settings switch motion' })
     const controls = within(reference)
     const paired = within(screen.getByTestId('student-grades-pattern'))
-      .getByRole('switch', { name: 'Student grades visibility' })
-    const visibility = controls.getByRole('switch', { name: 'Student grades visibility' })
+      .getByRole('switch', { name: 'Reveal Grades for the whole class' })
+    const visibility = controls.getByRole('switch', { name: 'Reveal Grades for the whole class' })
 
     expect(catalog).not.toContainElement(reference)
     fireEvent.click(visibility)
@@ -97,7 +97,7 @@ describe('UiGallery history preview fixture', () => {
     renderGallery('teacher')
     expect(AssignmentEditSplitPattern).toBeTypeOf('function')
     expect(TestEditSplitPattern).toBeTypeOf('function')
-    const navigation = screen.getByRole('navigation', { name: 'Pattern Lab sections' })
+    const navigation = screen.getByRole('navigation', { name: 'Experiments' })
     expect(within(navigation).getByRole('link', { name: 'Assignment edit' })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: 'Test edit' })).toBeInTheDocument()
     const user = userEvent.setup()
@@ -122,13 +122,13 @@ describe('UiGallery history preview fixture', () => {
   })
 
   it.each([
-    { Component: AssignmentCreationPattern, opener: 'Open assignment example', title: 'New Assignment' },
-    { Component: AssignmentEditSplitPattern, opener: 'Open assignment edit prototype', title: 'Edit Assignment' },
-  ])('$opener retires its chooser before fading and hands focus to Preview', ({ Component, opener, title }) => {
+    { Component: AssignmentCreationPattern, opener: 'Open assignment example', title: 'New Assignment', action: 'Publish', preview: 'Field observations' },
+    { Component: AssignmentEditSplitPattern, opener: 'Open assignment edit prototype', title: 'Edit Assignment', action: 'Choose assignment action', preview: 'Instructions' },
+  ])('$opener retires its chooser before fading and hands focus to Preview', ({ Component, opener, title, action, preview }) => {
     render(<ThemeProvider><TooltipProvider><Component /></TooltipProvider></ThemeProvider>)
     fireEvent.click(screen.getByRole('button', { name: opener }))
     const dialog = screen.getByRole('dialog', { name: title })
-    const trigger = within(dialog).getByRole('button', { name: 'Choose assignment action' })
+    const trigger = within(dialog).getByRole('button', { name: action })
     fireEvent.click(trigger)
     const menu = within(dialog).getByRole('menu')
     menu.style.setProperty('--motion-duration-fast', '150ms')
@@ -142,7 +142,7 @@ describe('UiGallery history preview fixture', () => {
     expect(closing?.inert).toBe(true)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Preview' }))
     expect(dialog.querySelector('[data-menu-closing]')).not.toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Instructions' })).toContainElement(document.activeElement as HTMLElement)
+    expect(screen.getByRole('dialog', { name: preview })).toContainElement(document.activeElement as HTMLElement)
   })
 
   it.each([
@@ -169,6 +169,7 @@ describe('UiGallery history preview fixture', () => {
     await user.click(screen.getByRole('button', { name: 'Open assignment example' }))
 
     const dialog = screen.getByRole('dialog', { name: 'New Assignment' })
+    await user.click(within(dialog).getByRole('button', { name: 'Requirements, 3' }))
     const requirements = within(dialog).getByRole('group', { name: 'Submission Requirement' })
     const addRequirement = within(requirements).getByRole('button', { name: 'Add submission requirement' })
 
@@ -183,19 +184,15 @@ describe('UiGallery history preview fixture', () => {
     expect(addRequirement).toHaveFocus()
   })
 
-  it('keeps the test settings menu keyboard accessible above Publish', async () => {
+  it('moves directly from Preview to Publish in the test editor', async () => {
     const user = userEvent.setup()
     render(<ThemeProvider><TooltipProvider><TestEditSplitPattern /></TooltipProvider></ThemeProvider>)
     await user.click(screen.getByRole('button', { name: 'Open test edit prototype' }))
     const dialog = screen.getByRole('dialog', { name: 'Edit Test' })
-    const settings = within(dialog).getByRole('button', { name: 'Settings' })
-    const publish = within(dialog).getByRole('button', { name: 'Publish' })
-    expect(settings.compareDocumentPosition(publish) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    settings.focus()
-    await user.keyboard('{Enter}')
-    expect(screen.getByRole('menuitemradio', { name: 'Show results after return' })).toHaveFocus()
-    await user.keyboard('{Escape}')
-    expect(settings).toHaveFocus()
+    expect(within(dialog).queryByRole('button', { name: /settings/i })).not.toBeInTheDocument()
+    within(dialog).getByRole('button', { name: 'Preview' }).focus()
+    await user.tab()
+    expect(within(dialog).getByRole('button', { name: 'Publish' })).toHaveFocus()
   })
 
   it('uses the test reference card actions for local Pattern Lab fixtures', async () => {
@@ -203,7 +200,8 @@ describe('UiGallery history preview fixture', () => {
     render(<ThemeProvider><TooltipProvider><TestEditSplitPattern /></TooltipProvider></ThemeProvider>)
     await user.click(screen.getByRole('button', { name: 'Open test edit prototype' }))
 
-    const references = within(screen.getByRole('dialog', { name: 'Edit Test' })).getByRole('group', { name: 'Reference Docs' })
+    await user.click(screen.getByRole('button', { name: 'References, 1' }))
+    const references = within(screen.getByRole('dialog', { name: 'References' })).getByRole('group', { name: 'Reference Docs' })
     await user.click(screen.getByRole('button', { name: 'Add reference' }))
     await user.click(screen.getByRole('menuitem', { name: 'Link' }))
     expect(within(references).getByText('Link and PDF rows are placeholders in Pattern Lab; they appear in Preview only after attachment in Pika.')).toBeVisible()

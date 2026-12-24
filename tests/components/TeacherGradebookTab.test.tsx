@@ -201,10 +201,10 @@ describe('TeacherGradebookTab', () => {
       </AppMessageProvider>,
     )
 
-    const toggle = screen.getByRole('switch', { name: 'Student grades visibility' })
+    const toggle = screen.getByRole('switch', { name: 'Reveal Grades for the whole class' })
     expect(toggle).toHaveAttribute('aria-checked', 'false')
     fireEvent.focus(toggle)
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Show grades to students')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Show Grades tab to class')
     fireEvent.click(toggle)
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
@@ -236,7 +236,7 @@ describe('TeacherGradebookTab', () => {
       </AppMessageProvider>,
     )
 
-    const toggle = screen.getByRole('switch', { name: 'Student grades visibility' })
+    const toggle = screen.getByRole('switch', { name: 'Reveal Grades for the whole class' })
     await waitFor(() => expect(toggle).not.toBeDisabled())
     fireEvent.click(toggle)
 
@@ -296,9 +296,9 @@ describe('TeacherGradebookTab', () => {
   it('persists display preferences and exposes three weight metadata rows', async () => {
     renderGradebook('grades')
     await screen.findByText('Ada')
-    expect(screen.getByRole('button', { name: 'Student Actions' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Student actions' })).toBeDisabled()
     expect(screen.queryByText('1001')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Class Average 77.5% · Median 77.5%')).toHaveTextContent('Class Average 77.5% · Median 77.5%')
+    expect(screen.getByLabelText('Average 77.5% · Median 77.5%')).toHaveTextContent('Average 77.5% · Median 77.5%')
     expect(screen.queryByRole('group', { name: 'Class summary' })).not.toBeInTheDocument()
     expect(screen.getByRole('row', { name: 'Class average' })).toHaveTextContent('70%85%77.5%')
     fireEvent.click(screen.getByRole('button', { name: 'Show %' }))
@@ -1149,7 +1149,7 @@ describe('TeacherGradebookTab', () => {
     expect(within(graceRow).getByText('10%')).toHaveClass('text-danger')
     expect(within(graceRow).getByText('70%')).toHaveClass('text-text-default')
 
-    expect(screen.getByLabelText('Class Average 62.5% · Median 62.5%')).toBeInTheDocument()
+    expect(screen.getByLabelText('Average 62.5% · Median 62.5%')).toBeInTheDocument()
     const avgRow = screen.getByRole('row', { name: 'Class average' })
     expect(within(avgRow).getByText('45%')).toHaveClass('text-danger')
     expect(within(avgRow).getByText('80%')).toHaveClass('text-text-default')
@@ -1170,7 +1170,7 @@ describe('TeacherGradebookTab', () => {
     expect(screen.getByRole('columnheader', { name: 'First' })).toHaveClass('sticky', 'bg-surface-3', 'z-sticky-table')
     expect(screen.getByRole('columnheader', { name: 'Final' })).toHaveClass('sticky', 'bg-surface-3')
     expect(screen.getByRole('table')).toHaveClass('border-separate', 'border-spacing-0')
-    expect(screen.getByTestId('gradebook-display-controls')).not.toContainElement(screen.getByRole('button', { name: 'Student Actions' }))
+    expect(screen.getByTestId('gradebook-display-controls')).not.toContainElement(screen.getByRole('button', { name: 'Student actions' }))
   })
 
   it('keeps selection while changing display settings and copies selected emails', async () => {

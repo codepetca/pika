@@ -149,6 +149,32 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     vi.restoreAllMocks()
   })
 
+  it('keeps instructions in the workspace and preserves edits when students fold them', async () => {
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/history')) return Response.json({ history: [] })
+      return Response.json({
+        assignment: { ...makeAssignment(), instructions_markdown: 'Compare **two sites**.' },
+        doc: makeDoc(),
+      })
+    })
+    render(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-1" variant="embedded" />)
+    const toggle = await screen.findByRole('button', { name: 'Instructions' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('two sites')).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show history' })).toHaveAttribute('aria-expanded', 'false')
+    const editor = screen.getByTestId('editor-content')
+    fireEvent.click(screen.getByText('Edit response'))
+    fireEvent.click(toggle)
+    expect(screen.getByText('two sites')).not.toBeVisible()
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(screen.getByText('two sites')).toBeVisible()
+    expect(screen.getByTestId('editor-content')).toBe(editor)
+    expect(editor).toHaveTextContent('Latest unsaved answer')
+  })
+
   it.each([false, true])('keeps autosave scheduled when badges arrive after typing (storage blocked=%s)', async blocked => {
     if (blocked) vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
     let deliver!: () => void
@@ -303,7 +329,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     await screen.findAllByText('Second assignment')
     await act(async () => { resolveStale({ ok: true, json: async () => ({ assignment: makeAssignment(), doc: makeDoc() }) }) })
     expect(screen.getAllByText('Second assignment')).toHaveLength(2)
-    expect(screen.queryByText('Assignment Title')).not.toBeInTheDocument()
+    expect(screen.queryByText('Your response')).not.toBeInTheDocument()
     expect(screen.getByTestId('editor-content')).not.toHaveTextContent('Older saved answer')
   })
 
@@ -373,7 +399,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     expect(screen.getByTestId('editor-assignment-doc-id')).toHaveTextContent('doc-1')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
 
@@ -469,7 +495,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
         variant="embedded"
       />,
     )
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Edit response' }))
@@ -543,7 +569,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
         variant="embedded"
       />,
     )
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
 
     await act(async () => {
@@ -594,7 +620,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     })
     const ref = createRef<StudentAssignmentEditorHandle>()
     render(<StudentAssignmentEditor ref={ref} classroomId="classroom-1" assignmentId="assignment-1" variant="embedded" />)
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
 
     await act(async () => { await ref.current?.submit() })
 
@@ -662,7 +688,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
         variant="embedded"
       />,
     )
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
 
     let submission: Promise<void> | undefined
@@ -735,7 +761,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await act(async () => {
       await ref.current?.submit()
@@ -819,7 +845,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit older response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
     await waitFor(() => {
@@ -939,7 +965,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit older response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
     await waitFor(() => {
@@ -1010,7 +1036,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     unmount()
 
@@ -1060,7 +1086,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     unmount()
 
@@ -1117,7 +1143,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit older response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
     await waitFor(() => {
@@ -1186,7 +1212,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await user.click(screen.getByRole('button', { name: 'Revert response' }))
@@ -1266,7 +1292,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await act(async () => { await ref.current?.submit() })
@@ -1336,7 +1362,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
         variant="embedded"
       />,
     )
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await act(async () => { await ref.current?.submit() })
@@ -1402,7 +1428,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await act(async () => { await ref.current?.submit() })
@@ -1467,7 +1493,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
         variant="embedded"
       />,
     )
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await act(async () => { await ref.current?.submit() })
@@ -1536,7 +1562,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await act(async () => { await ref.current?.submit() })
@@ -1592,7 +1618,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit older response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
     await screen.findByText('Saving…')
@@ -1666,7 +1692,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     let submitPromise: Promise<void> | undefined
     await act(async () => {
@@ -1773,7 +1799,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     let submitPromise: Promise<void> | undefined
     await act(async () => {
@@ -1845,7 +1871,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     fireEvent(window, new Event('pagehide'))
 
@@ -1897,7 +1923,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     fireEvent(window, new Event('pagehide'))
 
@@ -1969,7 +1995,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     fireEvent(window, new Event('pagehide'))
@@ -2052,7 +2078,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     await user.click(screen.getByRole('button', { name: 'Edit older response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
@@ -2120,7 +2146,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit large response' }))
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     fireEvent(window, new Event('pagehide'))
@@ -2174,7 +2200,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     expect(screen.getByTestId('editor-content')).toHaveTextContent('Latest unsaved answer')
     expect(screen.getByRole('alert')).toHaveTextContent(/local draft was recovered.*review/i)
     expect(screen.getByText('Unsaved')).toBeInTheDocument()
@@ -2379,7 +2405,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     expect(screen.getByTestId('editor-content')).toHaveTextContent('Older saved answer')
     expect(window.localStorage.getItem('assignment-draft:student-1:assignment-1')).toBeNull()
   })
@@ -2424,7 +2450,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     expect(screen.getByTestId('editor-content')).toHaveTextContent('Latest unsaved answer')
   })
 
@@ -2493,7 +2519,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit older response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
     await waitFor(() => expect(patchBodies).toHaveLength(1))
@@ -2563,7 +2589,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit older response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
     await waitFor(() => expect(patchBodies).toHaveLength(1))
@@ -2610,7 +2636,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     expect(screen.getByRole('alert')).toHaveTextContent(/local draft is preserved/i)
     expect(window.localStorage.getItem('assignment-draft:student-1:assignment-1')).not.toBeNull()
     expect(screen.getByTestId('editor-content')).toHaveTextContent('Older saved answer')
@@ -2699,7 +2725,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     expect(window.sessionStorage.getItem('assignment-draft:student-1:assignment-1')).toBeNull()
     expect(window.localStorage.getItem('assignment-draft:student-1:assignment-1')).toBeNull()
   })
@@ -2744,7 +2770,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     const claimedDraft = JSON.parse(String(window.localStorage.getItem(
       'assignment-draft:student-1:assignment-1'
@@ -2800,7 +2826,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
     await waitFor(() => {
@@ -2866,7 +2892,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
         variant="embedded"
       />,
     )
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
     await waitFor(() => expect(patchBodies).toHaveLength(1))
@@ -2886,7 +2912,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
         variant="embedded"
       />,
     )
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit older response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
     await waitFor(() => expect(patchBodies).toHaveLength(2))
@@ -2989,7 +3015,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await act(async () => {
       await ref.current?.submit()
@@ -3057,7 +3083,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await act(async () => {
       await ref.current?.submit()
@@ -3116,7 +3142,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
         variant="embedded"
       />,
     )
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await act(async () => { await ref.current?.submit() })
 
@@ -3178,7 +3204,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await act(async () => { await ref.current?.submit() })
 
@@ -3241,7 +3267,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await act(async () => {
       await ref.current?.submit()
     })
@@ -3292,7 +3318,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await act(async () => {
       await ref.current?.submit()
     })
@@ -3357,7 +3383,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await act(async () => { await ref.current?.submit() })
 
     expect(ref.current?.isSubmitted).toBe(true)
@@ -3418,7 +3444,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await act(async () => { await ref.current?.unsubmit() })
 
     expect(screen.getByRole('alert')).toHaveTextContent(/unsubmit timed out/i)
@@ -3481,7 +3507,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await act(async () => { await ref.current?.unsubmit() })
 
     expect(ref.current?.isSubmitted).toBe(false)
@@ -3533,8 +3559,10 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
-    const savedVersionButtons = await screen.findAllByRole('button', { name: 'Select saved version' })
+    await screen.findByText('Your response')
+    await user.click(screen.getByRole('button', { name: 'Show history' }))
+    const history = screen.getByRole('region', { name: 'Version history' })
+    const savedVersionButtons = await within(history).findAllByRole('button', { name: 'Select saved version' })
     expect(
       screen.getAllByTestId('history-list').every((element) => element.dataset.hasLifecycle === 'no'),
     ).toBe(true)
@@ -3629,8 +3657,9 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
+    await user.click(screen.getByRole('button', { name: 'Show history' }))
     await user.click(screen.getAllByRole('button', { name: 'Select saved version' })[0])
     await user.click(screen.getAllByRole('button', { name: 'Restore' })[0])
     const restoreDialog = screen.getByRole('dialog', { name: 'Restore this version?' })
@@ -3699,7 +3728,8 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
+    await user.click(screen.getByRole('button', { name: 'Show history' }))
     await user.click(screen.getAllByRole('button', { name: 'Select saved version' })[0])
     await user.click(screen.getAllByRole('button', { name: 'Restore' })[0])
     const restoreDialog = screen.getByRole('dialog', { name: 'Restore this version?' })
@@ -3781,11 +3811,12 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Record keystroke' }))
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
     await waitFor(() => expect(screen.getByText('Saving…')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Show history' }))
     await user.click(screen.getAllByRole('button', { name: 'Select saved version' })[0])
     await user.click(screen.getAllByRole('button', { name: 'Restore' })[0])
     const restoreDialog = screen.getByRole('dialog', { name: 'Restore this version?' })
@@ -3849,7 +3880,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.click(screen.getByRole('button', { name: 'Edit response' }))
     await user.click(screen.getByRole('button', { name: 'Blur response' }))
 
@@ -3914,7 +3945,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     expect(ref.current?.canSubmit).toBe(true)
     await act(async () => { await ref.current?.submit() })
 
@@ -4039,9 +4070,9 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     await user.upload(
-      screen.getByLabelText('Upload'),
+      screen.getByLabelText('Upload Image'),
       new File(['image'], 'work.png', { type: 'image/png' }),
     )
     await waitFor(() => expect(resolveUpload).toBeTypeOf('function'))
@@ -4091,7 +4122,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       />,
     )
 
-    await screen.findByText('Assignment Title')
+    await screen.findByText('Your response')
     expect(ref.current?.canSubmit).toBe(true)
 
     await user.click(screen.getByRole('button', { name: 'Start editor image upload' }))

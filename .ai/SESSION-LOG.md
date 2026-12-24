@@ -11,81 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-16 Production Classwork migration 356
-
-The [production preview](https://github.com/codepetca/pika/actions/runs/49883552329) found only `356_classwork_authoring_drafts.sql` pending at [9e1e19c](https://github.com/codepetca/pika/commit/9e1e19cb045309dee06d7a6d5243759f8e019df8).
-The [production rollout](https://github.com/codepetca/pika/actions/runs/49883793473) applied 356 and verified migration history 001–356.
-Read-only checks matched all 13 function bodies to the merged SQL and confirmed the five service-only RPCs, private draft table protections, validated constraints and both triggers.
-This rollout did not deploy the application.
-
-## 2026-12-16 — Sync Calendar reads with Classwork autosave
-
-PR #1943 on `codex/calendar-assignment-reads` synced with main 621657509 and then d5f8fa73e. Kept the Classwork save-conflict imports and the shared assignment cache invalidation helper. The teacher view retains all eight invalidation sites. No schema or production changes in this PR.
-
-## 2026-12-16 Review partial handwritten Python loops
-
-Allow provisional partial credit on matching accumulator loops with uncertain indentation or an incomplete return. Separate digit membership filtering from indentation. Keep the original code for review and require both grader passes to agree. Python coding v6 preserves v5 scores, blank holds and explicit one-time retry for eligible holds. No schema or official grading changes. Risk profile async-grading.
-
-## 2026-12-17 — Match Classwork assignment numbers to Gradebook
-
-Use the Gradebook position, title and ID order for teacher and student Classwork. Keep codes out of editable titles. Hidden work reserves a number server-side and only released rows reach students. Verified both roles on desktop and mobile in light and dark themes using Playwright fixtures, including old prefixes and a draft gap.
-
-## 2026-12-17 — Integrate Calendar assignment reads with classroom access checks
-
-PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner reads prove access on the first page. Member reads check Classwork visibility before fetching content. Invalid modes verify access without fetching assignments, and losing access on the final check discards all results.
-
-## 2026-12-17 — Verify focused checks on published feature commits
-
-Documented when a cloud run can count for an existing feature commit. The owning agent verifies both live refs, dependencies, the complete check plan and actual results. New work still needs local checks before publication. Routed local verification, independent review and PR Gate are unchanged.
-
-## 2026-12-17 — Verify a feature tree before its first push
-
-Documented how the owner of a new branch can verify a reviewed public patch in a clean cloud clone. The final commit must match the checked tree. Only confirmed infrastructure failures qualify for a cloud retry. Routed local checks, independent review and PR Gate still apply.
-
-## 2026-12-17 Python paper return spelling
-
-- Compare a narrowly misspelled final return of an agreed accumulator. Grade both literal reads and require matching positive marks and teacher confirmation. Python v7 permits an explicit retry for relevant v6 holds and preserves prior marks. Java and online grading stay unchanged.
-
-## 2026-12-17 Prototype shorter student assignment reads
-
-Isolated experiment on 11f867c34. Migration 357 adds service-only page and document reads. Keep the initial, terminal, release and final checks. On 200 paired ten-assignment runs, six Supabase calls produced 6,218 → 1,806 local gateway bytes and 34,009 → 33,185 response bytes. All 290 paired API responses matched across four fixtures. Disposable database permission transitions, diagnostics, SDK and 370 targeted tests passed. No hosted access, rollout or billing claim. Recheck the migration number and calendar read overlap before adopting.
-
-## 2026-12-17 Review student assignment reads
-
-Two independent reviews found the same missing migration 357 replay coverage. Pin its digest and filename, retain accepted historical chains, reject an unknown 358 and add rollback-only access, cutoff, ownership and batch checks. The fresh disposable replay and SQL proof passed with zero fixture users remaining. No runtime changes in the review batch.
-
-## 2026-12-17 Keep Calendar reads narrow after #1943
-
-Synced the student assignment query branch with 9269c5d3c. Use migration 357 only for full student lists. Calendar keeps the narrow projection, publication filters and final permission check. The combined reader and teacher and student API rehearsal passed 164 tests. Full-list savings do not apply to the narrow Today or Calendar paths.
-
-## 2026-12-17 Preserve final Gradebook authorization after #1960
-
-Synced the student assignment branch with c3dab8de7. Reproduced a stale proof assertion on the final membership query and pinned the Gradebook ordering fields, cutoff, cursor and role filters. All 267 targeted reader, API and proof tests passed, including empty lists, 1,001 hidden rows, visibility and rejection of extra fields. No production changes.
-
-## 2026-12-17 Resolve #1966 journal conflict
-
-Rebuilt the rolling log and archive from 383fffa79 and the four student assignment entries. Kept the reviewed feature code and the Gradebook integration fixture from 7102f0d1c. The final local test run on that revision passed 6,272 tests with eight skipped. Migration 357 still needs to precede any application rollout.
-
-## 2026-12-17 — Verify focused checks between pushes
-
-- Documented how to verify a local change on an existing public feature branch. Pin main and the published feature commit, review the outgoing delta and compare the complete candidate against main. Keep all other local checks, review and final CI.
-
-## 2026-12-17 — Number Tests from Gradebook order
-
-Teacher and student Tests use the same T numbers as Gradebook across reversed lists, progressive loading and selected work. Teacher draft overlays retain the canonical title for ties. Published student rows receive the derived code while draft ordering keys stay server-side. Calendar and test access are unchanged. Checked desktop/mobile light and dark lists, submitted detail, loading and retry, keyboard navigation, deleting, drag cancellation and unpublishing. No schema or saved-title changes.
-
-## 2026-12-17 — Share assessment number chips
-
-Classwork and Tests show the Gradebook code beside the title for teachers and students. The Gradebook matrix stacks the same chip above a separately fading title and keeps code-only compact columns. The inspector shares the chip. Stored titles and marks are unchanged. Checked light and dark desktop and mobile layouts, keyboard focus, editor actions, and the forced-colours fallback.
-
-## 2026-12-17 — Recover connected strokes on paper answers
-
-Keep valid crops unchanged. On registered high-resolution sheets, trace connected side and bottom strokes onto a white margin. Preserve the upper cut and existing review rules. The synthetic capture matrix covers varied layouts, shifts, scale, contrasting ink, masking and unsafe cuts. No migration or grader change.
-
-## 2026-12-17 — Paper scan repeat investigation
-
-At 383fffa79 the inline grader checks saved writing per question, fetching page pixels before lookup. Local synthetic PDF experiments with one verified page per action reduced Storage bytes 35.6% across open, explicit grading and save for six 9-line questions plus a bubble page. Separate-page answers saved 0%. Start with bounded saved-reading batches, retain fresh checks on preview and save. No app or production changes. Two orderings, matching outputs and 173 targeted tests passed.
-
 ## 2026-12-17 — Batch saved paper readings on panel open
 
 Group up to six neighboring answers sharing a page. Keep one verified raster per request, check each issued question and recheck the booklet before returning any crops. A synthetic six-answer scan plus bubble sheet went from 7 to 4 range reads on open (43.3% fewer bytes), or 17.8% fewer bytes through explicit grading and save. Matching results in both run orders. Explicit grading, preview and import remain separate. No migrations or live data.
@@ -173,3 +98,82 @@ Validated live room scans stream a non-interactive waiting screen during session
 ## 2026-12-19 — Confirm room attendance with the seasonal Pika mouse
 
 The streamed check-in card uses the shared server-rendered mark for today's Toronto date. A soft highlight crosses the filled arc while the result is pending, even after progress pauses. Reduced motion disables both effects. The confirmed class name and time use larger text. Tap anywhere on a single confirmation to open Today. Multiple results link each confirmed class separately and preserve retry. No prefetch, polling, new attendance requests, auth or schema changes.
+
+## 2026-12-20 — Review teacher screens and Pattern Lab
+
+Reviewed classroom home and all ten teacher sections with synthetic desktop data at ff61d1ea. Reproduced Pattern Lab losing the Workspaces tab on refresh and Roster enabling student actions for an unchecked highlighted row. Recommended separating current screens from experiments and aligning selection across tables. No product changes or classroom writes. Risk profile none.
+
+## 2026-12-21 — Align teacher workflows and rebuild the Pattern Lab screen guide
+
+Teacher screens now follow classroom navigation with 14 reproducible synthetic captures, source and guidance links, and separate experiments. Fixed mockup history, separated Roster highlights from checkbox actions, and clarified creation, grading, attendance setup and empty states. Workspace-state review. Focused tests passed (2,450) and local Chromium checked both lab roles, keyboard, dark mode and narrow layouts, including cancelling removal for a checked student while another was highlighted. See docs/guidance/ui/changes/teacher-screen-guide.md for refresh steps.
+
+## 2026-12-21 — Follow up on teacher toolbar and Pattern Lab review
+
+Reserved trailing action space at 320px for creation and Daily, allowed attendance controls to wrap, and kept the highlighted Roster student's name in the menu. Wired the sample Gradebook picker and email previews and retained the screen and subview when visiting examples. Checked the two original hit targets with synthetic classroom data and added browser and component regression coverage. Workspace-state review. No classroom writes or schema changes.
+
+## 2026-12-21 — Student workflows and screen guide
+
+Added nine student screen references and aligned Pattern Lab with classroom navigation. Made both mobile Daily history controls explicit, kept full classroom, classwork, announcement and grade titles readable, and distinguished feedback links from standalone marks. Workspace-state review with synthetic data. No changes to submission, grade disclosure, autosave or schema. See docs/guidance/ui/changes/student-screen-guide.md.
+
+## 2026-12-22 — Teacher screen intent
+
+Linked the UI brief to teacher goals and unprompted review tasks for assignment Markdown paste and single-day attendance changes. Layout choices remain open.
+
+## 2026-12-22 — Screen intent in the UI workflow
+
+Added a role and task index, required intent lookup during planning, and linked local task verification to the PR handoff. Keep accurate notes unchanged.
+
+## 2026-12-23 — Authoring layout principle
+
+Recorded the agreed one-column assignment and two-column test direction. Indexed the teacher test task and distinguished due dates from publication. The merged test editor now provides the reference for the assignment proposal.
+
+## 2026-12-23 — Simplify teacher test actions
+
+Removed Settings from the split test editor and its Pattern Lab example. Draft Preview and Publish share a row. Delete Test stays in workspace actions. Return explains visibility and flags selected students with ungraded responses. No change to student access or saved Markdown. Added teacher intent notes and regression coverage.
+
+Restored the approved two-column test layout in the local teacher app and Pattern Lab. Write derives the list from question prompts, with a phone picker and a separate Add question menu. Markdown uses the whole width. References open above the footer with search for longer lists. Save feedback, Preview and publication stay in the footer. Kept named phone icons, T for Format, the circled-star maximum and the attached shaded question count with no slash. Empty sample solutions expand on request. Shared survey header unchanged. See docs/guidance/ui/changes/teacher-screen-intent.md#test-actions.
+
+Made Add question a full-width tinted button below the question list and gave the phone plus the same outline and fill. Publish retains primary emphasis.
+
+Reconciled #2000 with #2001. The two branches archived identical session text under different batch markers. Kept the marker on main and both authoring notes.
+
+## 2026-12-23 — Teacher assignment drafts and preview
+
+Classwork uses one column for new and reopened unscheduled drafts. Requirements and Publish stay in the footer. Preview shows the current title, Toronto deadline, formatted instructions and a read-only Turn in list when requested. Scheduled and posted controls stay separate. Matched the test reference removal icon to Requirements. Updated teacher intent, Pattern Lab and draft interaction tests. No persistence changes.
+
+## 2026-12-23 Student assignment workspace comparison
+
+Local design exploration from 059cd5fb3 in codex/student-assignment-workspace. Added draft student screen intent for inline instructions, grouped uploads and on-demand history. Captured the actual classroom with a sample student and simulated assignment reads, no submission or persistence testing. Playwright passed at 1152, 390 and 320 in both themes, including keyboard toggles and preservation of typed work. UI and design policies passed. Evidence in the calibration folder under authoring-comparison/student-workspace/compare.html. Awaiting design feedback before implementation review.
+
+## 2026-12-23 Student Turn in disclosure
+
+Owner agreed to the local workspace direction. Turn in can fold after validation, keeps the completed count, and reopens for review or replacement. Incomplete or failed uploads remain visible. Updated student intent. All 24 checklist tests and both design policies passed. Classroom Playwright probes using mock file requests covered keyboard, retained response, failure recovery and replacement at 320, 390 and 1152 px in light and dark. Screens in the student-workspace calibration folder. Prototype only.
+
+## 2026-12-23 Student Classwork assignment workspace
+
+Replaced the first-open dialog with inline instructions in the student editor. Keep the Toronto deadline and submission controls above the work. Offer history on demand and preserve returned status. Use the same disclosure for completed attachments as for instructions. Attachment changes and errors remain visible, including overlapping replacements. Added coverage for draft continuity, submission actions, long instructions, keyboard use and mobile history. No persistence or submission policy changes.
+
+## 2026-12-23 Student test workspace and teacher preview
+
+Keep the resizable References panel pinned on desktop whenever a test has references. Only narrow screens offer open and close controls. Use the same layout in teacher preview. Students can filter questions by completion and review flags, jump to missing answers and review flagged work in a single confirmation. Recorded both roles' intent. Component checks cover keyboard navigation, draft retention and submission. Browser checks cover long tests, references and exam-mode focus. The calibration captures use synthetic test data.
+
+## 2026-12-23 — Clarify Gradebook visibility
+
+- Keep “Show Grades tab to class” visible beside the shared switch when a teacher selects an individual student. Recorded the class-wide effect and a phone walkthrough in teacher screen intent. Added checks for both switch states, saving and student changes. Grade access and returned work are unchanged.
+
+## 2026-12-24 — Fit Gradebook controls on one row
+
+- Show Average, Median and Reveal Grades on desktop. On phones keep the audience icon and class-wide accessible name beside the student picker, percentage button and More. Updated teacher intent and browser checks for a single row at 320 pixels.
+
+## 2026-12-24 — Keep Daily attendance actions together
+
+- Teachers can mark attendance next to a sortable student name. More keeps first and last name sorting and optional IDs. Show log completion and scan evidence in narrow rosters, including beside the open log inspector. Updated teacher intent, table guidance and Pattern Lab. Verified 96 component and 44 browser cases with local sample data and simulated QR responses.
+
+## 2026-12-24 — Remember the teacher’s Daily name order
+
+- Daily keeps the signed-in teacher’s choice of name and direction across classes in this browser. More groups the two choices under Sort by. Student restores the saved order after a temporary sort and otherwise reverses it. Updated the Daily intent and Pattern Lab example. Verified local teacher and student views, keyboard access in a short viewport, 124 component tests and 20 Daily browser cases.
+
+## 2026-12-24 Daily alphabetical name switch and log cells
+- Leave missing logs visually blank. Keep the accessible status, desktop previews and compact completion checks.
+- Tap the name heading to alternate first and last name A–Z. Remember the field per teacher in this browser and ignore legacy directions. Removed name choices from More and aligned the Daily example and intent.
+- Checked the local classroom, mobile and desktop in both themes, keyboard navigation, reloads and temporary sorts. No changes to attendance data or Bara.

@@ -1,57 +1,64 @@
-/**
- * Student Assignment Instructions E2E Test
- *
- * Verifies that the Instructions button opens a modal with assignment
- * instructions, and that first-time views auto-show the modal.
- */
-import { test, expect, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { mockTableShellReads, TABLE_CLASSROOM_ID } from './helpers/teacher-student-tables'
 
-const STUDENT_STORAGE = '.auth/student.json'
-
-async function waitForContent(page: Page) {
-  await page.waitForLoadState('networkidle')
-  await page.waitForTimeout(300)
-}
-
-test.describe('student assignment instructions', () => {
-  test.use({ storageState: STUDENT_STORAGE })
-
-  test('Instructions button opens modal with assignment instructions', async ({ page }) => {
-    // Navigate to classrooms
-    await page.goto('/classrooms')
-    const classroomCard = page.locator('[data-testid="classroom-card"]').first()
-    await expect(classroomCard).toBeVisible({ timeout: 15_000 })
-    await classroomCard.click()
-    await page.waitForURL('**/classrooms/**', { timeout: 15_000 })
-
-    // Go to Assignments tab
-    await page.getByRole('link', { name: 'Assignments' }).click()
-    await waitForContent(page)
-
-    // Click the first assignment
-    const assignmentCard = page.locator('button').filter({ hasText: /.+/ }).first()
-    await expect(assignmentCard).toBeVisible({ timeout: 10_000 })
-    await assignmentCard.click()
-    await waitForContent(page)
-
-    // If first-time modal appears, dismiss it
-    const closeButton = page.getByRole('button', { name: 'Close' })
-    if (await closeButton.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await closeButton.click()
-      await page.waitForTimeout(300)
+for (const width of [1152, 390, 320]) {
+  test(`student can read, write and check attachments in one workspace at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 844 })
+    await mockTableShellReads(page, 'student')
+    const id = '30000000-0000-4000-8000-000000000014'
+    const assignment = {
+      id, classroom_id: TABLE_CLASSROOM_ID, title: 'Microclimates in the schoolyard',
+      gradebook_code: 'A1', due_at: '2026-12-25T04:59:00Z',
+      instructions_markdown: 'Compare **sun and shade**.\n\n' + 'Record the temperature at noon.\n\n'.repeat(24) + 'Explain the difference.',
+      doc: null,
     }
-
-    // Click the Instructions button in the action bar
-    const instructionsButton = page.getByRole('button', { name: 'Instructions' })
-    await expect(instructionsButton).toBeVisible({ timeout: 5000 })
-    await instructionsButton.click()
-    await page.waitForTimeout(500)
-
-    // Verify the instructions modal is visible with content
-    const modalHeading = page.locator('h3', { hasText: 'Instructions' })
-    await expect(modalHeading).toBeVisible({ timeout: 5000 })
-
-    // Modal should have a Close button
-    await expect(page.getByRole('button', { name: 'Close' })).toBeVisible()
+    const requirements = ['Sunny site', 'Shaded site'].map((label, position) => ({
+      id: String(position), label, position, type: 'image', required: true,
+    }))
+    await page.route('**/api/student/assignments?*', route => route.fulfill({ json: { assignments: [assignment] } }))
+    const url = `**/api/assignment-docs/${id}`
+    await page.route(url, route => {
+      if (route.request().method() === 'PATCH') {
+        return route.fulfill({ json: { doc: { id: 'doc', content: route.request().postDataJSON().content, updated_at: new Date().toISOString() } } })
+      }
+      return route.fulfill({ json: { assignment, doc: null, submission_requirements: requirements, submission_artifacts: [] } })
+    })
+    await page.route(`${url}/artifacts/*`, route => route.fulfill({ json: { artifact: {
+      type: 'image', requirement_id: route.request().url().split('/').pop(),
+      storage_path: 'site.png', validation_status: 'valid',
+    } } }))
+    await page.goto(`/e2e-fixtures/teacher-student-tables?role=student&tab=assignments&assignmentId=${id}`)
+    const instructions = page.getByRole('button', { name: 'Instructions', exact: true })
+    const editor = page.getByRole('textbox', { name: 'Rich text editor' })
+    const submit = page.getByRole('button', { name: 'Submit', exact: true })
+    await expect(instructions).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByText('Due Thu, Dec 24 at 11:59 PM')).toBeVisible()
+    await expect(page.getByText('sun and shade')).toBeVisible()
+    await page.getByText('Explain the difference.').scrollIntoViewIfNeeded()
+    await expect(submit).toBeInViewport()
+    await instructions.press('Enter')
+    await expect(page.getByText('sun and shade')).toBeHidden()
+    await editor.fill('The sunny site was warmer.')
+    await instructions.press('Space')
+    await expect(page.getByText('sun and shade')).toBeVisible()
+    await instructions.click()
+    const file = { name: 'site.png', mimeType: 'image/png', buffer: Buffer.from('fixture') }
+    await page.getByLabel('Upload Shaded site').setInputFiles(file)
+    await expect(page.getByText('1 of 2 added')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Turn in/ })).toHaveCount(0)
+    await page.getByLabel('Upload Sunny site').setInputFiles(file)
+    const checklist = page.getByRole('button', { name: /Turn in.*2 of 2 added/ })
+    await expect(checklist).toHaveAttribute('aria-expanded', 'true')
+    await expect(submit).toHaveClass(/bg-primary-solid/)
+    await checklist.press('Enter')
+    await expect(page.getByText('Sunny site', { exact: true })).toBeHidden()
+    await page.getByRole('button', { name: 'Show history' }).click()
+    await expect(page.getByText('Version history', { exact: true }).filter({ visible: true })).toBeInViewport()
+    await page.getByRole('button', { name: 'Hide history' }).click()
+    await checklist.click()
+    await expect(page.getByText('Sunny site', { exact: true })).toBeVisible()
+    await expect(editor).toContainText('The sunny site was warmer.')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   })
-})
+}

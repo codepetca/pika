@@ -1,5 +1,7 @@
 # Pika UI Canon
 
+For a classroom task, start with the [student screen guide](./changes/student-screen-guide.md) or the [teacher screen guide](./changes/teacher-screen-guide.md). Both map current screens, shared controls and experiments in Pattern Lab.
+
 This directory is the governed UI/UX canon for Pika.
 
 Use it to keep AI-driven UI work grounded in the current product instead of inventing new patterns on the fly.
@@ -61,6 +63,7 @@ This is intentionally smaller than the full app.
 When a task touches UI/UX, the implementation plan or issue note should declare:
 
 - guidance read
+- [screen intent](./screen-intent.md) checked for each affected role and task
 - acceptance target captured
 - nearest Pattern Lab or approved product reference
 - component decisions recorded as `reuse`, `extend`, or `create`

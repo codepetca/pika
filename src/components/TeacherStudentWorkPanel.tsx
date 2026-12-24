@@ -516,6 +516,11 @@ export function TeacherStudentWorkPanel({
   const inspector = (
     <div className="flex h-full min-h-0 flex-col">
       {refreshNotice}
+      {mode === 'workspace' && splitPaneView === 'students-grading' && (
+        <h3 className="shrink-0 break-words px-3 pt-2 text-sm font-semibold">
+          {data.student.name?.trim() || data.student.email}
+        </h3>
+      )}
       <TeacherWorkInspector
         data={data}
         historyEntries={historyEntries}

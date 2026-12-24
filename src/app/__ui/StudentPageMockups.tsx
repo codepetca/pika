@@ -21,13 +21,13 @@ import { StudentGradesView, VISIBLE_GRADES } from './StudentGradesPattern'
 export type StudentPageId = 'today' | 'classwork' | 'tests' | 'grades' | 'calendar' | 'announcements' | 'resources'
 
 export const STUDENT_PAGE_ITEMS = [
-  { value: 'today', label: 'Today' },
+  { value: 'today', label: 'Daily' },
   { value: 'classwork', label: 'Classwork' },
   { value: 'tests', label: 'Tests' },
   { value: 'grades', label: 'Grades' },
   { value: 'calendar', label: 'Calendar' },
+  { value: 'resources', label: 'Course Guide' },
   { value: 'announcements', label: 'Announcements' },
-  { value: 'resources', label: 'Resources' },
 ] as const
 
 const STUDENT_TESTS: StudentTestSummary[] = [
@@ -100,11 +100,11 @@ function StudentTodayMockup({ onPrototypeAction }: { onPrototypeAction: (action:
       </Card>
       <Button type="button" variant="surface" fullWidth onClick={() => onPrototypeAction('View recent Daily logs')}>
         <span className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left">
-          <span><span className="block font-semibold">Recent logs</span><span className="mt-0.5 block text-xs font-normal text-text-muted">Review previous Daily entries</span></span>
+          <span><span className="block font-semibold">Past logs</span><span className="mt-0.5 block text-xs font-normal text-text-muted">Review previous Daily entries</span></span>
           <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
         </span>
       </Button>
-      <p className="text-xs leading-5 text-text-muted">Today keeps the student&apos;s current Daily prompt and save state focused, with history available as a secondary action.</p>
+      <p className="text-xs leading-5 text-text-muted">Keep the Daily prompt and save status together. Past logs are a secondary action.</p>
     </div>
   )
 }
@@ -126,8 +126,15 @@ function StudentClassworkMockup({ onPrototypeAction }: { onPrototypeAction: (act
           className="h-auto justify-start rounded-card border-0 bg-surface-panel px-5 py-4 text-left transition-[background-color,box-shadow,transform] hover:-translate-y-px hover:bg-surface-accent hover:shadow-panel"
           onClick={() => onPrototypeAction(`Open ${item.title}`)}
         >
-          <span className="flex items-start justify-between gap-4">
-            <span className="min-w-0"><span className="flex items-center gap-2 text-base font-semibold"><ClassworkTypeIcon type={item.type.toLowerCase() as ClassworkType} /><span className="truncate">{item.title}</span></span><span className="mt-1 block text-sm text-text-muted">{item.detail}</span><span className="mt-1 block text-xs font-medium uppercase tracking-wide text-text-muted">{item.type}</span></span>
+          <span className="flex w-full min-w-0 flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
+            <span className="min-w-0">
+              <span className="flex items-baseline gap-2 text-base font-semibold">
+                <ClassworkTypeIcon type={item.type.toLowerCase() as ClassworkType} />
+                <span className="min-w-0 break-words">{item.title}</span>
+              </span>
+              <span className="mt-1 block text-sm text-text-muted">{item.detail}</span>
+              <span className="mt-1 block text-xs font-medium uppercase tracking-wide text-text-muted">{item.type}</span>
+            </span>
             <span className={`shrink-0 rounded-badge bg-surface-2 px-2.5 py-1 text-xs font-semibold ${item.tone}`}>{item.status}</span>
           </span>
         </Button>

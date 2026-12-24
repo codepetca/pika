@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { StudentGradesResponse } from '@/lib/student-grades'
-import { Card } from '@/ui'
+import { Card, cn } from '@/ui'
 
 function formatNumber(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
@@ -43,12 +43,12 @@ export function StudentGradesView({
               const details = `${grade.title} · ${grade.kind}${!grade.included ? ' · Not counted' : ''}`
               const content = compact ? (
                 <>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <p className="truncate text-sm text-text-muted">{grade.title}</p>
+                  <div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
+                    <p className={cn('min-w-0 break-words text-sm text-text-muted', grade.href && 'underline underline-offset-4')}>{grade.title}</p>
                     <span className="shrink-0 text-xs text-text-muted">0 weight</span>
                     <span className="sr-only">{grade.kind}. Not counted.</span>
                   </div>
-                  <div className="flex shrink-0 items-baseline gap-2 text-right tabular-nums text-text-muted">
+                  <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-baseline sm:gap-2 text-right tabular-nums text-text-muted">
                     <span className="text-sm">{formatNumber(grade.percent)}%</span>
                     <span className="text-xs">{formatNumber(grade.earned)} / {formatNumber(grade.possible)}</span>
                   </div>
@@ -56,7 +56,7 @@ export function StudentGradesView({
               ) : (
                 <>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-text-default">{grade.title}</p>
+                    <p className={cn('break-words text-sm font-medium text-text-default', grade.href && 'underline underline-offset-4')}>{grade.title}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-muted">
                       <span>{grade.kind}</span>
                       {!grade.included ? (

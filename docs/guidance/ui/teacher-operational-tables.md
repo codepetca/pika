@@ -60,6 +60,9 @@ scope/actions and condense edge information instead of wrapping another row.
 - Use the tight teacher density from `DataTable`.
 - Put selection first only when selected rows feed real batch actions.
 - Separate First and Last for people tables so both can sort independently.
+  [Daily](./changes/teacher-screen-intent.md#daily-attendance) combines them.
+  Show the current name field in the heading. Tap to switch between first
+  and last name, always A–Z. Remember the field and keep it out of More.
 - Follow identity with only the metadata needed for scanning. Secondary
   metadata may hide on narrow screens.
 - Keep Status trailing so its header controls explain the state marks below.
@@ -76,9 +79,9 @@ scope/actions and condense edge information instead of wrapping another row.
   do not rely on color or opacity alone.
 - A compact visible status mark may sit inside a larger interaction target. Keep
   the shared 44px target and focus treatment for headers and ordinary controls.
-  Daily's repeated direct row marks use a documented 32px target so the table
-  retains its tight scan rhythm; keep their accessible names, tooltips, keyboard
-  operation, and visible focus treatment.
+  Daily uses 44px row targets on phones and compact 32px targets on desktop.
+  Keep accessible names, tooltips, keyboard operation and visible focus.
+  Include P, L or A inside each selected mark and the corresponding count.
 
 Daily provides the column and sorting rhythm. Attendance provides the approved
 density and table composition. Selected Test grading provides the approved
@@ -99,7 +102,8 @@ visible pressed state, and a tooltip. Activating it prioritizes matching rows;
 feature-owned tie breakers should keep ordering predictable. Column sorting
 clears the active status priority, and activating another chip replaces it.
 
-Count chips use colored fills and numbers only, without added status icons.
+Count chips use colored fills and numbers. Daily adds P, L or A so the
+status is clear without color.
 Keep contextual tooltips and accessible names so the status and count remain
 identifiable on hover and keyboard focus. Use the domain's approved colors.
 
@@ -165,12 +169,25 @@ If the first two answers are no, use the ordinary summary, workspace, or
 authoring patterns instead. Status chips and selection are optional even when
 the overall composition fits.
 
+## Action targets
+
+A highlighted row is the current context. Only checked rows count toward
+**Student actions**. With no checks the centered menu is disabled. With checks
+its label shows the count, such as **2 selected**. Roster can offer a separate
+menu named for the highlighted student while there are no checks. Confirm
+removal against the exact target shown. Gradebook and Classwork show the active
+student in their details pane. In Tests, keep the class-wide access controls
+beside a visible scope label even while some students are checked.
+
+See the [teacher screen guide](./changes/teacher-screen-guide.md) for the
+screens, implementation owners and verification sequence.
+
 ## Section mappings
 
 | Section/state | Centered action focus | Table adaptation | Status-chip rule |
 | --- | --- | --- | --- |
-| Daily with QR Attendance | Date plus an equal-height joined QR/time control; session and class-wide commands live in More actions | Daily Log plus First, Last, ID, a tooltip-backed clock header for Time of scan, and tight far-right Present/Late/Absent columns; no row-selection column; an untitled trailing Undo action appears only for manual overrides | Present/Late/Absent counts remain inside their fixed trailing headers; Unmarked has no control; the stable classroom QR remains available while attendance is scheduled or closed because scan-time eligibility is enforced server-side |
-| Daily with Pika Manual Attendance | Date plus an optional passive time control; the off-by-default Attendance from log checkbox, time, and class-wide commands live in More actions | Daily Log plus First, Last, ID, and the same far-right status/Undo columns; no Check-in or QR evidence | Attendance from log derives Present from a completed Pika log when checked; unchecked leaves the baseline Unmarked, and teacher overrides remain reversible in either mode |
+| Daily with QR Attendance | Keep date, joined QR and time, and More on one row. Preserve the time button's accessible name when only the clock fits. | Sortable Student with optional ID, marks, Undo for overrides, log preview and scan time. On phones show scan time under the name and a checkmark for completed logs before the marks. Leave unwritten logs blank at every width. | P/L/A counts sort the roster. Unmarked has no button. Scheduled or closed classrooms retain the stable classroom QR with server-side scan eligibility. |
+| Daily with Pika Manual Attendance | Keep date, time and More together. Attendance from log and class-wide commands live in More. | Same Student, marks, Undo and log treatment. Omit QR and scan evidence. | Attendance from log derives Present from a completed Pika log when enabled. Otherwise students start Unmarked. Teachers can undo overrides in either mode. |
 | Classwork operational list | Active collection, range, or selected assignment plus immediate commands | Title or student identity, relevant dates/metadata, Status | Use only for a small set of row states teachers actively triage |
 | Tests summary | Active filter/scope and immediate create or management command | Test title, availability, response metadata, Status | Use only when counts map to visible test rows |
 | Selected Test grading roster | Persistent Open All/Close All icons plus the disabled-until-selection student-actions menu | First, Last, Access, score/activity metadata, Status | Suitable for a small mutually meaningful set such as submission/review states |

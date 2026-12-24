@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { ScreenGuide, screenDestinations, sourceUrl } from './ScreenGuide'
 import { Spinner } from '@/components/Spinner'
 import { AppHeader } from '@/components/AppHeader'
 import { RepositoryReportCleanupPattern } from './RepositoryReportCleanupPattern'
@@ -167,17 +168,26 @@ interface PatternLabDestination {
   label: string
 }
 
-const QUICK_LINK_LABELS: Record<string, string> = {
-  'page-mockups': 'Page mockups',
-  'page-actions': 'Page actions',
-  'status-colors': 'Status colors',
-  'assignment-edit-split': 'Assignment edit',
-  'test-edit-split': 'Test edit',
-  'survey-edit-split': 'Survey edit',
-  'assignment-creation': 'Assignment dialog',
-  controls: 'Controls',
-  'student-tests': 'Student tests',
-  'history-preview': 'History preview',
+function SourceLinks({ paths }: { paths: string }) {
+  return paths.split('; ').map((entry) => {
+    const [path, suffix] = entry.split(' + ')
+    if (!path.includes('/') && !path.startsWith('DESIGN.md')) return entry
+    return <span key={entry} className="block">
+      <a href={sourceUrl(path)} className="underline underline-offset-2 hover:text-primary">{path}</a>
+      {suffix && ' + ' + suffix}
+    </span>
+  })
+}
+
+function showDestination(id: string, smooth = false) {
+  if (!id) return
+  const target = document.getElementById(id.startsWith('mockup-') ? 'page-mockups'
+    : id.startsWith('screen-') ? 'screens' : id)
+  if (!target) return
+  target.tabIndex = -1
+  target.focus({ preventScroll: true })
+  const animate = smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  target.scrollIntoView?.({ behavior: animate ? 'smooth' : 'auto', block: 'start' })
 }
 
 interface Props {
@@ -201,28 +211,47 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
   const [confirmationOpen, setConfirmationOpen] = useState(false)
   const [exampleConfirmed, setExampleConfirmed] = useState(false)
   const referenceRoutes = REFERENCE_ROUTES[role]
-  const navigationDestinations = getPatternLabDestinations(role)
-  const quickLinkIds = role === 'teacher'
-    ? ['page-mockups', 'page-actions', 'status-colors', 'assignment-edit-split', 'test-edit-split', 'survey-edit-split', 'assignment-creation']
-    : ['page-mockups', 'controls', 'student-tests', 'history-preview']
-  const quickLinks = quickLinkIds
-    .map((id) => navigationDestinations.find((destination) => destination.value === id))
-    .filter((destination): destination is PatternLabDestination => Boolean(destination))
+  const routeLinks = referenceRoutes.map((route) => (
+    <Link
+      key={route.href}
+      href={route.href}
+      className="inline-flex min-h-control items-center rounded-control border border-border bg-surface px-3 py-2 text-sm font-medium transition-colors hover:bg-surface-hover focus:outline-none focus-visible:ring-foundation focus-visible:ring-focus"
+    >
+      {route.label}
+    </Link>
+  ))
+  const navigationDestinations = useMemo(() => getPatternLabDestinations(role), [role])
+  const [destination, setDestination] = useState('')
+  const [screenDestination, setScreenDestination] = useState('')
 
-  function jumpToPattern(targetId: string) {
-    const target = document.getElementById(targetId)
-    if (!target) return
-    window.history.replaceState(null, '', `#${targetId}`)
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const owningTab = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"][aria-controls]'))
-      .find((tab) => tab.getAttribute('aria-controls') === targetId)
-    const scroll = () => target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
-    if (owningTab && owningTab.getAttribute('aria-selected') !== 'true') {
-      owningTab.click()
-      window.requestAnimationFrame(scroll)
-      return
+  function rememberDestination(id: string) {
+    setDestination(id)
+    if (id.startsWith('screen-')) setScreenDestination(id)
+  }
+
+  useEffect(() => {
+    const restore = () => {
+      const id = window.location.hash.slice(1)
+      rememberDestination(id)
+      showDestination(id)
     }
-    scroll()
+    restore()
+    window.addEventListener('popstate', restore)
+    window.addEventListener('hashchange', restore)
+    return () => {
+      window.removeEventListener('popstate', restore)
+      window.removeEventListener('hashchange', restore)
+    }
+  }, [])
+
+  function selectDestination(id: string) {
+    if (window.location.hash !== '#' + id) window.history.pushState(null, '', '#' + id)
+    rememberDestination(id)
+  }
+
+  function jumpToPattern(id: string) {
+    selectDestination(id)
+    showDestination(id, true)
   }
 
   function switchRole(nextRole: Role) {
@@ -230,27 +259,13 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
     const nextUrl = new URL(window.location.href)
     nextUrl.searchParams.set('role', nextRole)
     if (nextUrl.hash.startsWith('#mockup-')) nextUrl.hash = '#page-mockups'
+    else if (!getPatternLabDestinations(nextRole).some(item => '#' + item.value === nextUrl.hash)) nextUrl.hash = ''
     window.location.assign(nextUrl)
   }
 
   return (
     <main data-pattern-lab-ready={mounted || undefined} className="min-h-screen bg-page text-text-default">
-      <section aria-label="Application header references">
-        <AppHeader initialNow={HEADER_REFERENCE_INITIAL_NOW} user={{ email: `${role}@example.invalid`, role }} pageTitle="Classrooms" />
-        <AppHeader
-          initialNow={HEADER_REFERENCE_INITIAL_NOW}
-          user={{ email: `${role}@example.invalid`, role }}
-          classrooms={[{ id: 'header-reference', title: 'ICS4U — Introduction to Computer Science: Algorithms, Data Structures, and Software Design', code: 'ICS4U', themeColor: 'violet' }]}
-          currentClassroomId="header-reference"
-          onOpenSidebar={() => {}}
-        />
-        <AppHeader
-          initialNow={HEADER_REFERENCE_INITIAL_NOW}
-          user={{ email: `${role}@example.invalid`, role }}
-          examModeHeader={{ testTitle: 'Exam header reference', exitsCount: 0, awayTotalSeconds: 0 }}
-        />
-      </section>
-      <div className="mx-auto max-w-wide space-y-8 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-wide space-y-8 px-4 py-8 sm:px-6 [&_[id]]:scroll-mt-32 lg:[&_[id]]:scroll-mt-24">
         <header className="space-y-5" data-testid="pattern-lab-header">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-3xl">
@@ -260,73 +275,36 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
                 <span>{role} reference</span>
               </div>
               <h1 className="text-3xl font-bold tracking-tight">Pattern Lab</h1>
-              <p className="mt-2 text-sm leading-6 text-text-muted sm:text-base">
-                Executable examples of Pika&apos;s approved controls, symbols, statuses, and page states.
-                Production components remain the source of truth; this page makes their contracts easy to inspect.
-              </p>
+              <p className="mt-1 text-sm text-text-muted">Start with a classroom screen, then check which components to reuse.</p>
             </div>
             <Button type="button" variant="surface" size="sm" onClick={toggleTheme}>
               {mounted && theme === 'dark' ? 'Use light theme' : 'Use dark theme'}
             </Button>
           </div>
-
-          <nav aria-label="Pattern Lab overview sections" className="flex gap-2 overflow-x-auto pb-1">
-            {[
-              ['catalog', 'Catalog'],
-              ['controls', 'Controls'],
-              ['icons', 'Icons'],
-              ['statuses', 'Statuses'],
-              ['page-states', 'Page states'],
-              ...(role === 'teacher' ? [['teacher-patterns', 'Teacher patterns']] : []),
-              ['page-mockups', 'Page mockups'],
-              ['feature-patterns', 'Feature patterns'],
-            ].map(([href, label]) => (
-              <a
-                key={href}
-                href={`#${href}`}
-                className="inline-flex min-h-control shrink-0 items-center rounded-control border border-border bg-surface px-3 py-2 text-sm font-medium text-text-default transition-colors hover:bg-surface-hover focus:outline-none focus-visible:ring-foundation focus-visible:ring-focus"
-              >
-                {label}
-              </a>
-            ))}
-          </nav>
-
-          <Card tone="panel" padding="sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold">Reference surfaces</p>
-                <p className="mt-0.5 text-xs text-text-muted">
-                  Use these alongside the catalog when comparing a complete {role} workflow.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {referenceRoutes.map((route) => (
-                  <Link
-                    key={route.href}
-                    href={route.href}
-                    className="inline-flex min-h-control items-center rounded-control border border-border bg-surface px-3 py-2 text-sm font-medium transition-colors hover:bg-surface-hover focus:outline-none focus-visible:ring-foundation focus-visible:ring-focus"
-                  >
-                    {route.label}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          </Card>
         </header>
-
-        <nav
-          aria-label="Pattern Lab sections"
-          className="sticky top-2 z-app-chrome -mx-1 rounded-card bg-surface p-2 shadow-sm"
-        >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="min-w-0 flex-1 sm:max-w-sm">
-              <label htmlFor="pattern-lab-jump" className="mb-1 block text-xs font-semibold text-text-muted">
+        <nav aria-label="Pattern Lab sections" className="sticky top-0 z-app-chrome rounded-card bg-surface p-2 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              {[
+                [screenDestination || 'screens', 'Screens'],
+                ['catalog', 'Components'],
+                ['page-mockups', 'Experiments'],
+              ].map(([id, label]) => (
+                <a key={label} href={'#' + id}
+                  onClick={() => { if (id === destination && id.startsWith('screen-')) showDestination(id) }}
+                  className="inline-flex min-h-control items-center rounded-control px-1.5 text-sm font-medium hover:bg-surface-hover focus-visible:ring-foundation sm:px-3">
+                  {label}
+                </a>
+              ))}
+            </div>
+            <div className="min-w-0 flex-1 basis-28 sm:max-w-sm">
+              <label htmlFor="pattern-lab-jump" className="sr-only">
                 Find a pattern
               </label>
               <Select
                 id="pattern-lab-jump"
                 defaultValue=""
-                placeholder="Jump to a section…"
+                placeholder="Find…"
                 options={navigationDestinations}
                 onChange={(event) => {
                   jumpToPattern(event.currentTarget.value)
@@ -335,7 +313,6 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
               />
             </div>
             <div className="shrink-0">
-              <span className="mb-1 block text-xs font-semibold text-text-muted">View as</span>
               <SegmentedControl<Role>
                 ariaLabel="Pattern Lab role"
                 value={role}
@@ -343,24 +320,17 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
                 onChange={switchRole}
               />
             </div>
-            <div className="hidden min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto lg:flex">
-              <span className="shrink-0 text-xs font-semibold text-text-muted">Quick links</span>
-              {quickLinks.map((destination) => (
-                <a
-                  key={destination.value}
-                  href={`#${destination.value}`}
-                  className="inline-flex min-h-control shrink-0 items-center rounded-control border border-border bg-page px-3 py-2 text-sm font-medium text-text-default transition-colors hover:bg-surface-hover focus:outline-none focus-visible:ring-foundation focus-visible:ring-focus"
-                >
-                  {QUICK_LINK_LABELS[destination.value]}
-                </a>
-              ))}
-            </div>
           </div>
         </nav>
+        <ScreenGuide role={role} destination={screenDestination} onChange={selectDestination} />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-text-muted">Open in Pika</span>
+          {routeLinks}
+        </div>
 
         <PatternSection
           id="catalog"
-          eyebrow="Governance"
+          eyebrow="Components"
           title="Pattern catalog"
           description="Start every UI change here: name the closest owner, then decide whether to reuse, extend, or create. Experimental entries require human promotion before they become defaults."
         >
@@ -370,7 +340,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <h3 className="font-semibold">{pattern.name}</h3>
-                    <code className="mt-1 block break-words text-xs text-text-muted">{pattern.owner}</code>
+                    <code className="mt-1 block break-words text-xs text-text-muted"><SourceLinks paths={pattern.owner} /></code>
                   </div>
                   <MaturityBadge maturity={pattern.maturity} />
                 </div>
@@ -385,7 +355,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
                   </div>
                   <div>
                     <dt className="font-medium">Reference</dt>
-                    <dd className="mt-0.5 break-words text-text-muted">{pattern.reference}</dd>
+                    <dd className="mt-0.5 break-words text-text-muted"><SourceLinks paths={pattern.reference} /></dd>
                   </div>
                 </dl>
               </Card>
@@ -393,6 +363,21 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
           </div>
         </PatternSection>
 
+      <section id="application-headers" className="scroll-mt-28" aria-label="Application header references">
+        <AppHeader initialNow={HEADER_REFERENCE_INITIAL_NOW} user={{ email: `${role}@example.invalid`, role }} pageTitle="Classrooms" />
+        <AppHeader
+          initialNow={HEADER_REFERENCE_INITIAL_NOW}
+          user={{ email: `${role}@example.invalid`, role }}
+          classrooms={[{ id: 'header-reference', title: 'ICS4U — Introduction to Computer Science: Algorithms, Data Structures, and Software Design', code: 'ICS4U', themeColor: 'violet' }]}
+          currentClassroomId="header-reference"
+          onOpenSidebar={() => {}}
+        />
+        <AppHeader
+          initialNow={HEADER_REFERENCE_INITIAL_NOW}
+          user={{ email: `${role}@example.invalid`, role }}
+          examModeHeader={{ testTitle: 'Exam header reference', exitsCount: 0, awayTotalSeconds: 0 }}
+        />
+      </section>
         <div data-testid="pattern-lab-contracts" className="scroll-mt-28 space-y-8">
           <PatternSection
             id="controls"
@@ -455,7 +440,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
               </div>
             </Card>
 
-            <div id="circular-progress" data-testid="circular-progress-example">
+            <div id="circular-progress" className="scroll-mt-28" data-testid="circular-progress-example">
               <Card tone="panel" padding="md">
                 <PatternHeading title="Circular progress" owner="src/ui/CircularProgress.tsx" />
                 <p className="mt-2 text-sm text-text-muted">One circular loader with no background or track. Its status or control supplies the accessible label; reduced motion keeps it static.</p>
@@ -737,26 +722,6 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
           </PatternSection>
         )}
 
-        <PatternSection
-          id="owned-joined-home"
-          eyebrow="Experimental · account home"
-          title="Owned / Joined home"
-          description="The current top-right classroom actions from PR 1179, extended for one account that teaches and joins classes. Local examples only; production access is unchanged."
-        >
-          <OwnedJoinedHomeMockup key={role} role={role} />
-        </PatternSection>
-
-        <PatternSection
-          id="page-mockups"
-          eyebrow="Experimental · page compositions"
-          title="Classroom page patterns"
-          description={role === 'teacher'
-            ? 'Interactive teacher fixtures for Daily, Classrooms, Gradebook visibility, Calendar, Announcements, Roster, Settings, and selected Classwork/Test workspaces.'
-            : 'Interactive student fixtures for Today, Classwork, Tests, Grades, Calendar, Announcements, and Resources.'}
-        >
-          <PageMockups role={role} />
-        </PatternSection>
-
         {role === 'teacher' && <PatternSection id="gradebook-compact" eyebrow="Feature-owned evidence"
           title="Gradebook density" description="Assessment codes stay visible as long titles fade. Compact columns show only the code.">
           <GradebookCompactPattern />
@@ -795,10 +760,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
             <MarkdownAuthoringPattern role={role} />
             <ModalClosePattern />
             {role === 'teacher' && <MaterialCreationPattern />}
-            {role === 'teacher' && <AssignmentEditSplitPattern />}
             {role === 'teacher' && <RepositoryReportCleanupPattern />}
-            {role === 'teacher' && <TestEditSplitPattern />}
-            {role === 'teacher' && <SurveyEditSplitPattern />}
             <PatternSection id="survey-results" eyebrow="Feature-owned evidence"
               title="Survey result bars" description="Labels overlay the shared teacher/student tracks, with selected percentages inside the right end of each backing. Options stay in their original order.">
               <div className="space-y-1.5">
@@ -839,6 +801,37 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
             <HistoryGraphGallery />
           </div>
         </PatternSection>
+        <PatternSection
+          id="page-mockups"
+          eyebrow="Experimental · page compositions"
+          title="Experiments"
+          description="These proposals use sample data. For the current layout and behavior, see Screens."
+        >
+          <nav aria-label="Experiments" className="mb-4 flex flex-wrap gap-4 text-sm text-primary underline underline-offset-4">
+            <a href="#owned-joined-home">Owned / Joined home</a>
+            {role === 'teacher' && <>
+              <a href="#assignment-edit-split">Assignment edit</a>
+              <a href="#test-edit-split">Test edit</a>
+              <a href="#survey-edit-split">Survey edit</a>
+            </>}
+          </nav>
+          <PageMockups role={role} panelId={destination} onPanelChange={selectDestination} />
+        </PatternSection>
+
+        <PatternSection
+          id="owned-joined-home"
+          eyebrow="Experimental · account home"
+          title="Owned / Joined home"
+          description="The current top-right classroom actions from PR 1179, extended for one account that teaches and joins classes. Local examples only; production access is unchanged."
+        >
+          <OwnedJoinedHomeMockup key={role} role={role} />
+        </PatternSection>
+
+        {role === 'teacher' && <div className="space-y-8 [&>section]:scroll-mt-28">
+          <AssignmentEditSplitPattern />
+          <TestEditSplitPattern />
+          <SurveyEditSplitPattern />
+        </div>}
       </div>
 
       <AlertDialog
@@ -898,8 +891,26 @@ const MATURITY_CLASSES: Record<PatternMaturity, string> = {
 }
 
 function getPatternLabDestinations(role: Role): PatternLabDestination[] {
-  return [
-    { value: 'catalog', label: 'Overview — Pattern catalog' },
+  const examples = [
+
+    { value: 'catalog', label: 'Components — Pattern catalog' },
+    { value: 'application-headers', label: 'Components — Application headers' },
+    { value: 'circular-progress', label: 'Controls — Circular progress' },
+    { value: 'app-message', label: 'Controls — App message' },
+    { value: 'settings-switch-motion', label: 'Controls — Settings switches' },
+    { value: 'dialog-entry-preview', label: 'Dialogs — Entry motion' },
+    { value: 'tab-entry-extension', label: 'Tabs — Content transition' },
+    { value: 'tab-selection-visibility', label: 'Tabs — Selected tab visibility' },
+    { value: 'mobile-drawer-controls', label: 'Controls — Mobile drawers' },
+    { value: 'classroom-admission-offer', label: 'Classrooms — Admission offer' },
+    { value: 'classrooms-read-recovery', label: 'Classrooms — Retry loading' },
+    { value: 'feature-patterns', label: 'Feature patterns' },
+    { value: 'calendar-identity', label: 'Calendar — Layouts' },
+    { value: 'survey-results', label: 'Surveys — Result bars' },
+    { value: 'guided-assignment-markdown', label: 'Editors — Guided assignment Markdown' },
+    { value: 'test-reference-image', label: 'Tests — Reference image' },
+    { value: 'student-grades-visibility', label: 'Grades — Visibility' },
+    { value: 'student-test-attempt', label: 'Tests — Student attempt' },
     { value: 'controls', label: 'Controls — Buttons, fields, tabs, and dialogs' },
     { value: 'page-actions', label: 'Controls — Page action bar' },
     { value: 'icons', label: 'Icons — Approved symbols' },
@@ -910,39 +921,48 @@ function getPatternLabDestinations(role: Role): PatternLabDestination[] {
     { value: 'tooltip-motion', label: 'Controls — Tooltip motion recovery' },
     { value: 'tooltip-adopters', label: 'Controls — Tooltip adopter consistency' },
     { value: 'page-states', label: 'Page states — Loading, error, empty, and unavailable' },
-    { value: 'owned-joined-home', label: 'Home prototype — Owned / Joined classrooms' },
+    { value: 'owned-joined-home', label: 'Experiments — Owned / Joined classrooms' },
     { value: 'markdown-authoring', label: 'Editors — Write / Markdown' },
     { value: 'modal-close', label: 'Dialogs — Close controls' },
     ...(role === 'teacher' ? [
+      { value: 'assignment-layout', label: 'Classwork — Grading layout switch' },
+      { value: 'gradebook-compact', label: 'Gradebook — Compact table and inspector' },
       { value: 'teacher-patterns', label: 'Teacher patterns — Page shells and action bars' },
-      { value: 'page-mockups', label: 'Page mockups — Daily, classrooms, gradebook, calendar, announcements, roster, settings, and workspaces' },
-      { value: 'mockup-daily-panel', label: 'Page mockups — Daily' },
-      { value: 'mockup-classrooms-panel', label: 'Page mockups — Classrooms' },
-      { value: 'mockup-gradebook-panel', label: 'Page mockups — Gradebook' },
-      { value: 'mockup-calendar-panel', label: 'Page mockups — Calendar' },
-      { value: 'mockup-announcements-panel', label: 'Page mockups — Announcements' },
-      { value: 'mockup-roster-panel', label: 'Page mockups — Roster' },
-      { value: 'mockup-settings-panel', label: 'Page mockups — Settings' },
-      { value: 'mockup-workspaces-panel', label: 'Page mockups — Classwork and Tests workspaces' },
+      { value: 'page-mockups', label: 'Experiments — Classroom pages' },
+      { value: 'mockup-daily-panel', label: 'Experiments — Daily' },
+      { value: 'mockup-classrooms-panel', label: 'Experiments — Classrooms' },
+      { value: 'mockup-gradebook-panel', label: 'Experiments — Gradebook' },
+      { value: 'mockup-calendar-panel', label: 'Experiments — Calendar' },
+      { value: 'mockup-announcements-panel', label: 'Experiments — Announcements' },
+      { value: 'mockup-roster-panel', label: 'Experiments — Roster' },
+      { value: 'mockup-settings-panel', label: 'Experiments — Settings' },
+      { value: 'mockup-workspaces-panel', label: 'Experiments — Classwork and Tests workspaces' },
       { value: 'material-creation', label: 'Creation dialogs — Material' },
       { value: 'assignment-creation', label: 'Creation dialogs — Assignment' },
-      { value: 'assignment-edit-split', label: 'Assignment edit — Split prototype' },
-      { value: 'test-edit-split', label: 'Test edit — Split prototype' },
-      { value: 'survey-edit-split', label: 'Survey edit — Split prototype' },
+      { value: 'assignment-edit-split', label: 'Experiments — Assignment edit' },
+      { value: 'test-edit-split', label: 'Experiments — Test edit' },
+      { value: 'survey-edit-split', label: 'Experiments — Survey edit' },
     ] : [
-      { value: 'page-mockups', label: 'Page mockups — Today, classwork, tests, grades, calendar, announcements, and resources' },
-      { value: 'mockup-student-today-panel', label: 'Page mockups — Today' },
-      { value: 'mockup-student-classwork-panel', label: 'Page mockups — Classwork' },
-      { value: 'mockup-student-tests-panel', label: 'Page mockups — Tests' },
-      { value: 'mockup-student-grades-panel', label: 'Page mockups — Grades' },
-      { value: 'mockup-student-calendar-panel', label: 'Page mockups — Calendar' },
-      { value: 'mockup-student-announcements-panel', label: 'Page mockups — Announcements' },
-      { value: 'mockup-student-resources-panel', label: 'Page mockups — Resources' },
+      { value: 'page-mockups', label: 'Experiments — Classroom pages' },
+      { value: 'mockup-student-today-panel', label: 'Experiments — Daily' },
+      { value: 'mockup-student-classwork-panel', label: 'Experiments — Classwork' },
+      { value: 'mockup-student-tests-panel', label: 'Experiments — Tests' },
+      { value: 'mockup-student-grades-panel', label: 'Experiments — Grades' },
+      { value: 'mockup-student-calendar-panel', label: 'Experiments — Calendar' },
+      { value: 'mockup-student-announcements-panel', label: 'Experiments — Announcements' },
+      { value: 'mockup-student-resources-panel', label: 'Experiments — Course Guide' },
       { value: 'student-image-upload', label: 'Student editor — Image upload' },
     ]),
     { value: 'student-tests', label: 'Student tests — Progress and access' },
     { value: 'history-preview', label: 'History — Document preview' },
     { value: 'history-graph', label: 'History — Activity graph scenarios' },
+  ]
+  const experiment = (item: PatternLabDestination) => item.value.startsWith('mockup-')
+    || item.value.endsWith('-edit-split') || ['owned-joined-home', 'page-mockups'].includes(item.value)
+  return [
+    ...screenDestinations(role),
+    ...examples.filter(item => !experiment(item)).sort((a, b) => a.label.localeCompare(b.label, 'en')),
+    ...examples.filter(experiment),
   ]
 }
 

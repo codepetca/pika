@@ -17,18 +17,20 @@ approved_on: 2026-09-01
 - States: QR open/closed/unavailable, Manual Attendance from log on/off,
   no time/time set, menu and dialogs open, manual override/undo, loading/error.
 - Primary signal: one compact date plus equal-height joined QR/time cluster and
-  tight far-right attendance status controls.
+  status controls close to the student they affect. See the approved
+  [Daily attendance intent](./teacher-screen-intent.md#daily-attendance).
 - Must not add: row selection, a selected-student actions menu, duplicate
   open/close controls, log completion circles, or QR evidence in Manual mode.
 - Composite widget accessibility review: yes; the joined action group, menu,
-  segmented end-day choice, status buttons, sticky table controls, dialogs, and
-  tooltips retain named 44px targets and keyboard/focus behavior.
+  segmented end-day choice, status buttons, sticky headers and dialogs keep
+  accessible names and keyboard focus. Row actions use 44px targets on
+  phones and the compact 32px desktop target.
 
 | Need | Existing candidate | Decision | Reason |
 |---|---|---|---|
 | Daily action hierarchy | `TeacherWorkSurfaceContextBar`, `DateNavigator` | reuse | Preserve stable centered scope and subtle trailing utilities |
 | Joined QR/time actions | `IconButton`, `Button` | extend | Daily-specific composition, shared accessible controls |
-| Status marking and sorting | `DataTable`, `AttendanceStatusSortChip` | extend | Preserve table semantics while splitting statuses into fixed far-right columns |
+| Status marking and sorting | `DataTable`, `AttendanceStatusSortChip` | extend | Keep P, L and A aligned with their counts. On desktop put the marks between Student and the log preview. |
 | Class-wide commands | Teacher work-surface More actions, `ContentDialog` | reuse | Remove row-selection dependency without creating a new menu primitive |
 | Manual persistence | Existing teacher API ownership, `classrooms`, `classroom_enrollments`, and Pika log data | extend | Store settings and date-keyed marks on archive-owned rows; revision-check settings and update roster marks atomically |
 | Timing rules | `AttendanceWindowDialog`, `SegmentedControl`, `FormField` | extend | Reuse the production policy editor with approved defaults, clamps, and copy |

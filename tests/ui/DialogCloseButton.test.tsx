@@ -34,15 +34,19 @@ describe('DialogCloseButton shared modal contract', () => {
     expect(heading.nextElementSibling).toContainElement(within(dialog).getByRole('textbox', { name: 'Title' }))
     expect(dialog.querySelectorAll('[data-dialog-close]')).toHaveLength(1)
     expect(close.closest('[data-dialog-close]')).toHaveClass('right-3', 'top-3')
-    expect(dialog.querySelector('[data-testid$="editor-details-pane"]')).not.toContainElement(close)
+    const editor = Pattern === AssignmentCreationPattern
+      ? within(dialog).getByTestId('assignment-draft-editor')
+      : dialog.querySelector('[data-testid$="editor-details-pane"]')
+    expect(editor).not.toContainElement(close)
     if (Pattern === TestEditSplitPattern || Pattern === SurveyEditSplitPattern) {
       const user = userEvent.setup()
-      const actions = within(dialog).getByRole('button', { name: 'Question actions', exact: true })
+      const actionName = Pattern === TestEditSplitPattern ? 'Add question' : 'Question actions'
+      const actions = within(dialog).getByRole('button', { name: actionName, exact: true })
       actions.focus()
       await user.keyboard('{Enter}')
       expect(screen.getByRole('menuitem', { name: 'Add multiple-choice question' })).toHaveFocus()
       await user.keyboard('{Escape}')
-      expect(screen.queryByRole('menu', { name: 'Question actions' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('menu', { name: actionName })).not.toBeInTheDocument()
       expect(actions).toHaveFocus()
       expect(close).toBeEnabled()
     }

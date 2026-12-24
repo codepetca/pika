@@ -25,6 +25,14 @@ vi.mock('@dnd-kit/utilities', () => ({
 }))
 
 describe('TestQuestionEditor', () => {
+  it('keeps an empty sample solution optional in the split editor', () => {
+    render(<TestQuestionEditor question={createMockTestQuestion({ question_type: 'open_response', sample_solution: null })}
+      questionNumber={1} isEditable variant="split" onChange={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.queryByRole('textbox', { name: 'Question 1 sample solution' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add sample solution' }))
+    expect(screen.getByRole('textbox', { name: 'Question 1 sample solution' })).toHaveFocus()
+  })
+
   it.each(['card', 'split'] as const)('sizes %s grading notes on opening and editing', (variant) => {
     const height = vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get')
       .mockImplementation(function (this: HTMLTextAreaElement) { return this.value.length > 10 ? 240 : 80 })

@@ -956,6 +956,26 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   const dateButton = primaryControl.getByRole('button', { name: 'Select Daily date' })
   await expect(dateButton.getByText('Sat Aug 29', { exact: true })).toBeVisible()
   await expect(dateButton.getByText('Today', { exact: true })).toBeVisible()
+  if (viewport === 'mobile') {
+    const originalSize = page.viewportSize()!
+    await page.setViewportSize({ width: 320, height: originalSize.height })
+    const hours = primaryControl.getByRole('button', { name: 'Attendance hours, 2:00 PM to 3:00 PM' })
+    await expect(hours).toBeInViewport({ ratio: 1 })
+    const more = contextBar.getByRole('button', { name: 'More actions' })
+    const hoursBox = (await hours.boundingBox())!
+    const moreBox = (await more.boundingBox())!
+    expect(hoursBox.x + hoursBox.width).toBeLessThanOrEqual(moreBox.x)
+    expect(Math.abs(hoursBox.y - (await dateButton.boundingBox())!.y)).toBeLessThan(3)
+    await expect(primaryControl.getByRole('button', { name: 'Previous day' })).toBeInViewport({ ratio: 1 })
+    const roster = page.getByTestId('daily-student-scroll-pane')
+    await expect(roster.getByRole('button', { name: 'Undo override for Student 03 Alpha03' })).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => roster.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await primaryControl.getByRole('button', { name: 'Next day' }).click()
+    await expect(dateButton.getByText('Aug 30', { exact: true })).toBeVisible()
+    await primaryControl.getByRole('button', { name: 'Previous day' }).click()
+    await expect(dateButton.getByText('Aug 29', { exact: true })).toBeVisible()
+    await page.setViewportSize(originalSize)
+  }
   await primaryControl.getByRole('button', { name: 'Previous day' }).click()
   await expect(dateButton.getByText('Fri Aug 28', { exact: true })).toBeVisible()
   await page.clock.setFixedTime(new Date('2026-08-30T15:00:00.000Z'))
@@ -1155,7 +1175,7 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await expect.poll(() => scrollPane.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   await summaryStudent.click()
   const summaryStudentRow = scrollPane.getByRole('row').filter({
-    has: page.getByRole('cell', { name: 'Student 02', exact: true }),
+    has: page.getByRole('cell', { name: /^Student 02 Alpha02/ }),
   })
   await expect(summaryStudentRow).toHaveAttribute('aria-selected', 'true')
   await expect(summaryStudentRow).toBeFocused()
@@ -1164,14 +1184,14 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   const verifyRowHover = async (reducedMotion = false) => {
     await page.mouse.move(0, 0)
     await summaryStudentRow.getByRole('cell').first().hover()
-    // Sample before the hover settles: sticky cells and the row must match on every frame.
+    // Sample before the hover settles: mark and undo cells and the row must match on every frame.
     const frames = await summaryStudentRow.evaluate(async (row) => {
       const samples = []
       for (let frame = 0; frame < 3; frame += 1) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
         const rowColor = getComputedStyle(row).backgroundColor
-        const stickyCells = Array.from(row.querySelectorAll('td.sticky'))
-        samples.push(stickyCells.length === 4 && stickyCells.every(
+        const markCells = Array.from(row.querySelectorAll('td.bg-inherit'))
+        samples.push(markCells.length === 4 && markCells.every(
           (cell) => getComputedStyle(cell).backgroundColor === rowColor,
         ))
       }
@@ -1193,8 +1213,33 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await verifyRowHover(true)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  const longLog = page.getByText(/Completed a detailed reflection for Student 01/)
-  await expect(longLog).toHaveAttribute('title', /Completed a detailed reflection/)
+  const studentResize = scrollPane.getByRole('separator', { name: 'Resize Student column' })
+  await expect(studentResize).toHaveCount(viewport === 'desktop' ? 1 : 0)
+  const firstRow = scrollPane.getByRole('row').filter({ hasText: 'Student 01 Alpha01' })
+  const missingLog = scrollPane.getByRole('row').filter({ hasText: 'Student 02 Alpha02' })
+    .getByRole('cell', { name: 'No log for this date', exact: true })
+  await expect(missingLog).toBeVisible()
+  await expect(missingLog).not.toContainText('—')
+  await expect(missingLog.locator('svg')).toHaveCount(0)
+  const present = firstRow.getByRole('button', { name: 'Mark Student 01 Alpha01 present' })
+  await expect(present).toHaveAttribute('aria-pressed', 'true')
+  await expect(present).toHaveText('P')
+  const logHeader = scrollPane.getByRole('columnheader', { name: /^Log/ })
+  const presentHeader = scrollPane.getByRole('button', { name: /^Sort Present first/ })
+  await expect(presentHeader).toHaveText(/^P\s*\d+$/)
+  const logLeft = (await logHeader.boundingBox())!.x
+  const presentLeft = (await presentHeader.boundingBox())!.x
+  if (viewport === 'mobile') {
+    expect(logLeft).toBeLessThan(presentLeft)
+    await expect(firstRow.getByLabel('Complete', { exact: true })).toBeVisible()
+    await expect.poll(async () => (await present.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await expect.poll(async () => (await present.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+  } else {
+    expect(logLeft).toBeGreaterThan(presentLeft)
+    const longLog = firstRow.getByText(/Completed a detailed reflection for Student 01/)
+    await expect(longLog).toHaveAttribute('title', /Completed a detailed reflection/)
+    await expect.poll(() => longLog.evaluate(element => element.clientWidth)).toBeGreaterThan(0)
+  }
   const overrideUndo = page.getByRole('button', {
     name: 'Undo override for Student 03 Alpha03',
   })
@@ -1207,7 +1252,7 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
     animations: 'disabled',
   })
 
-  const firstStudentCell = page.getByRole('cell', { name: 'Student 01', exact: true })
+  const firstStudentCell = page.getByRole('cell', { name: /^Student 01 Alpha01/ })
   await firstStudentCell.click()
   await expect(page.getByTestId('daily-selected-student-workspace')).toBeVisible()
   await page.screenshot({
@@ -1242,7 +1287,25 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await expect(page.getByRole('button', { name: 'Mark Student 01 Alpha01 present' })).toBeVisible()
 
   await contextBar.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Show ID column' }).click()
+  await expect(firstRow.getByText('student01', { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect.poll(() => scrollPane.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  if (viewport === 'desktop') {
+    const original = page.viewportSize()!
+    await page.setViewportSize({ ...original, width: 1100 })
+    await firstStudentCell.click()
+    await expect(page.getByTestId('daily-selected-student-workspace')).toBeVisible()
+    await expect.poll(() => scrollPane.evaluate(el => el.clientWidth)).toBeLessThan(640)
+    await expect(firstStudentCell.getByText('student01', { exact: true })).toBeVisible()
+    await expect(overrideUndo).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => scrollPane.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.keyboard.press('Escape')
+    await page.setViewportSize(original)
+    await expect(studentResize).toBeVisible()
+  }
+  await contextBar.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Hide ID column' }).click()
+  await expect(firstRow.getByText('student01', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toHaveCount(0)
   await expect(page.getByRole('separator', { name: 'Resize ID column' })).toHaveCount(0)
 
@@ -1292,7 +1355,7 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await expect(page.getByText('Attendance hours are not configured.', { exact: false })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: /Select Student/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Student actions/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Set attendance hours' })).toBeVisible()
+  await expect(page.getByRole('alert').getByRole('button', { name: 'Set attendance hours' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Check in for attendance' })).toBeEnabled()
   await page.screenshot({
     path: testInfo.outputPath(`daily-attendance-${viewport}-unconfigured.png`),
@@ -1311,16 +1374,48 @@ test('combines Daily logs and entitled Attendance in one teacher work surface', 
   await expect(page.getByRole('checkbox', { name: /Select Student/ })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Time of scan' })).toHaveCount(0)
   await expect(page.getByRole('group', { name: 'Sort attendance by status' })).toHaveCount(0)
-  await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toBeVisible()
+  if (viewport === 'mobile') await expect(scrollPane.getByText('student01', { exact: true }).filter({ visible: true })).toBeVisible()
+  else await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toBeVisible()
 
   await dailyOnlyContextBar.getByRole('button', { name: 'More actions' }).click()
-  await expect(page.getByRole('menuitem')).toHaveCount(2)
+  const menu = dailyOnlyContextBar.getByRole('menu')
+  await expect(menu).not.toContainText(/Sort by|First name|Last name/)
+  const gridlines = menu.getByRole('menuitemcheckbox', { name: 'Show gridlines' })
   await expect(page.getByRole('menuitem', { name: 'Hide ID column' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Hide relative date' })).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath(`daily-only-${viewport}-more-menu.png`),
     animations: 'disabled',
   })
+  if (viewport === 'mobile') {
+    const original = page.viewportSize()!
+    await page.setViewportSize({ width: 667, height: 320 })
+    await page.keyboard.press('End')
+    await expect(gridlines).toBeFocused()
+    await expect(gridlines).toBeInViewport({ ratio: 1 })
+    await expect(dailyOnlyDateButton).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize(original)
+  }
+  await page.keyboard.press('Escape')
+  const header = scrollPane.getByRole('columnheader', { name: /^(First|Last) name/ })
+  const student = header.getByRole('button')
+  await expect(student).toHaveAccessibleName('Last name, Sort by first name')
+  await student.click()
+  await expect(student).toHaveAccessibleName('First name, Sort by last name')
+  await expect(header).toHaveAttribute('aria-sort', 'ascending')
+  await student.press('Enter')
+  await expect(student).toHaveAccessibleName('Last name, Sort by first name')
+  await expect(header).toHaveAttribute('aria-sort', 'ascending')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await student.click()
+  await scrollPane.getByRole('button', { name: 'Log', exact: true }).click()
+  await expect(student).toHaveAccessibleName('First name, Restore alphabetical order')
+  await student.click()
+  await expect(student).toHaveAccessibleName('First name, Sort by last name')
+  await expect(header).toHaveAttribute('aria-sort', 'ascending')
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(student).toHaveAccessibleName('First name, Sort by last name')
+  await expect(header).toHaveAttribute('aria-sort', 'ascending')
   await verifyProjectContract(page, testInfo)
 })
 
@@ -1411,7 +1506,7 @@ test.describe('Daily scroll containment', () => {
         await verifyScrollContainment('table')
         const originalScroller = await scrollPane.elementHandle()
         await scrollPane.evaluate((element) => { element.scrollTop = 0 })
-        const firstCell = page.getByRole('cell', { name: 'Student 01', exact: true })
+        const firstCell = page.getByRole('cell', { name: /^Student 01 Alpha01/ })
         const originalRow = await firstCell.locator('..').elementHandle()
         const measurements = await firstCell.evaluate(async (cell) => {
           const samples: Array<{ elapsedMs: number; width: number; opacity: number }> = []
@@ -1471,9 +1566,25 @@ test.describe('Teacher student-table scroll containment', () => {
         if (surface === 'gradebook' && viewport === 'mobile') {
           const selector = page.getByRole('combobox', { name: 'Student' })
           await expect(selector.locator('option')).toHaveCount(LONG_ROSTER_SIZE + 1)
+          const controls = page.getByRole('region', { name: 'Gradebook controls' })
+          const label = controls.getByText('Reveal Grades', { exact: true })
+          const visibility = controls.getByRole('switch', { name: 'Reveal Grades for the whole class' })
+          await expect(label).toBeHidden()
+          await expect(visibility).toBeInViewport({ ratio: 1 })
           await selector.selectOption({ label: 'Student 45 Alpha45' })
+          await expect(label).toBeHidden()
+          await expect(visibility).toBeInViewport({ ratio: 1 })
           await expect(page.getByRole('region', { name: 'Student 45 Alpha45 assessment details' })).toBeVisible()
           await page.screenshot({ path: testInfo.outputPath(`long-${surface}-${reducedMotion}-selector.png`), animations: 'disabled' })
+          await page.setViewportSize({ width: 320, height: 700 })
+          await expect(selector).toBeInViewport({ ratio: 1 })
+          await expect(controls.getByRole('button', { name: 'Show %', exact: true })).toBeInViewport({ ratio: 1 })
+          await expect(label).toBeHidden()
+          await expect(visibility).toBeInViewport({ ratio: 1 })
+          await expect(controls.getByRole('button', { name: 'Gradebook more actions' })).toBeInViewport({ ratio: 1 })
+          const studentBounds = await selector.boundingBox()
+          const switchBounds = await visibility.boundingBox()
+          expect(Math.abs(studentBounds!.y - switchBounds!.y)).toBeLessThan(2)
           return
         }
         const scrollPane = page.getByTestId(pane)
@@ -3008,31 +3119,78 @@ test('shows publication language only at the publish transition', async ({ page 
   await page.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Edit Test' }).click()
   const authoringDialog = page.getByRole('dialog', { name: 'Edit test' })
-  await expect(authoringDialog.getByRole('button', { name: 'Publish' })).toBeVisible()
-  await expect(authoringDialog.getByText('Ready to publish?', { exact: true })).toBeVisible()
-  await expect(authoringDialog.getByTestId('test-editor-details-pane').getByText('Questions', { exact: true })).toHaveCount(0)
+  await expect(authoringDialog.getByRole('button', { name: 'Publish', exact: true })).toBeVisible()
+  await expect(authoringDialog.getByRole('textbox', { name: 'Question 1 prompt' })).toBeVisible()
+  const footer = authoringDialog.getByTestId('test-editor-footer')
+  const list = page.getByRole('navigation', { name: 'Questions' })
+  if (viewport === 'mobile') await authoringDialog.getByRole('button', { name: 'Question list' }).click()
+  await expect(list.getByRole('button', { name: 'Question 1: Ready to publish?' })).toHaveAttribute('aria-current', 'step')
+  if (viewport === 'mobile') await page.getByRole('button', { name: 'Close question list' }).click()
+  await expect(footer.getByRole('button', { name: 'References' })).toBeVisible()
+  const bar = authoringDialog.getByTestId('test-question-actionbar')
+  const navigation = bar.getByRole('group', { name: 'Question navigation' })
+  const number = navigation.getByRole('spinbutton', { name: 'Question number' })
+  await expect(number).toHaveAccessibleDescription('Total questions 1')
+  await expect(navigation).not.toContainText('/')
+  const total = navigation.getByText('Total questions 1', { exact: true })
+  await expect(total).toBeVisible()
+  const numberBox = (await number.boundingBox())!
+  const totalBox = (await total.boundingBox())!
+  expect(Math.abs(numberBox.x + numberBox.width - totalBox.x)).toBeLessThan(1)
+  expect(totalBox.height).toBe(numberBox.height)
+  expect(await total.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .not.toBe(await number.evaluate((el) => getComputedStyle(el).backgroundColor))
+  const maximum = bar.getByRole('spinbutton', { name: 'Maximum points' })
+  await expect(bar.locator('svg.lucide-circle-star')).toBeVisible()
+  await expect(bar.getByLabel(/^Total points:/)).toHaveCount(0)
+  await expect(maximum).toHaveValue('1')
+  await expect(maximum).toBeEnabled()
   if (viewport === 'mobile') {
     const details = authoringDialog.getByTestId('test-editor-details-pane')
+    const actions = ['Write', 'Markdown', 'Question list', 'Add question', 'References', 'Preview', 'Publish'].map((name) =>
+      authoringDialog.getByRole('button', { name, exact: true })
+    )
+    const bounds = await Promise.all(actions.map(async (button) => {
+      await expect(button).toBeVisible()
+      const hiddenLabels = await button.locator('.sr-only').allTextContents()
+      expect((await button.innerText()).trim()).toBe(hiddenLabels.join('').trim())
+      await expect(button.locator('svg').first()).toBeVisible()
+      return (await button.boundingBox())!
+    }))
+    for (const [index, box] of bounds.entries()) {
+      expect(box.width).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(Math.abs(box.y - bounds[index < 4 ? 0 : 4].y)).toBeLessThanOrEqual(2)
+    }
+    const size = page.viewportSize()!
+    await page.setViewportSize({ ...size, width: 320 })
+    await maximum.fill('100')
+    await expect(maximum).toHaveValue('100')
+    const question = (await number.boundingBox())!
+    const field = (await maximum.boundingBox())!
+    expect(Math.abs(question.y + question.height / 2 - field.y - field.height / 2)).toBeLessThanOrEqual(2)
+    await maximum.fill('1')
+    await page.setViewportSize(size)
+    const format = authoringDialog.getByRole('button', { name: 'Format', exact: true })
+    await expect(format.locator('svg.lucide-type')).toBeVisible()
+    await expect(format.getByText('Format')).toBeHidden()
     const titleBounds = (await details.getByRole('textbox', { name: 'Title' }).boundingBox())!
-    const referenceBounds = (await details.getByRole('button', { name: 'Add reference' }).boundingBox())!
+    const referenceBounds = (await footer.getByRole('button', { name: 'References' }).boundingBox())!
     const closeBounds = (await authoringDialog.getByRole('button', { name: 'Close test editor' }).boundingBox())!
-    expect(titleBounds.y).toBeGreaterThanOrEqual(closeBounds.y + closeBounds.height)
+    expect(titleBounds.x + titleBounds.width).toBeLessThanOrEqual(closeBounds.x)
     expect(referenceBounds.y).toBeGreaterThanOrEqual(closeBounds.y + closeBounds.height)
   }
-  const points = authoringDialog.getByTestId('test-question-actionbar')
-  await expect(points.getByRole('spinbutton', { name: 'Points' })).toHaveValue('1')
-  await expect(points.getByLabel('Total points: 1')).toBeVisible()
-  await expect(points.getByRole('spinbutton', { name: 'Points' })).toBeEnabled()
-  await points.getByRole('spinbutton', { name: 'Points' }).fill('3')
-  await expect(points.getByLabel('Total points: 3')).toBeVisible()
-  await points.getByRole('spinbutton', { name: 'Points' }).fill('1')
-  await expect(points.getByLabel('Total points: 1')).toBeVisible()
-  await testInfo.attach('test-editor-points-total', {
-    body: await authoringDialog.screenshot({ path: testInfo.outputPath('test-editor-points-total.png'), animations: 'disabled' }),
+  await maximum.fill('5')
+  await expect(maximum).toHaveValue('5')
+  await expect(bar.getByText(/^\/\s*5( total)?$/)).toHaveCount(0)
+  await maximum.fill('1')
+  await expect(maximum).toHaveValue('1')
+  await testInfo.attach('test-editor-maximum-points', {
+    body: await authoringDialog.screenshot({ path: testInfo.outputPath('test-editor-maximum-points.png'), animations: 'disabled' }),
     contentType: 'image/png',
   })
   await expect(authoringDialog.getByText(/Failed to load assessment draft|Unhandled Test publication fixture route/)).toHaveCount(0)
-  await authoringDialog.getByRole('button', { name: 'Publish' }).click()
+  await authoringDialog.getByRole('button', { name: 'Publish', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Publish today', exact: true }).click()
 
   const publishDialog = page.getByRole('dialog', { name: 'Publish test?' })
@@ -3349,9 +3507,13 @@ test('keeps a student answer while viewing and zooming a PNG reference image', a
     await separator.press('ArrowRight')
     await expect(separator).toHaveAttribute('aria-valuenow', '40')
   }
+  if (viewport === 'mobile') {
+    await expect(documentsPane).toBeHidden()
+    await page.getByRole('button', { name: /^References/ }).click()
+  }
   const bounds = async () => {
     const panes = [await documentsPane.boundingBox(), await questionsPane.boundingBox()]
-    // Mobile stacks panes; image references already reserve additional reading height.
+    // The mobile reference area sits above the questions.
     return viewport === 'desktop' ? panes : panes.map((pane) => pane?.width)
   }
   await page.waitForTimeout(350)
@@ -3502,6 +3664,7 @@ test('uploads PNG and JPEG references, projects them into teacher preview, and r
   await page.getByRole('button', { name: 'Maximize Window' }).click()
   await expect.poll(() => pngFileRequests).toBe(1)
   await expect.poll(() => page.locator('img[alt="Karel grid PNG"]').evaluate((image: HTMLImageElement) => image.complete)).toBe(true)
+  if (viewport === 'mobile') await page.getByRole('button', { name: /^References/ }).click()
   await page.getByRole('button', { name: 'karel-grid.jpeg', exact: true }).click()
   if (viewport === 'desktop') {
     await expect(page.getByRole('separator', { name: 'Resize documents and questions panes' })).toHaveAttribute('aria-valuenow', '50')
@@ -4159,6 +4322,7 @@ test('student long test scroll reaches final questions and submit', async ({ pag
   const pane = page.getByTestId('student-test-detail-pane')
   const firstAnswer = page.getByLabel('Response for question 1', { exact: true })
   const answer = 'def solve():\n    move()'
+  await expect(pane.locator('[data-question-id]').first()).toBeInViewport()
   await firstAnswer.fill(answer)
   const { viewport } = getExperienceMetadata(testInfo)
   if (viewport === 'desktop') {
@@ -4169,8 +4333,8 @@ test('student long test scroll reaches final questions and submit', async ({ pag
   // Wheel scrolling must reach the bottom without locator auto-scrolling hiding a layout bug.
   await page.mouse.move(bounds!.x + bounds!.width - 30, Math.min(bounds!.y + 100, 600))
   await page.mouse.wheel(0, 10_000)
-  const submit = page.getByRole('button', { name: 'Submit', exact: true })
-  await expect(submit).toBeInViewport()
+  const missing = page.getByRole('button', { name: 'Go to question 2' })
+  await expect(missing).toBeInViewport()
   await expect(page.getByText('Multiple choice question 5', { exact: true })).toBeInViewport()
   await page.getByRole('radio', { name: 'First answer for Q5', exact: true }).check()
   await verifyProjectContract(page, testInfo)
@@ -4179,6 +4343,7 @@ test('student long test scroll reaches final questions and submit', async ({ pag
   await page.mouse.wheel(0, -10_000)
   if (viewport === 'desktop') await expect(firstAnswer).toBeInViewport()
   await expect(firstAnswer).toHaveValue(answer)
+  if (viewport === 'mobile') await page.getByRole('button', { name: /^References/ }).click()
   await page.getByRole('button', { name: 'Karel reference', exact: true }).click()
   await expect(firstAnswer).toHaveValue(answer)
   if (viewport === 'desktop') {
@@ -4189,6 +4354,18 @@ test('student long test scroll reaches final questions and submit', async ({ pag
     await expect(divider).toHaveAttribute('aria-valuenow', '35')
   }
   await page.screenshot({ path: testInfo.outputPath('student-test-scroll-reference.png'), animations: 'disabled' })
+  const collapse = page.getByRole('button', { name: 'Collapse references' })
+  if (viewport === 'mobile') await collapse.click()
+  else await expect(collapse).toHaveCount(0)
+  await missing.click()
+  await expect(page.getByLabel('Response for question 2', { exact: true })).toBeFocused()
+  await page.getByRole('button', { name: 'Flag question 2 for review' }).click()
+  await page.getByRole('button', { name: '2 of 5 answered' }).click()
+  await page.getByRole('tab', { name: 'Flagged 1' }).click()
+  await page.getByRole('button', { name: 'Question 2, Unanswered, flagged' }).click()
+  await expect(page.getByLabel('Response for question 2', { exact: true })).toBeFocused()
+  await expect(firstAnswer).toHaveValue(answer)
+  if (viewport === 'desktop') await expect(page.getByTestId('student-test-documents-pane')).toBeVisible()
 })
 
 for (const surface of ['manual', 'integrated', 'live'] as const) {

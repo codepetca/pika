@@ -3,7 +3,7 @@ import path from 'path'
 import type { VerificationCheck, VerificationResult, VerificationScript } from './types'
 
 const TEACHER_PAGES = ['Daily', 'Classrooms', 'Gradebook', 'Calendar', 'Announcements', 'Roster', 'Settings', 'Workspaces'] as const
-const STUDENT_PAGES = ['Today', 'Classwork', 'Tests', 'Calendar', 'Announcements', 'Resources'] as const
+const STUDENT_PAGES = ['Daily', 'Classwork', 'Tests', 'Grades', 'Calendar', 'Course Guide', 'Announcements'] as const
 const VIEWPORTS = {
   desktop: { width: 1440, height: 900 },
   mobile: { width: 390, height: 844 },
@@ -25,6 +25,28 @@ export const patternLabPageMockups: VerificationScript = {
     const navigator = page.getByRole('navigation', { name: 'Pattern Lab sections' })
     const jumpSelect = navigator.getByRole('combobox', { name: 'Find a pattern' })
     const section = page.locator('#page-mockups')
+    const guide = page.getByRole('region', { name: 'Teacher screens' })
+    const screens = await jumpSelect.locator('option[value^="screen-"]').evaluateAll(options =>
+      options.map(option => (option as HTMLOptionElement).value))
+    for (const id of screens) {
+      await jumpSelect.selectOption(id)
+      const expected = id.slice('screen-'.length)
+      const image = guide.getByRole('img')
+      await image.evaluate(element => (element as HTMLImageElement).decode())
+      checks.push({
+        name: 'Teacher reference matches ' + id,
+        passed: (await image.getAttribute('src'))?.split('/').pop()?.split('.')[0] === expected
+          && await guide.getByRole('link', { name: / source$/ }).isVisible()
+          && await guide.getByRole('link', { name: 'Guidance' }).isVisible(),
+      })
+    }
+    await jumpSelect.selectOption('mockup-workspaces-panel')
+    await page.reload()
+    await page.locator('[data-pattern-lab-ready=true]').waitFor()
+    checks.push({
+      name: 'Workspaces link survives a reload',
+      passed: await section.getByRole('tabpanel', { name: 'Workspaces' }).isVisible(),
+    })
     await jumpSelect.selectOption('page-mockups')
     await page.waitForTimeout(100)
     checks.push({
@@ -135,7 +157,7 @@ export const patternLabPageMockups: VerificationScript = {
                 && await manualDaily.getByRole('columnheader', { name: 'Time of scan' }).count() === 0
                 && (await manualTime.getAttribute('class'))?.includes('bg-surface') === true
                 && (await manualTime.getAttribute('class'))?.includes('bg-success-bg') === false
-                && (await manualPresentCell.getAttribute('class'))?.includes('sticky') === true
+                && await manualPresentCell.evaluate(cell => getComputedStyle(cell).position !== 'sticky')
                 && await manualDaily.getByRole('button', { name: 'Undo override for Noah Williams' }).isVisible(),
             })
             const manualArtifact = path.join(artifactDir, `${viewportName}-${theme}-daily-manual.png`)
@@ -201,8 +223,8 @@ export const patternLabPageMockups: VerificationScript = {
     await page.screenshot({ path: desktopNavigatorArtifact })
     artifacts.push(desktopNavigatorArtifact)
     checks.push({
-      name: 'Desktop navigator exposes quick links',
-      passed: await navigator.getByRole('link', { name: 'Page mockups' }).isVisible(),
+      name: 'Desktop navigator exposes experiments',
+      passed: await navigator.getByRole('link', { name: 'Experiments' }).isVisible(),
     })
     await jumpSelect.selectOption('status-colors')
     await page.waitForTimeout(100)
@@ -271,8 +293,8 @@ export const patternLabPageMockups: VerificationScript = {
       dailyPresentHeader.evaluate((cell) => (cell as HTMLTableCellElement).cellIndex),
     ])
     checks.push({
-      name: 'Daily places Log before Time of scan and attendance statuses',
-      passed: dailyScanIndex === dailyLogIndex + 1 && dailyScanIndex < dailyPresentIndex,
+      name: 'Daily places attendance marks before Log and Time of scan',
+      passed: dailyPresentIndex < dailyLogIndex && dailyScanIndex === dailyLogIndex + 1,
     })
     checks.push({
       name: 'Daily shows undo only for rows with manual attendance changes',
@@ -290,9 +312,9 @@ export const patternLabPageMockups: VerificationScript = {
     await page.mouse.move(0, 0)
     await presentSort.click()
     checks.push({
-      name: 'Daily active attendance sort shows a chevron without widening its column',
+      name: 'Daily active attendance sort highlights the count without widening its column',
       passed: await presentSort.getAttribute('aria-pressed') === 'true'
-        && await presentSort.locator('svg').evaluate((element) => getComputedStyle(element).opacity === '1')
+        && await presentSort.locator('span[aria-hidden=true]').evaluate(element => getComputedStyle(element).boxShadow !== 'none')
         && await presentSort.locator('xpath=ancestor::th').evaluate((element) => element.getBoundingClientRect().width <= 45),
     })
     const dailyStatusSortArtifact = path.join(artifactDir, 'desktop-light-daily-status-sort.png')
@@ -649,8 +671,8 @@ export const patternLabPageMockups: VerificationScript = {
         && await section.getByRole('columnheader', { name: 'Preview' }).count() === 0,
     })
     checks.push({
-      name: 'Student Actions is the persistent disabled selection owner',
-      passed: await section.getByRole('button', { name: 'Student Actions' }).isDisabled(),
+      name: 'Student actions is the persistent disabled selection owner',
+      passed: await section.getByRole('button', { name: 'Student actions' }).isDisabled(),
     })
     const populatedAssessmentBounds = await section.getByRole('columnheader', { name: 'Ecosystems' }).boundingBox()
     checks.push({
@@ -669,7 +691,7 @@ export const patternLabPageMockups: VerificationScript = {
     ])
     checks.push({
       name: 'Gradebook shows class metrics in the action bar and keeps the average row pinned',
-      passed: await section.getByLabel('Class Average 84.6% · Median 86%').isVisible()
+      passed: await section.getByLabel('Average 84.6% · Median 86%').isVisible()
         && await gradebookSummaryFooter.getByRole('row', { name: 'Class average' }).isVisible()
         && summaryFooterPosition === 'sticky'
         && ((summaryFrameBounds?.y ?? 0) + (summaryFrameBounds?.height ?? 0))
@@ -1054,7 +1076,7 @@ export const patternLabPageMockups: VerificationScript = {
     const selectedActionsArtifact = path.join(artifactDir, 'desktop-light-gradebook-student-actions.png')
     await section.screenshot({ path: selectedActionsArtifact })
     artifacts.push(selectedActionsArtifact)
-    checks.push({ name: 'Student actions exposes both email-copy commands', passed: await section.getByRole('menuitem', { name: 'Copy email 2' }).isVisible() })
+    checks.push({ name: 'Student actions exposes both email-copy commands', passed: await section.getByRole('menuitem', { name: 'Copy guardian email' }).isVisible() })
     await section.getByRole('menuitem', { name: 'Copy emails', exact: true }).click()
     checks.push({ name: 'Prototype command gives explicit feedback', passed: await section.getByRole('status').getByText(/Example only/).isVisible() })
 

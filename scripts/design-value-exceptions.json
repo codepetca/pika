@@ -79,8 +79,8 @@
       "values": [
         {
           "kind": "arbitrary-spacing",
-          "count": 2,
-          "fingerprint": "f4422c46a07107ec",
+          "count": 1,
+          "fingerprint": "d1e171b189664e60",
           "reason": "layout-geometry"
         },
         {
@@ -130,6 +130,18 @@
           "count": 2,
           "fingerprint": "556991f875e0acb3",
           "reason": "special-layer"
+        }
+      ]
+    },
+    {
+      "file": "src/app/classrooms/[classroomId]/TeacherAttendanceTab.module.css",
+      "reviewBy": "phase-3-attendance-menu-viewport",
+      "values": [
+        {
+          "kind": "arbitrary-spacing",
+          "count": 1,
+          "fingerprint": "7a73348a0a3853f7",
+          "reason": "layout-geometry"
         }
       ]
     },
@@ -501,6 +513,18 @@
           "kind": "arbitrary-spacing",
           "count": 1,
           "fingerprint": "9d3f814d6fec12ae",
+          "reason": "layout-geometry"
+        }
+      ]
+    },
+    {
+      "file": "src/components/StudentTestNavigation.tsx",
+      "reviewBy": "phase-3-tests-exam-mode",
+      "values": [
+        {
+          "kind": "arbitrary-spacing",
+          "count": 1,
+          "fingerprint": "134073e5172568d8",
           "reason": "layout-geometry"
         }
       ]

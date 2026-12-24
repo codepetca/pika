@@ -1,16 +1,20 @@
 'use client'
 
+import styles from '@/app/classrooms/[classroomId]/TeacherAttendanceTab.module.css'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { format, parseISO } from 'date-fns'
-import { Clock3, Download, MoreVertical, Printer, QrCode as QrCodeIcon, RotateCcw, Settings } from 'lucide-react'
+import { Check, Clock3, Download, MoreVertical, Printer, QrCode as QrCodeIcon, RotateCcw, Settings } from 'lucide-react'
 import {
   ATTENDANCE_STATUS_DOT_CLASSES,
   ATTENDANCE_STATUS_LABELS,
   AttendanceStatusSortChip,
+  AttendanceMarkButton,
+  attendanceTimeLabels,
+  useCompactAttendanceDate,
   SORTABLE_ATTENDANCE_STATUSES,
-  STICKY_ATTENDANCE_OFFSETS,
 } from '@/app/classrooms/[classroomId]/TeacherAttendanceControls'
 import { LogSummaryContent } from '@/app/classrooms/[classroomId]/LogSummary'
+import { useDailyStudentSort } from '@/hooks/useDailyStudentSort'
 import { DateNavigator } from '@/components/DateNavigator'
 import {
   TeacherWorkSurfaceIconMenuButton,
@@ -59,7 +63,6 @@ const DAILY_STUDENTS = [
 ]
 
 type DailyStudentId = (typeof DAILY_STUDENTS)[number]['id']
-type SortKey = 'first' | 'last'
 type AttendanceMark = (typeof SORTABLE_ATTENDANCE_STATUSES)[number]
 type AttendanceTime = { startsAt: string; endsAt: string }
 export type DailyAttendanceMode = 'qr' | 'manual'
@@ -69,65 +72,9 @@ function initialStudentRecord<T>(getValue: (student: (typeof DAILY_STUDENTS)[num
   return Object.fromEntries(DAILY_STUDENTS.map((student) => [student.id, getValue(student)])) as Record<DailyStudentId, T>
 }
 
-function attendanceTimeDate(time: string) {
-  const [hours, minutes] = time.split(':').map(Number)
-  return new Date(2000, 0, 1, hours, minutes)
-}
-
 function clampMinutes(value: number, maximum: number) {
   if (!Number.isFinite(value)) return 0
   return Math.min(Math.max(value, 0), maximum)
-}
-
-function formatAttendanceTime(time: string, compact = false) {
-  const value = attendanceTimeDate(time)
-  return format(value, compact && value.getMinutes() === 0 ? 'h' : compact ? 'h:mm' : 'h:mm a')
-}
-
-function formatAttendanceRange(time: AttendanceTime, compact = false) {
-  if (compact) return `${formatAttendanceTime(time.startsAt, true)}–${formatAttendanceTime(time.endsAt, true)}`
-  const startsAt = attendanceTimeDate(time.startsAt)
-  const endsAt = attendanceTimeDate(time.endsAt)
-  return format(startsAt, 'a') === format(endsAt, 'a')
-    ? `${format(startsAt, 'h:mm')} - ${format(endsAt, 'h:mm a')}`
-    : `${format(startsAt, 'h:mm a')} - ${format(endsAt, 'h:mm a')}`
-}
-
-function AttendanceMarkButton({
-  studentName,
-  mark,
-  active,
-  onClick,
-}: {
-  studentName: string
-  mark: AttendanceMark
-  active: boolean
-  onClick: () => void
-}) {
-  const label = ATTENDANCE_STATUS_LABELS[mark]
-
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      className="h-8 min-h-8 w-8 min-w-8 rounded-full p-0 hover:bg-transparent"
-      aria-label={`Mark ${studentName} ${label.toLowerCase()}`}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'h-5 w-5 rounded-full transition-opacity',
-          ATTENDANCE_STATUS_DOT_CLASSES[mark],
-          active
-            ? 'opacity-100 ring-2 ring-primary ring-offset-1 ring-offset-surface-2 shadow-sm'
-            : 'opacity-[0.12] hover:opacity-40',
-        )}
-      />
-    </Button>
-  )
 }
 
 export function DailyMockup({
@@ -142,6 +89,7 @@ export function DailyMockup({
   const [summaryStudentId, setSummaryStudentId] = useState<DailyStudentId | null>(null)
   const hasQrCheckIn = attendanceMode === 'qr'
   const [date, setDate] = useState('2026-09-16')
+  const compactDate = useCompactAttendanceDate()
   const [showRelativeDate, setShowRelativeDate] = useState(true)
   const [isAttendanceOpen, setIsAttendanceOpen] = useState(true)
   const [isClassroomQrOpen, setIsClassroomQrOpen] = useState(false)
@@ -150,6 +98,7 @@ export function DailyMockup({
   const [isBatchDialogOpen, setIsBatchDialogOpen] = useState(false)
   const [isTimeDialogOpen, setIsTimeDialogOpen] = useState(false)
   const [attendanceTime, setAttendanceTime] = useState<AttendanceTime | null>({ startsAt: '09:00', endsAt: '10:00' })
+  const { full: timeLabel, compact: compactTimeLabel } = attendanceTimeLabels(attendanceTime?.startsAt, attendanceTime?.endsAt)
   const [draftStartsAt, setDraftStartsAt] = useState('09:00')
   const [draftEndsAt, setDraftEndsAt] = useState('10:00')
   const [entryOpensMinutesBefore, setEntryOpensMinutesBefore] = useState(10)
@@ -158,8 +107,10 @@ export function DailyMockup({
   const [absentMinutesBeforeEnd, setAbsentMinutesBeforeEnd] = useState(0)
   const [sessionEndDay, setSessionEndDay] = useState<'same' | 'next'>('same')
   const [opensAutomatically, setOpensAutomatically] = useState(true)
-  const [sort, setSort] = useState<{ key: SortKey; direction: 'asc' | 'desc' }>({ key: 'last', direction: 'asc' })
-  const [statusSort, setStatusSort] = useState<AttendanceMark | null>(null)
+  const {
+    nameColumn, nameLabel, nameAction, sortStatus: statusSort, handleStudentSort, handleAttendanceStatusSort,
+  } = useDailyStudentSort()
+  const sortKey = nameColumn === 'first_name' ? 'first' : 'last'
   const [automaticStatuses, setAutomaticStatuses] = useState<Record<DailyStudentId, TeacherAttendanceStatus>>(() => (
     initialStudentRecord((student) => (
       hasQrCheckIn ? student.automaticStatus : manualAttendanceMode === 'log' && student.log ? 'present' : 'unmarked'
@@ -204,21 +155,13 @@ export function DailyMockup({
       const statusDifference = Number(statuses[b.id] === statusSort) - Number(statuses[a.id] === statusSort)
       if (statusDifference !== 0) return statusDifference
     }
-    const direction = sort.direction === 'asc' ? 1 : -1
-    return direction * a[sort.key].localeCompare(b[sort.key])
-  }), [sort, statuses, statusSort])
+    return a[sortKey].localeCompare(b[sortKey])
+  }), [sortKey, statuses, statusSort])
   const statusCounts = useMemo(() => Object.values(statuses).reduce((counts, status) => {
     if (status !== 'unmarked') counts[status] += 1
     return counts
   }, { present: 0, late: 0, absent: 0 }), [statuses])
 
-  const toggleSort = (key: SortKey) => {
-    setStatusSort(null)
-    setSort((current) => ({
-      key,
-      direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc',
-    }))
-  }
   const markStudent = (studentId: DailyStudentId, status: AttendanceMark) => {
     setStatuses((current) => ({ ...current, [studentId]: status }))
     setManualChanges((current) => ({ ...current, [studentId]: true }))
@@ -352,11 +295,13 @@ export function DailyMockup({
   const actionBar = (
     <TeacherWorkSurfaceContextBar
       ariaLabel="Daily mockup controls"
+      className="grid-cols-[minmax(0,1fr)_auto] gap-0 px-0 sm:grid-cols-[minmax(0,1fr)_auto_minmax(min-content,1fr)] sm:gap-2 sm:px-3"
+      contextClassName="hidden sm:block"
       primary={(
         <div className="flex min-w-0 items-center gap-1">
           <DateNavigator
             joined
-            label={format(parseISO(date), 'EEE MMM d')}
+            label={format(parseISO(date), hasQrCheckIn && compactDate ? 'MMM d' : 'EEE MMM d')}
             subtitle={showRelativeDate ? getPastRelativeDateLabel(date, REFERENCE_TODAY) : null}
             reserveSubtitleSpace={showRelativeDate}
             onPrev={() => setDate((current) => addDaysToDateString(current, -1))}
@@ -365,7 +310,7 @@ export function DailyMockup({
             labelAriaLabel="Return to reference Daily date"
             prevAriaLabel="Previous Daily date"
             nextAriaLabel="Next Daily date"
-            labelClassName="min-w-20 px-1.5 sm:min-w-28 sm:px-3"
+            labelClassName={cn("min-w-0 px-1 sm:min-w-28 sm:px-3", hasQrCheckIn ? styles.qrDateLabel : "min-w-20")}
           />
           <div
             role="group"
@@ -383,36 +328,35 @@ export function DailyMockup({
                 onClick={() => setIsClassroomQrOpen(true)}
               />
             ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label={attendanceTime
-                ? hasQrCheckIn
-                  ? `Edit attendance time, attendance ${isAttendanceOpen ? 'open' : 'closed'}, ${formatAttendanceRange(attendanceTime)}`
-                  : `Edit attendance time, manual attendance, ${formatAttendanceRange(attendanceTime)}`
-                : hasQrCheckIn
-                  ? `Set attendance time, attendance ${isAttendanceOpen ? 'open' : 'closed'}`
-                  : 'Set attendance time, manual attendance'}
-              onClick={openTimeDialog}
-              className={cn(
-                'min-h-control rounded-none border-0 px-2 text-xs font-medium sm:px-3 sm:text-sm',
-                hasQrCheckIn && 'border-l border-border-strong',
-                hasQrCheckIn && isAttendanceOpen
-                  ? 'bg-success-bg text-success hover:bg-success-bg-muted'
-                  : 'bg-surface text-text-muted',
-              )}
-            >
-              <Clock3 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {attendanceTime ? (
-                hasQrCheckIn ? (
-                  <>
-                    <span className="sm:hidden">{formatAttendanceRange(attendanceTime, true)}</span>
-                    <span className="hidden sm:inline">{formatAttendanceRange(attendanceTime)}</span>
-                  </>
-                ) : <span>{formatAttendanceRange(attendanceTime)}</span>
-              ) : null}
-            </Button>
+            <Tooltip content={attendanceTime ? `Attendance time, ${timeLabel}` : 'Set attendance time'}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={attendanceTime
+                  ? hasQrCheckIn
+                    ? `Edit attendance time, attendance ${isAttendanceOpen ? 'open' : 'closed'}, ${timeLabel}`
+                    : `Edit attendance time, manual attendance, ${timeLabel}`
+                  : hasQrCheckIn
+                    ? `Set attendance time, attendance ${isAttendanceOpen ? 'open' : 'closed'}`
+                    : 'Set attendance time, manual attendance'}
+                onClick={openTimeDialog}
+                title={attendanceTime ? `Attendance time, ${timeLabel}` : 'Set attendance time'}
+                className={cn(
+                  'min-h-control rounded-none border-0 px-2 text-xs font-medium sm:px-3 sm:text-sm',
+                  hasQrCheckIn && 'border-l border-border-strong',
+                  hasQrCheckIn && isAttendanceOpen
+                    ? 'bg-success-bg text-success hover:bg-success-bg-muted'
+                    : 'bg-surface text-text-muted',
+                )}
+              >
+                <Clock3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!hasQrCheckIn && compactTimeLabel ? (
+                  <span className={styles.manualTime}>{compactTimeLabel}</span>
+                ) : null}
+                <span className="hidden sm:inline">{timeLabel}</span>
+              </Button>
+            </Tooltip>
           </div>
         </div>
       )}
@@ -423,6 +367,7 @@ export function DailyMockup({
           icon={<MoreVertical className="h-4 w-4" aria-hidden="true" />}
           items={moreActions}
           menuAriaLabel="Daily more actions"
+          menuClassName={styles.moreMenu}
           menuAlign="end"
         />
       )}
@@ -430,7 +375,7 @@ export function DailyMockup({
   )
 
   return (
-    <div ref={mockupRef} className="space-y-3" data-testid="daily-mockup">
+    <div ref={mockupRef} className="-mx-3 space-y-3 sm:mx-0" data-testid="daily-mockup">
       <TeacherWorkSurfaceShell
         state="workspace"
         primary={actionBar}
@@ -442,81 +387,70 @@ export function DailyMockup({
             <TeacherWorkSurfaceTableFrame className="max-h-80 border border-border">
               <DataTable density="tight" className="w-full table-fixed">
                 <colgroup>
-                  <col className="w-24" />
-                  <col className="w-28" />
-                  <col />
-                  {hasQrCheckIn ? <col className="w-24" /> : null}
-                  <col className="w-11" />
-                  <col className="w-11" />
-                  <col className="w-11" />
-                  <col className="w-11" />
+                  <col className="md:w-52" />
+                  <col className="w-9 md:hidden" />
+                  <col className="w-11" /><col className="w-11" /><col className="w-11" /><col className="w-11" />
+                  <col className="hidden md:table-column" />
+                  {hasQrCheckIn ? <col className="hidden w-24 md:table-column" /> : null}
                 </colgroup>
                 <DataTableHead sticky className="bg-surface-3">
                   <DataTableRow>
-                    <SortableHeaderCell label="First" isActive={sort.key === 'first'} direction={sort.direction} onClick={() => toggleSort('first')} density="tight" />
-                    <SortableHeaderCell label="Last" isActive={sort.key === 'last'} direction={sort.direction} onClick={() => toggleSort('last')} density="tight" />
-                    <DataTableHeaderCell density="tight">Log</DataTableHeaderCell>
-                    {hasQrCheckIn ? (
-                      <DataTableHeaderCell density="tight" align="center" aria-label="Time of scan">
-                        <Tooltip content="Time of scan">
-                          <span className="inline-flex items-center justify-center" aria-hidden="true">
-                            <Clock3 className="h-4 w-4" />
-                          </span>
-                        </Tooltip>
-                      </DataTableHeaderCell>
-                    ) : null}
+                    <SortableHeaderCell
+                      label={`${nameLabel} name, ${nameAction}`}
+                      visualLabel={<>{nameLabel}<span className="hidden md:inline">&nbsp;name</span></>}
+                      tooltipContent={nameAction}
+                      isActive={!statusSort}
+                      direction="asc"
+                      onClick={handleStudentSort}
+                      density="tight"
+                    />
+                    <DataTableHeaderCell density="tight" className="md:hidden !p-0" align="center">Log</DataTableHeaderCell>
                     {SORTABLE_ATTENDANCE_STATUSES.map((status) => (
                       <DataTableHeaderCell
                         key={status}
                         density="tight"
-                        className={cn(
-                          'sticky z-sticky-table !p-0 bg-surface-3 text-center',
-                          STICKY_ATTENDANCE_OFFSETS[status],
-                        )}
+                        className="!p-0 bg-surface-3 text-center"
                       >
                         <span className="sr-only">{ATTENDANCE_STATUS_LABELS[status]}</span>
                         <AttendanceStatusSortChip
+                          showInitial
                           status={status}
                           count={statusCounts[status]}
                           active={statusSort === status}
                           tooltipContent={`${statusCounts[status]} ${ATTENDANCE_STATUS_LABELS[status]}`}
                           onClick={() => {
-                            setStatusSort(status)
+                            handleAttendanceStatusSort(status)
                             onPrototypeAction(`Sort ${status} first`)
                           }}
                         />
                       </DataTableHeaderCell>
                     ))}
-                    <DataTableHeaderCell density="tight" className="sticky right-0 z-sticky-table !p-0 bg-surface-3"><span className="sr-only">Undo override</span></DataTableHeaderCell>
+                    <DataTableHeaderCell density="tight" className="!p-0 bg-surface-3"><span className="sr-only">Undo override</span></DataTableHeaderCell>
+                    <DataTableHeaderCell density="tight" className="hidden md:table-cell">Log</DataTableHeaderCell>
+                    {hasQrCheckIn ? <DataTableHeaderCell density="tight" className="hidden md:table-cell" aria-label="Time of scan"><Clock3 className="h-4 w-4" aria-hidden="true" /></DataTableHeaderCell> : null}
                   </DataTableRow>
                 </DataTableHead>
                 <DataTableBody>
                   {students.map((student) => (
                     <DataTableRow key={student.id} data-summary-student-id={student.id} tabIndex={-1} aria-selected={summaryStudentId === student.id} className={cn('group', summaryStudentId === student.id ? 'bg-info-bg hover:bg-info-bg-hover' : 'hover:bg-surface-hover')}>
-                      <DataTableCell density="tight">{student.first}</DataTableCell>
-                      <DataTableCell density="tight">{student.last}</DataTableCell>
-                      <DataTableCell density="tight"><span className="block truncate text-text-muted">{student.log ?? '—'}</span></DataTableCell>
-                      {hasQrCheckIn ? (
-                        <DataTableCell density="tight" className="text-text-muted">{checkIns[student.id] ?? <span aria-label="No QR check-in">—</span>}</DataTableCell>
-                      ) : null}
+                      <DataTableCell density="tight" className="!pl-2 !pr-0 md:!pr-2"><span className="block whitespace-normal break-words">{student.first} {student.last}</span>{hasQrCheckIn && checkIns[student.id] ? <span className="block text-xs text-text-muted md:hidden">{checkIns[student.id]}</span> : null}</DataTableCell>
+                      <DataTableCell density="tight" className="!p-0 text-center text-text-muted md:hidden">{student.log ? <Check className="mx-auto h-4 w-4" aria-label="Complete" /> : <span className="sr-only">No log for this date</span>}</DataTableCell>
                       {SORTABLE_ATTENDANCE_STATUSES.map((status) => (
                         <DataTableCell
                           key={status}
                           density="tight"
-                          className={cn(
-                            'sticky !p-0 bg-surface text-center group-hover:bg-surface-hover',
-                            STICKY_ATTENDANCE_OFFSETS[status],
-                          )}
+                          className="!p-0 bg-surface text-center leading-none group-hover:bg-surface-hover"
                         >
                           <AttendanceMarkButton
                             studentName={`${student.first} ${student.last}`}
-                            mark={status}
+                            status={status}
+                            disabled={false}
                             active={statuses[student.id] === status}
                             onClick={() => markStudent(student.id, status)}
                           />
                         </DataTableCell>
                       ))}
-                      <DataTableCell density="tight" className="sticky right-0 !p-0 bg-surface text-center group-hover:bg-surface-hover">
+                      <DataTableCell density="tight" className="!p-0 bg-surface text-center leading-none group-hover:bg-surface-hover">
                         {manualChanges[student.id] ? (
                           <IconButton
                             label={`Undo override for ${student.first} ${student.last}`}
@@ -524,11 +458,15 @@ export function DailyMockup({
                             icon={RotateCcw}
                             variant="ghost"
                             size="xs"
-                            className="h-8 min-h-8 w-8 min-w-8"
+                            className="h-11 min-h-11 w-11 min-w-11 md:h-8 md:min-h-8 md:w-8 md:min-w-8"
                             onClick={() => undoStudent(student.id)}
                           />
                         ) : null}
                       </DataTableCell>
+                      <DataTableCell density="tight" className="hidden text-text-muted md:table-cell">
+                        {student.log ? <span className="block truncate">{student.log}</span> : <span className="sr-only">No log for this date</span>}
+                      </DataTableCell>
+                      {hasQrCheckIn ? <DataTableCell density="tight" className="hidden text-text-muted md:table-cell">{checkIns[student.id] ?? <span aria-label="No QR check-in">—</span>}</DataTableCell> : null}
                     </DataTableRow>
                   ))}
                 </DataTableBody>

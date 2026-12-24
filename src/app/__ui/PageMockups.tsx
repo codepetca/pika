@@ -16,7 +16,6 @@ import {
   Eye,
   GripVertical,
   ListFilter,
-  Mail,
   MoreVertical,
   Plus,
   RotateCcw,
@@ -54,6 +53,8 @@ import type {
   LessonPlan,
   TiptapContent,
 } from '@/types'
+import { useTableSelection } from '@/hooks/useTableSelection'
+import { RosterControls } from '../classrooms/[classroomId]/RosterControls'
 import { DailyMockup, type DailyAttendanceMode } from './DailyMockup'
 import { SettingsMockup } from './SettingsMockup'
 import { STUDENT_PAGE_ITEMS, StudentPageMockup, type StudentPageId } from './StudentPageMockups'
@@ -76,7 +77,7 @@ import {
   DataTableHead,
   DataTableHeaderCell,
   DataTableRow,
-  EmptyStateRow,
+  KeyboardNavigableTable,
   FormField,
   IconButton,
   Input,
@@ -269,7 +270,11 @@ function StateBoundary({ state, page, onRetry, children }: { state: FixtureState
   return <>{children}</>
 }
 
-export function PageMockups({ role = 'teacher' }: { role?: 'teacher' | 'student' }) {
+export function PageMockups({ role = 'teacher', panelId, onPanelChange }: {
+  role?: 'teacher' | 'student'
+  panelId?: string
+  onPanelChange?: (id: string) => void
+}) {
   const [teacherPage, setTeacherPage] = useState<TeacherPageId>('daily')
   const [studentPage, setStudentPage] = useState<StudentPageId>('today')
   const [teacherCalendarVisited, setTeacherCalendarVisited] = useState(false)
@@ -278,6 +283,23 @@ export function PageMockups({ role = 'teacher' }: { role?: 'teacher' | 'student'
   useEffect(() => {
     setState((current) => current === 'empty-categories' ? 'populated' : current)
   }, [role])
+  useEffect(() => {
+    if (!panelId) return
+    if (role === 'teacher') {
+      const item = TEACHER_PAGE_ITEMS.find(item => 'mockup-' + item.value + '-panel' === panelId)
+      if (!item && panelId !== 'page-mockups') return
+      const page = item?.value ?? 'daily'
+      setTeacherPage(page)
+      if (page === 'calendar') setTeacherCalendarVisited(true)
+      if (page !== 'gradebook') setState(current => current === 'empty-categories' ? 'populated' : current)
+    } else {
+      const item = STUDENT_PAGE_ITEMS.find(item => 'mockup-student-' + item.value + '-panel' === panelId)
+      if (!item && panelId !== 'page-mockups') return
+      const page = item?.value ?? 'today'
+      setStudentPage(page)
+      if (page === 'calendar') setStudentCalendarVisited(true)
+    }
+  }, [panelId, role])
   const [dailyAttendanceMode, setDailyAttendanceMode] = useState<DailyAttendanceMode>('qr')
   const [prototypeMessage, setPrototypeMessage] = useState('Example controls never read or write live data.')
   const explain = (action: string) => setPrototypeMessage(`${action} selected. Example only—nothing was changed.`)
@@ -321,6 +343,7 @@ export function PageMockups({ role = 'teacher' }: { role?: 'teacher' | 'student'
             ariaLabel="Teacher classroom page mockups"
             value={teacherPage}
             onValueChange={(page) => {
+              onPanelChange?.('mockup-' + page + '-panel')
               setTeacherPage(page)
               if (page === 'calendar') setTeacherCalendarVisited(true)
               if (state === 'empty-categories') setState('populated')
@@ -345,7 +368,10 @@ export function PageMockups({ role = 'teacher' }: { role?: 'teacher' | 'student'
                 {item.value === 'announcements' ? <AnnouncementsMockup onPrototypeAction={explain} /> : null}
                 {item.value === 'roster' ? <RosterMockup onPrototypeAction={explain} /> : null}
                 {item.value === 'settings' ? <SettingsMockup onPrototypeAction={explain} /> : null}
-                {item.value === 'workspaces' ? <WorkSurfaceMockup onPrototypeAction={explain} /> : null}
+                {item.value === 'workspaces' ? <>
+                  <p className="mb-3 text-sm">Experimental split view. Compare current grading in <a className="text-primary underline" href="#screen-assignments-grading">Classwork</a> or <a className="text-primary underline" href="#screen-tests-grading">Tests</a>.</p>
+                  <WorkSurfaceMockup onPrototypeAction={explain} />
+                </> : null}
               </StateBoundary>
             </section>
           ))}
@@ -356,6 +382,7 @@ export function PageMockups({ role = 'teacher' }: { role?: 'teacher' | 'student'
             ariaLabel="Student classroom page mockups"
             value={studentPage}
             onValueChange={(page) => {
+              onPanelChange?.('mockup-student-' + page + '-panel')
               setStudentPage(page)
               if (page === 'calendar') setStudentCalendarVisited(true)
             }}
@@ -746,29 +773,29 @@ function GradebookMockup({ fixtureState, onPrototypeAction }: { fixtureState: Fi
       <TeacherWorkSurfaceContextBar
         ariaLabel="Gradebook mockup controls"
         primaryClassName="max-w-44 sm:max-w-none"
-        className="grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
-        contextClassName="col-span-2 lg:col-span-1"
+        className="grid-cols-[minmax(0,1fr)_auto_auto] px-0 sm:px-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+        contextClassName="w-full"
         context={<>
-          <span className="hidden whitespace-nowrap lg:inline" aria-label={`Class Average ${formatGradebookFinalSummary(rows, 'average')} · Median ${formatGradebookFinalSummary(rows, 'median')}`}>
-            Class Average <strong className="font-semibold tabular-nums text-text-default">{formatGradebookFinalSummary(rows, 'average')}</strong>
+          <span className="hidden whitespace-nowrap lg:inline" aria-label={`Average ${formatGradebookFinalSummary(rows, 'average')} · Median ${formatGradebookFinalSummary(rows, 'median')}`}>
+            Average <strong className="font-semibold tabular-nums text-text-default">{formatGradebookFinalSummary(rows, 'average')}</strong>
             <span aria-hidden="true"> · </span>
             Median <strong className="font-semibold tabular-nums text-text-default">{formatGradebookFinalSummary(rows, 'median')}</strong>
           </span>
-          <FormField label="Student" hideLabel collapseHiddenLabel className="w-32 lg:hidden">
+          <FormField label="Student" hideLabel collapseHiddenLabel className="w-full sm:max-w-64 lg:hidden">
             <Select
               value={mobileStudent?.student_id ?? ''}
               options={rows.map((student) => ({ value: student.id, label: `${student.first} ${student.last}` }))}
               placeholder="Select student"
-              className="min-h-8 py-1 text-sm"
+              className="truncate py-1 pl-2 pr-1 text-sm"
               onChange={(event) => setMobileStudentId(event.target.value)}
             />
           </FormField>
         </>}
         primary={<TeacherWorkSurfaceActionCluster className="max-w-full justify-start">
           <div className="hidden lg:block"><TeacherWorkSurfaceMenuButton
-            buttonProps={{ 'aria-label': selected.length ? `${selected.length} selected` : 'Student Actions' }}
+            buttonProps={{ 'aria-label': selected.length ? `${selected.length} selected` : 'Student actions' }}
             label={<span className="inline-flex items-center gap-2 whitespace-nowrap">
-              <span>{selected.length ? `${selected.length} selected` : 'Student Actions'}</span>
+              <span>{selected.length ? `${selected.length} selected` : 'Student actions'}</span>
               <ChevronDown className="h-4 w-4" aria-hidden="true" />
             </span>}
             items={[
@@ -1187,7 +1214,7 @@ function AnnouncementsMockup({ onPrototypeAction }: { onPrototypeAction: (action
     <TeacherWorkSurfaceContextBar
       ariaLabel="Announcement mockup controls"
       context={<span className="hidden truncate sm:inline">{visible.length} announcements</span>}
-      primary={<TeacherWorkSurfaceActionCluster><IconButton icon={Plus} label="Create announcement" variant="primary" onClick={() => onPrototypeAction('Create announcement')} /></TeacherWorkSurfaceActionCluster>}
+      primary={<TeacherWorkSurfaceActionCluster><Button size="sm" onClick={() => onPrototypeAction('Create announcement')}><Plus className="h-4 w-4" aria-hidden="true" />Create announcement</Button></TeacherWorkSurfaceActionCluster>}
       actions={<MoreMenu label="Announcement" items={(['all', 'posted', 'scheduled'] as const).map((value, index) => ({ id: value, label: value[0].toUpperCase() + value.slice(1), icon: index === 0 ? <ListFilter className="h-4 w-4" aria-hidden="true" /> : undefined, checked: filter === value, checkedRole: 'menuitemradio', onSelect: () => setFilter(value) }))} />}
     />
     <div className="space-y-3">{visible.length ? visible.map((item) => <Card key={item.id} tone="panel" padding="md">
@@ -1195,30 +1222,91 @@ function AnnouncementsMockup({ onPrototypeAction }: { onPrototypeAction: (action
       <AnnouncementContent content={item.body} className="mt-3" />
     </Card>) : <PageState kind="empty" title="No matching announcements" compact />}</div>
     <ContentDialog isOpen={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.title ?? 'Announcement'} subtitle={preview?.date} showFooterClose={false}>{preview ? <AnnouncementContent content={preview.body} /> : null}</ContentDialog>
-    <Description>Announcements remain a reading list rather than becoming an operational table. The center uses +; the right menu filters Posted/Scheduled items.</Description>
+    <Description>Keep creation visible above the reading list. Use the right menu to filter posted and scheduled items.</Description>
   </div>
 }
 
+const LONG_ROSTER = [
+  ...POPULATED_GRADEBOOK_STUDENTS,
+  { id: 'maia', first: 'Maia', last: 'Chen', email: 'maia@example.invalid', joined: true },
+  ...Array.from({ length: 34 }, (_, index) => ({
+    id: 'example-' + index, first: 'Student ' + (index + 1), last: 'Rivera',
+    email: 'example' + index + '@example.invalid', joined: true,
+  })),
+]
+
 function RosterMockup({ onPrototypeAction }: { onPrototypeAction: (action: string) => void }) {
-  const [selected, setSelected] = useState<string[]>([])
+  const [longList, setLongList] = useState(false)
   const [sort, setSort] = useState<{ key: 'first' | 'last'; direction: SortDirection }>({ key: 'last', direction: 'asc' })
-  const toggle = (id: string) => setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
-  const rows = useMemo(() => [...STUDENTS].sort((a, b) => (sort.direction === 'asc' ? 1 : -1) * a[sort.key].localeCompare(b[sort.key])), [sort])
+  const rows = useMemo(() => [...(longList ? LONG_ROSTER : STUDENTS)]
+    .sort((a, b) => (sort.direction === 'asc' ? 1 : -1) * a[sort.key].localeCompare(b[sort.key])), [sort, longList])
+  const rowKeys = useMemo(() => rows.map(row => row.id), [rows])
+  const selection = useTableSelection(rowKeys)
   const changeSort = (key: 'first' | 'last') => setSort((current) => ({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' }))
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const active = rows.find(student => student.id === activeId)
+  const rowId = (id: string) => 'mockup-roster-row-' + id
+  function studentActions(count: number): TeacherWorkSurfaceActionItem[] {
+    return [
+      { id: 'email', label: 'Copy emails (primary)', onSelect: () => onPrototypeAction('Copy emails') },
+      { id: 'guardian', label: 'Copy guardian emails', disabled: true, onSelect: () => {} },
+      { id: 'remove', label: count > 1 ? 'Remove students' : 'Remove student', destructive: true, onSelect: () => onPrototypeAction('Confirm removal') },
+    ]
+  }
   return <div className="space-y-3">
-    <TeacherWorkSurfaceContextBar
-      ariaLabel="Roster mockup controls"
-      context={<span className="hidden truncate sm:inline">3 joined · 1 invited</span>}
-      primary={<TeacherWorkSurfaceActionCluster>
-        <IconButton icon={Plus} label="Add students" variant="primary" onClick={() => onPrototypeAction('Add students')} />
-        <TeacherWorkSurfaceMenuButton label={<span className="inline-flex items-center gap-1"><Mail className="h-4 w-4" aria-hidden="true" />{selected.length}</span>} items={[{ id: 'email', label: `Email ${selected.length} selected`, onSelect: () => onPrototypeAction('Email students') }, { id: 'remove', label: `Remove ${selected.length} from roster`, destructive: true, onSelect: () => onPrototypeAction('Remove students') }]} disabled={!selected.length} variant={selected.length ? 'primary' : 'secondary'} buttonProps={{ 'aria-label': selected.length ? `Selected students (${selected.length})` : 'Selected students (0)' }} />
-      </TeacherWorkSurfaceActionCluster>}
-      actions={<MoreMenu label="Roster" items={[{ id: 'csv', label: 'Import CSV', icon: <Upload className="h-4 w-4" aria-hidden="true" />, onSelect: () => onPrototypeAction('Import CSV') }, { id: 'copy', label: 'Copy all emails', onSelect: () => onPrototypeAction('Copy all emails') }]} />}
+    <SegmentedControl ariaLabel="Example roster size" value={longList ? 'long' : 'small'}
+      options={[{ value: 'small', label: '4 students' }, { value: 'long', label: '45 students' }]}
+      onChange={size => {
+        selection.clearSelection()
+        setActiveId(null)
+        setLongList(size === 'long')
+      }} />
+    <RosterControls
+      activeId={active?.id}
+      activeName={active && active.first + ' ' + active.last}
+      activeActions={studentActions(1)}
+      checkedCount={selection.selectedCount}
+      checkedActions={studentActions(selection.selectedCount)}
+      onAdd={() => onPrototypeAction('Add students')}
+      actions={<MoreMenu label="Roster" items={[
+        { id: 'csv', label: 'Import CSV', icon: <Upload className="h-4 w-4" aria-hidden="true" />, onSelect: () => onPrototypeAction('Import CSV') },
+        { id: 'copy', label: 'Copy all emails', onSelect: () => onPrototypeAction('Copy all emails') },
+      ]} />}
     />
-    <TeacherWorkSurfaceTableFrame className="max-h-80 border border-border"><DataTable density="tight">
-      <DataTableHead sticky><DataTableRow><TableSelectionHeaderCell checked={selected.length === rows.length} indeterminate={selected.length > 0 && selected.length < rows.length} onChange={(checked) => setSelected(checked ? rows.map((row) => row.id) : [])} ariaLabel="Select all roster students" /><SortableHeaderCell label="First" isActive={sort.key === 'first'} direction={sort.direction} onClick={() => changeSort('first')} /><SortableHeaderCell label="Last" isActive={sort.key === 'last'} direction={sort.direction} onClick={() => changeSort('last')} /><DataTableHeaderCell className="hidden sm:table-cell">Email</DataTableHeaderCell><DataTableHeaderCell>Joined</DataTableHeaderCell></DataTableRow></DataTableHead>
-      <DataTableBody>{rows.length ? rows.map((student) => <DataTableRow key={student.id} className={selected.includes(student.id) ? 'bg-info-bg' : 'hover:bg-surface-hover'}><TableSelectionCell checked={selected.includes(student.id)} onChange={() => toggle(student.id)} ariaLabel={`Select ${student.first} ${student.last}`} /><DataTableCell>{student.first}</DataTableCell><DataTableCell>{student.last}</DataTableCell><DataTableCell className="hidden sm:table-cell text-text-muted">{student.email}</DataTableCell><DataTableCell><span className={cn('font-medium', student.joined ? 'text-success' : 'text-text-muted')}>{student.joined ? 'Yes' : 'Invited'}</span></DataTableCell></DataTableRow>) : <EmptyStateRow colSpan={5} message="No students yet" />}</DataTableBody>
-    </DataTable></TeacherWorkSurfaceTableFrame>
-    <Description>Add Students stays an icon-only primary action. Selected email/removal actions remain disabled in place until selection; CSV import stays at the right.</Description>
+    <TeacherWorkSurfaceTableFrame className="max-h-80 border border-border">
+      <KeyboardNavigableTable ariaLabel="Example roster" rowKeys={rowKeys}
+        selectedKey={activeId} onSelectKey={setActiveId} onDeselect={() => setActiveId(null)} getRowId={rowId}>
+        <DataTable density="tight">
+          <DataTableHead sticky>
+            <DataTableRow>
+              <TableSelectionHeaderCell checked={selection.allSelected} indeterminate={selection.someSelected}
+                onChange={selection.toggleSelectAll} ariaLabel="Select all roster students" />
+              <SortableHeaderCell label="First" isActive={sort.key === 'first'} direction={sort.direction} onClick={() => changeSort('first')} />
+              <SortableHeaderCell label="Last" isActive={sort.key === 'last'} direction={sort.direction} onClick={() => changeSort('last')} />
+              <DataTableHeaderCell className="hidden md:table-cell">Email (main)</DataTableHeaderCell>
+              <DataTableHeaderCell className="hidden lg:table-cell">Guardian email</DataTableHeaderCell>
+              <DataTableHeaderCell>Joined ({rows.filter(student => student.joined).length})</DataTableHeaderCell>
+            </DataTableRow>
+          </DataTableHead>
+          <DataTableBody>
+            {rows.map(student => (
+              <DataTableRow key={student.id} id={rowId(student.id)} aria-selected={activeId === student.id} tabIndex={-1}
+                className={cn('cursor-pointer', activeId === student.id ? 'bg-info-bg' : 'hover:bg-surface-hover')}
+                onClick={event => {
+                  if (!(event.target as HTMLElement).closest('button,input,a')) setActiveId(activeId === student.id ? null : student.id)
+                }}>
+                <TableSelectionCell checked={selection.selectedIds.has(student.id)} onChange={() => selection.toggleSelect(student.id)} ariaLabel={'Select ' + student.first + ' ' + student.last} />
+                <DataTableCell>{student.first}</DataTableCell>
+                <DataTableCell>{student.last}</DataTableCell>
+                <DataTableCell className="hidden md:table-cell text-text-muted">{student.email}</DataTableCell>
+                <DataTableCell className="hidden lg:table-cell">—</DataTableCell>
+                <DataTableCell>{student.joined ? 'Yes' : 'Invited'}</DataTableCell>
+              </DataTableRow>
+            ))}
+          </DataTableBody>
+        </DataTable>
+      </KeyboardNavigableTable>
+    </TeacherWorkSurfaceTableFrame>
+    <Description>Highlight a row for individual actions. Only checked students count toward group actions.</Description>
   </div>
 }

@@ -69,8 +69,8 @@ export async function verifyTestUnpublication(page: Page, info: TestInfo) {
   await expect(page.getByRole('menuitem', { name: 'Unpublish', exact: true })).toHaveCount(0)
   await page.getByRole('menuitem', { name: 'Edit Test' }).click()
   const editor = page.getByRole('dialog', { name: 'Edit test' })
-  await expect(editor.getByRole('button', { name: 'Publish' })).toBeVisible()
-  await expect(editor.getByText(question.question_text, { exact: true })).toBeVisible()
+  await expect(editor.getByRole('button', { name: 'Publish', exact: true })).toBeVisible()
+  await expect(editor.getByRole('textbox', { name: 'Question 1 prompt' })).toContainText(question.question_text)
   await expect(editor.getByText(/A student has started/)).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('test-return-to-draft-authoring.png'), animations: 'disabled' })
 

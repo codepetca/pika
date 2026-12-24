@@ -1,5 +1,7 @@
 'use client'
 
+import { useEffect, useState } from 'react'
+import { format } from 'date-fns'
 import { Button, SegmentedControl, Tooltip, cn } from '@/ui'
 import type { TeacherAttendanceStatus } from '@/lib/teacher-attendance'
 import type { TeacherAttendanceMark } from '@/hooks/useTeacherAttendanceController'
@@ -17,11 +19,36 @@ export const SORTABLE_ATTENDANCE_STATUSES: TeacherAttendanceMark[] = [
   'absent',
 ]
 
-/** Right-edge offsets that pin each status column while the Daily table scrolls. */
-export const STICKY_ATTENDANCE_OFFSETS: Record<TeacherAttendanceMark, string> = {
-  present: 'right-attendance-three',
-  late: 'right-attendance-two',
-  absent: 'right-attendance-one',
+export function useCompactAttendanceDate() {
+  const [compactDate, setCompactDate] = useState(false)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(width < 22.5rem)')
+    const update = () => setCompactDate(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return compactDate
+}
+
+function timeOfDay(time: string) {
+  const [hours, minutes] = time.split(':').map(Number)
+  return new Date(2000, 0, 1, hours, minutes)
+}
+
+export function attendanceTimeLabels(startsAt?: string | null, endsAt?: string | null) {
+  if (!startsAt || !endsAt) return { full: null, compact: null }
+  const start = timeOfDay(startsAt)
+  const end = timeOfDay(endsAt)
+  const samePeriod = format(start, 'a') === format(end, 'a')
+  const startLabel = format(start, samePeriod ? 'h:mm' : 'h:mm a')
+  const endLabel = format(end, 'h:mm a')
+  return {
+    full: `${startLabel} - ${endLabel}`,
+    // Keep the clock alone when both AM and PM are needed.
+    compact: samePeriod ? `${startLabel}–${endLabel}` : null,
+  }
 }
 
 const STATUS_CHIP_CLASSES: Record<TeacherAttendanceMark, string> = {
@@ -63,17 +90,27 @@ export function AttendanceMarkButton({
         variant="ghost"
         size="xs"
         className={cn(
-          "relative h-8 min-h-8 w-8 min-w-8 rounded-full p-0 after:pointer-events-none after:absolute after:h-5 after:w-5 after:rounded-full after:content-['']",
-          STATUS_BUTTON_CLASSES[status],
-          active
-            ? 'after:opacity-100 after:ring-2 after:ring-primary after:ring-offset-1 after:ring-offset-surface-2 after:shadow-sm'
-            : 'after:opacity-[0.12] hover:after:opacity-40',
+          'group/mark h-11 min-h-11 w-11 min-w-11 rounded-full bg-transparent p-0 hover:bg-transparent',
+          'md:h-8 md:min-h-8 md:w-8 md:min-w-8',
         )}
         aria-label={`Mark ${studentName} ${label.toLowerCase()}`}
         aria-pressed={active}
         disabled={disabled}
         onClick={onClick}
-      />
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-semibold',
+            STATUS_CHIP_CLASSES[status],
+            active
+              ? 'ring-2 ring-primary ring-offset-1 ring-offset-surface-2 shadow-sm'
+              : 'opacity-[0.12] group-hover/mark:opacity-40',
+          )}
+        >
+          {active ? label[0] : null}
+        </span>
+      </Button>
     </Tooltip>
   )
 }
@@ -84,12 +121,14 @@ export function AttendanceStatusSortChip({
   active,
   onClick,
   tooltipContent,
+  showInitial = false,
 }: {
   status: TeacherAttendanceMark
   count: number
   active: boolean
   onClick: () => void
   tooltipContent?: string
+  showInitial?: boolean
 }) {
   const label = ATTENDANCE_STATUS_LABELS[status]
   const studentLabel = count === 1 ? 'student' : 'students'
@@ -108,12 +147,13 @@ export function AttendanceStatusSortChip({
         <span
           aria-hidden="true"
           className={cn(
-            'inline-flex h-5 w-7 items-center justify-center rounded-badge px-0 text-xs font-semibold tabular-nums',
+            'inline-flex h-5 items-center justify-center rounded-badge px-0 text-xs font-semibold tabular-nums',
+            showInitial ? 'w-9' : 'w-7',
             STATUS_CHIP_CLASSES[status],
             active && 'ring-foundation ring-focus ring-offset-2 ring-offset-surface',
           )}
         >
-          {count}
+          {showInitial ? `${label[0]} ${count}` : count}
         </span>
       </Button>
     </Tooltip>

@@ -31,3 +31,17 @@ it('demonstrates the default-on shared compact setting through GradebookToolbar,
   menu = open()
   expect(within(menu).getByRole('menuitemcheckbox', { name: 'Compact 0-weight assessments' })).toHaveAttribute('aria-checked', 'false')
 })
+
+it('switches the sample inspector and previews email actions only for checked students', () => {
+  render(<AppMessageProvider><TooltipProvider><GradebookCompactPattern /></TooltipProvider></AppMessageProvider>)
+  const picker = screen.getByRole('combobox', { name: 'Student' })
+  expect(within(picker).getByRole('option', { name: 'Grace Hopper' })).toBeEnabled()
+  fireEvent.change(picker, { target: { value: '1' } })
+  expect(screen.getByTestId('gradebook-compact-student-panel')).toHaveTextContent('Grace Hopper')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select Avery Chen' }))
+  for (const [label, audience] of [['Copy emails', 'Student'], ['Copy guardian email', 'Guardian']]) {
+    fireEvent.click(screen.getByRole('button', { name: '1 selected' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: label }))
+    expect(screen.getByText(`Example only. ${audience} emails for Avery Chen. Nothing was copied.`)).toBeVisible()
+  }
+})

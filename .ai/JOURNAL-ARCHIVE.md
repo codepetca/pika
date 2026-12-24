@@ -56048,3 +56048,92 @@ Paper writing v5 checks a narrow Python digit membership pattern, isolated light
 ## 2026-12-16 — Reduce Classwork reads for admitted classrooms
 
 Owners prove access on the first assignment page. Members still check membership and visibility before fetching assignments. A missing first root permits only an ID lookup for 403 versus 404. Keep the remaining page and final checks. Teacher and student survey lists and student gradebook items use the existing request-scoped session and admission lookup. Regression coverage includes short pages, revoked access, malformed responses, rollback and unchanged write paths. No schema, logging configuration or production changes.
+
+<!-- pika-session-log-archive-batch:fec538c2c394946452a8eebc64dcdf45ae724a96677392a869a08daa165a6469 -->
+## 2026-12-16 Production Classwork migration 356
+
+The [production preview](https://github.com/codepetca/pika/actions/runs/49883552329) found only `356_classwork_authoring_drafts.sql` pending at [9e1e19c](https://github.com/codepetca/pika/commit/9e1e19cb045309dee06d7a6d5243759f8e019df8).
+The [production rollout](https://github.com/codepetca/pika/actions/runs/49883793473) applied 356 and verified migration history 001–356.
+Read-only checks matched all 13 function bodies to the merged SQL and confirmed the five service-only RPCs, private draft table protections, validated constraints and both triggers.
+This rollout did not deploy the application.
+
+## 2026-12-16 — Sync Calendar reads with Classwork autosave
+
+PR #1943 on `codex/calendar-assignment-reads` synced with main 621657509 and then d5f8fa73e. Kept the Classwork save-conflict imports and the shared assignment cache invalidation helper. The teacher view retains all eight invalidation sites. No schema or production changes in this PR.
+
+## 2026-12-16 Review partial handwritten Python loops
+
+Allow provisional partial credit on matching accumulator loops with uncertain indentation or an incomplete return. Separate digit membership filtering from indentation. Keep the original code for review and require both grader passes to agree. Python coding v6 preserves v5 scores, blank holds and explicit one-time retry for eligible holds. No schema or official grading changes. Risk profile async-grading.
+
+## 2026-12-17 — Match Classwork assignment numbers to Gradebook
+
+Use the Gradebook position, title and ID order for teacher and student Classwork. Keep codes out of editable titles. Hidden work reserves a number server-side and only released rows reach students. Verified both roles on desktop and mobile in light and dark themes using Playwright fixtures, including old prefixes and a draft gap.
+
+## 2026-12-17 — Integrate Calendar assignment reads with classroom access checks
+
+PR #1943 on `codex/calendar-assignment-reads` incorporates #1949. Valid owner reads prove access on the first page. Member reads check Classwork visibility before fetching content. Invalid modes verify access without fetching assignments, and losing access on the final check discards all results.
+
+<!-- pika-session-log-archive-batch:15990f1c46b257f38cc143e3155677316cb8461574f847e82ee7bb4270bec56b -->
+## 2026-12-17 — Verify focused checks on published feature commits
+
+Documented when a cloud run can count for an existing feature commit. The owning agent verifies both live refs, dependencies, the complete check plan and actual results. New work still needs local checks before publication. Routed local verification, independent review and PR Gate are unchanged.
+
+<!-- pika-session-log-archive-batch:19cdc04f9eaa0968f7f00306df9ab911e8621838cc5e83a8f958810fb0c60674 -->
+## 2026-12-17 — Verify a feature tree before its first push
+
+Documented how the owner of a new branch can verify a reviewed public patch in a clean cloud clone. The final commit must match the checked tree. Only confirmed infrastructure failures qualify for a cloud retry. Routed local checks, independent review and PR Gate still apply.
+
+<!-- pika-session-log-archive-batch:c7c3976a9b95b259385b636fc12b883f652cdb2458a6b0b4e607935578c844d5 -->
+## 2026-12-17 Python paper return spelling
+
+- Compare a narrowly misspelled final return of an agreed accumulator. Grade both literal reads and require matching positive marks and teacher confirmation. Python v7 permits an explicit retry for relevant v6 holds and preserves prior marks. Java and online grading stay unchanged.
+
+<!-- pika-session-log-archive-batch:16f1011e2eac61cecb2953c5bd03f9eace847637ea2ef071d1dc86f89304cd65 -->
+## 2026-12-17 Prototype shorter student assignment reads
+
+Isolated experiment on 11f867c34. Migration 357 adds service-only page and document reads. Keep the initial, terminal, release and final checks. On 200 paired ten-assignment runs, six Supabase calls produced 6,218 → 1,806 local gateway bytes and 34,009 → 33,185 response bytes. All 290 paired API responses matched across four fixtures. Disposable database permission transitions, diagnostics, SDK and 370 targeted tests passed. No hosted access, rollout or billing claim. Recheck the migration number and calendar read overlap before adopting.
+
+<!-- pika-session-log-archive-batch:919317db4213e299d41a8b21fb440f2b6162f342614fd69e5cde527e5801df47 -->
+## 2026-12-17 Review student assignment reads
+
+Two independent reviews found the same missing migration 357 replay coverage. Pin its digest and filename, retain accepted historical chains, reject an unknown 358 and add rollback-only access, cutoff, ownership and batch checks. The fresh disposable replay and SQL proof passed with zero fixture users remaining. No runtime changes in the review batch.
+
+<!-- pika-session-log-archive-batch:5498516a7fc185dbc814d9e16037ec4f70cd119d03b230392b6315636f4b234e -->
+## 2026-12-17 Keep Calendar reads narrow after #1943
+
+Synced the student assignment query branch with 9269c5d3c. Use migration 357 only for full student lists. Calendar keeps the narrow projection, publication filters and final permission check. The combined reader and teacher and student API rehearsal passed 164 tests. Full-list savings do not apply to the narrow Today or Calendar paths.
+
+<!-- pika-session-log-archive-batch:13c74fde500758aaf79d14c5adf82e890f9068590373eced555f7496e9f378e7 -->
+## 2026-12-17 Preserve final Gradebook authorization after #1960
+
+Synced the student assignment branch with c3dab8de7. Reproduced a stale proof assertion on the final membership query and pinned the Gradebook ordering fields, cutoff, cursor and role filters. All 267 targeted reader, API and proof tests passed, including empty lists, 1,001 hidden rows, visibility and rejection of extra fields. No production changes.
+
+<!-- pika-session-log-archive-batch:b49ed6cf0682ad1e522c504c25c4f9f7f86414b5351db06b9f8def69d9eadd5b -->
+## 2026-12-17 Resolve #1966 journal conflict
+
+Rebuilt the rolling log and archive from 383fffa79 and the four student assignment entries. Kept the reviewed feature code and the Gradebook integration fixture from 7102f0d1c. The final local test run on that revision passed 6,272 tests with eight skipped. Migration 357 still needs to precede any application rollout.
+
+<!-- pika-session-log-archive-batch:09f81a87eb5f74d9fb304697730997340a97b27ec21ec8b54422209649f4b7e7 -->
+## 2026-12-17 — Verify focused checks between pushes
+
+- Documented how to verify a local change on an existing public feature branch. Pin main and the published feature commit, review the outgoing delta and compare the complete candidate against main. Keep all other local checks, review and final CI.
+
+<!-- pika-session-log-archive-batch:001a0f9576b561e0d1c4a27fc46d1dcfc5f5ce7da9e314cdc9e7265273e94989 -->
+## 2026-12-17 — Number Tests from Gradebook order
+
+Teacher and student Tests use the same T numbers as Gradebook across reversed lists, progressive loading and selected work. Teacher draft overlays retain the canonical title for ties. Published student rows receive the derived code while draft ordering keys stay server-side. Calendar and test access are unchanged. Checked desktop/mobile light and dark lists, submitted detail, loading and retry, keyboard navigation, deleting, drag cancellation and unpublishing. No schema or saved-title changes.
+
+<!-- pika-session-log-archive-batch:62636ddafda71d41e6ae7f1227cf0d3ddb08029e76891ad2cd8eceb260ff5d38 -->
+## 2026-12-17 — Share assessment number chips
+
+Classwork and Tests show the Gradebook code beside the title for teachers and students. The Gradebook matrix stacks the same chip above a separately fading title and keeps code-only compact columns. The inspector shares the chip. Stored titles and marks are unchanged. Checked light and dark desktop and mobile layouts, keyboard focus, editor actions, and the forced-colours fallback.
+
+<!-- pika-session-log-archive-batch:ff88988f5b9f421bbb77154b734e440184c6ee0cf674dc67fea2fff061f32852 -->
+## 2026-12-17 — Recover connected strokes on paper answers
+
+Keep valid crops unchanged. On registered high-resolution sheets, trace connected side and bottom strokes onto a white margin. Preserve the upper cut and existing review rules. The synthetic capture matrix covers varied layouts, shifts, scale, contrasting ink, masking and unsafe cuts. No migration or grader change.
+
+<!-- pika-session-log-archive-batch:75186ffd4b89e50f52978c20e4ea6e1a556bfd8322940f00f4a4ad320c6f8f15 -->
+## 2026-12-17 — Paper scan repeat investigation
+
+At 383fffa79 the inline grader checks saved writing per question, fetching page pixels before lookup. Local synthetic PDF experiments with one verified page per action reduced Storage bytes 35.6% across open, explicit grading and save for six 9-line questions plus a bubble page. Separate-page answers saved 0%. Start with bounded saved-reading batches, retain fresh checks on preview and save. No app or production changes. Two orderings, matching outputs and 173 targeted tests passed.

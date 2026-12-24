@@ -12,6 +12,7 @@ interface TeacherWorkSurfaceContextBarProps {
   className?: string
   contextClassName?: string
   primaryClassName?: string
+  reserveActionSpace?: boolean
   primaryChrome?: 'floating' | 'none'
   trailingClassName?: string
   testId?: string
@@ -22,7 +23,7 @@ interface TeacherWorkSurfaceContextBarProps {
  *
  * Feature code owns the labels, metrics, actions, and business state. This
  * component only keeps quiet context at the edges and the primary control
- * mathematically centered in normal document flow.
+ * centered while keeping the trailing actions reachable on narrow screens.
  */
 export function TeacherWorkSurfaceContextBar({
   ariaLabel,
@@ -33,6 +34,7 @@ export function TeacherWorkSurfaceContextBar({
   className,
   contextClassName,
   primaryClassName,
+  reserveActionSpace = false,
   primaryChrome = 'floating',
   trailingClassName,
   testId,
@@ -43,6 +45,8 @@ export function TeacherWorkSurfaceContextBar({
       data-testid={testId}
       className={cn(
         'relative z-floating grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 px-2 py-1 sm:gap-2 sm:px-3',
+        // Toolbars with a flexible primary group can yield space to trailing actions.
+        reserveActionSpace && 'grid-cols-[minmax(0,1fr)_auto_minmax(min-content,1fr)]',
         className,
       )}
     >

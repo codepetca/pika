@@ -83,6 +83,7 @@ describe('TeacherBlueprintTab', () => {
 
     expect(await screen.findByText('No Blueprint Version linked')).toBeInTheDocument()
     expect(screen.queryByText('Could not load Blueprint')).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Blueprint section' })).toBeNull()
     unmount()
 
     vi.mocked(fetchCachedJSON).mockRejectedValueOnce(new Error('Unavailable'))

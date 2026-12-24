@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Type } from 'lucide-react'
 import { useTiptapEditor } from '@/hooks/use-tiptap-editor'
 import { Button, ButtonGroup } from '@/components/tiptap-ui-primitive/button'
 import { Card, CardBody } from '@/components/tiptap-ui-primitive/card'
@@ -12,7 +12,7 @@ import { BlockquoteButton } from '@/components/tiptap-ui/blockquote-button'
 import { CodeBlockButton } from '@/components/tiptap-ui/code-block-button'
 import { MarkButton } from '@/components/tiptap-ui/mark-button'
 
-export function MarkdownFormatMenu() {
+export function MarkdownFormatMenu({ compactOnMobile = false }: { compactOnMobile?: boolean }) {
   const { editor } = useTiptapEditor()
   const triggerRef = useRef<HTMLButtonElement>(null)
 
@@ -21,7 +21,8 @@ export function MarkdownFormatMenu() {
       <DropdownMenuTrigger asChild>
         <Button type="button" data-style="ghost" aria-label="Format" tooltip="Format"
           tabIndex={-1} ref={triggerRef} disabled={!editor?.isEditable}>
-          <span className="tiptap-button-text">Format</span>
+          {compactOnMobile && <Type className="tiptap-button-icon sm:hidden" aria-hidden="true" />}
+          <span className={compactOnMobile ? 'tiptap-button-text hidden sm:inline' : 'tiptap-button-text'}>Format</span>
           <ChevronDown className="tiptap-button-dropdown-small" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>

@@ -11,7 +11,6 @@ import {
   PageContent,
   PageHeading,
   PageLayout,
-  type ActionBarItem,
 } from '@/ui'
 import { getClassroomThemeDefinition, getClassroomThemeStyle } from '@/lib/classroom-theme'
 import { formatClassroomDateRange } from '@/lib/classroom-date-range'
@@ -61,16 +60,11 @@ export function StudentClassroomsIndex({ initialClassrooms, studentId, initialRe
     <PageLayout density="student" width="reading">
       <div ref={classroomsRef} role="region" aria-label="Classrooms" tabIndex={-1}>
       <PageActionBar
-        primary={<PageHeading title="Classrooms" />}
-        actions={
-          [
-            {
-              id: 'join-classroom',
-              label: 'Join classroom',
-              primary: true,
-              onSelect: () => router.push('/join'),
-            },
-          ] satisfies ActionBarItem[]
+        primary={
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <PageHeading title="Classrooms" />
+            <Button size="sm" onClick={() => router.push('/join')}>Join classroom</Button>
+          </div>
         }
       />
 
@@ -115,7 +109,7 @@ export function StudentClassroomsIndex({ initialClassrooms, studentId, initialRe
                         ].join(' ')}
                       >
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <div className="min-w-0 truncate text-base font-semibold text-text-default">{c.title}</div>
+                          <div className="min-w-0 break-words text-base font-semibold text-text-default">{c.title}</div>
                           {c.term_label && (
                             <div className="text-sm text-text-muted">{c.term_label}</div>
                           )}

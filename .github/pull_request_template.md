@@ -6,6 +6,7 @@
 ## Design conformance
 
 - UI/UX affected: yes / no
+- Screen intent by role and task (note link, created / updated / unchanged, outcome or gap):
 - Reference Pika surface or stable guidance:
 - Stable guidance followed:
 - Experimental guidance introduced: yes / no

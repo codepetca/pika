@@ -45,7 +45,7 @@ test('blocks Find while selected-text popup focus loss remains an exit', async (
       submitted = true
       return route.fulfill({ json: { success: true } })
     }
-    const current = { ...assessment, student_status: submitted ? 'submitted' : 'not_started' }
+    const current = { ...assessment, student_status: submitted ? 'responded' : 'not_started' }
     if (path === '/api/student/tests') return route.fulfill({ json: { tests: [current] } })
     return route.fulfill({ json: { test: current, questions, student_status: current.student_status, student_responses: responses } })
   })
@@ -111,6 +111,7 @@ test('blocks Find while selected-text popup focus loss remains an exit', async (
   await expect.poll(() => events.some(event => event.event_type === 'away_start')).toBe(true)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(response).toHaveValue('My draft stays here.')
+  if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: /^References/ }).click()
   await page.getByRole('button', { name: 'Allowed HTML reference', exact: true }).click()
   const frame = page.frameLocator('iframe[title="Allowed HTML reference"]')
   const awayBeforeFrameFocus = events.filter(event => event.event_type === 'away_start').length
@@ -148,7 +149,7 @@ test('blocks Find while selected-text popup focus loss remains an exit', async (
   await page.screenshot({ path: info.outputPath('reference-find-blocked.png'), animations: 'disabled' })
   await page.getByRole('button', { name: 'Submit', exact: true }).click()
   await page.getByRole('dialog', { name: 'Submit your answers?' }).getByRole('button', { name: 'Submit', exact: true }).click()
-  await expect(page.getByText('Response Submitted', { exact: true })).toBeVisible()
+  await expect(page.getByText('Submitted successfully — your answers were saved.', { exact: true })).toBeVisible()
   expect(await dispatchFind()).toBe(true)
 })
 

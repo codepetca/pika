@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useTableSelection } from '@/hooks/useTableSelection'
 import { useWindowSize } from '@/hooks/use-window-size'
 import { DESKTOP_BREAKPOINT } from '@/lib/layout-config'
 import { Button } from '@/ui'
@@ -8,7 +9,7 @@ import { TeacherWorkspaceSplit } from '@/components/teacher-work-surface/Teacher
 import { GradebookScoreDialog } from '@/components/gradebook/GradebookScoreDialog'
 import { applyMaximumToCell, applyMaximumToColumn, previewMaximumChange, type GradebookMaximumState, type MaximumChangeMode } from '@/lib/gradebook-maximum'
 import { calculateCategorizedFinalPercent } from '@/lib/gradebook'
-import { getAssessmentColumnKey } from '@/lib/gradebook-display'
+import { getAssessmentColumnKey, getStudentName } from '@/lib/gradebook-display'
 import { StudentGradesView } from '@/components/gradebook/StudentGradesView'
 import { buildStudentGradesResponse } from '@/lib/student-grades'
 import { GradebookStudentPanel } from '@/components/gradebook/GradebookStudentPanel'
@@ -40,6 +41,11 @@ const students: GradebookStudentSummary[] = ['Avery', 'Grace', 'Lucas'].map((nam
     is_manual_override: i === 1,
   })),
 }))
+const studentIds = students.map(student => student.student_id)
+const studentOptions = students.map(student => ({
+  value: student.student_id,
+  label: getStudentName(student),
+}))
 const noop = () => {}
 
 /** Deterministic evidence using the production toolbar and table owners. */
@@ -47,7 +53,13 @@ export function GradebookCompactPattern() {
   const { width: viewportWidth } = useWindowSize()
   const [compactZeroWeightAssessments, setCompactZeroWeightAssessments] = useState(true)
   const [inspectorWidth, setInspectorWidth] = useState(32)
+  const selection = useTableSelection(studentIds)
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>('0')
+  const [emailPreview, setEmailPreview] = useState('')
+  function previewEmails(guardian: boolean) {
+    const names = studentOptions.filter(option => selection.selectedIds.has(option.value)).map(option => option.label)
+    setEmailPreview(`Example only. ${guardian ? 'Guardian' : 'Student'} emails for ${names.join(', ')}. Nothing was copied.`)
+  }
   const [preferences, setPreferences] = useState({ ...DEFAULT_GRADEBOOK_PREFERENCES, showWeights: true })
   const [weightDrafts, setWeightDrafts] = useState<Record<string, string>>({})
   const [maximumEditsEnabled, setMaximumEditsEnabled] = useState(true)
@@ -76,9 +88,12 @@ export function GradebookCompactPattern() {
   }
   return <div className="space-y-3" data-testid="gradebook-compact-pattern">
     <GradebookToolbar preferences={preferences} onChange={(changes) => setPreferences((value) => ({ ...value, ...changes }))}
-      selectedCount={0} isReadOnly={false} onEditCategories={noop} onCopyEmails={noop} onExport={noop}
+      mobileStudentOptions={studentOptions} mobileStudentId={selectedStudentId ?? ''} onMobileStudentChange={setSelectedStudentId}
+      selectedCount={selection.selectedCount} isReadOnly={false} onEditCategories={noop} onExport={noop}
+      onCopyEmails={() => previewEmails(false)} onCopySecondaryEmails={() => previewEmails(true)}
       studentGradesVisible={false} onStudentGradesVisibilityChange={noop}
       compactZeroWeightAssessments={compactZeroWeightAssessments} onCompactZeroWeightAssessmentsChange={setCompactZeroWeightAssessments} />
+    <p role="status" className="text-sm text-text-muted empty:sr-only">{emailPreview}</p>
     <Button variant="secondary" aria-pressed={!maximumEditsEnabled} onClick={() => setMaximumEditsEnabled((enabled) => !enabled)}>Pause maximum changes (fixture)</Button>
     <div className="h-96">
       <TeacherWorkspaceSplit className="h-full" splitVariant="gapped" inspectorWidth={inspectorWidth} onInspectorWidthChange={setInspectorWidth}
@@ -97,7 +112,8 @@ export function GradebookCompactPattern() {
         weightDrafts={weightDrafts} savingKeys={new Set()} isReadOnly={false}
         onWeightDraftChange={(column, value) => setWeightDrafts((drafts) => ({ ...drafts, [`${column.assessment_type}:${column.assessment_id}`]: value }))}
         onWeightCommit={noop} onAssessmentOpen={noop} maximumEditsEnabled={maximumEditsEnabled} onMaxMarkOpen={setMaximumTarget} onScoreOpen={noop} onFinalScoreOpen={noop}
-        selectedIds={new Set()} allSelected={false} someSelected={false} toggleSelect={noop} toggleSelectAll={noop}
+        selectedIds={selection.selectedIds} allSelected={selection.allSelected} someSelected={selection.someSelected}
+        toggleSelect={selection.toggleSelect} toggleSelectAll={selection.toggleSelectAll}
         selectedStudentId={selectedStudentId} onStudentSelect={(student) => setSelectedStudentId(student.student_id)} onStudentDeselect={() => setSelectedStudentId(null)}
         sortColumn="first_name" sortDirection="asc" onSort={noop} />} />
     </div>

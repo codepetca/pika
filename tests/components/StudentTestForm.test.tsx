@@ -1,5 +1,7 @@
+import userEvent from '@testing-library/user-event'
+import { renderWithTooltips as render } from '../helpers/renderWithTooltips'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { StudentTestForm } from '@/components/StudentTestForm'
 import { createMockTestQuestion } from '../helpers/mocks'
 
@@ -89,16 +91,15 @@ describe('StudentTestForm', () => {
       />
     )
 
-    const submitButton = screen.getByRole('button', { name: 'Submit' })
     const textbox = screen.getByRole('textbox', { name: 'Response for question 1' })
 
-    expect(submitButton).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
 
     fireEvent.change(textbox, { target: { value: '   ' } })
-    expect(submitButton).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
 
     fireEvent.change(textbox, { target: { value: 'A clear explanation.' } })
-    expect(submitButton).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled()
   })
 
   it('exposes a named flag toggle and persists pointer changes', () => {
@@ -176,7 +177,8 @@ describe('StudentTestForm', () => {
     expect(screen.getByTestId('student-test-flag-status')).toHaveTextContent('')
   })
 
-  it('toggles flagged state exactly once for Enter and Space', () => {
+  it('toggles flagged state exactly once for Enter and Space', async () => {
+    const user = userEvent.setup()
     render(
       <StudentTestForm
         initialDraftRevision={1}
@@ -198,16 +200,15 @@ describe('StudentTestForm', () => {
     const flagToggle = screen.getByRole('button', { name: 'Flag question 1 for review' })
     const flagStatus = screen.getByTestId('student-test-flag-status')
 
-    fireEvent.keyDown(flagToggle, { key: 'Enter' })
-    fireEvent.keyUp(flagToggle, { key: 'Enter' })
+    flagToggle.focus()
+    await user.keyboard('{Enter}')
 
     expect(flagToggle).toHaveAttribute('aria-pressed', 'true')
     expect(JSON.parse(localStorage.getItem('pika:flagged-questions:test-flag-keyboard-id') || '[]')).toEqual(['q1'])
     expect(flagStatus).toHaveTextContent('Question 1 flagged for review.')
     expect(screen.getAllByText('Question 1 flagged for review.')).toHaveLength(1)
 
-    fireEvent.keyDown(flagToggle, { key: ' ' })
-    fireEvent.keyUp(flagToggle, { key: ' ' })
+    await user.keyboard(' ')
 
     expect(flagToggle).toHaveAttribute('aria-pressed', 'false')
     expect(JSON.parse(localStorage.getItem('pika:flagged-questions:test-flag-keyboard-id') || '[]')).toEqual([])
@@ -553,8 +554,7 @@ describe('StudentTestForm', () => {
     const flagToggle = screen.getByRole('button', { name: 'Flag question 1 for review' })
 
     expect(flagToggle).toHaveAttribute('aria-pressed', 'false')
-    expect(flagToggle).toHaveAttribute('aria-disabled', 'true')
-    expect(flagToggle).toHaveAttribute('tabindex', '-1')
+    expect(flagToggle).toBeDisabled()
 
     fireEvent.click(flagToggle)
     fireEvent.keyDown(flagToggle, { key: 'Enter' })
@@ -564,6 +564,54 @@ describe('StudentTestForm', () => {
 
     expect(flagToggle).toHaveAttribute('aria-pressed', 'false')
     expect(localStorage.getItem('pika:flagged-questions:test-flag-locked-id')).toBeNull()
+  })
+
+  it('keeps flags independent of answers and jumps from each filter without changing the draft', async () => {
+    const user = userEvent.setup()
+    render(<StudentTestForm testId="nav" questions={['q1', 'q2', 'q3'].map((id, position) =>
+      createMockTestQuestion({ id, position, question_type: 'open_response', question_text: id, options: [] })
+    )} onSubmitted={vi.fn()} />)
+    const [first, second] = screen.getAllByRole('textbox')
+    fireEvent.change(first, { target: { value: 'My answer' } })
+    fireEvent.change(second, { target: { value: '    ' } })
+    await user.click(screen.getByRole('button', { name: 'Flag question 1 for review' }))
+    await user.click(screen.getByRole('button', { name: 'Flag question 2 for review' }))
+    const progress = screen.getByRole('button', { name: '1 of 3 answered' })
+    await user.click(progress)
+    await user.click(screen.getByRole('tab', { name: 'Unanswered 2' }))
+    expect(within(screen.getByRole('tabpanel')).getAllByRole('button')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Question 1, Answered, flagged' })).toBeNull()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('tab', { name: 'Flagged 2' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Question 1, Answered, flagged' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Question 2, Unanswered, flagged' }))
+    expect(second).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Flag question 3 for review' })).toHaveFocus()
+    expect(second).toHaveValue('    ')
+    expect(first).toHaveValue('My answer')
+    expect(progress).toHaveAttribute('aria-expanded', 'false')
+    await user.click(progress)
+    await user.keyboard('{Escape}')
+    expect(progress).toHaveFocus()
+    expect(screen.queryByRole('tabpanel')).toBeNull()
+  })
+
+  it('keeps code indentation and lets keyboard users leave a code response', async () => {
+    const user = userEvent.setup()
+    render(<StudentTestForm testId="code" questions={[
+      createMockTestQuestion({ id: 'q1', question_type: 'open_response', response_monospace: true, options: [] }),
+    ]} onSubmitted={vi.fn()} />)
+    const answer = screen.getByRole('textbox')
+    expect(answer).toHaveAccessibleDescription('Tab indents code. Press Control+M to switch Tab to navigation.')
+    await user.click(answer)
+    await user.tab()
+    expect(answer).toHaveFocus()
+    expect(answer).toHaveValue('\t')
+    await user.keyboard('{Control>}m{/Control}')
+    await user.tab()
+    expect(answer).not.toHaveFocus()
+    expect(answer).toHaveValue('\t')
   })
 
   it('shows warning when submitting with flagged questions', async () => {
@@ -582,7 +630,6 @@ describe('StudentTestForm', () => {
             position: 0,
           }),
         ]}
-        previewMode
         onSubmitted={onSubmitted}
       />
     )
@@ -591,16 +638,16 @@ describe('StudentTestForm', () => {
     fireEvent.click(screen.getByText('A'))
 
     // Flag the question
-    const starIcon = screen.getByText('Q1')
-    fireEvent.click(starIcon.closest('[data-question-title-id="q1"]')!)
+    fireEvent.click(screen.getByRole('button', { name: 'Flag question 1 for review' }))
 
     // Try to submit
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
-    // Should see warning about flagged questions
-    await waitFor(() => {
-      expect(screen.getByText(/You have 1 question flagged/)).toBeInTheDocument()
-    })
+    const dialog = screen.getByRole('dialog', { name: 'Submit your answers?' })
+    expect(dialog).toHaveTextContent('Question 1 is flagged for review. You cannot change your answers after submitting.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Review Q1' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'A' })).toHaveFocus())
+    expect(onSubmitted).not.toHaveBeenCalled()
   })
 
   it('renders test submit actions inline after the last question', async () => {
@@ -644,8 +691,9 @@ describe('StudentTestForm', () => {
     expect(questionsStack?.lastElementChild).toBe(actionPanel)
     expect(actionPanel.className).not.toContain('sticky')
     expect(within(actionPanel).getByText('Saved')).toBeInTheDocument()
-    expect(within(actionPanel).getByRole('button', { name: 'Submit' })).toBeInTheDocument()
-    expect(within(actionPanel).getByText('Answer all questions to submit')).toBeInTheDocument()
+    fireEvent.click(within(actionPanel).getByRole('button', { name: 'Go to question 2' }))
+    expect(screen.getByRole('radio', { name: 'C' })).toHaveFocus()
+    expect(onSubmitted).not.toHaveBeenCalled()
   })
 
   it('keeps multiple-choice radios anchored inside their option rows', async () => {

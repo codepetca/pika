@@ -13,6 +13,10 @@ Local app + local Supabase → local smoke/database checks → reviewed `main` P
 
 ## UI/UX Changes: MUST Verify Visually (MANDATORY)
 
+For every page, tab or modal change, follow the [screen intent workflow](docs/guidance/ui/screen-intent.md).
+Read or create the relevant note before editing, check the task in the local app,
+and update the note when the agreed intent changes. Report the link and outcome.
+
 Before any user-visible UI/UX implementation, use `.codex/skills/pika-ui-change` to name the
 approved reference surface and record explicit `reuse`, `extend`, or `create` decisions. Use the
 development-only `/pattern-lab` as executable reference evidence; it does not override the

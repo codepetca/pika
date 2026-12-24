@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/ui'
 import { TestDocumentsEditor } from '@/components/TestDocumentsEditor'
 
 const { uploadFileDirectly } = vi.hoisted(() => ({ uploadFileDirectly: vi.fn() }))
@@ -22,6 +23,17 @@ describe('TestDocumentsEditor', () => {
     expect(screen.getByRole('button', { name: 'Remove Field guide' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Open Field guide' }))
     expect(openMock).toHaveBeenCalledWith('https://example.com/guide', '_blank', 'noopener,noreferrer')
+  })
+
+  it('keeps removal named and disabled for a read-only reference in the popover', () => {
+    render(
+      <TooltipProvider>
+        <TestDocumentsEditor testId="test-1" quietRemove isEditable={false} documents={[
+          { id: 'reference-1', title: 'Field guide', source: 'link', url: 'https://example.com/guide' },
+        ]} />
+      </TooltipProvider>
+    )
+    expect(screen.getByRole('button', { name: 'Remove Field guide' })).toBeDisabled()
   })
 
   it('shows rejected SVG uploads inside the open dialog without uploading', () => {

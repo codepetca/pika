@@ -15,9 +15,9 @@ describe('Pattern Lab student Grades visibility concept', () => {
     renderPattern()
 
     await user.tab()
-    const visibility = screen.getByRole('switch', { name: 'Student grades visibility' })
+    const visibility = screen.getByRole('switch', { name: 'Reveal Grades for the whole class' })
     expect(visibility).toHaveFocus()
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Show grades to students')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Show Grades tab to class')
     await user.keyboard(' ')
     expect(visibility).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('Current grade')).toBeVisible()
@@ -26,8 +26,8 @@ describe('Pattern Lab student Grades visibility concept', () => {
   it('shows only the minimal returned-grade contract when enabled', () => {
     renderPattern()
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Student grades visibility' }))
-    expect(screen.getByRole('switch', { name: 'Student grades visibility' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('switch', { name: 'Reveal Grades for the whole class' }))
+    expect(screen.getByRole('switch', { name: 'Reveal Grades for the whole class' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('Current grade')).toBeInTheDocument()
     expect(screen.getByText('84%')).toBeInTheDocument()
     expect(screen.getByText('Based on returned work and Gradebook marks')).toBeInTheDocument()
@@ -53,7 +53,7 @@ describe('Pattern Lab student Grades visibility concept', () => {
     const user = userEvent.setup()
     renderPattern()
 
-    const visibility = screen.getByRole('switch', { name: 'Student grades visibility' })
+    const visibility = screen.getByRole('switch', { name: 'Reveal Grades for the whole class' })
     expect(visibility).toHaveAttribute('aria-checked', 'false')
     expect(screen.queryByText('Current grade')).not.toBeInTheDocument()
     expect(screen.getByText('Grades is hidden from student navigation.')).toBeInTheDocument()

@@ -3658,7 +3658,8 @@ describe('TeacherTestsTab', () => {
     expect(screen.getByText('Ungraded')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Student actions for 1 selected' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Return' }))
-    expect(await screen.findByText('Return saved work for students with closed access, including ungraded work. Returned work cannot be edited or submitted.')).toBeInTheDocument()
+    const confirm = await screen.findByRole('dialog', { name: 'Return work to 1 student?' })
+    expect(confirm).toHaveAccessibleDescription(/Students will see their results.*1 student has ungraded work/)
     fireEvent.click(screen.getByRole('button', { name: 'Return' }))
 
     expect(await screen.findByText('Returned 1 student')).toBeInTheDocument()
