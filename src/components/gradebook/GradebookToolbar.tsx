@@ -67,7 +67,12 @@ export function GradebookToolbar({ preferences, onChange, selectedCount, isReadO
   onCompactZeroWeightAssessmentsChange?: (hide: boolean) => void
   savingStudentGradesVisibility?: boolean
 }) {
-  return <TeacherWorkSurfaceContextBar ariaLabel="Gradebook controls" primaryClassName="max-w-44 sm:max-w-none" className="grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" contextClassName="col-span-2 lg:col-span-1"
+  return <TeacherWorkSurfaceContextBar
+    ariaLabel="Gradebook controls"
+    primaryClassName="max-w-44 sm:max-w-none"
+    trailingClassName="[&>div]:shrink"
+    className="grid-cols-[minmax(var(--size-control-min),1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+    contextClassName="col-span-2 lg:col-span-1"
     context={<>
       <span className="hidden whitespace-nowrap lg:inline" aria-label={`Class Average ${classAverage} · Median ${classMedian}`}>
         Class Average <strong className="font-semibold tabular-nums text-text-default">{classAverage}</strong>

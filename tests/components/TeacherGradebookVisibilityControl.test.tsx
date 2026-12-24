@@ -17,8 +17,9 @@ describe('TeacherGradebookVisibilityControl', () => {
   it('offers to show hidden grades and exposes the unpressed state', async () => {
     const user = userEvent.setup()
     const { onChange } = renderControl(false)
-    const button = screen.getByRole('switch', { name: 'Student grades visibility' })
+    const button = screen.getByRole('switch', { name: 'Show Grades tab to class' })
 
+    expect(screen.getByText('Show Grades tab to class')).toBeVisible()
     expect(button).toHaveAttribute('aria-checked', 'false')
     expect(button.querySelector('.lucide-users')).toHaveClass('text-text-muted')
     expect(button).toHaveClass('w-16')
@@ -33,8 +34,9 @@ describe('TeacherGradebookVisibilityControl', () => {
   it('offers to hide visible grades and exposes the pressed state', async () => {
     const user = userEvent.setup()
     const { onChange } = renderControl(true)
-    const button = screen.getByRole('switch', { name: 'Student grades visibility' })
+    const button = screen.getByRole('switch', { name: 'Show Grades tab to class' })
 
+    expect(screen.getByText('Show Grades tab to class')).toBeVisible()
     expect(button).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByTestId('teacher-gradebook-visibility-control').querySelector('.lucide-users')).toBeTruthy()
     expect(button.querySelector('.lucide-users')).toHaveClass('text-success')
@@ -53,7 +55,8 @@ describe('TeacherGradebookVisibilityControl', () => {
       </TooltipProvider>,
     )
 
-    const button = screen.getByRole('switch', { name: 'Student grades visibility' })
+    const button = screen.getByRole('switch', { name: 'Show Grades tab to class' })
+    expect(screen.getByText('Show Grades tab to class')).toBeVisible()
     expect(button).toHaveAttribute('aria-checked', 'true')
     expect(button).toBeDisabled()
     expect(button.firstElementChild).toHaveClass('bg-success-solid')

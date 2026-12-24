@@ -773,7 +773,8 @@ function GradebookMockup({ fixtureState, onPrototypeAction }: { fixtureState: Fi
       <TeacherWorkSurfaceContextBar
         ariaLabel="Gradebook mockup controls"
         primaryClassName="max-w-44 sm:max-w-none"
-        className="grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+        trailingClassName="[&>div]:shrink"
+        className="grid-cols-[minmax(var(--size-control-min),1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
         contextClassName="col-span-2 lg:col-span-1"
         context={<>
           <span className="hidden whitespace-nowrap lg:inline" aria-label={`Class Average ${formatGradebookFinalSummary(rows, 'average')} · Median ${formatGradebookFinalSummary(rows, 'median')}`}>

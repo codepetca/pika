@@ -201,7 +201,7 @@ describe('TeacherGradebookTab', () => {
       </AppMessageProvider>,
     )
 
-    const toggle = screen.getByRole('switch', { name: 'Student grades visibility' })
+    const toggle = screen.getByRole('switch', { name: 'Show Grades tab to class' })
     expect(toggle).toHaveAttribute('aria-checked', 'false')
     fireEvent.focus(toggle)
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Show grades to students')
@@ -236,7 +236,7 @@ describe('TeacherGradebookTab', () => {
       </AppMessageProvider>,
     )
 
-    const toggle = screen.getByRole('switch', { name: 'Student grades visibility' })
+    const toggle = screen.getByRole('switch', { name: 'Show Grades tab to class' })
     await waitFor(() => expect(toggle).not.toBeDisabled())
     fireEvent.click(toggle)
 

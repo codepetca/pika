@@ -39,7 +39,7 @@ describe('PageMockups', () => {
     const mockups = within(screen.getByTestId('page-mockups'))
     await user.click(mockups.getByRole('tab', { name: 'Gradebook' }))
     const gradebook = within(mockups.getByRole('tabpanel', { name: 'Gradebook' }))
-    const visibility = gradebook.getByRole('switch', { name: 'Student grades visibility' })
+    const visibility = gradebook.getByRole('switch', { name: 'Show Grades tab to class' })
     const visibilityControl = gradebook.getByTestId('teacher-gradebook-visibility-control')
 
     expect(visibility).toHaveAttribute('aria-checked', 'false')

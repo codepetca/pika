@@ -55282,3 +55282,8 @@ Synced the student assignment branch with c3dab8de7. Reproduced a stale proof as
 ## 2026-12-17 Resolve #1966 journal conflict
 
 Rebuilt the rolling log and archive from 383fffa79 and the four student assignment entries. Kept the reviewed feature code and the Gradebook integration fixture from 7102f0d1c. The final local test run on that revision passed 6,272 tests with eight skipped. Migration 357 still needs to precede any application rollout.
+
+<!-- pika-session-log-archive-batch:09f81a87eb5f74d9fb304697730997340a97b27ec21ec8b54422209649f4b7e7 -->
+## 2026-12-17 — Verify focused checks between pushes
+
+- Documented how to verify a local change on an existing public feature branch. Pin main and the published feature commit, review the outgoing delta and compare the complete candidate against main. Keep all other local checks, review and final CI.

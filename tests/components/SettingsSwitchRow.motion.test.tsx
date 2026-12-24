@@ -11,7 +11,7 @@ it('keeps both production switch values while saving and restores keyboard activ
   const user = userEvent.setup()
   render(<TooltipProvider><SettingsSwitchMotionPattern /></TooltipProvider>)
   const setting = screen.getByRole('switch', { name: 'Example setting' })
-  const visibility = screen.getByRole('switch', { name: 'Student grades visibility' })
+  const visibility = screen.getByRole('switch', { name: 'Show Grades tab to class' })
 
   await user.tab()
   expect(setting).toHaveFocus()

@@ -3,6 +3,8 @@
 import { Users } from 'lucide-react'
 import { SettingsSwitch } from '@/components/settings/SettingsSwitchRow'
 
+const VISIBILITY_LABEL = 'Show Grades tab to class'
+
 export function TeacherGradebookVisibilityControl({
   gradesVisible,
   onChange,
@@ -18,13 +20,16 @@ export function TeacherGradebookVisibilityControl({
   return (
     <div
       data-testid="teacher-gradebook-visibility-control"
-      className="inline-flex"
+      className="inline-flex items-center gap-2"
       aria-busy={saving || undefined}
     >
+      <span className="text-balance text-right text-xs font-medium leading-tight text-text-default sm:text-sm">
+        {VISIBILITY_LABEL}
+      </span>
       <SettingsSwitch
         checked={gradesVisible}
         onChange={onChange}
-        ariaLabel="Student grades visibility"
+        ariaLabel={VISIBILITY_LABEL}
         tooltip={tooltip}
         checkedTone="success"
         checkedIcon={<Users className="h-3.5 w-3.5 text-success" aria-hidden="true" />}

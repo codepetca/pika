@@ -1488,9 +1488,21 @@ test.describe('Teacher student-table scroll containment', () => {
         if (surface === 'gradebook' && viewport === 'mobile') {
           const selector = page.getByRole('combobox', { name: 'Student' })
           await expect(selector.locator('option')).toHaveCount(LONG_ROSTER_SIZE + 1)
+          const controls = page.getByRole('region', { name: 'Gradebook controls' })
+          const label = controls.getByText('Show Grades tab to class', { exact: true })
+          const visibility = controls.getByRole('switch', { name: 'Show Grades tab to class' })
+          await expect(label).toBeInViewport({ ratio: 1 })
+          await expect(visibility).toBeInViewport({ ratio: 1 })
           await selector.selectOption({ label: 'Student 45 Alpha45' })
+          await expect(label).toBeInViewport({ ratio: 1 })
+          await expect(visibility).toBeInViewport({ ratio: 1 })
           await expect(page.getByRole('region', { name: 'Student 45 Alpha45 assessment details' })).toBeVisible()
           await page.screenshot({ path: testInfo.outputPath(`long-${surface}-${reducedMotion}-selector.png`), animations: 'disabled' })
+          await page.setViewportSize({ width: 320, height: 700 })
+          await expect(controls.getByRole('button', { name: 'Show %', exact: true })).toBeInViewport({ ratio: 1 })
+          await expect(label).toBeInViewport({ ratio: 1 })
+          await expect(visibility).toBeInViewport({ ratio: 1 })
+          await expect(controls.getByRole('button', { name: 'Gradebook more actions' })).toBeInViewport({ ratio: 1 })
           return
         }
         const scrollPane = page.getByTestId(pane)
