@@ -108,9 +108,9 @@ export function DailyMockup({
   const [sessionEndDay, setSessionEndDay] = useState<'same' | 'next'>('same')
   const [opensAutomatically, setOpensAutomatically] = useState(true)
   const {
-    nameSort, nameSortActions, sortStatus: statusSort, handleStudentSort, handleAttendanceStatusSort,
+    nameColumn, nameLabel, nameAction, sortStatus: statusSort, handleStudentSort, handleAttendanceStatusSort,
   } = useDailyStudentSort()
-  const sortKey = nameSort.column === 'first_name' ? 'first' : 'last'
+  const sortKey = nameColumn === 'first_name' ? 'first' : 'last'
   const [automaticStatuses, setAutomaticStatuses] = useState<Record<DailyStudentId, TeacherAttendanceStatus>>(() => (
     initialStudentRecord((student) => (
       hasQrCheckIn ? student.automaticStatus : manualAttendanceMode === 'log' && student.log ? 'present' : 'unmarked'
@@ -155,9 +155,8 @@ export function DailyMockup({
       const statusDifference = Number(statuses[b.id] === statusSort) - Number(statuses[a.id] === statusSort)
       if (statusDifference !== 0) return statusDifference
     }
-    const direction = nameSort.direction === 'asc' ? 1 : -1
-    return direction * a[sortKey].localeCompare(b[sortKey])
-  }), [nameSort.direction, sortKey, statuses, statusSort])
+    return a[sortKey].localeCompare(b[sortKey])
+  }), [sortKey, statuses, statusSort])
   const statusCounts = useMemo(() => Object.values(statuses).reduce((counts, status) => {
     if (status !== 'unmarked') counts[status] += 1
     return counts
@@ -265,7 +264,6 @@ export function DailyMockup({
       checkedRole: 'menuitemcheckbox',
       onSelect: () => setShowRelativeDate((current) => !current),
     },
-    ...nameSortActions,
     {
       id: 'markdown',
       label: 'Edit all logs in Markdown',
@@ -397,7 +395,15 @@ export function DailyMockup({
                 </colgroup>
                 <DataTableHead sticky className="bg-surface-3">
                   <DataTableRow>
-                    <SortableHeaderCell label={sortKey === 'first' ? 'Sort by first name' : 'Sort by last name'} visualLabel="Student" isActive={!statusSort} direction={nameSort.direction} onClick={handleStudentSort} density="tight" />
+                    <SortableHeaderCell
+                      label={`${nameLabel} name, ${nameAction}`}
+                      visualLabel={<>{nameLabel}<span className="hidden md:inline">&nbsp;name</span></>}
+                      tooltipContent={nameAction}
+                      isActive={!statusSort}
+                      direction="asc"
+                      onClick={handleStudentSort}
+                      density="tight"
+                    />
                     <DataTableHeaderCell density="tight" className="md:hidden !p-0" align="center">Log</DataTableHeaderCell>
                     {SORTABLE_ATTENDANCE_STATUSES.map((status) => (
                       <DataTableHeaderCell

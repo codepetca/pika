@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-17 — Paper scan repeat investigation
-
-At 383fffa79 the inline grader checks saved writing per question, fetching page pixels before lookup. Local synthetic PDF experiments with one verified page per action reduced Storage bytes 35.6% across open, explicit grading and save for six 9-line questions plus a bubble page. Separate-page answers saved 0%. Start with bounded saved-reading batches, retain fresh checks on preview and save. No app or production changes. Two orderings, matching outputs and 173 targeted tests passed.
-
 ## 2026-12-17 — Batch saved paper readings on panel open
 
 Group up to six neighboring answers sharing a page. Keep one verified raster per request, check each issued question and recheck the booklet before returning any crops. A synthetic six-answer scan plus bubble sheet went from 7 to 4 range reads on open (43.3% fewer bytes), or 17.8% fewer bytes through explicit grading and save. Matching results in both run orders. Explicit grading, preview and import remain separate. No migrations or live data.
@@ -176,3 +172,7 @@ Keep the resizable References panel pinned on desktop whenever a test has refere
 ## 2026-12-24 — Remember the teacher’s Daily name order
 
 - Daily keeps the signed-in teacher’s choice of name and direction across classes in this browser. More groups the two choices under Sort by. Student restores the saved order after a temporary sort and otherwise reverses it. Updated the Daily intent and Pattern Lab example. Verified local teacher and student views, keyboard access in a short viewport, 124 component tests and 20 Daily browser cases.
+
+## 2026-12-24 Daily alphabetical name switch
+- Tap the name heading to alternate first and last name A–Z. Remember the field per teacher in this browser and ignore legacy directions. Removed name choices from More and aligned the Daily example and intent.
+- Checked the local classroom, mobile and desktop in both themes, keyboard navigation, reloads and temporary sorts. No changes to attendance data or Bara.

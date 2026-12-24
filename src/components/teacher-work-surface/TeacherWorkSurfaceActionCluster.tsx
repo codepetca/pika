@@ -30,13 +30,12 @@ export interface TeacherWorkSurfaceActionItem {
   icon?: ReactNode
   checked?: boolean
   checkedRole?: 'menuitemcheckbox' | 'menuitemradio'
-  groupLabel?: string
   dividerBefore?: boolean
   destructive?: boolean
 }
 
 type ClosingIcon = 'plus' | 'code' | 'copy' | 'trash'
-type ClosingItem = Pick<TeacherWorkSurfaceActionItem, 'id' | 'disabled' | 'checked' | 'groupLabel' | 'dividerBefore' | 'destructive'> & {
+type ClosingItem = Pick<TeacherWorkSurfaceActionItem, 'id' | 'disabled' | 'checked' | 'dividerBefore' | 'destructive'> & {
   label: string | number
   description?: string | number | null
   icon?: ClosingIcon
@@ -58,18 +57,10 @@ function copyClosingItems(items: TeacherWorkSurfaceActionItem[]): ClosingItem[] 
         : item.icon.type === Copy ? 'copy' : item.icon.type === Trash2 ? 'trash' : undefined
       if (!icon) return null
     }
-    result.push({ id: item.id, groupLabel: item.groupLabel, label: item.label, description: item.description, icon,
+    result.push({ id: item.id, label: item.label, description: item.description, icon,
       disabled: item.disabled, checked: item.checked, dividerBefore: item.dividerBefore, destructive: item.destructive })
   }
   return [...result.filter((item) => !item.destructive), ...result.filter((item) => item.destructive)]
-}
-
-function MenuGroupLabel({ item, previous }: {
-  item: { groupLabel?: string }
-  previous?: { groupLabel?: string }
-}) {
-  if (!item.groupLabel || item.groupLabel === previous?.groupLabel) return null
-  return <div aria-hidden="true" className="px-3 pt-1 text-xs font-medium text-text-muted">{item.groupLabel}</div>
 }
 
 function ClosingIconView({ icon }: { icon: ClosingIcon }) {
@@ -361,7 +352,6 @@ function TeacherWorkSurfaceActionMenuButton({
           {closingView ? closingView.items.map((item, index) => (
             <Fragment key={item.id}>
               {item.dividerBefore || (item.destructive && !closingView.items[index - 1]?.destructive) ? <div className="my-1 border-t border-border" /> : null}
-              <MenuGroupLabel item={item} previous={closingView.items[index - 1]} />
               <div className={cn('min-h-control w-full rounded-sm px-3 py-2 text-left text-sm text-text-default', item.disabled && 'opacity-50', item.destructive && 'text-danger')}>
                 <span className="flex w-full items-start gap-2">
                   {closingView.items.some((entry) => entry.icon || entry.checked !== undefined) ? <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
@@ -379,7 +369,6 @@ function TeacherWorkSurfaceActionMenuButton({
               {item.dividerBefore || item === firstDestructiveItem ? (
                 <div role="separator" className="my-1 border-t border-border" />
               ) : null}
-              <MenuGroupLabel item={item} previous={orderedItems[index - 1]} />
               <button
                 ref={(element) => {
                   itemRefs.current[index] = element
@@ -387,7 +376,6 @@ function TeacherWorkSurfaceActionMenuButton({
                 id={getItemId(index)}
                 type="button"
                 role={item.checked === undefined ? 'menuitem' : item.checkedRole ?? 'menuitemcheckbox'}
-                aria-description={item.groupLabel}
                 aria-checked={item.checked === undefined ? undefined : item.checked}
                 tabIndex={index === focusedIndex ? 0 : -1}
                 disabled={item.disabled}

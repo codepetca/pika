@@ -61,8 +61,8 @@ scope/actions and condense edge information instead of wrapping another row.
 - Put selection first only when selected rows feed real batch actions.
 - Separate First and Last for people tables so both can sort independently.
   [Daily](./changes/teacher-screen-intent.md#daily-attendance) combines them.
-  Put the checked name choice under More → Sort by. Keep Student available
-  for reversing the order without a menu.
+  Show the current name field in the heading. Tap to switch between first
+  and last name, always A–Z. Remember the field and keep it out of More.
 - Follow identity with only the metadata needed for scanning. Secondary
   metadata may hide on narrow screens.
 - Keep Status trailing so its header controls explain the state marks below.

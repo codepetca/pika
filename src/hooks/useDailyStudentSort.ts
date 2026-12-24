@@ -1,11 +1,9 @@
 import { useLayoutEffect, useState } from 'react'
-import type { TeacherWorkSurfaceActionItem } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import type { TeacherAttendanceMark } from '@/hooks/useTeacherAttendanceController'
 import { safeLocalGetJson, safeLocalSetJson } from '@/lib/client-storage'
-import { toggleSort, type SortDirection } from '@/lib/table-sort'
+import type { SortDirection } from '@/lib/table-sort'
 
 type NameColumn = 'first_name' | 'last_name'
-type NameSort = { column: NameColumn; direction: SortDirection }
 type TemporaryColumn = 'id' | 'log' | 'check_in'
 type TemporarySort = {
   column: TemporaryColumn | 'attendance_status'
@@ -13,30 +11,32 @@ type TemporarySort = {
   status: TeacherAttendanceMark | null
 }
 
-const defaultSort: NameSort = { column: 'last_name', direction: 'asc' }
-
 // Only explicit name choices persist. The Pattern Lab example has no teacher.
 export function useDailyStudentSort(teacherId?: string) {
   const key = teacherId ? `teacher-daily:name-sort:${teacherId}` : null
-  const [nameSort, setNameSort] = useState(defaultSort)
+  const [nameColumn, setNameColumn] = useState<NameColumn>('last_name')
   const [temporarySort, setTemporarySort] = useState<TemporarySort | null>(null)
 
   useLayoutEffect(() => {
-    const saved = key ? safeLocalGetJson<NameSort>(key) : null
-    setNameSort(saved && (saved.column === 'first_name' || saved.column === 'last_name')
-      && (saved.direction === 'asc' || saved.direction === 'desc') ? saved : defaultSort)
+    // Older preferences also stored a direction. Both name fields are now A–Z.
+    const saved = key ? safeLocalGetJson<{ column: NameColumn }>(key) : null
+    setNameColumn(saved?.column === 'first_name' ? 'first_name' : 'last_name')
     setTemporarySort(null)
   }, [key])
 
-  function chooseNameSort(next: NameSort) {
-    setTemporarySort(null)
-    setNameSort(next)
-    if (key) safeLocalSetJson(key, next)
-  }
+  const alternate = nameColumn === 'first_name' ? 'last_name' : 'first_name'
+  const nameAction = temporarySort
+    ? 'Restore alphabetical order'
+    : alternate === 'first_name' ? 'Sort by first name' : 'Sort by last name'
+  const sortDirection: SortDirection = temporarySort?.direction ?? 'asc'
 
   function handleStudentSort() {
-    if (temporarySort) setTemporarySort(null)
-    else chooseNameSort(toggleSort(nameSort, nameSort.column))
+    if (temporarySort) {
+      setTemporarySort(null)
+      return
+    }
+    setNameColumn(alternate)
+    if (key) safeLocalSetJson(key, { column: alternate })
   }
 
   function handleSort(column: TemporaryColumn) {
@@ -51,21 +51,12 @@ export function useDailyStudentSort(teacherId?: string) {
     setTemporarySort({ column: 'attendance_status', direction: 'asc', status })
   }
 
-  const nameSortActions: TeacherWorkSurfaceActionItem[] = (['first_name', 'last_name'] as const).map(column => ({
-    id: `sort-${column}`,
-    groupLabel: 'Sort by',
-    dividerBefore: column === 'first_name',
-    label: column === 'first_name' ? 'First name' : 'Last name',
-    checkedRole: 'menuitemradio',
-    checked: nameSort.column === column,
-    onSelect: () => chooseNameSort(column === nameSort.column ? nameSort : { column, direction: 'asc' }),
-  }))
-
   return {
-    nameSort,
-    nameSortActions,
-    sortColumn: temporarySort?.column ?? nameSort.column,
-    sortDirection: temporarySort?.direction ?? nameSort.direction,
+    nameColumn,
+    nameLabel: nameColumn === 'first_name' ? 'First' : 'Last',
+    nameAction,
+    sortColumn: temporarySort?.column ?? nameColumn,
+    sortDirection,
     sortStatus: temporarySort?.status ?? null,
     handleStudentSort,
     handleSort,
