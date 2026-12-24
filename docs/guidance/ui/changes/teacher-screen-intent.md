@@ -149,11 +149,13 @@ know before touching the switch that it affects the whole class. Turning it
 on lets each student see their own live Grades tab. Turning it off leaves
 returned marks and feedback available in Classwork and Tests.
 
-**Desktop and phone.** Keep “Show Grades tab to class” beside the switch
-and More actions. Use the same visible and accessible name in both states,
-while saving and after selecting another student. Let the label wrap on
-narrow phones within the same toolbar row. Keep the percentage control
-reachable. No extra instructions or confirmation are needed.
+**Toolbar refinement (2026-12-24).** On desktop, show Average and Median
+at the left and “Reveal Grades” beside the switch. On phones, give the student
+picker the available width and keep percentage display, the audience switch
+and More beside it in a single row. Omit the visible switch label on phones.
+Keep the group icon, the accessible name “Reveal Grades for the whole class”
+and an action tooltip that names the class. Selecting a different student
+changes only the marks in view. Keep all controls within reach while saving.
 
 **Try without hints.** “On your phone, open one student's marks. How would
 you let students check their current grade? Before you make that change,

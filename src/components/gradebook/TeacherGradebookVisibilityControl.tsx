@@ -3,8 +3,6 @@
 import { Users } from 'lucide-react'
 import { SettingsSwitch } from '@/components/settings/SettingsSwitchRow'
 
-const VISIBILITY_LABEL = 'Show Grades tab to class'
-
 export function TeacherGradebookVisibilityControl({
   gradesVisible,
   onChange,
@@ -16,20 +14,20 @@ export function TeacherGradebookVisibilityControl({
   disabled?: boolean
   saving?: boolean
 }) {
-  const tooltip = gradesVisible ? 'Hide grades from students' : 'Show grades to students'
+  const tooltip = gradesVisible ? 'Hide Grades tab from class' : 'Show Grades tab to class'
   return (
     <div
       data-testid="teacher-gradebook-visibility-control"
       className="inline-flex items-center gap-2"
       aria-busy={saving || undefined}
     >
-      <span className="text-balance text-right text-xs font-medium leading-tight text-text-default sm:text-sm">
-        {VISIBILITY_LABEL}
+      <span className="hidden whitespace-nowrap text-sm font-medium text-text-default lg:inline">
+        Reveal Grades
       </span>
       <SettingsSwitch
         checked={gradesVisible}
         onChange={onChange}
-        ariaLabel={VISIBILITY_LABEL}
+        ariaLabel="Reveal Grades for the whole class"
         tooltip={tooltip}
         checkedTone="success"
         checkedIcon={<Users className="h-3.5 w-3.5 text-success" aria-hidden="true" />}

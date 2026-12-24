@@ -31,7 +31,7 @@ participation or an external exam mark in Gradebook is the disclosure action;
 there is no extra **Return marks** step. This applies to existing entered marks too.
 
 Students see their own nonblank marks in **Gradebook marks** in the Classwork
-summary, and in the aggregate **Grades** view when **Show grades to students** is
+summary, and in the aggregate **Grades** view when **Reveal Grades** is
 on. Hiding Classwork hides standalone marks in both places. Each API projects only
 the current student's records, never the teacher payload or peer records.
 Excluded, uncategorized, and zero-percent-category items show **Not counted**.

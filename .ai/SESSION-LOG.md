@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-17 — Number Tests from Gradebook order
-
-Teacher and student Tests use the same T numbers as Gradebook across reversed lists, progressive loading and selected work. Teacher draft overlays retain the canonical title for ties. Published student rows receive the derived code while draft ordering keys stay server-side. Calendar and test access are unchanged. Checked desktop/mobile light and dark lists, submitted detail, loading and retry, keyboard navigation, deleting, drag cancellation and unpublishing. No schema or saved-title changes.
-
 ## 2026-12-17 — Share assessment number chips
 
 Classwork and Tests show the Gradebook code beside the title for teachers and students. The Gradebook matrix stacks the same chip above a separately fading title and keeps code-only compact columns. The inspector shares the chip. Stored titles and marks are unchanged. Checked light and dark desktop and mobile layouts, keyboard focus, editor actions, and the forced-colours fallback.
@@ -176,3 +172,7 @@ Keep the resizable References panel pinned on desktop whenever a test has refere
 ## 2026-12-23 — Clarify Gradebook visibility
 
 - Keep “Show Grades tab to class” visible beside the shared switch when a teacher selects an individual student. Recorded the class-wide effect and a phone walkthrough in teacher screen intent. Added checks for both switch states, saving and student changes. Grade access and returned work are unchanged.
+
+## 2026-12-24 — Fit Gradebook controls on one row
+
+- Show Average, Median and Reveal Grades on desktop. On phones keep the audience icon and class-wide accessible name beside the student picker, percentage button and More. Updated teacher intent and browser checks for a single row at 320 pixels.

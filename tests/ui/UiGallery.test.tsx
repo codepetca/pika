@@ -487,7 +487,7 @@ describe('UiGallery accessibility contracts', () => {
     renderGallery(role)
 
     const example = within(screen.getByTestId('student-grades-pattern'))
-    expect(example.getByRole('switch', { name: 'Show Grades tab to class' })).toHaveAttribute(
+    expect(example.getByRole('switch', { name: 'Reveal Grades for the whole class' })).toHaveAttribute(
       'aria-checked',
       'false',
     )

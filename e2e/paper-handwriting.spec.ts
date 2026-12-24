@@ -335,7 +335,7 @@ for (const language of languages) test(`synthetic ${language} paper writing is r
     const studentGradebook = `/api/student/classrooms/${classroomId}/grades`
     await json(writerContext.request, 'GET', studentGradebook, undefined, 403)
     await teacher.goto(`/classrooms/${classroomId}?tab=gradebook`)
-    const studentGradesVisibility = teacher.getByRole('switch', { name: 'Show Grades tab to class', exact: true })
+    const studentGradesVisibility = teacher.getByRole('switch', { name: 'Reveal Grades for the whole class', exact: true })
     await expect(studentGradesVisibility).not.toBeChecked()
     const savingGradebookSetting = teacher.waitForResponse(response =>
       response.url().endsWith(`/api/teacher/classrooms/${classroomId}`) && response.request().method() === 'PATCH')

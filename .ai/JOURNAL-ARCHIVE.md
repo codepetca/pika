@@ -55287,3 +55287,8 @@ Rebuilt the rolling log and archive from 383fffa79 and the four student assignme
 ## 2026-12-17 — Verify focused checks between pushes
 
 - Documented how to verify a local change on an existing public feature branch. Pin main and the published feature commit, review the outgoing delta and compare the complete candidate against main. Keep all other local checks, review and final CI.
+
+<!-- pika-session-log-archive-batch:001a0f9576b561e0d1c4a27fc46d1dcfc5f5ce7da9e314cdc9e7265273e94989 -->
+## 2026-12-17 — Number Tests from Gradebook order
+
+Teacher and student Tests use the same T numbers as Gradebook across reversed lists, progressive loading and selected work. Teacher draft overlays retain the canonical title for ties. Published student rows receive the derived code while draft ordering keys stay server-side. Calendar and test access are unchanged. Checked desktop/mobile light and dark lists, submitted detail, loading and retry, keyboard navigation, deleting, drag cancellation and unpublishing. No schema or saved-title changes.
