@@ -2,18 +2,31 @@
 
 ## Daily Log
 
-Student · Daily · 2026-12-24 · Agreed save feedback
+Student · Daily · 2026-12-24 · Agreed inline editor and save feedback
 
-**Goal** Start writing today's log and know when Pika has saved the text.
+**Goal** Record a plan while reading today's lesson and know when it is saved.
+
+**Writing** Put the Toronto date (Thu Dec 24) above the inline editor. Keep
+Daily Log as the accessible name and associate the date with the field. A
+light outline around “What is your plan today?” makes the entire writing area
+look editable. Focus highlights the field. Let it grow with the entry. Keep
+the lesson in view without adding a dialog, pencil button or instructions.
+
+**History** On phones, start with one line of writing space and a 44px target.
+Keep **Past logs** in the date row. Expand history below the editor so today's
+date and entry stay together. On desktop keep the taller editor and separate
+history panel. Label the current lesson **Today** and previous lessons by date
+(Wed Dec 23) at both widths. Lesson history and personal logs open independently.
 
 **Feedback** Leave the status area blank for an empty or whitespace-only log.
 Show **Saved** only for confirmed text, including an existing log on return.
 Keep **Saving…**, **Unsaved**, failures and recovery actions visible even when
 the student clears the editor. Once that change saves, leave the status blank.
 
-**Try without hints** Open a fresh log, write a plan and come back to it.
-Clear the log during a slow save. Can you tell when the change has gone
-through and what to do if it fails?
+**Try without hints** Ask a new student to record a plan for today. Observe
+their first tap. Can they find yesterday's entry and lesson without losing
+today's writing? Ask them to clear the log during a slow save. Can they tell
+when the change has gone through and what to do if it fails?
 
 ## Assignment workspace
 

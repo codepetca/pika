@@ -170,7 +170,7 @@ for (const failedRead of ['days', 'entries'] as const) {
     await page.keyboard.press('Enter')
     const pastLogs = page.getByRole('region', { name: 'Past logs', exact: true })
     if (info.project.metadata.viewport === 'mobile') {
-      await pastLogs.getByRole('button', { name: 'Show past logs', exact: true }).click()
+      await page.getByRole('button', { name: 'Show past logs', exact: true }).click()
     }
     await expect(pastLogs.getByText('Past daily log 1', { exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0)

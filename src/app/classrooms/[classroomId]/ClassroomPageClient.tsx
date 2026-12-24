@@ -3,7 +3,7 @@
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { dashboardRequest, studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
 import { useContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { differenceInCalendarDays, format, parseISO } from 'date-fns'
+import { format, parseISO } from 'date-fns'
 import { CalendarDays, ChevronDown, ChevronUp } from 'lucide-react'
 import { PikaDailyDoodle } from '@/components/PikaLogo'
 import { AppShell } from '@/components/AppShell'
@@ -366,17 +366,6 @@ export function ClassroomPageClient({
   )
 }
 
-function getLastClassHeading(lastClassDate: string | null, todayDate: string) {
-  if (!lastClassDate) return 'Last class'
-
-  const daysAgo = differenceInCalendarDays(
-    parseISO(todayDate),
-    parseISO(lastClassDate)
-  )
-
-  return daysAgo === 1 ? 'Yesterday' : 'Last class'
-}
-
 function StudentTodayPlanSidebar({
   mobileHistory,
   attendanceState,
@@ -423,7 +412,6 @@ function StudentTodayPlanSidebar({
 }) {
   const historyId = mobileHistory ? `student-previous-class-days-${mobileHistory.classroomId}` : undefined
   const [previousDaysOpen, setPreviousDaysOpen] = useState(false)
-  const lastClassHeading = getLastClassHeading(lastClassDate, todayDate)
   const mobileCalendar = Boolean(mobileHistory)
   const hasPreviousDays = Boolean(mobileHistory?.dates.length)
   const matchingLatestPlan = lastClassLessonPlan?.classroom_id === mobileHistory?.classroomId
@@ -459,9 +447,7 @@ function StudentTodayPlanSidebar({
         : 'flex min-h-0 flex-1 flex-col gap-3 p-4'}>
         <div className="flex items-center justify-between gap-2">
           <DateHeading className={mobileCalendar ? 'text-sm font-semibold text-primary' : 'text-sm font-semibold text-text-default'}>
-            {mobileCalendar
-              ? <time dateTime={todayDate} aria-current="date">{format(parseISO(todayDate), 'EEE MMM d')}</time>
-              : 'Today'}
+            <time dateTime={todayDate} aria-current="date">Today</time>
           </DateHeading>
           <PikaDailyDoodle today={todayDate} />
         </div>
@@ -512,14 +498,11 @@ function StudentTodayPlanSidebar({
         )
       ) : (
         <section className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-          <div className="flex items-baseline gap-2">
-            <h3 className="text-sm font-semibold text-text-default">{lastClassHeading}</h3>
-            {lastClassDate && (
-              <time dateTime={lastClassDate} className="text-xs text-text-muted">
-                {format(parseISO(lastClassDate), 'EEE MMM d')}
-              </time>
-            )}
-          </div>
+          {lastClassDate && (
+            <h3 className="text-sm font-semibold text-text-default">
+              <time dateTime={lastClassDate}>{format(parseISO(lastClassDate), 'EEE MMM d')}</time>
+            </h3>
+          )}
           {!lastClassDate ? (
             <p className="text-sm text-text-muted">
               No previous class day yet.

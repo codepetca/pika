@@ -218,7 +218,8 @@ for (const entry of matrix) {
     await studentPage.goto(`/classrooms/${classroomId}?tab=roster`, { waitUntil: 'domcontentloaded' })
     await studentPage.waitForURL((url) => url.searchParams.get('tab') === 'today', { waitUntil: 'domcontentloaded' })
     // Prove the student content has resolved before asserting absence of teacher controls.
-    await expect(studentPage.getByText(/^(Daily Log|No class today)$/)).toBeVisible()
+    const editor = studentPage.getByRole('textbox', { name: 'Daily Log', exact: true })
+    await expect(editor.or(studentPage.getByText('No class today', { exact: true }))).toBeVisible()
     await expect(studentPage.getByRole('button', { name: 'More actions' })).toHaveCount(0)
     await expect(studentPage.getByText('Purge classroom data')).toHaveCount(0)
     await expect(studentPage.getByText('Clean up live class data')).toHaveCount(0)

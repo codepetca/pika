@@ -697,8 +697,8 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
       expect(mockUseStudentAttendanceStatusView).toHaveBeenCalledWith('student-1')
     })
 
-    const mobileTodaySection = screen.getByRole('heading', { name: 'Tue May 12' }).closest('section')
-    const desktopTodaySection = screen.getByRole('heading', { name: 'Today' }).closest('section')
+    const mobileTodaySection = screen.getByRole('heading', { name: 'Today', level: 2 }).closest('section')
+    const desktopTodaySection = screen.getByRole('heading', { name: 'Today', level: 3 }).closest('section')
     const primary = screen.getByTestId('student-today-primary')
     const dailyPlan = screen.getByTestId('student-daily-plan')
 
@@ -1312,10 +1312,12 @@ describe('ClassroomPageClient assignment edit-mode markdown gating', () => {
 
     renderStudentClient({ initialTab: 'today', initialSearchParams: { tab: 'today' } })
 
-    expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Tue May 12' })).toBeInTheDocument()
+    expect(await screen.findAllByRole('heading', { name: 'Today' })).toHaveLength(2)
+    for (const heading of screen.getAllByRole('heading', { name: 'Today' })) {
+      expect(heading.querySelector('time')).toHaveAttribute('datetime', '2026-05-12')
+    }
     expect(screen.getAllByText('Today calendar entry')).toHaveLength(2)
-    expect(screen.getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Mon May 11', level: 3 })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show previous class days' }))
     expect(screen.getAllByText('Mon May 11')).toHaveLength(2)
     expect(await screen.findAllByText('Last class calendar entry')).toHaveLength(2)
