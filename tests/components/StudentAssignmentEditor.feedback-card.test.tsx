@@ -204,7 +204,7 @@ describe('StudentAssignmentEditor feedback card rendering', () => {
     render(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-1" variant="embedded" />)
 
     await waitFor(() => {
-      expect(screen.getByText('Assignment Title')).toBeInTheDocument()
+      expect(screen.getByText('Your response')).toBeInTheDocument()
     })
     expect(screen.queryByRole('link', { name: 'https://github.com/codepetca/pika' })).not.toBeInTheDocument()
     expect(screen.queryByText('@student1-demo')).not.toBeInTheDocument()

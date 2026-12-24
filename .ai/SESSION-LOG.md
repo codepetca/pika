@@ -11,18 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-17 Review student assignment reads
-
-Two independent reviews found the same missing migration 357 replay coverage. Pin its digest and filename, retain accepted historical chains, reject an unknown 358 and add rollback-only access, cutoff, ownership and batch checks. The fresh disposable replay and SQL proof passed with zero fixture users remaining. No runtime changes in the review batch.
-
-## 2026-12-17 Keep Calendar reads narrow after #1943
-
-Synced the student assignment query branch with 9269c5d3c. Use migration 357 only for full student lists. Calendar keeps the narrow projection, publication filters and final permission check. The combined reader and teacher and student API rehearsal passed 164 tests. Full-list savings do not apply to the narrow Today or Calendar paths.
-
-## 2026-12-17 Preserve final Gradebook authorization after #1960
-
-Synced the student assignment branch with c3dab8de7. Reproduced a stale proof assertion on the final membership query and pinned the Gradebook ordering fields, cutoff, cursor and role filters. All 267 targeted reader, API and proof tests passed, including empty lists, 1,001 hidden rows, visibility and rejection of extra fields. No production changes.
-
 ## 2026-12-17 Resolve #1966 journal conflict
 
 Rebuilt the rolling log and archive from 383fffa79 and the four student assignment entries. Kept the reviewed feature code and the Gradebook integration fixture from 7102f0d1c. The final local test run on that revision passed 6,272 tests with eight skipped. Migration 357 still needs to precede any application rollout.
@@ -176,3 +164,15 @@ Reconciled #2000 with #2001. The two branches archived identical session text un
 ## 2026-12-23 — Teacher assignment drafts and preview
 
 Classwork uses one column for new and reopened unscheduled drafts. Requirements and Publish stay in the footer. Preview shows the current title, Toronto deadline, formatted instructions and a read-only Turn in list when requested. Scheduled and posted controls stay separate. Matched the test reference removal icon to Requirements. Updated teacher intent, Pattern Lab and draft interaction tests. No persistence changes.
+
+## 2026-12-23 Student assignment workspace comparison
+
+Local design exploration from 059cd5fb3 in codex/student-assignment-workspace. Added draft student screen intent for inline instructions, grouped uploads and on-demand history. Captured the actual classroom with a sample student and simulated assignment reads, no submission or persistence testing. Playwright passed at 1152, 390 and 320 in both themes, including keyboard toggles and preservation of typed work. UI and design policies passed. Evidence in the calibration folder under authoring-comparison/student-workspace/compare.html. Awaiting design feedback before implementation review.
+
+## 2026-12-23 Student Turn in disclosure
+
+Owner agreed to the local workspace direction. Turn in can fold after validation, keeps the completed count, and reopens for review or replacement. Incomplete or failed uploads remain visible. Updated student intent. All 24 checklist tests and both design policies passed. Classroom Playwright probes using mock file requests covered keyboard, retained response, failure recovery and replacement at 320, 390 and 1152 px in light and dark. Screens in the student-workspace calibration folder. Prototype only.
+
+## 2026-12-23 Student Classwork assignment workspace
+
+Replaced the first-open dialog with inline instructions in the student editor. Keep the Toronto deadline and submission controls above the work. Offer history on demand and preserve returned status. Use the same disclosure for completed attachments as for instructions. Attachment changes and errors remain visible, including overlapping replacements. Added coverage for draft continuity, submission actions, long instructions, keyboard use and mobile history. No persistence or submission policy changes.

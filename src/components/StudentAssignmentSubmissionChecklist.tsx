@@ -2,8 +2,9 @@
 
 import { ChangeEvent, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, Upload } from 'lucide-react'
+import { StudentAssignmentSection } from '@/components/StudentAssignmentSection'
 import { AssignmentRequirementIcon } from '@/components/AssignmentRequirementIcon'
-import { Button, CircularProgress, FormField, Input, SaveStatus } from '@/ui'
+import { Button, buttonVariants, CircularProgress, FormField, Input, SaveStatus } from '@/ui'
 import { normalizeGitHubLogin, parseGitHubRepoReference, REQUIRED_REPOSITORY_GITHUB_LOGIN_MESSAGE } from '@/lib/github-repos'
 import { safeSessionGetJson, safeSessionRemove, safeSessionSetJson } from '@/lib/client-storage'
 import {
@@ -119,7 +120,7 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
   const [savingLinks, setSavingLinks] = useState<Set<string>>(() => new Set())
   const [linkErrors, setLinkErrors] = useState<Record<string, LinkSaveError | null>>({})
   const [editingAccounts, setEditingAccounts] = useState<Set<string>>(() => new Set())
-  const [savingRequirementId, setSavingRequirementId] = useState<string | null>(null)
+  const [uploadingImages, setUploadingImages] = useState<Set<string>>(() => new Set())
   const [failedImageRequirementIds, setFailedImageRequirementIds] = useState<Set<string>>(() => new Set())
   const draftsRef = useRef<Record<string, LinkEdit>>({})
   const uncertainLinksRef = useRef(new Set<string>())
@@ -303,6 +304,19 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
     },
   }))
 
+  const canCollapse = completion.requiredCount > 0 &&
+    completion.completedRequiredCount === completion.requiredCount &&
+    completion.items.every(({ artifact }) => artifact?.validation_status === 'valid') &&
+    !uploadingImages.size && !failedImageRequirementIds.size && !savingLinks.size &&
+    !Object.keys(drafts).length && !Object.values(linkErrors).some(Boolean)
+
+  const count = (
+    <span className="flex items-center gap-1.5 text-xs font-normal text-text-muted">
+      {canCollapse && <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-success" />}
+      {completion.completedRequiredCount} of {completion.requiredCount} added
+    </span>
+  )
+
   if (requirements.length === 0) return null
 
   function uploadImageArtifact(requirement: AssignmentSubmissionRequirement, event: ChangeEvent<HTMLInputElement>) {
@@ -310,7 +324,7 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
     if (!file) return
     const input = event.target
 
-    setSavingRequirementId(requirement.id)
+    setUploadingImages(current => new Set(current).add(requirement.id))
     failedImageRequirementIdsRef.current.delete(requirement.id)
     setFailedImageRequirementIds((current) => {
       const next = new Set(current)
@@ -340,7 +354,11 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
       } finally {
         input.value = ''
         if (mountedRef.current) {
-          setSavingRequirementId((current) => current === requirement.id ? null : current)
+          setUploadingImages(current => {
+            const next = new Set(current)
+            next.delete(requirement.id)
+            return next
+          })
         }
       }
     })()
@@ -364,22 +382,15 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
   }
 
   return (
-    <div className="rounded-card bg-surface-panel shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <div>
-          <h3 className="text-sm font-semibold text-text-default">Turn in</h3>
-          <p className="text-xs text-text-muted">
-            {completion.completedRequiredCount} of {completion.requiredCount} added
-          </p>
-        </div>
-      </div>
-
+    <StudentAssignmentSection key={assignmentId} title="Turn in" summary={count} collapsible={canCollapse}>
       <div className="divide-y divide-border">
         {completion.items.map((item) => {
           const requirement = item.requirement
           const id = requirement.id
           const draft = (!readOnly ? drafts[id] : undefined) ?? savedLink(item.artifact ?? undefined)
-          const isUploading = savingRequirementId === id
+          const isUploading = uploadingImages.has(id)
+          const uploadFailed = failedImageRequirementIds.has(id)
+          const uploadAction = uploadFailed ? 'Retry' : item.isPresent ? 'Replace' : 'Upload'
           const isRepoLink = requirement.type === 'repo_link'
           const linkError = readOnly ? null : linkErrors[id]
           const editingAccount = !readOnly && (editingAccounts.has(id) || linkError?.field === 'githubLogin')
@@ -389,18 +400,27 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
           const account = draft.githubLogin ?? repoOwner
 
           return (
-            <div key={requirement.id} className="grid gap-3 px-4 py-3 lg:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+            <div key={requirement.id} className={requirement.type === 'image' ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-1.5' : 'grid gap-3 px-4 py-3 lg:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]'}>
               <div className="flex min-w-0 items-start gap-2">
-                <span className="mt-0.5 text-text-muted">
-                  <AssignmentRequirementIcon type={requirement.type} />
-                </span>
+                {requirement.type === 'image' && item.artifact?.url ? (
+                  <span
+                    className="h-11 w-11 shrink-0 rounded-md border border-border bg-surface-2 bg-contain bg-center bg-no-repeat"
+                    style={{ backgroundImage: `url("${encodeURI(item.artifact.url)}")` }}
+                  />
+                ) : (
+                  <span className="mt-0.5 text-text-muted">
+                    <AssignmentRequirementIcon type={requirement.type} />
+                  </span>
+                )}
                 <div className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-text-default">{requirement.label}</span>
+                  <span className="block break-words text-sm font-medium text-text-default">{requirement.label}</span>
                   {requirement.instructions ? (
-                    <p className="mt-0.5 text-xs text-text-muted">{requirement.instructions}</p>
+                    <p className="mt-0.5 break-words text-xs text-text-muted">{requirement.instructions}</p>
                   ) : null}
-                  <div className="mt-1 flex items-center gap-1.5 text-xs text-text-muted">
-                    {!readOnly && savingLinks.has(id) ? (
+                  <div className={requirement.type === 'image' && !item.isPresent && requirement.required && !readOnly && !uploadFailed ? 'sr-only' : 'mt-1 flex items-center gap-1.5 text-xs text-text-muted'}>
+                    {uploadFailed ? (
+                      <span className="text-danger">{item.isPresent ? 'Replacement failed' : 'Upload failed'}</span>
+                    ) : !readOnly && savingLinks.has(id) ? (
                       <SaveStatus status="saving" />
                     ) : linkError ? (
                       <SaveStatus status="error" />
@@ -417,30 +437,29 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
               </div>
 
               {requirement.type === 'image' ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  {item.artifact?.url ? (
-                    <div
-                      className="h-20 w-28 rounded-md border border-border bg-surface-2 bg-contain bg-center bg-no-repeat"
-                      style={{ backgroundImage: `url("${encodeURI(item.artifact.url)}")` }}
-                    />
-                  ) : null}
-                  <label className="inline-flex">
+                <div className={uploadFailed ? 'col-span-full flex flex-wrap items-center gap-2' : 'flex items-center'}>
+                  <label className="inline-flex rounded-control focus-within:ring-2 focus-within:ring-focus">
                     <input
                       type="file"
+                      aria-label={`${uploadAction} ${requirement.label}`}
                       accept="image/png,image/jpeg,image/gif,image/webp"
                       className="sr-only"
                       disabled={disabled || isUploading}
                       onChange={(event) => uploadImageArtifact(requirement, event)}
                     />
-                    <span className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text-default hover:bg-surface-hover">
+                    <span className={buttonVariants({
+                      variant: item.isPresent ? 'surface' : 'subtle',
+                      size: 'sm',
+                      className: item.isPresent ? 'min-h-11 cursor-pointer' : 'min-h-11 cursor-pointer !text-primary !border-transparent',
+                    })}>
                       <Upload className="h-4 w-4" aria-hidden="true" />
-                      {isUploading ? 'Uploading...' : item.isPresent ? 'Replace' : 'Upload'}
+                      {isUploading ? 'Uploading...' : uploadAction}
                     </span>
                   </label>
-                  {failedImageRequirementIds.has(requirement.id) ? (
+                  {uploadFailed ? (
                     <Button
                       type="button"
-                      variant="secondary"
+                      variant="secondary" size="sm" className="min-h-11"
                       disabled={disabled || isUploading}
                       onClick={() => dismissFailedImageUpload(requirement.id)}
                     >
@@ -526,12 +545,12 @@ export const StudentAssignmentSubmissionChecklist = forwardRef<StudentAssignment
               )}
 
               {!hasLinkChanges && item.artifact?.validation_message ? (
-                <p className="lg:col-start-2 text-xs text-warning">{item.artifact.validation_message}</p>
+                <p className="col-span-full text-xs text-warning">{item.artifact.validation_message}</p>
               ) : null}
             </div>
           )
         })}
       </div>
-    </div>
+    </StudentAssignmentSection>
   )
 })

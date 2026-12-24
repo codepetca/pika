@@ -6,52 +6,25 @@
  */
 import { test, expect, type Page } from '@playwright/test'
 
-const STUDENT_STORAGE = '.auth/student.json'
-
-/**
- * Navigate to an assignment and open the instructions modal.
- * Returns the modal locator for further assertions.
- */
+// Students now read instructions inline. Exercise ContentDialog through the
+// teacher's real read-only preview with enough content to force scrolling.
 async function openInstructionsModal(page: Page) {
-  // Navigate to classrooms and enter one
-  await page.goto('/classrooms')
-  const classroomCard = page.locator('[data-testid="classroom-card"]').first()
-  await expect(classroomCard).toBeVisible({ timeout: 15_000 })
-  await classroomCard.click()
-  await page.waitForURL('**/classrooms/**', { timeout: 15_000 })
-
-  // Go to Assignments tab
-  await page.getByRole('link', { name: 'Assignments' }).click()
-  await page.waitForLoadState('networkidle')
-
-  // Click the first assignment to open it (navigates via URL params)
-  const assignmentCard = page.locator('[data-testid="assignment-card"]').first()
-  await expect(assignmentCard).toBeVisible({ timeout: 10_000 })
-  await assignmentCard.click()
-
-  // Wait for URL to include assignmentId (indicating we're in edit view)
-  await page.waitForURL(/assignmentId=/, { timeout: 10_000 })
-  await page.waitForLoadState('networkidle')
-
-  // The modal should auto-open for first-time views, or we click Instructions button
-  const modal = page.getByRole('dialog')
-  const instructionsButton = page.getByRole('button', { name: 'Instructions' })
-
-  // Wait a moment for potential auto-open
-  await page.waitForTimeout(500)
-
-  // If modal didn't auto-open, click the Instructions button
-  if (!(await modal.isVisible().catch(() => false))) {
-    await expect(instructionsButton).toBeVisible({ timeout: 5000 })
-    await instructionsButton.click()
-  }
-
-  await expect(modal).toBeVisible({ timeout: 5000 })
+  await page.route('**/api/**', route => route.fulfill({ json: { provenance: null } }))
+  await page.goto('/e2e-fixtures/teacher-assignment-preview')
+  await page.getByRole('button', { name: 'Edit fixture assignment' }).click()
+  const owner = page.getByRole('dialog', { name: 'Edit Draft' })
+  const editor = owner.getByRole('textbox', { name: 'Instructions', exact: true })
+  await expect(editor).toContainText('Read the field guide.')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.insertText(' Record a measurement and explain your observations.'.repeat(80))
+  await owner.getByRole('button', { name: 'Preview', exact: true }).click()
+  const modal = page.getByRole('dialog', { name: 'Instructions', exact: true })
+  await expect(modal).toContainText('Record a measurement')
   return modal
 }
 
 test.describe('ContentDialog viewport constraints', () => {
-  test.use({ storageState: STUDENT_STORAGE })
 
   test('modal stays within viewport on small screen with long content', async ({ page }) => {
     // Use a constrained viewport - wide enough for desktop nav, short to test height constraint
@@ -90,7 +63,10 @@ test.describe('ContentDialog viewport constraints', () => {
     const contentArea = modal.locator('.overflow-y-auto').first()
     await expect(contentArea).toBeVisible()
 
-    // Verify the Close button in footer is visible (not pushed off screen)
+    expect(await contentArea.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
+    await contentArea.evaluate(node => { node.scrollTop = node.scrollHeight })
+    expect(await contentArea.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
+    // The header close control stays reachable while reading.
     const closeButton = modal.getByRole('button', { name: 'Close' }).last()
     await expect(closeButton).toBeVisible()
     await expect(closeButton).toBeInViewport()

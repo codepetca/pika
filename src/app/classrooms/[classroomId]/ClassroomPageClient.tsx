@@ -1884,7 +1884,9 @@ function ClassroomPageContent({
       (activeTab === 'tests' && !!testIdParam && testModeParam === 'grading')
     )
   const hasTeacherViewportGrid = isTeacher && activeTab === 'gradebook'
+  const studentAssignmentOpen = !isTeacher && activeTab === 'assignments' && !!assignmentIdParam
   const hasConstrainedWorkspace =
+    studentAssignmentOpen ||
     hasTeacherStudentTableWorkspace ||
     hasTeacherViewportGrid ||
     activeTab === 'resources' ||
@@ -1989,7 +1991,7 @@ function ClassroomPageContent({
       mainClassName="max-w-none px-0 py-0"
       constrainToViewport={hasConstrainedWorkspace}
       allowShortViewportOverflow={activeTab === 'calendar'}
-      constrainToViewportOnMobile={activeTab === 'calendar' || (hasTeacherStudentTableWorkspace && activeTab !== 'gradebook')}
+      constrainToViewportOnMobile={studentAssignmentOpen || activeTab === 'calendar' || (hasTeacherStudentTableWorkspace && activeTab !== 'gradebook')}
       isTestWorkspace={isAssessmentTab || studentTestExamMode.active || searchParams.has('testId')}
       examModeHeader={examHeaderData}
       pageTitle={undefined}
