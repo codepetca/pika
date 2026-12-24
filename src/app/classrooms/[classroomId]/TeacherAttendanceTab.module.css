@@ -34,3 +34,10 @@
 @media (width >= 40rem) {
   .qrDateLabel { width: auto; }
 }
+
+/* Leave room for the classroom header and controls on short screens. */
+.moreMenu {
+  max-height: calc(100dvh - 8rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

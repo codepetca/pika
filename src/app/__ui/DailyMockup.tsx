@@ -14,6 +14,7 @@ import {
   SORTABLE_ATTENDANCE_STATUSES,
 } from '@/app/classrooms/[classroomId]/TeacherAttendanceControls'
 import { LogSummaryContent } from '@/app/classrooms/[classroomId]/LogSummary'
+import { useDailyStudentSort } from '@/hooks/useDailyStudentSort'
 import { DateNavigator } from '@/components/DateNavigator'
 import {
   TeacherWorkSurfaceIconMenuButton,
@@ -62,7 +63,6 @@ const DAILY_STUDENTS = [
 ]
 
 type DailyStudentId = (typeof DAILY_STUDENTS)[number]['id']
-type SortKey = 'first' | 'last'
 type AttendanceMark = (typeof SORTABLE_ATTENDANCE_STATUSES)[number]
 type AttendanceTime = { startsAt: string; endsAt: string }
 export type DailyAttendanceMode = 'qr' | 'manual'
@@ -107,8 +107,10 @@ export function DailyMockup({
   const [absentMinutesBeforeEnd, setAbsentMinutesBeforeEnd] = useState(0)
   const [sessionEndDay, setSessionEndDay] = useState<'same' | 'next'>('same')
   const [opensAutomatically, setOpensAutomatically] = useState(true)
-  const [sort, setSort] = useState<{ key: SortKey; direction: 'asc' | 'desc' }>({ key: 'last', direction: 'asc' })
-  const [statusSort, setStatusSort] = useState<AttendanceMark | null>(null)
+  const {
+    nameSort, nameSortActions, sortStatus: statusSort, handleStudentSort, handleAttendanceStatusSort,
+  } = useDailyStudentSort()
+  const sortKey = nameSort.column === 'first_name' ? 'first' : 'last'
   const [automaticStatuses, setAutomaticStatuses] = useState<Record<DailyStudentId, TeacherAttendanceStatus>>(() => (
     initialStudentRecord((student) => (
       hasQrCheckIn ? student.automaticStatus : manualAttendanceMode === 'log' && student.log ? 'present' : 'unmarked'
@@ -153,21 +155,14 @@ export function DailyMockup({
       const statusDifference = Number(statuses[b.id] === statusSort) - Number(statuses[a.id] === statusSort)
       if (statusDifference !== 0) return statusDifference
     }
-    const direction = sort.direction === 'asc' ? 1 : -1
-    return direction * a[sort.key].localeCompare(b[sort.key])
-  }), [sort, statuses, statusSort])
+    const direction = nameSort.direction === 'asc' ? 1 : -1
+    return direction * a[sortKey].localeCompare(b[sortKey])
+  }), [nameSort.direction, sortKey, statuses, statusSort])
   const statusCounts = useMemo(() => Object.values(statuses).reduce((counts, status) => {
     if (status !== 'unmarked') counts[status] += 1
     return counts
   }, { present: 0, late: 0, absent: 0 }), [statuses])
 
-  const toggleSort = (key: SortKey) => {
-    setStatusSort(null)
-    setSort((current) => ({
-      key,
-      direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc',
-    }))
-  }
   const markStudent = (studentId: DailyStudentId, status: AttendanceMark) => {
     setStatuses((current) => ({ ...current, [studentId]: status }))
     setManualChanges((current) => ({ ...current, [studentId]: true }))
@@ -270,8 +265,7 @@ export function DailyMockup({
       checkedRole: 'menuitemcheckbox',
       onSelect: () => setShowRelativeDate((current) => !current),
     },
-    { id: 'sort-first', label: 'Sort by first name', onSelect: () => { setStatusSort(null); setSort({ key: 'first', direction: 'asc' }) } },
-    { id: 'sort-last', label: 'Sort by last name', onSelect: () => { setStatusSort(null); setSort({ key: 'last', direction: 'asc' }) } },
+    ...nameSortActions,
     {
       id: 'markdown',
       label: 'Edit all logs in Markdown',
@@ -375,6 +369,7 @@ export function DailyMockup({
           icon={<MoreVertical className="h-4 w-4" aria-hidden="true" />}
           items={moreActions}
           menuAriaLabel="Daily more actions"
+          menuClassName={styles.moreMenu}
           menuAlign="end"
         />
       )}
@@ -402,7 +397,7 @@ export function DailyMockup({
                 </colgroup>
                 <DataTableHead sticky className="bg-surface-3">
                   <DataTableRow>
-                    <SortableHeaderCell label={sort.key === 'first' ? 'Sort by first name' : 'Sort by last name'} visualLabel="Student" isActive={!statusSort} direction={sort.direction} onClick={() => toggleSort(sort.key)} density="tight" />
+                    <SortableHeaderCell label={sortKey === 'first' ? 'Sort by first name' : 'Sort by last name'} visualLabel="Student" isActive={!statusSort} direction={nameSort.direction} onClick={handleStudentSort} density="tight" />
                     <DataTableHeaderCell density="tight" className="md:hidden !p-0" align="center">Log</DataTableHeaderCell>
                     {SORTABLE_ATTENDANCE_STATUSES.map((status) => (
                       <DataTableHeaderCell
@@ -418,7 +413,7 @@ export function DailyMockup({
                           active={statusSort === status}
                           tooltipContent={`${statusCounts[status]} ${ATTENDANCE_STATUS_LABELS[status]}`}
                           onClick={() => {
-                            setStatusSort(status)
+                            handleAttendanceStatusSort(status)
                             onPrototypeAction(`Sort ${status} first`)
                           }}
                         />

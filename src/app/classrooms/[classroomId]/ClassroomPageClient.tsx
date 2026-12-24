@@ -2075,6 +2075,7 @@ function ClassroomPageContent({
                   {mountedTabs.daily && (
                     <TabContentTransition isActive={activeTab === 'daily'}>
                       <TeacherAttendanceTab
+                        teacherId={user.id}
                         classroom={classroom}
                         isActive={activeTab === 'daily'}
                         attendanceEnabled={featureVisibility.attendance}

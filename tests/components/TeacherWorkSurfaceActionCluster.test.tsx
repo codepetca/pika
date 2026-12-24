@@ -107,6 +107,7 @@ describe('TeacherWorkSurfaceActionCluster', () => {
         items={[
           {
             id: 'percent',
+            groupLabel: 'Format',
             label: 'Show %',
             checked: true,
             checkedRole: 'menuitemradio',
@@ -114,6 +115,7 @@ describe('TeacherWorkSurfaceActionCluster', () => {
           },
           {
             id: 'raw',
+            groupLabel: 'Format',
             label: 'Show Raw',
             checked: false,
             checkedRole: 'menuitemradio',
@@ -132,6 +134,8 @@ describe('TeacherWorkSurfaceActionCluster', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Display' }))
 
+    expect(screen.getAllByText('Format')).toHaveLength(1)
+    expect(screen.getByRole('menuitemradio', { name: 'Show Raw' })).toHaveAttribute('aria-description', 'Format')
     expect(screen.getByRole('menuitemradio', { name: 'Show %' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('menuitemradio', { name: 'Show Raw' })).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('menuitemcheckbox', { name: 'Column controls' })).toHaveAttribute('aria-checked', 'false')

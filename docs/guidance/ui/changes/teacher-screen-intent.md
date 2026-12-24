@@ -85,6 +85,16 @@ specific to Daily. Keep the [general attendance counts](./status-catalog-audit.m
 number-only. Preserve undo, scan evidence, sorting and the existing rules for
 manual corrections.
 
+**Name order (2026-12-24).** Keep the frequent action one tap away. Tap the
+Student heading to reverse the order. Tap a name to open that student's log.
+In More, show First name and Last name together under Sort by, with one
+checkmark. Keep both choices reachable on short screens.
+
+Start with last name A–Z. Switching fields starts A–Z. Remember the field and
+direction for the signed-in teacher across classes and sessions in this browser.
+A temporary ID, log, scan or attendance sort keeps the saved order for ties.
+The first tap on Student restores that order. The next tap reverses it.
+
 **Desktop.** Put marks next to the student, followed by the Daily log preview.
 **Narrow roster.** Show a check for a completed log and a dash when missing.
 Keep the student's log one tap away. Use the same layout when the open log
@@ -94,6 +104,10 @@ narrows the desktop roster. On phones, keep touch targets at least 44px.
 Record both, correct a mistake and find who wrote a log today. Check today's
 hours and then go back one day.” Look for wrong-row taps and whether the
 teacher can distinguish log completion from attendance.
+
+**Check the preference.** “Put the class in reverse first-name order. Check
+who is late, then return to your usual order. Close and reopen Daily.” Check
+for a single selected option and the same order on return.
 
 ## Attendance schedule dialog
 

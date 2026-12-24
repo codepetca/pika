@@ -134,6 +134,18 @@
       ]
     },
     {
+      "file": "src/app/classrooms/[classroomId]/TeacherAttendanceTab.module.css",
+      "reviewBy": "phase-3-attendance-menu-viewport",
+      "values": [
+        {
+          "kind": "arbitrary-spacing",
+          "count": 1,
+          "fingerprint": "7a73348a0a3853f7",
+          "reason": "layout-geometry"
+        }
+      ]
+    },
+    {
       "file": "src/app/classrooms/[classroomId]/TeacherAttendanceTab.tsx",
       "reviewBy": "phase-3-attendance",
       "values": [
