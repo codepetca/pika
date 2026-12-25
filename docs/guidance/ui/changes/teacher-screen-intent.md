@@ -50,6 +50,35 @@ numbered steps and bold text survive in preview and after reopening the draft.
 Check the deadline and both requested photos. Try again with no attachments
 and with long instructions on a phone. Check that nothing was posted or scheduled.
 
+## Tests list
+
+Teacher · Tests · 2026-12-25 · Agreed access and submission cues
+
+**Goal** Tell at a glance who has access, how many students submitted and
+which test is still a draft. Keep the teacher's chosen order.
+
+**Access** Use the reported access count. Show **Open to all** in green
+when everyone has access, **Open to 1** or the applicable number in blue
+for individual access, and a quiet **Closed** when no one has access.
+A make-up can be open even after the class test closes. The submission
+count is separate. Never infer access from the number of missing submissions.
+
+**Publication** Use **Publishes Nov 2** for a future closed test with no
+access or submissions. Use Toronto calendar days. Publishing does not open
+access. If a teacher opens access early, show who has it and keep the future
+date visible. Keep **Draft** explicit. Omit the empty submission fraction
+on drafts and scheduled tests.
+
+**Rows** Tap the title, count or badge to enter the workspace. Keep the eye
+a separate preview action. Allow the title to wrap. Align submission counts
+on desktop and place them under the title on phones. Keep reorder and delete
+in edit mode. While statistics load or fail, show the title and keep preview
+available. Wait for verified statistics before enabling the workspace.
+
+**Try without hints** Find the one-student make-up beside an open class test.
+Check when the next test publishes. Preview the draft, then open the make-up
+from its badge without changing access. Repeat by keyboard and on a phone.
+
 ## Test editor
 
 **Teacher’s goal (2026-12-23).** Build a test question by question, use shared

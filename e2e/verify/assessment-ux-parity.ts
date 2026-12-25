@@ -43,8 +43,8 @@ const ROUTES: readonly CaptureRoute[] = [
     name: 'teacher-tests-target',
     tab: 'tests',
     readyTexts: ['No tests yet'],
-    readyButtons: ['New Test', 'Authoring', 'Grading'],
-    readySelectors: ['main h3'],
+    readyButtons: ['Create test'],
+    readySelectors: ['main button [role="heading"]'],
   },
   {
     role: 'student' as const,

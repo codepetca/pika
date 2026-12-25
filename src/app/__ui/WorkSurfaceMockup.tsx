@@ -48,6 +48,7 @@ const WORK_ITEMS = {
   ],
   tests: [
     { id: 'ecosystems-test', title: 'Ecosystems test', kind: 'Test', status: 'Open', detail: '20 points · 13 submissions' },
+    { id: 'field-skills', title: 'Field skills', kind: 'Test', status: 'Open', detail: 'Make-up for one student' },
     { id: 'scientific-inquiry', title: 'Scientific inquiry', kind: 'Test', status: 'Closed', detail: '28 submissions' },
     { id: 'scheduled-test', title: 'Scheduled test', kind: 'Test', status: 'Closed', detail: 'Scheduled Nov 10, 2099' },
     { id: 'cells-check', title: 'Cells checkpoint', kind: 'Test', status: 'Draft', detail: '10 points · 8 questions' },
@@ -56,14 +57,15 @@ const WORK_ITEMS = {
 
 const EXAMPLE_TESTS: Record<string, TestAssessmentWithStats> = Object.fromEntries(
   WORK_ITEMS.tests.map((item, position) => {
-    const submitted = item.id === 'ecosystems-test' ? 13 : item.id === 'scientific-inquiry' ? 28 : 0
-    const isOpen = item.status === 'Open'
+    const submitted = { 'ecosystems-test': 13, 'field-skills': 27, 'scientific-inquiry': 28, 'scheduled-test': 0, 'cells-check': 0 }[item.id]
+    const open = item.id === 'field-skills' ? 1 : item.status === 'Open' ? 28 : 0
+    const classOpen = item.id === 'ecosystems-test'
     return [item.id, {
       id: item.id,
       classroom_id: 'example-classroom',
       title: item.title,
       assessment_type: 'test',
-      status: item.status === 'Draft' ? 'draft' : isOpen ? 'active' : 'closed',
+      status: item.status === 'Draft' ? 'draft' : classOpen ? 'active' : 'closed',
       test_date: item.id === 'scheduled-test' || item.id === 'cells-check' ? '2099-11-10' : null,
       opens_at: null,
       show_results: false,
@@ -71,7 +73,7 @@ const EXAMPLE_TESTS: Record<string, TestAssessmentWithStats> = Object.fromEntrie
       created_by: 'example-teacher',
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
-      stats: { total_students: 28, responded: submitted, submitted, open_access: isOpen ? 15 : 0, closed_access: isOpen ? 13 : 28, questions_count: 8 },
+      stats: { total_students: 28, responded: submitted, submitted, open_access: open, closed_access: 28 - open, questions_count: 8 },
     } satisfies TestAssessmentWithStats]
   }),
 )
@@ -208,11 +210,12 @@ export function WorkSurfaceMockup({ onPrototypeAction }: { onPrototypeAction: (a
   ) : summaryBar
 
   const summary = (
-    <TeacherWorkItemList>
+    <TeacherWorkItemList className={family === 'tests' ? 'space-y-2' : undefined}>
       {items.map((item) => family === 'tests' ? (
         <TeacherTestCard
           key={item.id}
           test={EXAMPLE_TESTS[item.id]}
+          today="2026-10-29"
           isReadOnly={false}
           isDragDisabled
           editMode={testEditMode}

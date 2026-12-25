@@ -4,21 +4,19 @@ import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { assessmentLabel } from '@/lib/assignment-labels'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { CheckCircle2, Eye, GripVertical, Trash2 } from 'lucide-react'
-import { format, isValid, parseISO } from 'date-fns'
+import { useId } from 'react'
+import { Eye, GripVertical, Trash2 } from 'lucide-react'
+import { format } from 'date-fns'
 import { TeacherWorkItemCardFrame } from '@/components/teacher-work-surface/TeacherWorkItemCardFrame'
-import {
-  getAssessmentStatusLabel,
-  getTestStatusBadgeClass,
-  getTeacherTestListDisplayStatus,
-} from '@/lib/tests'
-import { Button, IconButton, Tooltip } from '@/ui'
+import { getTeacherTestCardPresentation } from '@/lib/teacher-test-presentation'
+import { Button, IconButton, Tooltip, cn } from '@/ui'
 import { getTodayInToronto } from '@/lib/timezone'
 import type { TestAssessment, TestAssessmentWithStats } from '@/types'
 
 interface TeacherTestCardProps {
   test: TestAssessment | TestAssessmentWithStats
   gradebookCode?: string
+  today?: string
   statsPending?: boolean
   statsUnavailable?: boolean
   isReadOnly: boolean
@@ -33,6 +31,7 @@ interface TeacherTestCardProps {
 export function TeacherTestCard({
   test,
   gradebookCode,
+  today = getTodayInToronto(),
   statsPending = false,
   statsUnavailable = false,
   isReadOnly,
@@ -60,104 +59,117 @@ export function TeacherTestCard({
     transition: isDragging ? undefined : transition,
   }
 
-  const isDraft = test.status === 'draft'
-  const displayStatus = getTeacherTestListDisplayStatus(test)
-  const statusLabel = getAssessmentStatusLabel(displayStatus, 'test')
-  const statusBadgeClass = getTestStatusBadgeClass(displayStatus)
-  const stats = 'stats' in test ? test.stats : undefined
-  const totalStudents = stats?.total_students || 0
-  const submittedCount = stats?.submitted ?? stats?.responded ?? 0
-  const date = test.test_date ? parseISO(test.test_date) : null
-  const futureDate = date && isValid(date) && test.test_date! > getTodayInToronto() ? date : null
+  const statusId = useId()
+  const countId = useId()
+  const state = getTeacherTestCardPresentation(test, today, statsPending, statsUnavailable)
+  const { futureDate, tone } = state
+  const counts = 'counts' in state ? state.counts : null
+  const showCount = !!counts || (statsPending && test.status !== 'draft')
+  const showDate = futureDate && tone !== 'scheduled'
+  const countLabel = counts
+    ? `${counts.submitted} of ${counts.total} submitted`
+    : statsUnavailable ? 'Submitted count unavailable' : 'Submitted count loading'
 
   return (
     <TeacherWorkItemCardFrame
       ref={setNodeRef}
       style={style}
-      tone={isDraft ? 'muted' : 'default'}
+      interactive={false}
+      className="flex items-center p-0 shadow-none transition-colors hover:bg-surface-hover motion-reduce:transition-none"
       dragging={isDragging}
     >
-      <div
-        className={[
-          'grid items-center gap-3',
-          showEditActions
-            ? 'grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]'
-            : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_auto_auto]',
-        ].join(' ')}
-      >
-        {showEditActions ? (
-          <button
-            type="button"
-            className={[
-              'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control touch-none text-text-muted transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
-              isDragDisabled
-                ? 'cursor-default'
-                : 'cursor-grab hover:text-text-default active:cursor-grabbing',
-            ].join(' ')}
-            {...attributes}
-            {...listeners}
-            aria-label={`Drag to reorder ${label}`}
-            disabled={isDragDisabled}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <GripVertical className="h-5 w-5" aria-hidden="true" />
-          </button>
-        ) : null}
-
+      {showEditActions ? (
         <button
           type="button"
-          onClick={onSelect}
-          disabled={statsPending}
-          className={`min-w-0 text-left row-start-1 sm:row-auto sm:col-auto ${showEditActions ? 'col-start-2' : 'col-start-1'}`}
-          aria-label={`${editMode ? `Open ${label}` : label}${futureDate ? `, test date ${format(futureDate, 'MMMM d, yyyy')}` : ''}`}
+          className={[
+            'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control touch-none text-text-muted transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+            isDragDisabled
+              ? 'cursor-default'
+              : 'cursor-grab hover:text-text-default active:cursor-grabbing',
+          ].join(' ')}
+          {...attributes}
+          {...listeners}
+          aria-label={`Drag to reorder ${label}`}
+          disabled={isDragDisabled}
+          onClick={(event) => event.stopPropagation()}
         >
-          <h3 className={['min-w-0 font-medium', isDraft ? 'text-text-muted' : 'text-text-default'].join(' ')}>
-            <AssessmentTitle title={test.title} code={gradebookCode} />
-          </h3>
-          {futureDate ? <span className="mt-1 block text-xs text-text-muted">{format(futureDate, 'MMM d, yyyy')}</span> : null}
+          <GripVertical className="h-5 w-5" aria-hidden="true" />
         </button>
+      ) : null}
 
-        <div className={`row-start-2 flex flex-wrap items-center justify-start gap-2 sm:row-auto sm:col-auto sm:justify-center sm:px-4 ${showEditActions ? 'col-start-2' : 'col-start-1'}`}>
-          <span role="img" className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-text-muted" aria-label={statsPending ? (statsUnavailable ? 'Submitted count unavailable' : 'Submitted count loading') : `${submittedCount} of ${totalStudents} submitted`}>
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {statsPending ? '—/—' : `${submittedCount}/${totalStudents}`}
+      <button
+        type="button"
+        onClick={onSelect}
+        disabled={statsPending}
+        className={cn(
+          'flex min-h-16 min-w-0 flex-1 items-center gap-2 rounded-card py-2 pl-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary md:min-h-14 md:gap-4 md:py-3 md:pl-4',
+          showEditActions && 'flex-col items-start pl-0 md:flex-row md:items-center md:pl-0',
+        )}
+        aria-label={`${editMode ? `Open ${label}` : label}${futureDate ? `, test date ${format(futureDate, 'MMMM d, yyyy')}` : ''}`}
+        aria-describedby={showCount ? `${countId} ${statusId}` : statusId}
+      >
+        <span className="flex min-w-0 max-w-full flex-1 flex-col gap-0.5 md:flex-row md:items-center md:gap-4">
+          <span className="min-w-0 flex-1">
+            <span role="heading" aria-level={3} className={cn('block text-sm font-medium md:text-base', test.status === 'draft' ? 'text-text-muted' : 'text-text-default')}>
+              <AssessmentTitle title={test.title} code={gradebookCode} wrap />
+            </span>
+            {showDate && <span className="mt-1 block text-xs text-text-muted">{format(futureDate, 'MMM d, yyyy')}</span>}
           </span>
+          {showCount && (
+            <span
+              role="img"
+              className={cn('text-xs tabular-nums text-text-muted md:text-sm', gradebookCode && 'ml-9 md:ml-0')}
+              aria-label={countLabel}
+            >
+              {counts ? `${counts.submitted}/${counts.total} submitted` : '—/—'}
+            </span>
+          )}
+        </span>
+        {showCount && <span id={countId} hidden>{countLabel}</span>}
+        <span className="flex shrink-0 justify-end md:w-32">
           <span
-            className={`inline-flex shrink-0 items-center rounded-badge px-2.5 py-1 text-xs font-semibold ${statsPending && !isDraft ? 'bg-surface-2 text-text-muted' : statusBadgeClass}`}
+            id={statusId}
+            className={cn(
+              'rounded-badge px-2 py-1 text-center text-xs font-semibold md:px-2.5',
+              tone === 'all' && 'bg-success-bg text-success',
+              tone === 'individual' && 'bg-info-bg text-info',
+              tone === 'scheduled' && 'bg-surface-2 text-text-default',
+              tone === 'neutral' && 'bg-surface-2 text-text-muted',
+            )}
           >
-            {statsPending && !isDraft ? (statsUnavailable ? 'Access unavailable' : 'Checking access') : statusLabel}
+            {state.label}
           </span>
-        </div>
+        </span>
+      </button>
 
-        <div className={`row-start-1 flex items-center justify-end gap-1 sm:row-auto sm:col-auto ${showEditActions ? 'col-start-3' : 'col-start-2'}`}>
-          <IconButton
-            icon={Eye}
-            label={`Preview ${label}`}
-            variant="ghost"
-            onClick={(event) => {
-              event.stopPropagation()
-              onRequestPreview()
-            }}
-          />
-          {showDeleteButton ? (
-            <Tooltip content="Delete test">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="p-1.5 text-danger hover:bg-danger-bg"
-                aria-label={`Delete ${label}`}
-                disabled={isReadOnly}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  if (isReadOnly) return
-                  onRequestDelete()
-                }}
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </Tooltip>
-          ) : null}
-        </div>
+      <div className="flex shrink-0 items-center justify-end pr-1 md:px-2">
+        <IconButton
+          icon={Eye}
+          label={`Preview ${label}`}
+          variant="ghost"
+          onClick={(event) => {
+            event.stopPropagation()
+            onRequestPreview()
+          }}
+        />
+        {showDeleteButton ? (
+          <Tooltip content="Delete test">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="p-1.5 text-danger hover:bg-danger-bg"
+              aria-label={`Delete ${label}`}
+              disabled={isReadOnly}
+              onClick={(event) => {
+                event.stopPropagation()
+                if (isReadOnly) return
+                onRequestDelete()
+              }}
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </Tooltip>
+        ) : null}
       </div>
     </TeacherWorkItemCardFrame>
   )

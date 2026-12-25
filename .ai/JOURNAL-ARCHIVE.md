@@ -55327,3 +55327,8 @@ Start the first Instructions reference with `# Question Booklet` for a separate 
 ## 2026-12-18 — Production migration 357 and assessment labels
 
 Production [rollout 50291551453](https://github.com/codepetca/pika/actions/runs/50291551453) applied and verified only migration 357 from a0d4299ed. Confirmed history through 357, both SQL bodies, service-role execution, denial for anon and authenticated roles, and rejection of absent membership. Integrated the student assignment reader with the assessment chip changes in #1965.
+
+<!-- pika-session-log-archive-batch:22ce4dbf45f62f52953328ec0ec3d04273608c01f4a935c621d47843fe58deb9 -->
+## 2026-12-18 — Paper capture review
+
+Verified detached marks stay held, copied rules cannot carry ink outside the answer and sloped rules stop side recovery. Expressed the unchanged scan stride by edge to clear the design policy check. Preserved main’s journal history during sync.
