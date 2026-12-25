@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-18 — Seasonal Pika logo
-
-Changed the in-app logo to the happy closed eye. Toronto dates select Santa from the Sunday strictly before Christmas through Dec 26 and New Year through Jan 2, with matching holiday artwork on student Daily. Verified all seven Christmas weekdays and open-page midnight transitions.
-
 ## 2026-12-18 — Daily read timing integration
 
 Kept assignment warmup on Teacher Daily while deferring materials and announcements to intent or demand. Classwork and Tests retain the shared assessment labels.
@@ -177,3 +173,9 @@ Implemented the [teacher Classwork list](../docs/guidance/ui/changes/teacher-scr
 ## 2026-12-25 Archive recovery browser rehearsal
 
 Added an [isolated local browser rehearsal](../docs/guidance/classroom-lifecycle-archives.md#non-production-recovery-rehearsal) for a lost restore response, a read-only status check, preserved graded work and student access through explicit unarchive. Match the visual assertion to the confirmation that the classroom stays archived and no data is removed.
+
+## 2026-12-25 Teacher Classwork production rollout
+
+The [preview](https://github.com/codepetca/pika/actions/runs/51794490626) identified only migration 358 from [reviewed main](https://github.com/codepetca/pika/commit/480e4c8e0de02c11418c57c4d9cc199dad645a5d). The [production rollout](https://github.com/codepetca/pika/actions/runs/51806777870) applied 358 once and verified history 001–358. Read-only checks matched the v2 owner summary body to the reviewed SQL, confirmed service role access, denied anonymous and authenticated execution, checked rejection of a missing owner and confirmed v1 remains installed.
+
+[Production PR #2019](https://github.com/codepetca/pika/pull/2019) shipped #2013–#2017 at [973ea4648](https://github.com/codepetca/pika/commit/973ea4648166ffaa29bafe268cdba5e641c04e68). Hosting reported success for that commit. The public login page served the new deployment and its JavaScript bundle returned HTTP 200. Classroom recovery #2018 remains on main.
