@@ -55351,3 +55351,8 @@ A conflicting continuation QR withholds only the affected reading. Access loss o
 ## 2026-12-18 — Paper scan integration
 
 Combined request-scoped page reuse with bounded handwriting overflow. Each answer still gets its own crop after page verification. Saved reads do not change marks or initiate grading.
+
+<!-- pika-session-log-archive-batch:1a4cb8e2f2a2d9b1b22d4592cb98121c2bd04b871da692c8bbe3094f11aac787 -->
+## 2026-12-18 — Seasonal Pika logo
+
+Changed the in-app logo to the happy closed eye. Toronto dates select Santa from the Sunday strictly before Christmas through Dec 26 and New Year through Jan 2, with matching holiday artwork on student Daily. Verified all seven Christmas weekdays and open-page midnight transitions.
