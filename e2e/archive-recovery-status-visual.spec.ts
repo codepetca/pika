@@ -153,7 +153,7 @@ for (const entry of matrix) {
       name: 'Create a recovery copy of Archived Biology?',
     })
     await expect(dialog).toContainText('private, verified recovery copy')
-    await expect(dialog).toContainText('no classroom data is removed')
+    await expect(dialog).toContainText('The classroom stays archived and no data is removed.')
     await available.page.screenshot({
       path: `/tmp/pika-archive-recovery-confirm-${entry.name}.png`,
       fullPage: true,
