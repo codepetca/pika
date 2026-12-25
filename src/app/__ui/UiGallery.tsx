@@ -72,7 +72,7 @@ import type { HistoryPreviewMode } from '@/hooks/useHistoryPreviewViewport'
 import { buildAssignmentHistoryPreview } from '@/lib/assignment-doc-history'
 import { TeacherPatterns } from './TeacherPatterns'
 import { StudentTestAttemptPattern } from './StudentTestAttemptPattern'
-import { StudentTestListItem } from '@/components/StudentTestListItem'
+import { StudentTestList } from '@/components/StudentTestListItem'
 import type { StudentTestSummary } from '@/lib/student-test-presentation'
 import { StatusPatterns } from './StatusPatterns'
 import { CalendarIdentityPattern } from './CalendarIdentityPattern'
@@ -790,7 +790,7 @@ export function UiGallery({ role, assignmentControllerFixture = false, assignmen
               id="student-tests"
               eyebrow="Experimental · student workflow"
               title="Student Tests: progress and access"
-              description="Real list actions with fixed examples. Submitted and Returned describe progress; Closed describes access. This refinement awaits human review and is not a cross-product default."
+              description="Open tests come first, including individual make-ups. Not open describes current access. Submitted and Returned describe progress."
             >
               <StudentTestExamples />
             </PatternSection>
@@ -1010,6 +1010,7 @@ function MaturityBadge({ maturity }: { maturity: PatternMaturity }) {
 
 const STUDENT_TEST_EXAMPLES: StudentTestSummary[] = [
   { title: 'Functions and Graphs', status: 'active', student_status: 'not_started', effective_access: 'open' },
+  { title: 'Linear Systems', status: 'closed', test_date: '2026-10-29', student_status: 'not_started', effective_access: 'closed' },
   { title: 'Polynomial Expressions and Rational Functions — Unit Review', status: 'closed', student_status: 'not_started', effective_access: 'closed' },
   { title: 'Linear Equations', status: 'active', student_status: 'responded', effective_access: 'open' },
   { title: 'Quadratic Relations', status: 'closed', student_status: 'responded', effective_access: 'closed' },
@@ -1021,11 +1022,13 @@ function StudentTestExamples() {
   return (
     <div className="space-y-4">
       <p className="text-xs text-text-muted">src/components/StudentTestListItem.tsx · Preview only; no test opens or starts.</p>
-      <div className="space-y-3">
-        {STUDENT_TEST_EXAMPLES.map((test) => (
-          <StudentTestListItem key={test.title} test={test} selected={selected === test.title} onClick={() => setSelected(test.title)} />
-        ))}
-      </div>
+      <StudentTestList
+        tests={STUDENT_TEST_EXAMPLES}
+        today="2026-10-29"
+        rowKey={test => test.title}
+        selectedKey={selected}
+        onSelect={test => setSelected(test.title)}
+      />
       <p role="status" className="text-sm text-text-muted">
         {selected ? `Selected example: ${selected}` : 'Select an available example to inspect its focus and selection treatment.'}
       </p>

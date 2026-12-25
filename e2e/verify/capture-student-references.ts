@@ -11,7 +11,7 @@ const ready: Record<string, string> = {
   classrooms: 'ICS4U — Computer Science',
   today: 'Recorded the river temperature',
   assignments: 'Field notebook and river observation guide',
-  tests: 'Ready to start',
+  tests: 'View details',
   grades: 'Practice observation on the riverbank',
   calendar: 'Due: Field study reflection',
   resources: 'Field observations',

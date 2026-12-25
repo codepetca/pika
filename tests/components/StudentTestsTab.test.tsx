@@ -157,9 +157,41 @@ describe('StudentTestsTab exam mode', () => {
     for (const title of ['Today Test', 'Opened Test', 'Active Test', 'Saved Work Test', 'Returned Test']) {
       expect(screen.getByText(title)).toBeInTheDocument()
     }
-    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-    expect(screen.getByText('Scheduled Test')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Today Test Not open/ })).toBeDisabled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(screen.getByRole('button', { name: /Scheduled Test Not open/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Today Test Closed/ })).toBeDisabled()
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves a reopened make-up ahead of a waiting test and keeps individual closures in history', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-10-20T12:00:00Z'))
+    const base = { status: 'closed', test_date: '2026-10-20', student_status: 'not_started', effective_access: 'closed' }
+    const waiting = { ...base, id: 'today', title: 'Today' }
+    const makeup = { ...base, id: 'old', title: 'Make-up', test_date: '2026-10-19' }
+    const closed = { ...base, id: 'individual', title: 'Individual', access_state: 'closed' }
+    fetchMock.mockResolvedValueOnce(jsonResponse({ tests: [waiting, closed, makeup] }))
+      .mockResolvedValueOnce(jsonResponse({ tests: [waiting, closed, { ...makeup, effective_access: 'open', access_state: 'open' }] }))
+      .mockResolvedValueOnce(jsonResponse({ tests: [{ ...waiting, status: 'active', effective_access: 'open' }] }))
+    const view = render(<StudentTestsTab classroom={classroom} />)
+    await act(async () => {})
+    const upcoming = within(screen.getByRole('region', { name: 'Up next' }))
+    expect(upcoming.getByRole('button', { name: /Today Not open/ })).toBeDisabled()
+    const history = within(screen.getByRole('region', { name: 'Test history' }))
+    expect(history.getByRole('button', { name: /Make-up Closed/ })).toBeDisabled()
+    expect(history.getByRole('button', { name: /Individual Closed/ })).toBeDisabled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    expect(upcoming.getAllByRole('button')[0]).toHaveAccessibleName('Make-up View details')
+    expect(upcoming.getAllByRole('button')[1]).toBeDisabled()
+    view.rerender(<StudentTestsTab classroom={classroom} isActive={false} />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    view.rerender(<StudentTestsTab classroom={classroom} />)
+    await act(async () => {})
+    expect(upcoming.getByRole('button', { name: /Today View details/ })).toBeEnabled()
+    expect(screen.queryByText('Test history')).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
   it('explains a scheduled Calendar selection without fetching locked detail', async () => {
@@ -1162,7 +1194,7 @@ describe('StudentTestsTab exam mode', () => {
 
     await waitFor(() => {
       expect(screen.queryByText('This test is closed.')).not.toBeInTheDocument()
-      expect(screen.getByText('Awaiting results · Access closed')).toBeInTheDocument()
+      expect(screen.getByText('Access closed')).toBeInTheDocument()
     })
   })
 
@@ -2609,19 +2641,18 @@ describe('StudentTestsTab exam mode', () => {
     const openedPublishedCard = screen.getByRole('button', { name: /Opened Published Test/i })
 
     expect(within(closedCard).getByText('Submitted')).toBeInTheDocument()
-    expect(within(closedCard).getByText('Awaiting results · Access closed')).toBeInTheDocument()
+    expect(within(closedCard).getByText('Access closed')).toBeInTheDocument()
     expect(closedCard).toBeEnabled()
     expect(within(submittedCard).getByText('Submitted')).toBeInTheDocument()
     expect(within(returnedCard).getByText('Returned')).toBeInTheDocument()
     expect(within(notOpenCard).getByText('Closed')).toBeInTheDocument()
-    expect(within(notOpenCard).getByText('This test is closed')).toBeInTheDocument()
     expect(notOpenCard).toBeDisabled()
-    expect(within(openedPublishedCard).getByText('Available')).toBeInTheDocument()
+    expect(within(openedPublishedCard).getByText('View details')).toBeInTheDocument()
     expect(openedPublishedCard).toBeEnabled()
     expect(screen.queryByText('View Results')).not.toBeInTheDocument()
   })
 
-  it('renders tests newest-posted first across statuses, using the Toronto creation day for undated tests', async () => {
+  it('puts open tests before newest-first history, using the Toronto creation day for undated tests', async () => {
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -2669,8 +2700,8 @@ describe('StudentTestsTab exam mode', () => {
     })
 
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
-      'Newest Returned Test',
       'Newest Active Test',
+      'Newest Returned Test',
       'Older Active Test',
     ])
   })

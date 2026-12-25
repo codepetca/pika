@@ -9,7 +9,7 @@ import { BookOpen, ChevronRight, FileText, Link as LinkIcon } from 'lucide-react
 import { AnnouncementContent } from '@/components/AnnouncementContent'
 import { DateNavigator } from '@/components/DateNavigator'
 import { LessonCalendar } from '@/components/LessonCalendar'
-import { StudentTestListItem } from '@/components/StudentTestListItem'
+import { StudentTestList } from '@/components/StudentTestListItem'
 import { TeacherWorkSurfaceContextBar } from '@/components/teacher-work-surface/TeacherWorkSurfaceContextBar'
 import { DEFAULT_CLASSROOM_FEATURE_VISIBILITY } from '@/lib/classroom-feature-visibility'
 import { DEFAULT_ACTUAL_COURSE_SITE_CONFIG } from '@/lib/course-site-publishing'
@@ -146,7 +146,12 @@ function StudentClassworkMockup({ onPrototypeAction }: { onPrototypeAction: (act
 function StudentTestsMockup({ onPrototypeAction }: { onPrototypeAction: (action: string) => void }) {
   return (
     <div className="space-y-3" data-testid="student-tests-mockup">
-      {STUDENT_TESTS.map((test) => <StudentTestListItem key={test.title} test={test} onClick={() => onPrototypeAction(`Open ${test.title}`)} />)}
+      <StudentTestList
+        tests={STUDENT_TESTS}
+        today="2026-10-29"
+        rowKey={test => test.title}
+        onSelect={test => onPrototypeAction(`Open ${test.title}`)}
+      />
     </div>
   )
 }
