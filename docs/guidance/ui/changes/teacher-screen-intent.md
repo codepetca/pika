@@ -18,6 +18,33 @@ it. An assignment's due date and a test's publication date serve different
 purposes. Keep their labels explicit. Use the [test actions](#test-actions)
 as the reference when evaluating the assignment layout.
 
+## Classwork list
+
+**Agreed 2026-12-25.** Help a teacher see how many students handed in
+an assignment and what still needs attention. Keep the teacher’s order,
+the existing toolbar and one action to open the assignment.
+
+**Submission progress.** Show a quiet “26/28 submitted” beside the due
+date on phones and in an aligned column on desktop. Count each student
+once. Returning a submission preserves that count. A second submission
+reopens review for the same student. A teacher-entered mark for missing
+work does not count as a submission.
+
+**Next task.** Use the [shared assessment symbols](../../../../DESIGN.md#assessment-status-symbols)
+with short labels. Show “5 to review” for submitted work and “3 to return”
+for graded work that students have yet to receive. Show both when both
+apply. Highlight a resubmission with the amber arrow. Count it only once
+across the visible groups. Keep “28 returned” quiet when no work remains.
+Omit empty task badges. Keep drafts and scheduled releases explicit.
+While counts load or fail, preserve the title and show the actual state
+of the read. Never substitute zero for an unknown count.
+
+**Try without hints.** Find the assignment with all 28 papers returned
+and the one where nobody has submitted. Of two assignments with eight
+papers outstanding, which has eight ready to return and which has five
+to review and three to return? Find the student work submitted again.
+Repeat on a phone. Opening a row must leave grades private.
+
 ## New Assignment
 
 **Teacher’s goal.** Write instructions here or bring in a complete assignment
