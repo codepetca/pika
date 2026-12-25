@@ -55342,3 +55342,12 @@ Show the leading course code and centre a four-character form label and three-di
 ## 2026-12-18 — Billing recovery alert timing
 
 Require two adjacent failed monitoring checks per condition. Keep recovery errors immediate, including catch-up and partial analytics failures. Verified the alert and scheduler suites. Cloudflare rollout is separate.
+
+<!-- pika-session-log-archive-batch:91d39ba5d90d5f7fb2feff8e219115dc358feb085ef2a47e37b252d7ee8fafbc -->
+## 2026-12-18 — Preserve saved answers across page-local QR failures
+
+A conflicting continuation QR withholds only the affected reading. Access loss or a stale booklet stops the full panel load, including single-answer retries after oversized batches. Synthetic QR substitution and 189 targeted tests covered these paths. No live data or provider calls.
+
+## 2026-12-18 — Paper scan integration
+
+Combined request-scoped page reuse with bounded handwriting overflow. Each answer still gets its own crop after page verification. Saved reads do not change marks or initiate grading.

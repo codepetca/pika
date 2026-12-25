@@ -410,7 +410,7 @@ describe('TeacherClassroomsIndex', () => {
     fetchMock.mockResolvedValue({
       ok: false,
       json: async () => ({
-        error: 'Archive service is temporarily unavailable',
+        ok: false, operation_id: operationId, error_code: 'archive_snapshot_read_failed',
         retryable: true,
       }),
     })
@@ -422,7 +422,7 @@ describe('TeacherClassroomsIndex', () => {
     fireEvent.click(createButton)
     let dialog = await screen.findByRole('dialog', { name: 'Create a recovery copy of Archived Biology?' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create recovery copy' }))
-    expect(await screen.findByText('Archive service is temporarily unavailable')).toBeInTheDocument()
+    expect(await screen.findByText(/copy didn’t finish/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Create recovery copy' }))
     dialog = await screen.findByRole('dialog', { name: 'Create a recovery copy of Archived Biology?' })
@@ -509,10 +509,7 @@ describe('TeacherClassroomsIndex', () => {
         },
       }],
     })
-    fetchMock.mockResolvedValue({
-      ok: false,
-      json: async () => ({ error: 'Still processing', retryable: true }),
-    })
+    fetchMock.mockRejectedValue(new Error('Connection lost'))
 
     renderTeacherClassroomsIndex([])
     selectClassroomAction('Show Archived')
@@ -528,9 +525,18 @@ describe('TeacherClassroomsIndex', () => {
         headers: expect.objectContaining({ 'Idempotency-Key': operationId }),
       }),
     ))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Check status' }))
+    const resume = await screen.findByRole('button', { name: 'Resume recovery copy' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    fireEvent.click(resume)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create recovery copy' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(fetchMock.mock.calls[1][1]).toEqual(fetchMock.mock.calls[0][1])
+    expect(archiveOperationId).not.toHaveBeenCalled()
   })
 
-  it('retains the operation id when export succeeds but status refresh fails', async () => {
+  it('checks the copy status without repeating the export after a failed refresh', async () => {
     const classroomId = '00000000-0000-4000-8000-000000000040'
     const operationId = '00000000-0000-5000-8000-000000000041'
     const recoveryState = {
@@ -561,19 +567,15 @@ describe('TeacherClassroomsIndex', () => {
     renderTeacherClassroomsIndex([])
     selectClassroomAction('Show Archived')
     fireEvent.click(await screen.findByRole('button', { name: 'Create recovery copy' }))
-    let dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create recovery copy' }))
-    expect(await screen.findByText('Status refresh failed')).toBeInTheDocument()
+    expect(await screen.findByText(/This list may be out of date/)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create recovery copy' }))
-    dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Create recovery copy' }))
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-    expect(fetchMock.mock.calls.map(([, init]) => init?.headers)).toEqual([
-      expect.objectContaining({ 'Idempotency-Key': operationId }),
-      expect.objectContaining({ 'Idempotency-Key': operationId }),
-    ])
+    expect(screen.queryByRole('button', { name: 'Create recovery copy' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
+    await waitFor(() => expect(fetchTeacherArchivedClassroomState).toHaveBeenCalledTimes(3))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][1].headers['Idempotency-Key']).toBe(operationId)
     expect(archiveOperationId).toHaveBeenCalledTimes(1)
   })
 
@@ -619,7 +621,7 @@ describe('TeacherClassroomsIndex', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Create recovery copy' }))
     let dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create recovery copy' }))
-    expect(await screen.findByText('Status refresh failed')).toBeInTheDocument()
+    expect(await screen.findByText(/This list may be out of date/)).toBeInTheDocument()
 
     selectClassroomAction('Show Active')
     selectClassroomAction('Show Archived')
@@ -718,7 +720,7 @@ describe('TeacherClassroomsIndex', () => {
     let dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create recovery copy' }))
 
-    expect(await screen.findByText(/status changed; refresh/)).toBeInTheDocument()
+    expect(await screen.findByText(/This classroom changed/)).toBeInTheDocument()
     await waitFor(() => expect(fetchTeacherArchivedClassroomState).toHaveBeenCalledTimes(2))
 
     fireEvent.click(screen.getByRole('button', { name: 'Create recovery copy' }))
@@ -1136,6 +1138,7 @@ describe('TeacherClassroomsIndex', () => {
 
     expect(await screen.findByText('Stored history classroom')).toBeInTheDocument()
     expect(screen.getByText('Stored archive')).toBeInTheDocument()
+    expect(screen.getByText(/Restore isn’t available/)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Restore' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Delete permanently' })).not.toBeInTheDocument()
   })
@@ -1238,7 +1241,9 @@ describe('TeacherClassroomsIndex', () => {
     fetchMock
       .mockResolvedValueOnce({
         ok: false,
-        json: async () => ({ error: 'Temporary restore failure' }),
+        json: async () => ({
+          ok: false, operation_id: operationId, error_code: 'classroom_archive_download_failed', retryable: true,
+        }),
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -1249,7 +1254,7 @@ describe('TeacherClassroomsIndex', () => {
     selectClassroomAction('Show Archived')
     fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }))
-    expect(await screen.findByText('Temporary restore failure')).toBeInTheDocument()
+    expect(await screen.findByText(/archive couldn’t be read/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }))
@@ -1294,21 +1299,74 @@ describe('TeacherClassroomsIndex', () => {
     selectClassroomAction('Show Archived')
     fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }))
-    expect(await screen.findByText('Failed to refresh archived classrooms')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }))
-
-    await waitFor(() => expect(fetchTeacherArchivedClassroomState).toHaveBeenCalledTimes(3))
-    expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(fetchMock.mock.calls[0]?.[1]).toEqual({
-      method: 'POST',
-      headers: { 'Idempotency-Key': operationId },
-    })
-    expect(fetchMock.mock.calls[1]?.[1]).toEqual({
-      method: 'POST',
-      headers: { 'Idempotency-Key': operationId },
-    })
+    expect(await screen.findByText(/This list may be out of date/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeDisabled()
+    expect(screen.getByText(coldArchive.title)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
+    expect(await screen.findByText(/Restored to Archived/)).toHaveTextContent(/Students still can’t access/)
+    expect(fetchTeacherArchivedClassroomState).toHaveBeenCalledTimes(3)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][1].headers['Idempotency-Key']).toBe(operationId)
     expect(crypto.randomUUID).toHaveBeenCalledOnce()
+  })
+
+  it.each(['offline', 'unchanged', 'missing', 'uncertain'])('keeps a read-only check after %s', async scenario => {
+    const operationId = '00000000-0000-4000-8000-000000000009'
+    vi.spyOn(crypto, 'randomUUID').mockReturnValue(operationId)
+    const stored = { classrooms: [], coldArchives: [coldArchive], coldArchiveRestoreEnabled: true }
+    vi.mocked(fetchTeacherArchivedClassroomState)
+      .mockResolvedValueOnce(stored)
+      .mockResolvedValueOnce(scenario === 'missing' ? { ...stored, coldArchives: [] } : stored)
+      .mockResolvedValueOnce(stored)
+    if (scenario === 'offline') fetchMock.mockRejectedValueOnce(new Error('private'))
+    else if (scenario === 'uncertain') fetchMock.mockResolvedValueOnce({
+      ok: false, json: async () => ({
+        ok: false, operation_id: operationId, retryable: true,
+        error_code: 'classroom_archive_recovery_unverified', error: 'private',
+      }),
+    })
+    else fetchMock.mockResolvedValueOnce({
+      ok: true, json: async () => ({ ok: true, operation_id: operationId, archive_id: coldArchive.archive_id }),
+    })
+
+    renderTeacherClassroomsIndex([])
+    selectClassroomAction('Show Archived')
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }))
+    const check = await screen.findByRole('button', { name: 'Check status' })
+    await waitFor(() => expect(check).toBeEnabled())
+    expect(screen.queryByText('No archived classrooms')).toBeNull()
+    expect(screen.queryByText('private')).toBeNull()
+    fireEvent.click(check)
+    expect(await screen.findByRole('button', { name: 'Restore' })).toBeDisabled()
+    expect(fetchTeacherArchivedClassroomState).toHaveBeenCalledTimes(['offline', 'uncertain'].includes(scenario) ? 2 : 3)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(crypto.randomUUID).toHaveBeenCalledOnce()
+  })
+
+  it('blocks a verification failure and copies only the opaque reference', async () => {
+    const operationId = '00000000-0000-4000-8000-000000000008'
+    vi.spyOn(crypto, 'randomUUID').mockReturnValue(operationId)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    vi.mocked(fetchTeacherArchivedClassroomState).mockResolvedValueOnce({
+      classrooms: [], coldArchives: [coldArchive], coldArchiveRestoreEnabled: true,
+    })
+    fetchMock.mockResolvedValueOnce({
+      ok: false, json: async () => ({
+        ok: false, operation_id: operationId, error_code: 'classroom_archive_verification_failed',
+        error: 'private details', retryable: false,
+      }),
+    })
+    renderTeacherClassroomsIndex([])
+    selectClassroomAction('Show Archived')
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }))
+    expect(await screen.findByText(/Contact support/)).toBeVisible()
+    expect(screen.queryByText(/private details/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy support reference' }))
+    expect(await screen.findByText('Reference copied')).toBeVisible()
+    expect(writeText.mock.calls).toEqual([[operationId]])
   })
 })

@@ -8,6 +8,7 @@ interface Props {
   restoreEnabled: boolean
   purgeEnabled?: boolean
   disabled?: boolean
+  children?: React.ReactNode
   onRestore: () => void
   onDelete?: () => void
 }
@@ -17,6 +18,7 @@ export function ColdClassroomArchiveRow({
   restoreEnabled,
   purgeEnabled = false,
   disabled = false,
+  children,
   onRestore,
   onDelete,
 }: Props) {
@@ -41,6 +43,9 @@ export function ColdClassroomArchiveRow({
           <span aria-hidden="true">&middot;</span>
           <span>Archived {archivedDate}</span>
         </div>
+        {!restoreEnabled && (
+          <p className="mt-1 text-sm text-text-muted">Restore isn’t available for this classroom right now.</p>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2 lg:justify-end">
         <Button
@@ -67,6 +72,7 @@ export function ColdClassroomArchiveRow({
           </Button>
         ) : null}
       </div>
+      {children}
     </div>
   )
 }

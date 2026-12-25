@@ -594,6 +594,19 @@ inventory alone does not claim that an export will succeed.
 
 ### Non-Production Recovery Rehearsal
 
+Run `bash scripts/archive-browser/run.sh` from a dedicated worktree with dependencies,
+Playwright Chromium, Supabase CLI and Docker available. Leave Next.js environment files
+absent or empty and ports 38471 and 58340–58349 free. The script creates a unique local
+stack from this checkout's migrations, runs Next.js and removes only that test stack.
+Use the wrapper so the fixture stays isolated from development data. Run one at a time.
+
+The browser signs in as a synthetic teacher and student. It archives a graded submission,
+creates a recovery copy and uses the operator compaction service to put it in cold storage.
+Only the successful restore reply is dropped. The teacher checks fresh status, the test
+compares the stored rows and counts restores, and the student gains access only after
+explicit unarchive. Screenshots stay under `test-results/pika-recovery-*/`.
+The simulated visual cases in `pnpm e2e:archive-recovery` cover other presentation states.
+
 `pnpm verify:classroom-archive-recovery` exercises the complete runtime path against an already
 started local Supabase stack. It creates a unique synthetic archived classroom with a submission and
 one private source object, then calls the real export, compaction, ownership-gated source cleanup,
