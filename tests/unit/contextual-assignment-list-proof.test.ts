@@ -19,11 +19,12 @@ const manifest = () => {
 
 describe('assignment-list proof contracts (no commands, database or network)', () => {
   it('permits only the bounded owner summary for the reviewed classroom and assignment IDs', () => {
-    const url = new URL(target().API_URL + '/rest/v1/rpc/get_assignment_list_summary_for_owner_v1')
+    const url = new URL(target().API_URL + '/rest/v1/rpc/get_assignment_list_summary_for_owner_v2')
     const scope = { permission: 'owner' as const, actorId: uuid(1), classroomId: uuid(2), assignmentIds: [uuid(3)] }
     const body = { p_actor_id: uuid(1), p_classroom_id: uuid(2), p_assignment_ids: [uuid(3)] }
     const init = { method: 'POST', signal: new AbortController().signal, body: JSON.stringify(body) }
     expect(isAssignmentListProofSummary(url, init, scope)).toBe(true)
+    expect(isAssignmentListProofSummary(new URL(url.href.replace('_v2', '_v1')), init, scope)).toBe(false)
     expect(() => isAssignmentListProofSummary(url, init, { ...scope, permission: 'member' })).toThrow()
     expect(() => isAssignmentListProofSummary(url, { ...init, method: 'GET' }, scope)).toThrow()
     for (const patch of [{ p_actor_id: uuid(9) }, { p_classroom_id: uuid(9) }, { p_assignment_ids: [uuid(9)] },
@@ -34,7 +35,7 @@ describe('assignment-list proof contracts (no commands, database or network)', (
   const owner = { ...decodeAssignmentListProofManifest(manifest()).cases[0], assignmentIds: Array.from({ length: 51 }, (_, n) => uuid(60 - n)) }
   const ids = [...owner.assignmentIds].sort()
   const signal = new AbortController().signal
-  const summaryRequest = (batch: string[]) => [target().API_URL + '/rest/v1/rpc/get_assignment_list_summary_for_owner_v1', {
+  const summaryRequest = (batch: string[]) => [target().API_URL + '/rest/v1/rpc/get_assignment_list_summary_for_owner_v2', {
     signal, method: 'POST', body: JSON.stringify({ p_actor_id: owner.actorId, p_classroom_id: owner.classroomId, p_assignment_ids: batch }),
   }] as const
   const classroom = (select: string) => `${target().API_URL}/rest/v1/classrooms?id=eq.${owner.classroomId}&teacher_id=eq.${owner.actorId}&select=${select}`
