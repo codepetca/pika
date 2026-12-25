@@ -43,7 +43,7 @@ import { ColdClassroomArchiveRow } from '@/components/ColdClassroomArchiveRow'
 import { TeacherWorkSurfaceIconMenuButton, type TeacherWorkSurfaceActionItem } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { CircularProgress, Button, IconButton, ConfirmDialog, PageActionBar, PageContent, PageHeading, PageLayout, PageState } from '@/ui'
 import { ArchiveNotice } from './ArchiveNotice'
-import { archiveFeedback, reconcileArchive, type ArchiveFeedback } from '@/lib/classroom-archive-feedback'
+import { archiveFeedback, isResumableHotArchiveOperation, reconcileArchive, type ArchiveFeedback } from '@/lib/classroom-archive-feedback'
 import { ClassroomsReadError } from './ClassroomsReadError'
 import { Spinner } from '@/components/Spinner'
 import { ClassroomRowGhost, SortableClassroomRow } from '@/components/SortableClassroomRow'
@@ -106,22 +106,6 @@ function hotArchiveRecoveryActionLabel(
     && recovery.latest_operation.retryable
   ) return 'Retry recovery copy'
   return 'Create recovery copy'
-}
-
-function isResumableHotArchiveOperation(
-  recovery: ClassroomHotArchiveRecoverySummary | undefined,
-): boolean {
-  const operation = recovery?.latest_operation
-  if (!operation) return false
-  if (
-    recovery.current_revision === null
-    || operation.source_revision !== recovery.current_revision
-  ) return false
-  const canRetry = operation.status === 'snapshot_ready'
-    || (operation.status === 'failed' && operation.retryable)
-  if (!canRetry) return false
-  return operation.retention.mode === 'teacher_managed'
-    || Date.parse(operation.retention.delete_after) > Date.now()
 }
 
 export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = false, contextualHome, attendanceScannerPilot }: Props) {

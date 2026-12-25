@@ -509,10 +509,7 @@ describe('TeacherClassroomsIndex', () => {
         },
       }],
     })
-    fetchMock.mockResolvedValue({
-      ok: false,
-      json: async () => ({ error: 'Still processing', retryable: true }),
-    })
+    fetchMock.mockRejectedValue(new Error('Connection lost'))
 
     renderTeacherClassroomsIndex([])
     selectClassroomAction('Show Archived')
@@ -528,6 +525,15 @@ describe('TeacherClassroomsIndex', () => {
         headers: expect.objectContaining({ 'Idempotency-Key': operationId }),
       }),
     ))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Check status' }))
+    const resume = await screen.findByRole('button', { name: 'Resume recovery copy' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    fireEvent.click(resume)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create recovery copy' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(fetchMock.mock.calls[1][1]).toEqual(fetchMock.mock.calls[0][1])
+    expect(archiveOperationId).not.toHaveBeenCalled()
   })
 
   it('checks the copy status without repeating the export after a failed refresh', async () => {

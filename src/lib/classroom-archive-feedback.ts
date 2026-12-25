@@ -1,3 +1,4 @@
+import type { ClassroomHotArchiveRecoverySummary } from '@/lib/contracts/classroom-lifecycle'
 import type { TeacherArchivedClassroomState } from '@/lib/teacher-classrooms-client'
 
 type Attempt = { classroomId: string; operationId: string } & (
@@ -33,6 +34,22 @@ export function archiveFeedback(attempt: Attempt, result: unknown): ArchiveFeedb
   return pending
 }
 
+export function isResumableHotArchiveOperation(
+  recovery: ClassroomHotArchiveRecoverySummary | undefined,
+): boolean {
+  const operation = recovery?.latest_operation
+  if (!operation) return false
+  if (
+    recovery.current_revision === null
+    || operation.source_revision !== recovery.current_revision
+  ) return false
+  const canRetry = (operation.status === 'snapshot_ready' && operation.retryable !== false)
+    || (operation.status === 'failed' && operation.retryable)
+  if (!canRetry) return false
+  return operation.retention.mode === 'teacher_managed'
+    || Date.parse(operation.retention.delete_after) > Date.now()
+}
+
 // A successful list read alone proves nothing about a particular classroom.
 export function reconcileArchive(
   feedback: ArchiveFeedback,
@@ -55,9 +72,13 @@ export function reconcileArchive(
   if (recovery.current_revision !== attempt.revision) return null
   if (recovery.latest_archive?.source_revision === attempt.revision) return { attempt, status: 'copied' }
   const operation = recovery.latest_operation
-  if (operation?.operation_id === attempt.operationId && operation.source_revision === attempt.revision
-    && operation.status === 'failed' && operation.retryable !== null) {
-    return { attempt, status: operation.retryable ? 'retry' : 'blocked' }
+  if (operation?.operation_id === attempt.operationId && operation.source_revision === attempt.revision) {
+    if (operation.status === 'failed' && operation.retryable === false) return { attempt, status: 'blocked' }
+    // Let the existing Resume action own an interrupted, still valid snapshot.
+    // A status read never posts or replaces the server operation ID.
+    if (status === 'check' && recovery.export_available && isResumableHotArchiveOperation(recovery)) {
+      return operation.status === 'snapshot_ready' ? null : { attempt, status: 'retry' }
+    }
   }
   return status === 'copied' ? null : feedback
 }

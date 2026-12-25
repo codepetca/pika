@@ -42,6 +42,24 @@ describe('archive status reconciliation', () => {
     expect(reconcileArchive(pending, { ...hot, hotArchiveRecovery: [{ ...verified, current_revision: 5 }] })).toBeNull()
   })
 
+  it('resumes only the same live snapshot and preserves a terminal block', () => {
+    const pending = archiveFeedback(copy, null)
+    const snapshot = {
+      status: 'snapshot_ready' as const, operation_id: 'op', source_revision: 4, updated_at: '',
+      retryable: null, retention: { mode: 'teacher_managed' as const, delete_after: null },
+    }
+    const current = { ...hot, hotArchiveRecovery: [{ ...recovery, latest_operation: snapshot }] }
+    expect(reconcileArchive(pending, current)).toBeNull()
+    expect(reconcileArchive({ attempt: copy, status: 'blocked' }, current)?.status).toBe('blocked')
+    for (const operation of [
+      { ...snapshot, retryable: false }, { ...snapshot, operation_id: 'other' },
+      { ...snapshot, retention: { mode: 'scheduled' as const, delete_after: '2020-01-01T00:00:00Z' } },
+    ]) {
+      const state = { ...hot, hotArchiveRecovery: [{ ...recovery, latest_operation: operation }] }
+      expect(reconcileArchive(pending, state)).toEqual(pending)
+    }
+  })
+
   it('permits resubmission only for known safe failures of the same attempt', () => {
     const response = {
       ok: false, operation_id: 'op', error_code: 'classroom_archive_download_failed', retryable: true,
