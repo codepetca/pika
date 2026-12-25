@@ -10,7 +10,9 @@ human_review_required: true
 
 # Student Tests progress and access
 
-Local review candidate; not a new cross-product default.
+The [Tests list intent](../changes/student-screen-intent.md#tests-list) supersedes
+the original list layout, ordering and labels below. The detail and recovery
+guidance still applies.
 
 ## Change brief — 2026-08-31
 

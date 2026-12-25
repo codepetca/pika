@@ -56147,3 +56147,28 @@ Group up to six neighboring answers sharing a page. Keep one verified raster per
 ## 2026-12-17 Teacher Daily idle reads
 
 Teacher Daily now warms assignments and waits for Classwork or Announcements intent or use before fetching materials or announcements. The real-cache regression with mocked HTTP went from three idle reads to one. All 369 targeted tests and changed-file lint passed. Compare first-use timing separately before rollout.
+
+<!-- pika-session-log-archive-batch:30e78419f5d35f84d6a2d67eb39432829e7e58635ae69517d7f5fa5107f5c7a1 -->
+## 2026-12-18 — Optional paper exam cover
+
+Start the first Instructions reference with `# Question Booklet` for a separate cover with centered details, calculated marks and authored sections. A closing code block and caption share a centered card when space allows. Other tests retain the compact layout. Verified the first question on page two of three Letter previews and unchanged answer sheets. PDF and scan tests passed. Risk profile none.
+
+<!-- pika-session-log-archive-batch:dd48abe98344b7f56233e58f44602105d0c219caea12b70ac219e1dd9a8cec60 -->
+## 2026-12-18 — Production migration 357 and assessment labels
+
+Production [rollout 50291551453](https://github.com/codepetca/pika/actions/runs/50291551453) applied and verified only migration 357 from a0d4299ed. Confirmed history through 357, both SQL bodies, service-role execution, denial for anon and authenticated roles, and rejection of absent membership. Integrated the student assignment reader with the assessment chip changes in #1965.
+
+<!-- pika-session-log-archive-batch:22ce4dbf45f62f52953328ec0ec3d04273608c01f4a935c621d47843fe58deb9 -->
+## 2026-12-18 — Paper capture review
+
+Verified detached marks stay held, copied rules cannot carry ink outside the answer and sloped rules stop side recovery. Expressed the unchanged scan stride by edge to clear the design policy check. Preserved main’s journal history during sync.
+
+<!-- pika-session-log-archive-batch:370f019132d212aae883a69fca3ab5572f4167b02bfbaedff695bccc26803b48 -->
+## 2026-12-18 — Paper answer headers
+
+Show the leading course code and centre a four-character form label and three-digit booklet number above the page count. Use the same short form label in the question footer and keep the full form ID in the QR. Checked both course headers, the full footer title and QR identity across bubble and written pages.
+
+<!-- pika-session-log-archive-batch:7ee0b07f2a29c246ac0afcab9ab8ed61f1a2cb45d1d4e42bc957c966011ec7f9 -->
+## 2026-12-18 — Billing recovery alert timing
+
+Require two adjacent failed monitoring checks per condition. Keep recovery errors immediate, including catch-up and partial analytics failures. Verified the alert and scheduler suites. Cloudflare rollout is separate.

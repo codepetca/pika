@@ -18,6 +18,40 @@ it. An assignment's due date and a test's publication date serve different
 purposes. Keep their labels explicit. Use the [test actions](#test-actions)
 as the reference when evaluating the assignment layout.
 
+## Classwork list
+
+**Agreed 2026-12-25.** Help a teacher see how many students handed in
+an assignment and what still needs attention. Keep the teacher’s order,
+the existing toolbar and one action to open the assignment.
+
+**Submission progress.** Show a quiet “26/28 submitted” beside the due
+date on phones and in an aligned column on desktop. Count each student
+once. Returning a submission preserves that count. A second submission
+reopens review for the same student. A teacher-entered mark for missing
+work does not count as a submission.
+
+**Next task.** Use the [shared assessment symbols](../../../../DESIGN.md#assessment-status-symbols)
+with short labels. Show “5 to review” for submitted work and “3 to return”
+for graded work that students have yet to receive. Show both when both
+apply. Highlight a resubmission with the amber arrow. Count it only once
+across the visible groups. Keep “28 returned” quiet when no work remains.
+Omit empty task badges. Keep drafts and scheduled releases explicit.
+While counts load or fail, preserve the title and show the actual state
+of the read. Never substitute zero for an unknown count.
+
+**Layout and freshness.** Use “Due today” and “Due tomorrow” on the
+Toronto calendar. Use a date otherwise. When the sidebar opens or the
+screen narrows, let the task counts move below the title. Keep each
+symbol beside its label. On the narrowest phones, shorten the date
+before splitting the submitted count. After grading, refresh progress
+when the teacher comes back to the list. Multiple saves need one refresh.
+
+**Try without hints.** Find the assignment with all 28 papers returned
+and the one where nobody has submitted. Of two assignments with eight
+papers outstanding, which has eight ready to return and which has five
+to review and three to return? Find the student work submitted again.
+Repeat on a phone. Opening a row must leave grades private.
+
 ## New Assignment
 
 **Teacher’s goal.** Write instructions here or bring in a complete assignment
@@ -49,6 +83,35 @@ without sharing it.” Observe where the teacher goes first. Verify the heading,
 numbered steps and bold text survive in preview and after reopening the draft.
 Check the deadline and both requested photos. Try again with no attachments
 and with long instructions on a phone. Check that nothing was posted or scheduled.
+
+## Tests list
+
+Teacher · Tests · 2026-12-25 · Agreed access and submission cues
+
+**Goal** Tell at a glance who has access, how many students submitted and
+which test is still a draft. Keep the teacher's chosen order.
+
+**Access** Use the reported access count. Show **Open to all** in green
+when everyone has access, **Open to 1** or the applicable number in blue
+for individual access, and a quiet **Closed** when no one has access.
+A make-up can be open even after the class test closes. The submission
+count is separate. Never infer access from the number of missing submissions.
+
+**Publication** Use **Publishes Nov 2** for a future closed test with no
+access or submissions. Use Toronto calendar days. Publishing does not open
+access. If a teacher opens access early, show who has it and keep the future
+date visible. Keep **Draft** explicit. Omit the empty submission fraction
+on drafts and scheduled tests.
+
+**Rows** Tap the title, count or badge to enter the workspace. Keep the eye
+a separate preview action. Allow the title to wrap. Align submission counts
+on desktop and place them under the title on phones. Keep reorder and delete
+in edit mode. While statistics load or fail, show the title and keep preview
+available. Wait for verified statistics before enabling the workspace.
+
+**Try without hints** Find the one-student make-up beside an open class test.
+Check when the next test publishes. Preview the draft, then open the make-up
+from its badge without changing access. Repeat by keyboard and on a phone.
 
 ## Test editor
 

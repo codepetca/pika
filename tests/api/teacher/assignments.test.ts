@@ -257,6 +257,7 @@ describe('GET /api/teacher/assignments', () => {
         student_id: 'student-1',
         is_submitted: true,
         submitted_at: '2026-03-13T10:00:00.000Z',
+        graded_at: '2026-03-13T11:00:00.000Z',
         returned_at: null,
         teacher_cleared_at: null,
       },
@@ -345,14 +346,15 @@ describe('GET /api/teacher/assignments', () => {
       total_students: 4,
       submitted: 2,
       late: 2,
+      progress: { submitted: 4, review: 0, resubmitted: 1, ready: 1, returned: 1 },
     })
     expect(assignmentDocInCalls).toContainEqual({
-      columns: 'assignment_id, student_id, is_submitted, submitted_at, returned_at, teacher_cleared_at',
+      columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
       column: 'assignment_id',
       values: ['assignment-1'],
     })
     expect(assignmentDocInCalls).toContainEqual({
-      columns: 'assignment_id, student_id, is_submitted, submitted_at, returned_at, teacher_cleared_at',
+      columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
       column: 'student_id',
       values: ['student-1', 'student-2', 'student-3', 'student-4'],
     })
@@ -438,16 +440,19 @@ describe('GET /api/teacher/assignments', () => {
       total_students: 51,
       submitted: 1,
       late: 0,
+      progress: { submitted: 1, review: 1, resubmitted: 0, ready: 0, returned: 0 },
     })
     expect(statsByAssignmentId.get('assignment-2')).toEqual({
       total_students: 51,
       submitted: 0,
       late: 0,
+      progress: { submitted: 0, review: 0, resubmitted: 0, ready: 0, returned: 0 },
     })
     expect(statsByAssignmentId.get('assignment-51')).toEqual({
       total_students: 51,
       submitted: 1,
       late: 0,
+      progress: { submitted: 1, review: 1, resubmitted: 0, ready: 0, returned: 0 },
     })
 
     const assignmentFilterCalls = assignmentDocInCalls.filter((call) => call.column === 'assignment_id')
@@ -534,42 +539,44 @@ describe('GET /api/teacher/assignments', () => {
       total_students: 50,
       submitted: 50,
       late: 0,
+      progress: { submitted: 50, review: 50, resubmitted: 0, ready: 0, returned: 0 },
     })
     expect(data.assignments[49].stats).toEqual({
       total_students: 50,
       submitted: 50,
       late: 0,
+      progress: { submitted: 50, review: 50, resubmitted: 0, ready: 0, returned: 0 },
     })
     expect(assignmentDocOrderCalls).toEqual([
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
         column: 'id',
         options: { ascending: true },
       },
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
         column: 'id',
         options: { ascending: true },
       },
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
         column: 'id',
         options: { ascending: true },
       },
     ])
     expect(assignmentDocRangeCalls).toEqual([
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
         from: 0,
         to: 999,
       },
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
         from: 1000,
         to: 1999,
       },
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
         from: 2000,
         to: 2999,
       },
@@ -656,10 +663,11 @@ describe('GET /api/teacher/assignments', () => {
       total_students: 2,
       submitted: 1,
       late: 1,
+      progress: { submitted: 2, review: 1, resubmitted: 0, ready: 0, returned: 1 },
     })
     expect(assignmentDocInCalls.filter((call) => call.column === 'student_id')).toHaveLength(2)
     expect(assignmentDocInCalls).toContainEqual({
-      columns: 'assignment_id, student_id, is_submitted, submitted_at, returned_at',
+      columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at',
       column: 'student_id',
       values: ['student-1', 'student-2'],
     })
@@ -718,6 +726,7 @@ describe('GET /api/teacher/assignments', () => {
       total_students: 0,
       submitted: 0,
       late: 0,
+      progress: { submitted: 0, review: 0, resubmitted: 0, ready: 0, returned: 0 },
     })
     expect(mockFrom).not.toHaveBeenCalledWith('assignment_docs')
   })

@@ -83,6 +83,7 @@ import { useTableSelection } from '@/hooks/useTableSelection'
 import { useTableColumnWidths } from '@/hooks/useTableColumnWidths'
 import { useScrollPositionMemory } from '@/hooks/useScrollPositionMemory'
 import { TestPublicationControl } from '@/components/test-workspace/TestPublicationControl'
+import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { useTeacherTestList } from '@/hooks/useTeacherTestList'
 import {
   useTestWorkspaceNavigation,
@@ -492,6 +493,7 @@ export function TeacherTestsTab({
   const { showMessage } = useAppMessage()
   const { showGridlines, gridlinesAction } = useStudentTableGridlines()
   const [testEditMode, setTestEditMode] = useState(false)
+  const today = useTorontoToday()
   const [reverseTestOrder, setReverseTestOrder] = usePersistentBoolean('teacher-tests:reverse-order:v1', true)
   const testDragActiveRef = useRef(false)
   const [isReorderingTests, setIsReorderingTests] = useState(false)
@@ -3144,10 +3146,11 @@ export function TeacherTestsTab({
         items={displayedTests.map((test) => test.id)}
         strategy={verticalListSortingStrategy}
       >
-        <TeacherWorkItemList>
+        <TeacherWorkItemList className="space-y-2">
           {displayedTests.map((test) => (
             <TeacherTestCard
               key={test.id}
+              today={today}
               test={test}
               gradebookCode={codes.get(test.id)}
               isReadOnly={isReadOnly}
@@ -3173,9 +3176,9 @@ export function TeacherTestsTab({
       ) : <RefreshingIndicator label="Loading test statistics" />}
       <DndContext>
         <SortableContext items={(displayedSummaryTests ?? []).map(test => test.id)} strategy={verticalListSortingStrategy}>
-          <TeacherWorkItemList>
+          <TeacherWorkItemList className="space-y-2">
             {(displayedSummaryTests ?? []).map(test => (
-              <TeacherTestCard key={test.id} test={test} gradebookCode={codes.get(test.id)} statsPending statsUnavailable={!!testsLoadError} isReadOnly editMode={false}
+              <TeacherTestCard key={test.id} today={today} test={test} gradebookCode={codes.get(test.id)} statsPending statsUnavailable={!!testsLoadError} isReadOnly editMode={false}
                 onSelect={() => {}} onRequestPreview={() => handleOpenSavedTestPreview({ testId: test.id, title: test.title })}
                 onRequestDelete={() => {}} />
             ))}

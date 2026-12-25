@@ -1758,6 +1758,45 @@ async function navigateStudentClassworkTab(page: Page, testInfo: TestInfo, name:
   await page.getByRole('link', { name }).click()
 }
 
+test('student Classwork prioritizes tonight and remembers the newest-first view', async ({ page }, testInfo) => {
+  await applyProjectTheme(page, testInfo)
+  await page.clock.setFixedTime(new Date('2026-10-05T13:00:00Z'))
+  await mockTableShellReads(page, 'student')
+  await page.route('**/api/student/classrooms/*/gradebook-items', route => route.fulfill({ json: { items: [] } }))
+  await page.route('**/api/student/surveys?*', route => route.fulfill({ json: { surveys: [] } }))
+  const common = { classroom_id: TABLE_CLASSROOM_ID, is_draft: false, status: 'not_started', doc: null }
+  await page.route('**/api/student/assignments?*', route => route.fulfill({ json: { assignments: [
+    { ...common, id: 'later', title: 'Report', released_at: '2026-10-05T12:20Z', due_at: '2026-10-06T15:30Z' },
+    { ...common, id: 'tonight', title: 'Field reflection', released_at: '2026-09-30T14:15Z', due_at: '2026-10-06T03:59Z' },
+    { ...common, id: 'done', title: 'Map', status: 'returned', released_at: '2026-09-28T14:00Z',
+      due_at: '2026-10-03T19:00Z', doc: { is_submitted: false, submitted_at: '2026-10-02T14:10Z' } },
+  ] } }))
+  await page.route('**/api/student/classrooms/*/materials*', route => route.fulfill({ json: { materials: [
+    { id: 'rubric', classroom_id: TABLE_CLASSROOM_ID, title: 'Rubric', released_at: '2026-10-05T12:25Z' },
+  ] } }))
+  await page.goto('/e2e-fixtures/teacher-student-tables?role=student&tab=assignments')
+  const rows = page.getByTestId(/^(assignment|material)-card$/)
+  await expect(rows).toHaveText([
+    /Field reflection.*Due today, 11:59 PM/, /Report.*Due tomorrow, 11:30 AM/, /Rubric/, /Map.*On time · Fri Oct 2/,
+  ])
+  await verifyProjectContract(page, testInfo)
+  const trigger = page.getByRole('button', { name: /View classwork/ })
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitemradio', { name: 'By task' })).toBeChecked()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await expect(trigger).toBeFocused()
+  await expect(rows).toHaveText([/Rubric/, /Report/, /Field reflection.*Due today/, /Map/])
+  await page.reload()
+  await expect(rows.first()).toContainText('Rubric')
+  await trigger.click()
+  await expect(page.getByRole('menuitemradio', { name: 'Newest first' })).toBeChecked()
+  await page.getByRole('menuitemradio', { name: 'By task' }).click()
+  await expect(rows.first()).toContainText('Field reflection')
+  await verifyProjectContract(page, testInfo)
+})
+
 test('retains student Classwork and editor draft across failed refresh and recovery', async ({ page }, testInfo) => {
   await applyProjectTheme(page, testInfo)
   await page.clock.setFixedTime(new Date('2026-08-17T15:00:00Z'))
@@ -3219,6 +3258,7 @@ test('shows publication language only at the publish transition', async ({ page 
 test('shows teacher test list status from effective student access', async ({ page }, testInfo) => {
   const { viewport, theme } = getExperienceMetadata(testInfo)
   await applyProjectTheme(page, testInfo)
+  await page.clock.setFixedTime(new Date('2026-10-29T14:00:00Z'))
 
   await page.route('**/api/teacher/tests?**', async (route) => {
     await route.fulfill({
@@ -3268,6 +3308,18 @@ test('shows teacher test list status from effective student access', async ({ pa
             documents: [],
             stats: { total_students: 2, responded: 0, submitted: 0, open_access: 0, closed_access: 2, questions_count: 1 },
           },
+          {
+            id: '30000000-0000-4000-8000-000000000016',
+            classroom_id: TEST_GRADING_FIXTURE_CLASSROOM_ID,
+            title: 'Climate change', status: 'closed', test_date: '2026-11-02', position: 3, documents: [],
+            stats: { total_students: 2, responded: 0, submitted: 0, open_access: 0, closed_access: 2, questions_count: 1 },
+          },
+          {
+            id: '30000000-0000-4000-8000-000000000017',
+            classroom_id: TEST_GRADING_FIXTURE_CLASSROOM_ID,
+            title: 'Field study skills', status: 'active', position: 4, documents: [],
+            stats: { total_students: 2, responded: 1, submitted: 1, open_access: 2, closed_access: 0, questions_count: 1 },
+          },
         ],
       }),
     })
@@ -3276,7 +3328,13 @@ test('shows teacher test list status from effective student access', async ({ pa
   await page.goto('/e2e-fixtures/teacher-test-grading?view=list', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'T2 Reopened for one student', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'T1 Closed for everyone', exact: true })).toBeVisible()
-  await expect(page.getByText('Open', { exact: true })).toBeVisible()
+  const makeup = page.getByRole('button', { name: 'T2 Reopened for one student', exact: true })
+  await expect(makeup.getByText('Open to 1')).toBeVisible()
+  await expect(makeup.getByText('1/2 submitted')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'T5 Field study skills' }).getByText('Open to all')).toBeVisible()
+  await expect(page.getByText('Publishes Nov 2')).toBeVisible()
+  await expect(page.getByText('0/2 submitted')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect(page.getByText('Closed', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'T3 Scheduled draft', exact: true })).toBeVisible()
   await expect(page.getByText('Nov 10, 2099')).toBeVisible()
@@ -3285,11 +3343,15 @@ test('shows teacher test list status from effective student access', async ({ pa
     path: testInfo.outputPath(`teacher-test-list-access-${viewport}-${theme}.png`),
     animations: 'disabled',
   })
+  await makeup.focus()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Preview T2 Reopened for one student' })).toBeFocused()
 })
 
 test('shows published closed Tests to students without opening them', async ({ page }, testInfo) => {
   const { viewport } = getExperienceMetadata(testInfo)
   await applyProjectTheme(page, testInfo)
+  await page.clock.setFixedTime(new Date('2026-10-29T13:00:00Z'))
 
   await page.route('**/api/student/notifications**', async (route) => {
     await route.fulfill({
@@ -3309,6 +3371,14 @@ test('shows published closed Tests to students without opening them', async ({ p
       contentType: 'application/json',
       body: JSON.stringify({
         tests: [
+          {
+            id: '30000000-0000-4000-8000-000000000029',
+            title: 'Climate change',
+            test_date: '2026-10-29',
+            status: 'closed',
+            student_status: 'not_started',
+            effective_access: 'closed',
+          },
           {
             id: '30000000-0000-4000-8000-000000000023',
             classroom_id: '30000000-0000-4000-8000-000000000021',
@@ -3367,12 +3437,13 @@ test('shows published closed Tests to students without opening them', async ({ p
             title: 'Practice Test',
             gradebook_code: 'T6',
             assessment_type: 'test',
-            status: 'active',
+            status: 'closed',
+            test_date: '2026-10-28',
             show_results: false,
             position: 0,
             documents: [],
             student_status: 'not_started',
-            access_state: null,
+            access_state: 'open',
             effective_access: 'open',
           },
         ],
@@ -3402,20 +3473,24 @@ test('shows published closed Tests to students without opening them', async ({ p
   const closedTest = page.getByRole('button', { name: /T2 Functions and Graphs Test/ })
   await expect(closedTest).toBeVisible()
   await expect(closedTest).toBeDisabled()
-  await expect(closedTest).toContainText('This test is closed')
+  await expect(closedTest).toContainText('Closed')
   const individuallyClosedTest = page.getByRole('button', { name: /Individually Closed Test/ })
   await expect(individuallyClosedTest).toBeDisabled()
   await expect(individuallyClosedTest).toContainText('Closed')
-  await expect(individuallyClosedTest).toContainText('This test is closed')
-  await expect(page.getByRole('button', { name: /Practice Test/ })).toBeEnabled()
+  const upcoming = page.getByRole('region', { name: 'Up next' }).getByRole('button')
+  await expect(upcoming).toHaveCount(2)
+  await expect(upcoming.first()).toHaveAccessibleName(/Practice Test View details/)
+  await expect(upcoming.first()).toBeEnabled()
+  await expect(upcoming.last()).toHaveAccessibleName(/Climate change Not open/)
+  await expect(upcoming.last()).toBeDisabled()
+  await expect(page.getByRole('region', { name: 'Test history' }).getByRole('button')).toHaveCount(5)
   await expect(page.getByText(/Unpublished|Published/, { exact: false })).toHaveCount(0)
   const submittedClosed = page.getByRole('button', { name: /T3 Submitted Closed Test/ })
   await expect(submittedClosed).toBeEnabled()
   await expect(submittedClosed).toContainText('Submitted')
   await expect(submittedClosed).toContainText('Access closed')
-  await expect(page.getByRole('button', { name: /Submitted Open Test/ })).toContainText('Awaiting results')
+  await expect(page.getByRole('button', { name: /Submitted Open Test/ })).toHaveAccessibleName(/Submitted Open Test Submitted/)
   await expect(page.getByRole('button', { name: /Returned Test/ })).toContainText('Returned')
-  await expect(page.getByRole('button', { name: /Practice Test/ })).toContainText('Available')
   await verifyProjectContract(page, testInfo)
   await page.screenshot({
     path: testInfo.outputPath(`student-test-list-${viewport}-published-closed.png`),
@@ -4485,10 +4560,19 @@ test('retains teacher Classwork student editor and table through background refr
     due_at: null, position: 0, is_draft: false, released_at: '2026-01-01T12:00:00Z',
     created_by: '30000000-0000-4000-8000-000000000012',
     created_at: '2026-01-01T12:00:00Z', updated_at: '2026-01-01T12:00:00Z',
-    stats: { total_students: 35, submitted: 35, late: 0 },
+    stats: {
+      total_students: 35, submitted: 9, late: 0,
+      progress: { submitted: 32, review: 5, resubmitted: 1, ready: 3, returned: 23 },
+    },
   }
   const nextAssignmentId = '30000000-0000-4000-8000-000000000015'
-  const nextAssignment = { ...assignment, id: nextAssignmentId, title: 'Next classwork item' }
+  const nextAssignment = {
+    ...assignment, id: nextAssignmentId, title: 'Next classwork item',
+    stats: {
+      total_students: 35, submitted: 0, late: 0,
+      progress: { submitted: 35, review: 0, resubmitted: 0, ready: 0, returned: 35 },
+    },
+  }
   const students = Array.from({ length: 35 }, (_, index) => ({
     student_id: `continuity-student-${index}`, student_email: `student${index}@example.invalid`,
     student_first_name: `Student ${String(index).padStart(2, '0')}`, student_last_name: 'Example',
@@ -4642,6 +4726,15 @@ test('retains teacher Classwork student editor and table through background refr
   releaseRefresh!(false)
   await expect(page.getByRole('region', { name: 'Classwork', exact: true }).getByRole('alert')).toContainText('Classwork could not be refreshed')
   await expect(page.getByRole('button', { name: 'A1 Classwork continuity', exact: true })).toBeVisible()
+  // Keep the last verified participation and remaining work distinct during a failed refresh.
+  const mixed = page.getByRole('button', { name: 'A1 Classwork continuity', exact: true })
+  await expect(mixed).toHaveAccessibleDescription(/32\/35 submitted.*5 to review.*1 resubmitted.*3 to return/)
+  await expect(mixed.getByText('3 to return', { exact: true })).toBeVisible()
+  await expect(mixed.getByText('23 returned')).toHaveCount(0)
+  const complete = page.getByRole('button', { name: 'A2 Next classwork item', exact: true })
+  await expect(complete.getByText('35/35 submitted', { exact: true })).toBeVisible()
+  await expect(complete.getByText('35 returned', { exact: true })).toBeVisible()
+  expect(await mixed.evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true)
   await capture('navigation-summary-error')
   await page.getByRole('button', { name: 'Retry', exact: true }).evaluate((button: HTMLButtonElement) => button.click())
   await expect.poll(() => listReads).toBe(6)

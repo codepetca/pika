@@ -20,14 +20,15 @@ const doc = (n: number, member = false) => ({ id: id(n + 40000), assignment_id: 
   is_submitted: true, submitted_at: stamp, returned_at: null, teacher_cleared_at: null,
   ...(member ? { content: { type: 'doc', content: [] }, content_legacy: '', created_at: stamp, updated_at: stamp, viewed_at: null,
     feedback_returned_at: null, github_username: null, repo_url: null, save_sequence: null, save_session_id: null } :
-    { participant: { id: id(n + 50000), enrollment: [{ classroom_id: classroomId, student_id: id(n + 50000) }] } }) })
+    { graded_at: null, participant: { id: id(n + 50000), enrollment: [{ classroom_id: classroomId, student_id: id(n + 50000) }] } }) })
 
 const memberPagePath = '/rest/v1/rpc/get_assignment_page_for_member_v1'
 const memberDocsPath = '/rest/v1/rpc/get_assignment_docs_for_member_v1'
 const memberScope = { p_actor_id: actorId, p_classroom_id: classroomId, p_feature_visibility: {}, p_release_exclusive: '2026-10-03T12:00:00.124Z' }
-const summaryPath = '/rest/v1/rpc/get_assignment_list_summary_for_owner_v1'
-const missingFunction = { code: 'PGRST202', message: 'Could not find the function public.get_assignment_list_summary_for_owner_v1(p_actor_id, p_assignment_ids, p_classroom_id) in the schema cache' }
-const summaryRow = (assignmentId: string) => ({ id: assignmentId, updated_at: stamp, due_at: stamp, submitted: 0, late: 0, requirements: [], requirement_count: 0 })
+const summaryPath = '/rest/v1/rpc/get_assignment_list_summary_for_owner_v2'
+const missingFunction = { code: 'PGRST202', message: 'Could not find the function public.get_assignment_list_summary_for_owner_v2(p_actor_id, p_assignment_ids, p_classroom_id) in the schema cache' }
+const emptyProgress = { submitted: 0, review: 0, resubmitted: 0, ready: 0, returned: 0 }
+const summaryRow = (assignmentId: string) => ({ id: assignmentId, updated_at: stamp, due_at: stamp, submitted: 0, late: 0, progress: emptyProgress, requirements: [], requirement_count: 0 })
 const summary = (ids: string[]) => ({ classroom_id: classroomId, teacher_id: actorId, total_students: 1, assignments: ids.map(summaryRow) })
 
 const offlineClient = (fetcher: typeof fetch) => createClient<Database>('http://127.0.0.1:54321', 'fake-key', { global: { fetch: fetcher }, auth: { persistSession: false, autoRefreshToken: false } })
@@ -208,7 +209,7 @@ describe('current assignment list statements using the installed SDK offline', (
     const original = fixture({ oldSchema: true, assignments, requirements, docs: [doc(1)] })
     const f = fixture({ assignments, summaryResponse: ids => Response.json({
       ...summary(ids), assignments: ids.map(key => key === id(1)
-        ? { ...summaryRow(key), submitted: 1, requirements: [...requirements].reverse(), requirement_count: 2 }
+        ? { ...summaryRow(key), submitted: 1, progress: { ...emptyProgress, submitted: 1, review: 1 }, requirements: [...requirements].reverse(), requirement_count: 2 }
         : summaryRow(key)),
     }) })
     expect(await f.read()).toStrictEqual(await original.read())
@@ -242,6 +243,10 @@ describe('current assignment list statements using the installed SDK offline', (
   it.each([
     { updated_at: '2026-10-01T12:00:00.000001Z' }, { due_at: '2026-10-02T12:00:00Z' },
     { submitted: 2 }, { late: 2 }, { submitted: 0.1 }, { late: -1 }, { student_id: otherId },
+    { progress: undefined }, { progress: { ...emptyProgress, submitted: 2 } },
+    { progress: { ...emptyProgress, review: 1 } }, { progress: { ...emptyProgress, returned: 1 } },
+    { submitted: 1, progress: { ...emptyProgress, submitted: 1, ready: 1, resubmitted: 1 } },
+    { progress: { ...emptyProgress, student_id: otherId } }, { progress: { ...emptyProgress, returned: -1 } },
     { requirement_count: 1 }, { requirements: null },
     { requirement_count: 1, requirements: [{ ...requirement(1), assignment_id: otherId }] },
     { requirement_count: 2, requirements: [requirement(1), requirement(1)] },
@@ -264,6 +269,7 @@ describe('current assignment list statements using the installed SDK offline', (
     { code: '42501', message: 'denied' }, { code: '57014', message: 'timeout' },
     { code: 'PGRST202', message: 'Missing public.another_function()' },
     { code: '42883', message: missingFunction.message },
+    { ...missingFunction, message: missingFunction.message.replace('owner_v2', 'owner_v1') },
   ])('does not fall back on ambiguous, unrelated or denied errors %#', async error => {
     const f = fixture({ summaryResponse: () => Response.json(error, { status: 404 }) })
     await expect(f.read()).rejects.toMatchObject({ statusCode: 503 })

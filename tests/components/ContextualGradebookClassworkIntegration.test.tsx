@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { NextRequest } from 'next/server'
 import { AuthorizationError } from '@/lib/auth'
 import type { Database } from '@/types/database'
+import { TooltipProvider } from '@/ui'
 import type { Classroom } from '@/types'
 import { invalidateCachedJSONMatching } from '@/lib/request-cache'
 import { StudentAssignmentsTab } from '@/app/classrooms/[classroomId]/StudentAssignmentsTab'
@@ -167,8 +168,8 @@ describe('Classwork actual route/service/SDK/component integration for the class
       expect(response.status, path).toBe(200)
       return response
     }))
-    render(<StudentAssignmentsTab classroom={classroom} />)
-    expect(await screen.findByRole('heading', { name: 'A2 Gradebook Assignment B' })).toBeVisible()
+    render(<StudentAssignmentsTab classroom={classroom} />, { wrapper: TooltipProvider })
+    expect(await screen.findByRole('button', { name: /A2 Gradebook Assignment B/ })).toBeVisible()
     const marks = await screen.findByRole('region', { name: 'Gradebook marks' })
     expect(within(marks).getByText('Participation B', { exact: true })).toBeVisible()
     expect(within(marks).getByText('6 / 10', { exact: true })).toBeVisible()

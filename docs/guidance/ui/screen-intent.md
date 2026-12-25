@@ -8,9 +8,13 @@ Keep the reason for a design decision here even when its controls change.
 | Role | Surface | Task |
 |---|---|---|
 | Student | Daily → Daily Log | [Write today’s log and tell whether it saved](./changes/student-screen-intent.md#daily-log) |
+| Student | Classwork | [Find the next task or the latest post](./changes/student-screen-intent.md#classwork-list) |
 | Student | Classwork → Assignment | [Read the task and begin work](./changes/student-screen-intent.md#assignment-workspace) |
+| Student | Tests → List | [Find an open test or check past work](./changes/student-screen-intent.md#tests-list) |
 | Student | Tests → Take a test | [Answer, review and submit](./changes/student-screen-intent.md#test-attempt) |
+| Teacher | Classwork | [Find work to review or return](./changes/teacher-screen-intent.md#classwork-list) |
 | Teacher | Classwork → New Assignment | [Write or paste instructions and check the draft](./changes/teacher-screen-intent.md#new-assignment) |
+| Teacher | Tests → List | [Distinguish class access, make-ups and publication](./changes/teacher-screen-intent.md#tests-list) |
 | Teacher | Tests → Test editor | [Revise one question and check the test draft](./changes/teacher-screen-intent.md#test-editor) |
 | Teacher | Gradebook → Visibility | [Control Grades tab visibility for the whole class](./changes/teacher-screen-intent.md#gradebook-visibility) |
 | Teacher | Daily → Attendance | [Identify a student, mark attendance and check the log](./changes/teacher-screen-intent.md#daily-attendance) |

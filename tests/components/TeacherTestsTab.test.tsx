@@ -443,6 +443,26 @@ describe('TeacherTestsTab', () => {
     })
   }
 
+  it('switches from scheduled to closed at Toronto midnight without granting access', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-11-02T04:59:59Z'))
+      mockTestsResponse([makeTest({
+        status: 'closed', test_date: '2026-11-02',
+        stats: { total_students: 28, open_access: 0, closed_access: 28, responded: 0, submitted: 0, questions_count: 4 },
+      })])
+      renderTab()
+      await act(async () => {})
+      expect(screen.getByText('Publishes Nov 2')).toBeVisible()
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_100) })
+      expect(screen.getByText('Closed')).toBeVisible()
+      expect(screen.getByText('0/28 submitted')).toBeVisible()
+      expect(listFetchCalls(fetchMock)).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows titles with unknown counts while the full list is pending, then enables the real card', async () => {
     const test = makeTest({ id: 'test-1', title: 'Early Test', status: 'active' })
     const { stats: _stats, ...summary } = test
@@ -454,7 +474,7 @@ describe('TeacherTestsTab', () => {
     expect(screen.getByRole('button', { name: 'T1 Early Test' })).toBeDisabled()
     expect(screen.getByLabelText('Submitted count loading')).toHaveTextContent('—/—')
     expect(screen.getByText('Checking access')).toBeInTheDocument()
-    expect(screen.getByText('Checking access')).toBeInTheDocument()
+    expect(screen.queryByText(/Open to/)).not.toBeInTheDocument()
     await act(async () => { finish({ ok: true, json: async () => ({ tests: [test] }) }) })
     await waitFor(() => expect(screen.getByRole('button', { name: 'T1 Early Test' })).toBeEnabled())
     expect(screen.queryByLabelText('Submitted count loading')).not.toBeInTheDocument()
@@ -2286,7 +2306,7 @@ describe('TeacherTestsTab', () => {
 
     expect(await screen.findByText('Unit Test')).toBeInTheDocument()
     expect(screen.getByLabelText('1 of 2 submitted')).toHaveTextContent('1/2')
-    expect(screen.getByText('Open', { exact: true })).toBeInTheDocument()
+    expect(screen.getByText('Open to 1', { exact: true })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open test' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Close test' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Reopen test' })).not.toBeInTheDocument()
@@ -2346,7 +2366,7 @@ describe('TeacherTestsTab', () => {
     renderTab()
 
     expect(await screen.findByText('Unit Test')).toBeInTheDocument()
-    expect(screen.getByText('Open')).toBeInTheDocument()
+    expect(screen.getByText('Open to 1')).toBeInTheDocument()
     expect(screen.queryByText('Closed')).not.toBeInTheDocument()
   })
 

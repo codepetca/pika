@@ -157,6 +157,26 @@ for new or deliberately modified work.
   pairs. Translucent composites, imagery, and feature-owned combinations still
   require visual and browser verification.
 
+### Assessment status symbols
+
+Use the same symbol and semantic color for the same assessment state across
+Classwork, Tests, grading and Gradebook. Reuse
+[`AssessmentStatusIcon`](src/components/AssessmentStatusIcon.tsx) and the
+[work status display helpers](src/components/AssessmentStatusIndicator.tsx).
+Keep the existing distinctions for drafts, late work and work in progress.
+
+| State | Symbol | Teacher Classwork example |
+|---|---|---|
+| Submitted | Green circle | 5 to review |
+| Graded, awaiting return | Green check | 3 to return |
+| Returned to the student | Blue reply arrow | 28 returned |
+| Submitted again after return | Amber circular arrow | 1 resubmitted |
+
+Adapt the wording to the task and available space. In a summary, pair the
+symbol with a short label so teachers can tell “to return” from “returned”
+at a glance. Keep the submission fraction plain. It measures participation
+across several states. See the [Classwork decision of 2026-12-25](docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list).
+
 ### Typography
 
 - Use Pika's system sans-serif stack for application text and controls.

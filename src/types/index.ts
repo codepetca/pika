@@ -369,8 +369,17 @@ export interface AssignmentDocWithStudent extends AssignmentDoc {
 
 export interface AssignmentStats {
   total_students: number
+  /** Legacy mailbox count. Includes only submissions still awaiting return. */
   submitted: number
   late: number
+  /** Counts for the full teacher list. Older cached responses may omit this. */
+  progress?: {
+    submitted: number
+    review: number
+    resubmitted: number
+    ready: number
+    returned: number
+  }
 }
 
 export type AssignmentFeedbackEntryKind = 'teacher_feedback' | 'grading_feedback'

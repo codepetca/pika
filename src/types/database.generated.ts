@@ -12869,6 +12869,14 @@ export type Database = {
         }
         Returns: Json
       }
+      get_assignment_list_summary_for_owner_v2: {
+        Args: {
+          p_actor_id: string
+          p_assignment_ids: string[]
+          p_classroom_id: string
+        }
+        Returns: Json
+      }
       get_assignment_page_for_member_v1: {
         Args: {
           p_actor_id: string
