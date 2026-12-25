@@ -8,7 +8,7 @@ import { validateClassroomStudentIds } from '@/lib/server/classroom-enrollment-v
 import { assertTeacherCanMutateAssignment } from '@/lib/server/repo-review'
 import {
   assignmentIdSchema,
-  assignmentStudentIdsRequestSchema,
+  assignmentAiGradingRequestSchema,
 } from '@/lib/validations/assignment-identifiers'
 
 export const dynamic = 'force-dynamic'
@@ -18,10 +18,11 @@ export const revalidate = 0
 export const POST = withErrorHandler('PostTeacherAssignmentAutoGrade', async (request, context) => {
   const user = await requireRole('teacher')
   const id = assignmentIdSchema.parse((await context.params).id)
-  const { studentIds: normalizedStudentIds } = assignmentStudentIdsRequestSchema.parse(
+  const gradingRequest = assignmentAiGradingRequestSchema.parse(
     await request.json(),
   )
 
+  const normalizedStudentIds = gradingRequest.studentIds
   const assignment = await assertTeacherCanMutateAssignment(user.id, id)
   const supabase = getServiceRoleClient()
   const enrollmentValidation = await validateClassroomStudentIds(
@@ -42,7 +43,7 @@ export const POST = withErrorHandler('PostTeacherAssignmentAutoGrade', async (re
   const runResult = await createOrResumeAssignmentAiGradingRun({
     assignmentId: id,
     teacherId: user.id,
-    studentIds: normalizedStudentIds,
+    ...gradingRequest,
   })
 
   if (runResult.kind === 'conflict') {

@@ -1,3 +1,5 @@
+import { isAssignmentAiGradable } from '@/lib/server/assignment-ai-grading-scope'
+import { getAssignmentFullReturnAt } from '@/lib/assignments'
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AIOutboundDisabledError } from '@/lib/grading/providers/ai-outbound-gate'
@@ -975,12 +977,14 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
   assignmentId: string
   teacherId: string
   studentIds: string[]
+  reviewGroup?: 'review' | 'resubmitted' | 'return' | 'all'
+  revisions?: Record<string, string>
 }): Promise<CreateAssignmentAiGradingRunResult> {
   const supabase = getServiceRoleClient()
   const normalizedStudentIds = normalizeStudentIds(opts.studentIds)
   const selectionHash = buildSelectionHash(normalizedStudentIds)
   const metered = isAssignmentAiGradingUsageMeteringEnabledForTeacher(opts.teacherId)
-  if (metered) {
+  if (metered && !opts.reviewGroup) {
     await assertAssignmentAiGradingUsageContract(supabase)
   }
   let activeRun: AssignmentAiGradingRun | null
@@ -991,7 +995,7 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
     throw error
   }
 
-  if (activeRun) {
+  if (activeRun && !opts.reviewGroup) {
     const items = await fetchAssignmentAiGradingRunItems(supabase, activeRun.id)
     const summary = toAssignmentAiGradingRunSummary(activeRun, { items })
     if (activeRun.selection_hash === selectionHash && (!metered || activeRun.worker_contract_version === 1)) {
@@ -1002,7 +1006,7 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
 
   const { data: docs, error: docsError } = await supabase
     .from('assignment_docs')
-    .select('id, student_id, content, updated_at')
+    .select('id, student_id, content, updated_at, is_submitted, submitted_at, returned_at, teacher_cleared_at')
     .eq('assignment_id', opts.assignmentId)
     .in('student_id', normalizedStudentIds)
 
@@ -1011,7 +1015,7 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
   }
 
   const docByStudentId = new Map(
-    ((docs as Array<{ id: string; student_id: string; content: unknown; updated_at: string }> | null) ?? []).map((doc) => [doc.student_id, doc]),
+    ((docs as Array<{ id: string; student_id: string; content: unknown; updated_at: string; is_submitted?: boolean; submitted_at?: string | null; returned_at?: string | null; teacher_cleared_at?: string | null }> | null) ?? []).map((doc) => [doc.student_id, doc]),
   )
   const docIds = Array.from(docByStudentId.values()).map((doc) => doc.id)
   const rawSubmissionArtifacts = await loadAssignmentSubmissionArtifactsForDocs(supabase, docIds)
@@ -1020,6 +1024,31 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
     const current = submissionArtifactsByDocId.get(artifact.assignment_doc_id) || []
     current.push(artifact)
     submissionArtifactsByDocId.set(artifact.assignment_doc_id, current)
+  }
+
+  // Group actions are confirmed against a roster snapshot. Unlike manual
+  // selections, they must never reach the legacy missing-grade RPC path.
+  if (opts.reviewGroup) {
+    for (const studentId of normalizedStudentIds) {
+      const doc = docByStudentId.get(studentId)
+      const revision = opts.revisions?.[studentId]
+      if (!doc || !revision || revision !== doc.updated_at
+        || !(doc.is_submitted || (doc.submitted_at && getAssignmentFullReturnAt(doc)))
+        || !isAssignmentAiGradable(doc.content, submissionArtifactsToAssignmentArtifacts(
+          submissionArtifactsByDocId.get(doc.id) || [],
+        ))) {
+        throw apiErrors.conflict('Assignment review group changed; refresh and try again')
+      }
+    }
+    if (metered) await assertAssignmentAiGradingUsageContract(supabase)
+    if (activeRun) {
+      const items = await fetchAssignmentAiGradingRunItems(supabase, activeRun.id)
+      const summary = toAssignmentAiGradingRunSummary(activeRun, { items })
+      if (activeRun.selection_hash === selectionHash && (!metered || activeRun.worker_contract_version === 1)) {
+        return { kind: 'resumed', run: summary }
+      }
+      return { kind: 'conflict', run: summary }
+    }
   }
 
   let gradableCount = 0

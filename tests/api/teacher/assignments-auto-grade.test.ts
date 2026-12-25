@@ -112,6 +112,15 @@ describe('POST /api/teacher/assignments/[id]/auto-grade', () => {
     })
   })
 
+  it('forwards group intent and revisions without changing the manual contract', async () => {
+    mockEnrollment({ enrolledIds: [studentId] })
+    const response = await POST(new NextRequest(`http://localhost:3000/api/teacher/assignments/${assignmentId}/auto-grade`, {
+      method: 'POST', body: JSON.stringify({ student_ids: [studentId], review_group: 'all', revisions: { [studentId]: '2026-04-20T12:00:00Z' } }),
+    }), { params: Promise.resolve({ id: assignmentId }) })
+    expect(response.status).toBe(202)
+    expect(createOrResumeAssignmentAiGradingRun).toHaveBeenCalledWith({ assignmentId, teacherId: 'teacher-1', studentIds: [studentId], reviewGroup: 'all', revisions: { [studentId]: '2026-04-20T12:00:00Z' } })
+  })
+
   it.each([
     ['default gates', undefined, undefined],
     ['metered teacher', 'true', 'teacher-1'],
