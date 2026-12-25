@@ -75,6 +75,33 @@ first.
 and both photos, start a response, check what measurement to include, and
 continue writing without losing the draft.
 
+## Tests list
+
+Student · Tests · 2026-12-24 · Agreed access and priority
+
+**Goal** Find what I can do next, even when I take a test a day later
+than the rest of the class. Organize work around the student's current
+access and progress. The publication date alone cannot tell them what to do.
+
+**Up next** Put open, unstarted tests first, including individual make-ups.
+Use **View details** and a chevron. The whole row opens the overview. Starting
+the test still takes a separate action. Follow with today's published tests
+waiting on class access, disabled with a lock and **Not open**. This describes
+current access without promising when the teacher will open it. Refresh access
+while the list is visible. Future closed tests stay on Calendar until their
+[Toronto publication day](./test-publication-date.md).
+
+**Test history** Keep **Submitted** and **Returned** rows tappable. Add
+**Access closed** only when a submitted test is closed. Show past, undated
+or individually closed unstarted tests as disabled **Closed** rows. Keep
+newest first within each group, omit empty sections and retain the full title
+and code on phones. Back returns focus to the row when it is still available.
+
+**Try without hints** Put yesterday's make-up beside today's locked test and
+newer returned work. Can the student find the make-up, inspect it safely,
+tell which test is locked and see it open without reloading? Check with a
+keyboard and on a phone.
+
 ## Test attempt
 
 Student · Tests · 2026-12-23 · Agreed design direction

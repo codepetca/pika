@@ -55322,3 +55322,8 @@ Teacher Daily now warms assignments and waits for Classwork or Announcements int
 ## 2026-12-18 — Optional paper exam cover
 
 Start the first Instructions reference with `# Question Booklet` for a separate cover with centered details, calculated marks and authored sections. A closing code block and caption share a centered card when space allows. Other tests retain the compact layout. Verified the first question on page two of three Letter previews and unchanged answer sheets. PDF and scan tests passed. Risk profile none.
+
+<!-- pika-session-log-archive-batch:dd48abe98344b7f56233e58f44602105d0c219caea12b70ac219e1dd9a8cec60 -->
+## 2026-12-18 — Production migration 357 and assessment labels
+
+Production [rollout 50291551453](https://github.com/codepetca/pika/actions/runs/50291551453) applied and verified only migration 357 from a0d4299ed. Confirmed history through 357, both SQL bodies, service-role execution, denial for anon and authenticated roles, and rejection of absent membership. Integrated the student assignment reader with the assessment chip changes in #1965.

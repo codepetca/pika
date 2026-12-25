@@ -58,7 +58,7 @@ const ROUTES: readonly CaptureRoute[] = [
     role: 'student' as const,
     name: 'student-tests-target',
     tab: 'tests',
-    readyTexts: ['Select a test from the list to view and complete it.', 'No tests available.', 'This test is closed', 'Returned'],
+    readyTexts: ['Up next', 'No tests available.', 'Test history'],
     readyButtons: ['Start the Test'],
     readySelectors: ['[data-testid="student-test-split-container"]', 'main button h3'],
   },

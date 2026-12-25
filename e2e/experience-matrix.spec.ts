@@ -3329,6 +3329,7 @@ test('shows teacher test list status from effective student access', async ({ pa
 test('shows published closed Tests to students without opening them', async ({ page }, testInfo) => {
   const { viewport } = getExperienceMetadata(testInfo)
   await applyProjectTheme(page, testInfo)
+  await page.clock.setFixedTime(new Date('2026-10-29T13:00:00Z'))
 
   await page.route('**/api/student/notifications**', async (route) => {
     await route.fulfill({
@@ -3348,6 +3349,14 @@ test('shows published closed Tests to students without opening them', async ({ p
       contentType: 'application/json',
       body: JSON.stringify({
         tests: [
+          {
+            id: '30000000-0000-4000-8000-000000000029',
+            title: 'Climate change',
+            test_date: '2026-10-29',
+            status: 'closed',
+            student_status: 'not_started',
+            effective_access: 'closed',
+          },
           {
             id: '30000000-0000-4000-8000-000000000023',
             classroom_id: '30000000-0000-4000-8000-000000000021',
@@ -3406,12 +3415,13 @@ test('shows published closed Tests to students without opening them', async ({ p
             title: 'Practice Test',
             gradebook_code: 'T6',
             assessment_type: 'test',
-            status: 'active',
+            status: 'closed',
+            test_date: '2026-10-28',
             show_results: false,
             position: 0,
             documents: [],
             student_status: 'not_started',
-            access_state: null,
+            access_state: 'open',
             effective_access: 'open',
           },
         ],
@@ -3441,20 +3451,24 @@ test('shows published closed Tests to students without opening them', async ({ p
   const closedTest = page.getByRole('button', { name: /T2 Functions and Graphs Test/ })
   await expect(closedTest).toBeVisible()
   await expect(closedTest).toBeDisabled()
-  await expect(closedTest).toContainText('This test is closed')
+  await expect(closedTest).toContainText('Closed')
   const individuallyClosedTest = page.getByRole('button', { name: /Individually Closed Test/ })
   await expect(individuallyClosedTest).toBeDisabled()
   await expect(individuallyClosedTest).toContainText('Closed')
-  await expect(individuallyClosedTest).toContainText('This test is closed')
-  await expect(page.getByRole('button', { name: /Practice Test/ })).toBeEnabled()
+  const upcoming = page.getByRole('region', { name: 'Up next' }).getByRole('button')
+  await expect(upcoming).toHaveCount(2)
+  await expect(upcoming.first()).toHaveAccessibleName(/Practice Test View details/)
+  await expect(upcoming.first()).toBeEnabled()
+  await expect(upcoming.last()).toHaveAccessibleName(/Climate change Not open/)
+  await expect(upcoming.last()).toBeDisabled()
+  await expect(page.getByRole('region', { name: 'Test history' }).getByRole('button')).toHaveCount(5)
   await expect(page.getByText(/Unpublished|Published/, { exact: false })).toHaveCount(0)
   const submittedClosed = page.getByRole('button', { name: /T3 Submitted Closed Test/ })
   await expect(submittedClosed).toBeEnabled()
   await expect(submittedClosed).toContainText('Submitted')
   await expect(submittedClosed).toContainText('Access closed')
-  await expect(page.getByRole('button', { name: /Submitted Open Test/ })).toContainText('Awaiting results')
+  await expect(page.getByRole('button', { name: /Submitted Open Test/ })).toHaveAccessibleName(/Submitted Open Test Submitted/)
   await expect(page.getByRole('button', { name: /Returned Test/ })).toContainText('Returned')
-  await expect(page.getByRole('button', { name: /Practice Test/ })).toContainText('Available')
   await verifyProjectContract(page, testInfo)
   await page.screenshot({
     path: testInfo.outputPath(`student-test-list-${viewport}-published-closed.png`),

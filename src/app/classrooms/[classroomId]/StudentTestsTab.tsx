@@ -18,8 +18,8 @@ import { observeExamDocuments } from '@/lib/exam-mode-documents'
 import { fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
 import { StudentTestForm } from '@/components/StudentTestForm'
 import { StudentTestResults } from '@/components/StudentTestResults'
-import { Button, Card, ConfirmDialog, PageContent, PageHeading, PageLayout, PageStack, PageState } from '@/ui'
-import { StudentTestListItem } from '@/components/StudentTestListItem'
+import { Button, Card, ConfirmDialog, PageContent, PageHeading, PageLayout, PageState } from '@/ui'
+import { StudentTestList } from '@/components/StudentTestListItem'
 import { getStudentTestPresentation } from '@/lib/student-test-presentation'
 import { readTestFromPayload, readTestsFromPayload } from '@/lib/test-api-contract'
 import { isTestScheduledForFuture, listVisibleStudentTests } from '@/lib/test-scheduling'
@@ -457,7 +457,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
     }
   }, [clearPendingBlurTimeout, clearPendingNonCompliantTimeout])
 
-  const loadTests = useCallback(async (options: { forceRefresh?: boolean } = {}) => {
+  const loadTests = useCallback(async (options: { forceRefresh?: boolean; background?: boolean } = {}) => {
     const classroomId = classroom.id
     const basePath = apiBasePath
     const requestScope = classroomId
@@ -467,7 +467,7 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
     if (options.forceRefresh) {
       invalidateCachedJSON(cacheKey)
     }
-    setLoading(true)
+    if (!options.background) setLoading(true)
     setListErrorState((current) => current?.scope === requestScope ? null : current)
     try {
       const query = new URLSearchParams({ classroom_id: classroomId })
@@ -488,6 +488,13 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
         currentScopeRef.current.classroomId !== classroomId
       ) {
         return
+      }
+      // A change of section remounts the button. Follow only the row still focused at refresh time.
+      for (const [testId, button] of listItemRefs.current) {
+        if (button === document.activeElement) {
+          returnFocusTestIdRef.current = testId
+          break
+        }
       }
       setTests(readTestsFromPayload(data))
       setLoadedTestsScope(requestScope)
@@ -521,6 +528,29 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
   useEffect(() => {
     loadTests()
   }, [loadTests])
+
+  const wasActiveRef = useRef(isActive)
+  const listVisible = hasCurrentTestsSnapshot && !selectedTestId && !scheduledSelection && !loading && !listError
+  const hasUnstartedTests = tests.some(test => test.student_status === 'not_started')
+  useEffect(() => {
+    const returning = isActive && !wasActiveRef.current
+    wasActiveRef.current = isActive
+    if (!isActive || !listVisible) return
+
+    // The list cache joins simultaneous reads. Keep the current rows in place while checking access.
+    const refresh = () => {
+      if (!document.hidden) void loadTests({ background: true })
+    }
+    if (returning) refresh()
+    const timer = hasUnstartedTests ? window.setInterval(refresh, 30_000) : undefined
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [isActive, listVisible, hasUnstartedTests, loadTests])
 
   useEffect(() => {
     sessionGenerationRef.current += 1
@@ -1467,27 +1497,12 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
       if (item && !item.disabled) item.focus()
       else testsRegionRef.current?.focus()
       returnFocusTestIdRef.current = null
-    } else if (selectedTestId && !focusEnabled) {
-      detailBackRef.current?.focus()
     }
-  }, [selectedTestId, loadingTest, focusEnabled, isActive])
+  }, [selectedTestId, tests, isActive])
 
-  const renderAssessmentList = (showSelectionState: boolean) => (
-    <PageStack>
-      {visibleTests.map((test) => (
-        <StudentTestListItem
-          key={test.id}
-          ref={(element) => {
-            if (element) listItemRefs.current.set(test.id, element)
-            else listItemRefs.current.delete(test.id)
-          }}
-          test={test}
-          selected={showSelectionState && selectedTestId === test.id}
-          onClick={() => { void handleSelectTest(test.id) }}
-        />
-      ))}
-    </PageStack>
-  )
+  useEffect(() => {
+    if (isActive && selectedTestId && !focusEnabled) detailBackRef.current?.focus()
+  }, [selectedTestId, loadingTest, focusEnabled, isActive])
 
   const hasSelectedTest = selectedTestId !== null && selectedTest !== null
   const hasResponded = hasSelectedTest && selectedTest.test.student_status !== 'not_started'
@@ -1697,9 +1712,16 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
                         description="When your teacher publishes a test, it will show up here."
                       />
                     ) : (
-                      <div className="min-w-0 h-full flex flex-col max-w-none">
-                        {renderAssessmentList(false)}
-                      </div>
+                      <StudentTestList
+                        tests={visibleTests}
+                        today={today}
+                        rowKey={test => test.id}
+                        itemRef={(test, element) => {
+                          if (element) listItemRefs.current.set(test.id, element)
+                          else listItemRefs.current.delete(test.id)
+                        }}
+                        onSelect={test => { void handleSelectTest(test.id) }}
+                      />
                     )}
                   </div>
                 )
