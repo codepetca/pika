@@ -1256,6 +1256,25 @@ describe('TeacherStudentWorkPanel', () => {
     expect(screen.queryByPlaceholderText('Leave a comment...')).not.toBeInTheDocument()
   })
 
+  it('autosaves blanks as a draft while keeping an explicit zero and finalizing a complete rubric', async () => {
+    mockFetchByStudent({ 'student-1': { graded: false } })
+    const gradeBodies = () => (global.fetch as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([url]) => String(url).endsWith('/grade'))
+      .map(([, init]) => JSON.parse(String(init.body)))
+    render(<TeacherStudentWorkPanel classroomId="classroom-1" assignmentId="assignment-1"
+      studentId="student-1" mode="details" inspectorCollapsed={false} inspectorWidth={40} totalWidth={1200} />)
+    fireEvent.change(await screen.findByLabelText('Completion score'), { target: { value: '0' } })
+    await waitFor(() => expect(gradeBodies()[0]).toMatchObject({
+      save_mode: 'draft', score_completion: 0, score_thinking: null, score_workflow: null,
+    }), { timeout: 2500 })
+    expect(screen.getByText('Ungraded')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Thinking score'), { target: { value: '7' } })
+    fireEvent.change(screen.getByLabelText('Workflow score'), { target: { value: '8' } })
+    await waitFor(() => expect(gradeBodies()[1]).toMatchObject({
+      save_mode: 'graded', score_completion: 0, score_thinking: 7, score_workflow: 8,
+    }), { timeout: 2500 })
+  })
+
   it('autosaves valid grading edits as final by default without a save button', async () => {
     const gradeBodies: Array<Record<string, unknown>> = []
 

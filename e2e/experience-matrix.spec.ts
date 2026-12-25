@@ -2944,9 +2944,9 @@ test('confirms assignment AI grading before sending selected students', async ({
     student_id: `30000000-0000-4000-8000-00000000002${index}`,
     student_email: `student${index}@example.invalid`, student_first_name: `Student ${index}`, student_last_name: 'Example',
     status: 'submitted_on_time', student_updated_at: '2026-01-02T12:00:00Z', artifacts: [],
-    doc: { submitted_at: '2026-01-02T12:00:00Z', updated_at: '2026-01-02T12:00:00Z',
+    doc: { is_submitted: true, ai_gradable: true, submitted_at: '2026-01-02T12:00:00Z', updated_at: '2026-01-02T12:00:00Z',
       score_completion: null, score_thinking: null, score_workflow: null,
-      graded_at: null, returned_at: null, feedback_returned_at: null },
+      graded_at: null, returned_at: index === 2 ? '2026-01-01T14:00:00Z' : null, feedback_returned_at: null },
   }))
   const gradingBodies: Array<{ student_ids: string[] }> = []
   await page.route('**/api/**', async (route) => {
@@ -2971,6 +2971,23 @@ test('confirms assignment AI grading before sending selected students', async ({
   const toolbar = page.getByRole('toolbar', { name: 'Assignment grading actions' })
   const selections = page.getByRole('checkbox', { name: /^Select Student/ })
   await expect(selections).toHaveCount(2)
+  await toolbar.getByRole('button', { name: 'Review', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Student actions for Student 1 Example' })).toBeEnabled()
+  await toolbar.getByRole('button', { name: 'Group: To review' }).click()
+  await page.getByRole('menuitemradio', { name: /Resubmitted/ }).click()
+  await expect(page.getByRole('button', { name: 'Student actions for Student 2 Example' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Next student' })).toBeDisabled()
+  await toolbar.getByRole('button', { name: 'AI grade 1' }).click()
+  const regrade = page.getByRole('dialog', { name: 'AI grade 1 resubmission?' })
+  await expect(regrade).toContainText('Student 2 Example')
+  await expect(regrade).not.toContainText('Student 1 Example')
+  await expect(regrade).toContainText('No work will be returned')
+  await regrade.getByRole('button', { name: 'Cancel' }).click()
+  await expect(regrade).toHaveCount(0)
+  await toolbar.getByRole('button', { name: 'Change assignment layout: Individual student' }).click()
+  await expect(selections).toHaveCount(2)
+  await expect(selections.first()).not.toBeChecked()
+  await expect(selections.last()).not.toBeChecked()
   await selections.first().click()
   const openConfirmation = async (count: number) => {
     await toolbar.getByRole('button', { name: `Student actions for ${count} selected` }).click()

@@ -167,7 +167,8 @@ function parseGradeInputs({
   const values = [sc, st, sw]
 
   return {
-    isValid: values.every((value) => Number.isInteger(value) && value >= 0 && value <= 10),
+    isValid: [scoreCompletion, scoreThinking, scoreWorkflow].every(value => value.trim() !== '')
+      && values.every((value) => Number.isInteger(value) && value >= 0 && value <= 10),
     scoreCompletion: sc,
     scoreThinking: st,
     scoreWorkflow: sw,
@@ -651,21 +652,20 @@ export function useTeacherStudentWorkController({
         scoreThinking,
         scoreWorkflow,
       })
-      const isValidForSelectedMode =
-        selectedSaveMode === 'draft'
-          ? true
-          : parsedScores.isValid
-
-      if (!isValidForSelectedMode) {
+      // An unfinished rubric can autosave only as a draft. Keep the teacher's
+      // Final preference so completing the last field still finalizes it.
+      const incomplete = [scoreCompletion, scoreThinking, scoreWorkflow].some(value => !value.trim())
+      const saveAsDraft = selectedSaveMode === 'draft' || (options?.source === 'autosave' && incomplete)
+      if (!saveAsDraft && !parsedScores.isValid) {
         if (options?.source !== 'autosave') {
           setGradeError('Scores must be integers 0–10')
         }
         return
       }
 
-      const sc = selectedSaveMode === 'draft' ? serializedDraftScores.scoreCompletion : parsedScores.scoreCompletion
-      const st = selectedSaveMode === 'draft' ? serializedDraftScores.scoreThinking : parsedScores.scoreThinking
-      const sw = selectedSaveMode === 'draft' ? serializedDraftScores.scoreWorkflow : parsedScores.scoreWorkflow
+      const sc = saveAsDraft ? serializedDraftScores.scoreCompletion : parsedScores.scoreCompletion
+      const st = saveAsDraft ? serializedDraftScores.scoreThinking : parsedScores.scoreThinking
+      const sw = saveAsDraft ? serializedDraftScores.scoreWorkflow : parsedScores.scoreWorkflow
       const nextSnapshot = buildGradeSnapshot({
         scoreCompletion,
         scoreThinking,
@@ -717,11 +717,11 @@ export function useTeacherStudentWorkController({
         teacher_feedback_draft: feedbackDraft,
         teacher_feedback_draft_updated_at: new Date().toISOString(),
         graded_at:
-          selectedSaveMode === 'graded'
+          !saveAsDraft
             ? previousDoc?.graded_at || new Date().toISOString()
             : null,
         graded_by:
-          selectedSaveMode === 'graded'
+          !saveAsDraft
             ? previousDoc?.graded_by || 'teacher'
             : null,
         updated_at: new Date().toISOString(),
@@ -738,7 +738,7 @@ export function useTeacherStudentWorkController({
               score_thinking: st,
             score_workflow: sw,
             feedback: feedbackDraft,
-            save_mode: selectedSaveMode,
+            save_mode: saveAsDraft ? 'draft' : selectedSaveMode,
             expected_doc_updated_at: confirmedRevisionRef.current,
           }),
         })
@@ -748,9 +748,9 @@ export function useTeacherStudentWorkController({
         confirmedRevisionRef.current = result.doc?.updated_at ?? null
         lastSavedGradeSnapshotRef.current = nextSnapshot
         setData((current) => (current ? { ...current, doc: result.doc } : current))
-        setGradeMode(getInitialGradeSaveMode(result.doc))
+        setGradeMode(selectedSaveMode)
         dispatchGradeUpdated(result.doc)
-        if (selectedSaveMode === 'draft') {
+        if (saveAsDraft) {
           flashDraftAutosavedNotice()
         } else {
           clearDraftAutosavedNotice()
@@ -802,6 +802,7 @@ export function useTeacherStudentWorkController({
 
     if (
       selectedSaveMode === 'graded'
+      && [scoreCompletion, scoreThinking, scoreWorkflow].every(value => value.trim() !== '')
       && !parseGradeInputs({
         scoreCompletion,
         scoreThinking,

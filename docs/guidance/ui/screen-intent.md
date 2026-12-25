@@ -14,6 +14,7 @@ Keep the reason for a design decision here even when its controls change.
 | Student | Tests → Take a test | [Answer, review and submit](./changes/student-screen-intent.md#test-attempt) |
 | Teacher | Classrooms → Archived | [Check recovery without reopening student access](./changes/teacher-screen-intent.md#archived-classrooms) |
 | Teacher | Classwork | [Find work to review or return](./changes/teacher-screen-intent.md#classwork-list) |
+| Teacher | Classwork → Assignment | [Review a group or choose students to grade](./changes/teacher-screen-intent.md#assignment-grading) |
 | Teacher | Classwork → New Assignment | [Write or paste instructions and check the draft](./changes/teacher-screen-intent.md#new-assignment) |
 | Teacher | Tests → List | [Distinguish class access, make-ups and publication](./changes/teacher-screen-intent.md#tests-list) |
 | Teacher | Tests → Test editor | [Revise one question and check the test draft](./changes/teacher-screen-intent.md#test-editor) |

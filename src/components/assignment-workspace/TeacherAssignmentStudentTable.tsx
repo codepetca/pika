@@ -41,6 +41,7 @@ export interface TeacherAssignmentStudentRow {
   student_updated_at?: string | null
   artifacts: AssignmentArtifact[]
   doc: {
+    ai_gradable?: boolean
     is_submitted?: boolean | null
     submitted_at?: string | null
     updated_at?: string | null

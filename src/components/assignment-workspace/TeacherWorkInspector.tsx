@@ -543,7 +543,12 @@ export function TeacherWorkInspector({
     {
       id: 'grades',
       title: 'Grade',
-      summary: hasCompleteScores ? <><span className="text-xs text-text-muted">{previousGrade ? 'Previous score ' : ''}</span><GradeSummary totalPercent={totalPercent} /></> : null,
+      summary: hasCompleteScores ? (
+        <>
+          {previousGrade && <span className="mr-1 text-xs text-text-muted">Previous score</span>}
+          <GradeSummary totalPercent={totalPercent} />
+        </>
+      ) : <span className="text-xs text-text-muted">Ungraded</span>,
       content: (
         <div className="space-y-3">
           <ScoreInput label="Completion" value={scoreCompletion} onChange={setScoreCompletion} disabled={gradeMutationsDisabled} />

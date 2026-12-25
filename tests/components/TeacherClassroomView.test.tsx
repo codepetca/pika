@@ -376,7 +376,8 @@ vi.mock('@/components/layout', () => ({
   RightSidebarToggle: () => null,
 }))
 
-vi.mock('@/lib/assignments', () => ({
+vi.mock('@/lib/assignments', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/assignments')>(),
   calculateAssignmentStatus: vi.fn(() => 'submitted_on_time'),
   getAssignmentRubricState: vi.fn((doc: any) => {
     if (!doc) return null
@@ -687,8 +688,7 @@ async function getSelectedStudentAction(
     | `Analyze repos for ${number} students`
     | 'Return',
 ) {
-  const toolbar = screen.getByRole('toolbar', { name: 'Assignment grading actions' })
-  const trigger = within(toolbar).getByRole('button', { name: /Student actions/ })
+  const trigger = screen.getByRole('button', { name: /Student actions/ })
   await waitFor(() => expect(trigger).toBeEnabled())
   openActionMenu(trigger)
   return screen.findByRole('menuitem', { name: new RegExp(`^${name}`) })
@@ -4056,6 +4056,55 @@ describe('TeacherClassroomView', () => {
     expect(screen.getByRole('button', { name: 'Next student' })).toBeInTheDocument()
   })
 
+  it('reviews a group and confirms only its current gradable revisions, independently of the roster', async () => {
+    const details = makeAssignmentDetails('assignment-1', 'Assignment One', 'student-1')
+    const revision = '2026-04-10T12:00:00Z'
+    const returned_at = '2026-04-09T12:00:00Z'
+    const handIn = { is_submitted: true, submitted_at: revision, updated_at: revision, ai_gradable: true }
+    details.students = [
+      makeStudentSubmissionRow('A', { doc: handIn }),
+      makeStudentSubmissionRow('B', { doc: { ...handIn, returned_at } }),
+      makeStudentSubmissionRow('C', { doc: { ...handIn, graded_at: revision } }),
+      makeStudentSubmissionRow('D', { doc: { ...handIn, returned_at } }),
+      makeStudentSubmissionRow('E', { doc: { ...handIn, ai_gradable: false } }),
+      makeStudentSubmissionRow('F', { doc: null }),
+    ]
+    const bodies: unknown[] = []
+    ;(global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/auto-grade')) {
+        bodies.push(JSON.parse(String(init?.body)))
+        return { ok: true, status: 202, json: async () => ({ run: {
+          id: 'group-run', error_samples: [], assignment_id: 'assignment-1', status: 'completed', completed_count: 2,
+          processed_count: 2, failed_count: 0, skipped_empty_count: 0, skipped_missing_count: 0,
+        } }) }
+      }
+      return { ok: true, json: async () => String(input).endsWith('/assignment-1') ? details : { class_days: [] } }
+    })
+    document.cookie = `${encodeURIComponent(`teacherAssignmentsSelection:${classroom.id}`)}=assignment-1; Path=/; SameSite=Lax`
+    render(<TeacherClassroomView classroom={classroom} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Review' }))
+    expect(screen.getByText('1 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AI grade 1' })).toBeInTheDocument()
+    openActionMenu(screen.getByRole('button', { name: 'Group: To review' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Resubmitted/ }))
+    expect(screen.getByRole('button', { name: 'Previous student' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Next student' }))
+    expect(screen.getByRole('button', { name: 'Next student' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Student actions for D Student' })).toBeEnabled()
+    const grade = screen.getByRole('button', { name: 'AI grade 2' })
+    fireEvent.click(grade)
+    const dialog = screen.getByRole('dialog', { name: 'AI grade 2 resubmissions?' })
+    expect(dialog).toHaveTextContent('B Student and D Student')
+    expect(dialog).toHaveTextContent('teacher edits')
+    expect(bodies).toEqual([])
+    fireEvent.click(within(dialog).getByRole('button', { name: 'AI grade 2' }))
+    await waitFor(() => expect(bodies).toEqual([{
+      student_ids: ['B', 'D'], review_group: 'resubmitted', revisions: { B: revision, D: revision },
+    }]))
+    expect(await screen.findByRole('button', { name: 'Group: Last batch' })).toBeInTheDocument()
+    expect(screen.getByText('2 of 2')).toBeInTheDocument()
+  })
+
   it.each(['AI Grade', 'Return'] as const)('targets only the displayed student for individual %s actions', async (action) => {
     const details = makeAssignmentDetails('assignment-1', 'Assignment One', 'student-1')
     details.students.push(makeStudentSubmissionRow('student-2'))
@@ -4083,7 +4132,7 @@ describe('TeacherClassroomView', () => {
     const { rerender } = render(<TeacherClassroomView classroom={classroom} />)
     await waitFor(() => expect(screen.getByTestId('teacher-work-panel')).toHaveTextContent('grading:assignment-1:student-1'))
     clickAssignmentLayoutToggle()
-    expect(mockSetSelection).toHaveBeenLastCalledWith(new Set(['student-1']))
+    expect(mockSetSelection).not.toHaveBeenCalled()
     await getSelectedStudentAction('AI Grade student-1 Student')
     expect(screen.getAllByRole('menuitem')).toHaveLength(2)
     expect(screen.queryByRole('menuitem', { name: /Copy/ })).not.toBeInTheDocument()
@@ -4095,7 +4144,7 @@ describe('TeacherClassroomView', () => {
     mockDeferredWorkPanelStudentId = null
     rerender(<TeacherClassroomView classroom={classroom} />)
     expect(screen.getByRole('button', { name: 'Student actions for student-2 Student' })).toBeEnabled()
-    expect(mockSetSelection).toHaveBeenLastCalledWith(new Set(['student-2']))
+    expect(mockSetSelection).not.toHaveBeenCalled()
     fireEvent.click(await getSelectedStudentAction(action === 'AI Grade' ? 'AI Grade student-2 Student' : 'Return'))
     const dialog = screen.getByRole('dialog', { name: action === 'AI Grade'
       ? 'AI grade student-2 Student?' : 'Return work to student-2 Student?' })
