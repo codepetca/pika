@@ -7,16 +7,17 @@ import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, Trash2 } from 'lucide-react'
-import { AssessmentStatusIcon, type AssessmentStatusIconState } from '@/components/AssessmentStatusIcon'
-import { formatDateInToronto, getTodayInToronto } from '@/lib/timezone'
-import { addDays, format, parseISO } from 'date-fns'
+import { AssessmentStatusIcon } from '@/components/AssessmentStatusIcon'
+import { getTodayInToronto } from '@/lib/timezone'
+import { teacherAssignmentCounts, teacherAssignmentDueLabel } from '@/lib/teacher-assignment-presentation'
+import styles from './SortableAssignmentCard.module.css'
 import { TeacherWorkItemCardFrame } from '@/components/teacher-work-surface/TeacherWorkItemCardFrame'
-import { formatDueDate, getAssignmentOwnerScheduleLabel, getAssignmentScheduledReleaseAt } from '@/lib/assignments'
+import { getAssignmentOwnerScheduleLabel, getAssignmentScheduledReleaseAt } from '@/lib/assignments'
 import { Button, Tooltip } from '@/ui'
 import type { Assignment, AssignmentStats } from '@/types'
 
 interface AssignmentWithStats extends Assignment {
-  stats?: AssignmentStats & { progress?: { submitted: number; review: number; resubmitted: number; ready: number; returned: number } }
+  stats?: AssignmentStats
 }
 
 interface SortableAssignmentCardProps {
@@ -79,19 +80,8 @@ export function SortableAssignmentCard({
   const isDraft = assignment.is_draft
   const scheduledAt = getAssignmentScheduledReleaseAt(assignment)
   const status = getAssignmentOwnerScheduleLabel(assignment) ?? (scheduledAt ? 'Scheduled' : null)
-  const dueDate = formatDateInToronto(new Date(assignment.due_at))
-  const tomorrow = format(addDays(parseISO(today), 1), 'yyyy-MM-dd')
-  const dueLabel = dueDate === today ? 'Due today' : dueDate === tomorrow ? 'Due tomorrow' : `Due ${formatDueDate(assignment.due_at)}`
-  const progress = assignment.stats?.progress
-  const stages: { state: AssessmentStatusIconState; label: string }[] = []
-  if (progress?.review) stages.push({ state: 'submitted', label: `${progress.review} to review` })
-  if (progress?.resubmitted) stages.push({ state: 'resubmitted', label: `${progress.resubmitted} resubmitted` })
-  if (progress?.ready) stages.push({ state: 'graded', label: `${progress.ready} to return` })
-  if (progress?.returned && stages.length === 0) stages.push({ state: 'returned', label: `${progress.returned} returned` })
-  const countLabel = progress
-    ? `${progress.submitted}/${assignment.stats!.total_students} submitted`
-    : assignment.stats ? `${assignment.stats.submitted} awaiting return`
-      : countsUnavailable ? 'Count unavailable' : 'Loading count'
+  const due = teacherAssignmentDueLabel(assignment.due_at, today)
+  const { stages, countLabel } = teacherAssignmentCounts(assignment.stats, countsUnavailable)
   const handleCardAction = () => {
     if (pending) return
     if (editMode) {
@@ -108,7 +98,8 @@ export function SortableAssignmentCard({
       onClick={handleCardAction}
       tone={isDraft || scheduledAt ? 'muted' : 'default'}
       dragging={isDragging}
-      className="cursor-pointer p-0 shadow-none"
+      interactive={false}
+      className="cursor-pointer p-0 shadow-none transition-colors hover:bg-surface-hover motion-reduce:transition-none"
     >
       <div
         className={[
@@ -137,43 +128,52 @@ export function SortableAssignmentCard({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            handleCardAction()
-          }}
-          className="grid min-h-16 min-w-0 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-2 text-left min-[921px]:min-h-14 min-[921px]:grid-cols-[minmax(0,1fr)_130px_144px_minmax(232px,auto)] min-[921px]:gap-x-3 min-[921px]:px-4"
-          aria-label={editMode ? `Edit ${displayTitle}` : displayTitle}
-          aria-describedby={descriptionId}
-          disabled={pending}
-        >
-          <span id={descriptionId} className="sr-only">
-            {status ?? (isDraft ? 'Draft' : 'Posted')}{scheduledAt ? `, ${formatScheduledRelease(scheduledAt)}` : ''}. {dueLabel}.{' '}
-            {!status && !isDraft ? `${countLabel}. ${stages.map(stage => stage.label).join('. ')}` : ''}
-          </span>
-          <span className={[
-            'flex min-w-0 items-center gap-2 text-sm font-medium min-[921px]:text-base [&_.truncate]:whitespace-normal [&_.truncate]:break-words',
-            isDraft || scheduledAt ? 'text-text-muted' : 'text-text-default'
-          ].join(' ')}>
-            <ClassworkTypeIcon type="assignment" /><AssessmentTitle title={assignment.title} code={code} wrap />
-          </span>
-          <span className="col-start-1 row-start-2 flex flex-wrap gap-x-1 pl-6 text-xs text-text-muted max-[379px]:pl-0 min-[921px]:contents min-[921px]:text-sm">
-            <span>{scheduledAt && <span className="block text-warning">{formatScheduledRelease(scheduledAt)}</span>}<span>{dueLabel}</span></span>
-            {!status && !isDraft && <span className="before:mr-1 before:content-['·'] min-[921px]:text-right min-[921px]:before:content-none">{countLabel}</span>}
-          </span>
-          <span className="col-start-2 row-span-2 row-start-1 flex flex-col items-end justify-center gap-1 min-[921px]:flex-row min-[921px]:flex-wrap min-[921px]:items-center min-[921px]:justify-end min-[921px]:col-start-4 min-[921px]:row-span-1 min-[921px]:row-start-auto">
-            {status || isDraft ? (
-              <span className={`inline-flex items-center rounded-badge px-2.5 py-1 text-xs font-semibold ${status ? 'bg-warning-bg text-warning' : 'bg-surface-3 text-text-muted'}`}>
-                {status ?? 'Draft'}
+        <div className={styles.content}>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              handleCardAction()
+            }}
+            className={`${styles.row} grid min-h-16 min-w-0 w-full items-center gap-x-2 gap-y-1 px-3 py-2 text-left`}
+            aria-label={editMode ? `Edit ${displayTitle}` : displayTitle}
+            aria-describedby={descriptionId}
+            disabled={pending}
+          >
+            <span id={descriptionId} className="sr-only">
+              {status ?? (isDraft ? 'Draft' : 'Posted')}{scheduledAt ? `, ${formatScheduledRelease(scheduledAt)}` : ''}. {due.label}.{' '}
+              {!status && !isDraft ? `${countLabel}. ${stages.map(stage => stage.label).join('. ')}` : ''}
+            </span>
+            <span className={[
+              styles.title, 'flex min-w-0 items-center gap-2 text-sm font-medium',
+              isDraft || scheduledAt ? 'text-text-muted' : 'text-text-default'
+            ].join(' ')}>
+              <ClassworkTypeIcon type="assignment" /><AssessmentTitle title={assignment.title} code={code} wrap />
+            </span>
+            <span className={`${styles.details} text-xs text-text-muted`}>
+              <span>
+                {scheduledAt && <span className="block text-warning">{formatScheduledRelease(scheduledAt)}</span>}
+                <span className={due.compact ? styles.fullDate : undefined}>{due.label}</span>
+                {due.compact && <span className={styles.shortDate}>{due.compact}</span>}
               </span>
-            ) : stages.map(stage => (
-              <span key={stage.state} className="inline-flex items-center gap-1 whitespace-nowrap rounded-badge bg-surface-2 px-1.5 py-0.5 text-xs text-text-default">
-                <AssessmentStatusIcon state={stage.state} />{stage.label}
-              </span>
-            ))}
-          </span>
-        </button>
+              {!status && !isDraft && <span className={styles.count}>{countLabel}</span>}
+            </span>
+            <span className={`${styles.stages} flex flex-col items-end justify-center gap-1`}>
+              {status || isDraft ? (
+                <span className={`inline-flex items-center rounded-badge px-2.5 py-1 text-xs font-semibold ${status ? 'bg-warning-bg text-warning' : 'bg-surface-3 text-text-muted'}`}>
+                  {status ?? 'Draft'}
+                </span>
+              ) : stages.map(stage => (
+                <span key={stage.state} className={[
+                  'inline-flex items-center gap-1 whitespace-nowrap rounded-badge px-1.5 py-0.5 text-xs font-medium',
+                  stage.state === 'returned' ? 'text-text-muted' : 'bg-surface-2 text-text-default',
+                ].join(' ')}>
+                  <AssessmentStatusIcon state={stage.state} />{stage.label}
+                </span>
+              ))}
+            </span>
+          </button>
+        </div>
 
         {showEditActions && (
           <Tooltip content="Delete assignment">

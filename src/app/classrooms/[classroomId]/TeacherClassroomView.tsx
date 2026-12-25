@@ -142,7 +142,7 @@ import { readCookie, writeCookie } from '@/lib/cookies'
 import { safeSessionGetJson, safeSessionSetJson } from '@/lib/client-storage'
 
 interface AssignmentWithStats extends Assignment {
-  stats: AssignmentStats
+  stats?: AssignmentStats
 }
 
 type TeacherAssignmentsResponse = {
@@ -1003,6 +1003,7 @@ export function TeacherClassroomView({
   const surveyEditDuringRead = useRef<number | null>(null)
   const currentClassroomIdRef = useRef(classroom.id)
   const wasActiveRef = useRef(isActive)
+  const [pendingGradeRefresh, setPendingGradeRefresh] = useState<string | null>(null)
   const handledCompletedRunKeysRef = useRef<Set<string>>(new Set())
   currentClassroomIdRef.current = classroom.id
   const hasCurrentClassroomData = loadedClassroomId === classroom.id
@@ -1173,6 +1174,7 @@ export function TeacherClassroomView({
 
   useEffect(() => {
     loadRequestIdRef.current += 1
+    setPendingGradeRefresh(null)
     setAssignments([])
     setPreviewAssignments([])
     setPreviewSurveys([])
@@ -1354,8 +1356,14 @@ export function TeacherClassroomView({
   }, [classroom.id, closeSurveyModal, pendingSurveyDelete, selection, showMessage, surveyModalId, updateSearchParams])
 
   useEffect(() => {
-    if (isActive && !wasActiveRef.current && hasLoadedOnce) {
-      loadAssignments()
+    // Coalesce grade saves while the teacher is working in the roster.
+    const returningToList = isActive && selection.mode === 'summary' && pendingGradeRefresh === classroom.id
+    if (returningToList) {
+      setPendingGradeRefresh(null)
+      invalidateAssignmentLists('teacher', classroom.id)
+    }
+    if (returningToList || (isActive && !wasActiveRef.current && hasLoadedOnce)) {
+      void loadAssignments()
       // Reactivation is an intentional freshness read, independent of list metadata changes.
       if (hasCurrentClassroomData && selection.mode === 'assignment' &&
         selectedAssignmentData?.assignment.id === selection.assignmentId &&
@@ -1364,7 +1372,7 @@ export function TeacherClassroomView({
       }
     }
     wasActiveRef.current = isActive
-  }, [classroom.id, hasCurrentClassroomData, hasLoadedOnce, isActive, loadAssignments, selectedAssignmentData, selection])
+  }, [classroom.id, hasCurrentClassroomData, hasLoadedOnce, isActive, loadAssignments, pendingGradeRefresh, selectedAssignmentData, selection])
 
   useEffect(() => {
     const node = workspaceContainerRef.current
@@ -1790,7 +1798,7 @@ export function TeacherClassroomView({
       const existing = prev.find((item) => item.id === created.id)
       return existing
         ? prev.map((item) => item.id === created.id ? { ...item, ...created } : item)
-        : [...prev, { ...created, stats: { total_students: 0, submitted: 0, late: 0 } }]
+        : [...prev, created]
     })
     void positionCreatedClasswork('assignment', created.id)
   }
@@ -2006,6 +2014,7 @@ export function TeacherClassroomView({
     assignmentTitle: selectedAssignmentSummary?.title,
     onError: setError,
     onComplete: () => {
+      setPendingGradeRefresh(classroom.id)
       setRefreshCounter(count => count + 1)
       setGradeSelectedRefreshCounter(count => count + 1)
     },
@@ -2103,6 +2112,7 @@ export function TeacherClassroomView({
     if (handledCompletedRunKeysRef.current.has(handledKey)) return
     handledCompletedRunKeysRef.current.add(handledKey)
 
+    setPendingGradeRefresh(classroom.id)
     const message = formatAssignmentAiGradingRunMessage(activeAssignmentAiRun)
     batchClearSelection()
     setRefreshCounter((count) => count + 1)
@@ -2117,7 +2127,7 @@ export function TeacherClassroomView({
       setInfo(message.info)
       setError('')
     }
-  }, [activeAssignmentAiRun, batchClearSelection, hasActiveAssignmentAiRun, selectedStudentId])
+  }, [activeAssignmentAiRun, batchClearSelection, classroom.id, hasActiveAssignmentAiRun, selectedStudentId])
 
   async function handleBatchAutoGrade() {
     if (!selectedAssignmentData || batchSelectedCount === 0 || selectedStudentActionsBusy) return
@@ -2228,6 +2238,7 @@ export function TeacherClassroomView({
         setGradeSelectedRefreshCounter((count) => count + 1)
       }
       invalidateAssignmentLists('teacher', classroom.id)
+      setPendingGradeRefresh(null)
       await loadAssignments()
       // Reload assignment detail data to refresh statuses/grades
       setRefreshCounter((c) => c + 1)
@@ -2313,6 +2324,7 @@ export function TeacherClassroomView({
       }
 
       const updatedCount = Number(data.updated_count ?? docsByStudentId.size)
+      if (updatedCount > 0) setPendingGradeRefresh(classroom.id)
       setInfo(`Copied ${copyTargetLabel} to ${updatedCount} selected student${updatedCount === 1 ? '' : 's'}`)
       setGradeCopyDialog(null)
 
@@ -2556,6 +2568,7 @@ export function TeacherClassroomView({
       const detail = customEvent.detail
       if (!detail?.assignmentId || !detail?.studentId) return
       invalidateGradebookForClassroom(classroom.id)
+      setPendingGradeRefresh(classroom.id)
       if (!detail.doc) return
       const updatedDoc = detail.doc
       queueClassPaneScrollRestore()
@@ -3221,7 +3234,7 @@ export function TeacherClassroomView({
       description={isReadOnly ? 'This classroom has no classwork.' : 'Create an assignment, material, or survey to get started.'}
     />
   ) : (
-    <TeacherWorkItemList>
+    <TeacherWorkItemList className="space-y-2">
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
