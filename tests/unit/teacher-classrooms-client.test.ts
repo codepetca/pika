@@ -42,20 +42,50 @@ describe('teacher classrooms client', () => {
     vi.unstubAllGlobals()
   })
 
+  it.each([
+    ['unreadable JSON', () => new Response('{')],
+    ['missing list', () => jsonResponse({})],
+    ['invalid row', () => jsonResponse({ classrooms: [null] })],
+    ['active row', () => jsonResponse({ classrooms: [{ id: 'c', title: 'History', archived_at: null }] })],
+    ['invalid recovery', () => jsonResponse({ classrooms: [], cold_archives: [null] })],
+    ['invalid stored list', () => jsonResponse({ classrooms: [], cold_archives: null })],
+  ] as const)('rejects %s without caching it as an empty archive', async (_, response) => {
+    const identity = jsonResponse({ user: { id: 'teacher-1' } })
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(identity)
+      .mockResolvedValueOnce(response())
+      .mockResolvedValueOnce(identity)
+      .mockResolvedValueOnce(jsonResponse({ classrooms: [], cold_archives: [coldArchive] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(fetchTeacherArchivedClassroomState()).rejects.toThrow('Could not load archived classrooms')
+    await expect(fetchTeacherArchivedClassroomState()).resolves.toMatchObject({ coldArchives: [coldArchive] })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('allows a verified empty list from a server without recovery fields', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ user: { id: 'teacher-1' } }))
+      .mockResolvedValueOnce(jsonResponse({ classrooms: [] })))
+    await expect(fetchTeacherArchivedClassroomState()).resolves.toMatchObject({
+      classrooms: [], coldArchives: [], coldArchiveRestoreEnabled: false,
+    })
+  })
+
   it('caches active and archived classroom lists separately for the verified teacher', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ user: { id: 'teacher-1' } }))
       .mockResolvedValueOnce(jsonResponse({ classrooms: [{ id: 'active-class' }] }))
       .mockResolvedValueOnce(jsonResponse({ user: { id: 'teacher-1' } }))
-      .mockResolvedValueOnce(jsonResponse({ classrooms: [{ id: 'archived-class' }] }))
+      .mockResolvedValueOnce(jsonResponse({ classrooms: [{ id: 'archived-class', title: 'History', archived_at: coldArchive.archived_at }] }))
       .mockResolvedValueOnce(jsonResponse({ user: { id: 'teacher-1' } }))
       .mockResolvedValueOnce(jsonResponse({ user: { id: 'teacher-1' } }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(fetchTeacherClassrooms()).resolves.toEqual([{ id: 'active-class' }])
-    await expect(fetchTeacherClassrooms({ archived: true })).resolves.toEqual([{ id: 'archived-class' }])
+    await expect(fetchTeacherClassrooms({ archived: true })).resolves.toEqual([{ id: 'archived-class', title: 'History', archived_at: coldArchive.archived_at }])
     await expect(fetchTeacherClassrooms()).resolves.toEqual([{ id: 'active-class' }])
-    await expect(fetchTeacherClassrooms({ archived: true })).resolves.toEqual([{ id: 'archived-class' }])
+    await expect(fetchTeacherClassrooms({ archived: true })).resolves.toEqual([{ id: 'archived-class', title: 'History', archived_at: coldArchive.archived_at }])
 
     expect(fetchMock).toHaveBeenCalledTimes(6)
     expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/auth/me', { cache: 'no-store' })
@@ -85,7 +115,7 @@ describe('teacher classrooms client', () => {
   })
 
   it('validates and maps the archived classroom recovery response', async () => {
-    const archivedClassroom = { id: 'archived-class' }
+    const archivedClassroom = { id: 'archived-class', title: 'History', archived_at: coldArchive.archived_at }
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ user: { id: 'teacher-1' } }))
       .mockResolvedValueOnce(jsonResponse({
