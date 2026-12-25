@@ -247,6 +247,7 @@ Source grounding:
 
 ### 5. Assignment surfaces expose status, due date, and save state clearly
 
+- Follow the [assessment status symbols](../../../DESIGN.md#assessment-status-symbols) across Classwork, Tests, grading and Gradebook. Keep graded work distinct from returned work, even when space is tight.
 - Assessment In progress uses a static yellow two-thirds ring over a complete
   grey ring, owned by `AssessmentStatusIcon`. This categorical symbol does not
   measure completion; status labels and the separate late clock retain their

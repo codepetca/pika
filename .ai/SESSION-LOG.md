@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-18 — Paper answer headers
-
-Show the leading course code and centre a four-character form label and three-digit booklet number above the page count. Use the same short form label in the question footer and keep the full form ID in the QR. Checked both course headers, the full footer title and QR identity across bubble and written pages.
-
 ## 2026-12-18 — Billing recovery alert timing
 
 Require two adjacent failed monitoring checks per condition. Keep recovery errors immediate, including catch-up and partial analytics failures. Verified the alert and scheduler suites. Cloudflare rollout is separate.
@@ -177,3 +173,7 @@ Student Daily keeps the dated, outlined editor inline with the lesson. Past logs
 ## 2026-12-25 Teacher Tests list
 
 [Tests list intent](../docs/guidance/ui/changes/teacher-screen-intent.md#tests-list) distinguishes whole-class access, individual make-ups and future publication. Teachers can open the workspace from the title, count or badge and still preview separately. Check a make-up beside a class test, scheduled publication at Toronto midnight, and pending statistics on phones.
+
+## 2026-12-25 Teacher Classwork assessment symbols
+
+Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols) and [Classwork list task](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list). Checked the local teacher list, the sample prototype and Pattern Lab. The current list counts work awaiting return, so it cannot distinguish an empty inbox from an assignment with no submissions. The new counts remain a design target.

@@ -55332,3 +55332,8 @@ Production [rollout 50291551453](https://github.com/codepetca/pika/actions/runs/
 ## 2026-12-18 — Paper capture review
 
 Verified detached marks stay held, copied rules cannot carry ink outside the answer and sloped rules stop side recovery. Expressed the unchanged scan stride by edge to clear the design policy check. Preserved main’s journal history during sync.
+
+<!-- pika-session-log-archive-batch:370f019132d212aae883a69fca3ab5572f4167b02bfbaedff695bccc26803b48 -->
+## 2026-12-18 — Paper answer headers
+
+Show the leading course code and centre a four-character form label and three-digit booklet number above the page count. Use the same short form label in the question footer and keep the full form ID in the QR. Checked both course headers, the full footer title and QR identity across bubble and written pages.
