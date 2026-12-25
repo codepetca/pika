@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-18 — Billing recovery alert timing
-
-Require two adjacent failed monitoring checks per condition. Keep recovery errors immediate, including catch-up and partial analytics failures. Verified the alert and scheduler suites. Cloudflare rollout is separate.
-
 ## 2026-12-18 — Preserve saved answers across page-local QR failures
 
 A conflicting continuation QR withholds only the affected reading. Access loss or a stale booklet stops the full panel load, including single-answer retries after oversized batches. Synthetic QR substitution and 189 targeted tests covered these paths. No live data or provider calls.
@@ -177,3 +173,7 @@ Student Daily keeps the dated, outlined editor inline with the lesson. Past logs
 ## 2026-12-25 Teacher Classwork assessment symbols
 
 Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols) and [Classwork list task](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list). Checked the local teacher list, the sample prototype and Pattern Lab. The current list counts work awaiting return, so it cannot distinguish an empty inbox from an assignment with no submissions. The new counts remain a design target.
+
+## 2026-12-25 Teacher archive recovery
+
+[Archive intent](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms). Reject unreadable lists before caching. Keep check-only recovery beside the classroom until status is confirmed. Synthetic component and desktop/mobile browser checks covered lookup after a failed refresh without a second restore. Local only. No database or production changes.

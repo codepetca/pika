@@ -265,3 +265,17 @@ Use the local app with a sample teacher on desktop and phone. Give only the
 task. Record the first action, any detours and what the teacher expects to
 happen. Automation can check the resulting state. A scripted click path alone
 cannot tell us whether a first-time teacher would find it.
+
+## Archived classrooms
+
+**Teacher · 2026-12-25 · Archived and Restore confirmation.** Find last term’s
+submissions without reopening the class to students. Show whether the list is
+current, what happened to this classroom and the next safe action. Keep recovery
+separate from Unarchive, which gives students access again. A missing response
+cannot prove an empty list or failed restore. Checking progress must not repeat
+the operation.
+
+**Try without hints.** The connection dropped while you were bringing back last
+term’s History classroom. Find out whether you can open it and whether students
+can see it. If you cannot verify the result, find what to give support without
+sharing student details.

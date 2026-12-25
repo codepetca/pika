@@ -55337,3 +55337,8 @@ Verified detached marks stay held, copied rules cannot carry ink outside the ans
 ## 2026-12-18 — Paper answer headers
 
 Show the leading course code and centre a four-character form label and three-digit booklet number above the page count. Use the same short form label in the question footer and keep the full form ID in the QR. Checked both course headers, the full footer title and QR identity across bubble and written pages.
+
+<!-- pika-session-log-archive-batch:0347ed2b7f3fc82662fd5f65059790f44ca259270a0781ffc11fec9ef3409141 -->
+## 2026-12-18 — Billing recovery alert timing
+
+Require two adjacent failed monitoring checks per condition. Keep recovery errors immediate, including catch-up and partial analytics failures. Verified the alert and scheduler suites. Cloudflare rollout is separate.

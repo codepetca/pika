@@ -42,6 +42,8 @@ import { ColdClassroomPurgeDialog } from '@/components/ColdClassroomPurgeDialog'
 import { ColdClassroomArchiveRow } from '@/components/ColdClassroomArchiveRow'
 import { TeacherWorkSurfaceIconMenuButton, type TeacherWorkSurfaceActionItem } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { CircularProgress, Button, IconButton, ConfirmDialog, PageActionBar, PageContent, PageHeading, PageLayout, PageState } from '@/ui'
+import { ArchiveNotice } from './ArchiveNotice'
+import { archiveFeedback, reconcileArchive, type ArchiveFeedback } from '@/lib/classroom-archive-feedback'
 import { ClassroomsReadError } from './ClassroomsReadError'
 import { Spinner } from '@/components/Spinner'
 import { ClassroomRowGhost, SortableClassroomRow } from '@/components/SortableClassroomRow'
@@ -128,7 +130,9 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
   const lastPathRef = useRef(pathname)
   const classroomsRef = useRef<HTMLDivElement>(null)
   const listHeadingRef = useRef<HTMLHeadingElement>(null)
-  const coldRestoreOperationIdsRef = useRef(new Map<string, string>())
+  const archiveRead = useRef(0)
+  const [feedback, setFeedback] = useState<Map<string, ArchiveFeedback>>(new Map())
+  const coldRestoreOperationIdsRef = useRef(new Map<string, { archiveId: string; operationId: string }>())
   const hotArchiveOperationIdsRef = useRef(new Map<
     string,
     { operationId: string; sourceRevision: number }
@@ -188,7 +192,11 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
 
   const visibleClassrooms = view === 'active' ? activeClassrooms : sortedArchived
   const hasArchivedItems = sortedArchived.length > 0 || coldArchives.length > 0
-  const visibleError = error || (view === 'archived' ? archiveLoadError : '')
+  const staleList = Boolean(archiveLoadError) || isLoadingArchived
+  const missing = [...feedback.keys()].filter(id =>
+    !sortedArchived.some(row => row.id === id) && !coldArchives.some(row => row.classroom_id === id))
+  const hasStatusCheck = [...feedback.values()].some(entry =>
+    entry.status === 'check' || entry.status === 'reported')
   const hotArchiveRecoveryByClassroom = useMemo(
     () => new Map(hotArchiveRecovery.map((recovery) => [recovery.classroom_id, recovery])),
     [hotArchiveRecovery],
@@ -199,11 +207,26 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
   )
 
   const loadArchived = useCallback(async () => {
+    const read = ++archiveRead.current
     setIsLoadingArchived(true)
     setArchiveLoadError('')
     setError('')
     try {
       const state = await fetchTeacherArchivedClassroomState()
+      if (read !== archiveRead.current) return null
+      setFeedback(previous => {
+        const next = new Map<string, ArchiveFeedback>()
+        for (const [id, entry] of previous) {
+          const updated = reconcileArchive(entry, state)
+          if (updated) next.set(id, updated)
+        }
+        return next
+      })
+      for (const row of state.classrooms) {
+        if (row.archived_at && !state.coldArchives.some(item => item.classroom_id === row.id)) {
+          coldRestoreOperationIdsRef.current.delete(row.id)
+        }
+      }
       setArchivedClassrooms(state.classrooms)
       setColdArchives(state.coldArchives)
       setColdArchiveRestoreEnabled(state.coldArchiveRestoreEnabled)
@@ -223,13 +246,39 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
       setHotClassroomPurgeEnabledIds(new Set(state.hotClassroomPurgeEnabledIds ?? []))
       setColdClassroomPurgeEnabledIds(new Set(state.coldClassroomPurgeEnabledIds ?? []))
       return state
-    } catch (err: any) {
-      setArchiveLoadError(err.message || 'Failed to load archived classrooms')
+    } catch {
+      if (read === archiveRead.current) setArchiveLoadError('Check your connection and try again.')
       return null
     } finally {
-      setIsLoadingArchived(false)
+      if (read === archiveRead.current) setIsLoadingArchived(false)
     }
   }, [])
+
+  function checkStatus() {
+    listHeadingRef.current?.focus({ preventScroll: true })
+    invalidateTeacherClassrooms()
+    void loadArchived()
+  }
+
+  function notice(id: string) {
+    const entry = feedback.get(id)
+    return entry ? (
+      <ArchiveNotice key={entry.attempt.operationId} feedback={entry}
+        onCheck={checkStatus} busy={isLoadingArchived || isProcessing} />
+    ) : null
+  }
+
+  function remember(entry: ArchiveFeedback) {
+    setFeedback(previous => new Map(previous).set(entry.attempt.classroomId, entry))
+  }
+
+  function clearFeedback(id: string) {
+    setFeedback(previous => {
+      const next = new Map(previous)
+      next.delete(id)
+      return next
+    })
+  }
 
   const refreshActiveClassrooms = useCallback(async () => {
     try {
@@ -408,6 +457,7 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
       }
       const updated = data.classroom || classroom
       invalidateTeacherClassrooms()
+      clearFeedback(classroom.id)
       setArchivedClassrooms((prev) => prev.filter((c) => c.id !== classroom.id))
       setActiveClassrooms((prev) => [updated, ...prev.filter((c) => c.id !== classroom.id)])
       if (contextualHome) router.refresh()
@@ -461,6 +511,7 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
       return
     }
     const operationId = retainedOperation.operationId
+    const attempt = { kind: 'copy', classroomId: classroom.id, operationId, revision: expectedSourceRevision } as const
     const retention = isResumableHotArchiveOperation(recovery)
       ? recovery.latest_operation!.retention
       : { mode: 'teacher_managed' as const, delete_after: null }
@@ -479,34 +530,21 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
           expected_source_revision: expectedSourceRevision,
         }),
       })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        if (data.error_code === 'classroom_archive_source_revision_changed') {
-          hotArchiveOperationIdsRef.current.delete(classroom.id)
-          invalidateTeacherClassrooms()
-          await loadArchived()
-        }
-        if (data.retryable === false) {
-          hotArchiveOperationIdsRef.current.delete(classroom.id)
-        }
-        throw new Error(data.error || 'Failed to create recovery copy')
-      }
-
-      invalidateTeacherClassrooms()
-      const refreshed = await loadArchived()
-      const refreshedRecovery = refreshed?.hotArchiveRecovery?.find(
-        (entry) => entry.classroom_id === classroom.id,
-      )
-      if (
-        refreshed?.hotArchiveRecoveryStatusAvailable !== false
-        && refreshedRecovery
-        && refreshedRecovery.current_revision !== null
-        && refreshedRecovery.latest_archive?.source_revision === refreshedRecovery.current_revision
-      ) {
+      const data = await response.json().catch(() => null)
+      if (!response.ok && data?.error_code === 'classroom_archive_source_revision_changed') {
         hotArchiveOperationIdsRef.current.delete(classroom.id)
+        clearFeedback(classroom.id)
+        invalidateTeacherClassrooms()
+        await loadArchived()
+        setError('This classroom changed. Check the latest recovery copy before trying again.')
+        return
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to create recovery copy')
+      remember(archiveFeedback(attempt, data?.ok === response.ok ? data : null))
+      invalidateTeacherClassrooms()
+      if (response.ok) await loadArchived()
+    } catch {
+      remember(archiveFeedback(attempt, null))
+      invalidateTeacherClassrooms()
     } finally {
       setIsProcessing(false)
       setPendingAction(null)
@@ -514,15 +552,20 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
   }
 
   function openColdRestore(archive: ClassroomColdArchiveSummary) {
-    if (!coldRestoreOperationIdsRef.current.has(archive.archive_id)) {
-      coldRestoreOperationIdsRef.current.set(archive.archive_id, crypto.randomUUID())
+    const existing = coldRestoreOperationIdsRef.current.get(archive.classroom_id)
+    if (existing?.archiveId !== archive.archive_id) {
+      coldRestoreOperationIdsRef.current.set(archive.classroom_id, {
+        archiveId: archive.archive_id, operationId: crypto.randomUUID(),
+      })
     }
     setPendingAction({ mode: 'restore-cold', archive })
   }
 
   async function restoreColdArchive(archive: ClassroomColdArchiveSummary) {
-    const operationId = coldRestoreOperationIdsRef.current.get(archive.archive_id)
-    if (!operationId) return
+    const retained = coldRestoreOperationIdsRef.current.get(archive.classroom_id)
+    if (!retained || retained.archiveId !== archive.archive_id) return
+    const { operationId } = retained
+    const attempt = { kind: 'restore', classroomId: archive.classroom_id, ...retained } as const
 
     setIsProcessing(true)
     setError('')
@@ -534,17 +577,13 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
           headers: { 'Idempotency-Key': operationId },
         },
       )
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to restore stored classroom')
-      }
+      const data = await res.json().catch(() => null)
+      remember(archiveFeedback(attempt, data?.ok === res.ok ? data : null))
       invalidateTeacherClassrooms()
-      const refreshed = await loadArchived()
-      if (refreshed) {
-        coldRestoreOperationIdsRef.current.delete(archive.archive_id)
-      }
-    } catch (err: any) {
-      setError(err.message || 'Failed to restore stored classroom')
+      if (res.ok) await loadArchived()
+    } catch {
+      remember(archiveFeedback(attempt, null))
+      invalidateTeacherClassrooms()
     } finally {
       setIsProcessing(false)
       setPendingAction(null)
@@ -631,10 +670,10 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
     ? pendingAction.mode === 'archive'
       ? 'Students will lose access until the classroom is unarchived.'
       : pendingAction.mode === 'export-hot'
-        ? 'Creates a private, verified recovery copy in Supabase Storage. The classroom remains archived in the database and no classroom data is removed.'
+        ? 'Creates a private, verified recovery copy. The classroom stays archived and no data is removed.'
       : pendingAction.mode === 'restore-hot'
         ? 'Students will regain access to this classroom.'
-        : 'The classroom will return to Archived with its submissions and files available.'
+        : 'You’ll be able to open submissions and files in Archived. Students won’t regain access unless you unarchive the classroom.'
     : undefined
 
   const dialogConfirmLabel = pendingAction
@@ -737,9 +776,9 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
         </div>
         <PageContent>
           {initialReadError ? <ClassroomsReadError compact onRetry={() => classroomsRef.current?.focus()} /> : null}
-          {visibleError && !(view === 'archived' && archiveLoadError && !hasArchivedItems) && (
+          {error && !(view === 'archived' && archiveLoadError && !hasArchivedItems) && (
             <div role="alert" className="mb-3 rounded-md border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
-              {visibleError}
+              {error}
             </div>
           )}
 
@@ -747,8 +786,17 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
             <p className="mb-3 text-sm text-text-muted">Saving…</p>
           )}
 
-          {view === 'archived' && isLoadingArchived ? (
-            <div className="flex justify-center py-12">
+          {view === 'archived' && archiveLoadError && hasArchivedItems && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-text-default" role="alert">
+              This list may be out of date.
+              {!hasStatusCheck && (
+                <Button variant="surface" size="sm" onClick={checkStatus} disabled={isProcessing}>Refresh list</Button>
+              )}
+            </div>
+          )}
+          {view === 'archived' && missing.map(id => <div key={id} className="mb-2">{notice(id)}</div>)}
+          {view === 'archived' && isLoadingArchived && !hasArchivedItems ? (
+            <div className="flex justify-center py-12" role="status" aria-label="Loading archived classrooms">
               <Spinner size="lg" />
             </div>
           ) : view === 'archived' && archiveLoadError && !hasArchivedItems ? (
@@ -756,10 +804,10 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
               kind="error"
               title="Could not load archived classrooms"
               description={archiveLoadError}
-              action={<IconButton icon={RotateCw} label="Try loading archived classrooms again" variant="secondary" onClick={() => void loadArchived()} />}
+              action={<IconButton icon={RotateCw} label="Try loading archived classrooms again" variant="secondary" onClick={checkStatus} />}
             />
           ) : view === 'active' && initialReadError && visibleClassrooms.length === 0 ? null
-          : (view === 'active' ? visibleClassrooms.length === 0 && !joinedHome?.joined.length : !hasArchivedItems) ? (
+          : (view === 'active' ? visibleClassrooms.length === 0 && !joinedHome?.joined.length : !hasArchivedItems && !missing.length) ? (
             view === 'active' ? (
               /* Empty active: center the CTA on screen */
               <div className="flex flex-col items-center justify-center" style={{ minHeight: 'calc(100dvh - 12rem)' }}>
@@ -828,8 +876,8 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
                         type="button"
                         variant="surface"
                         size="xs"
-                        onClick={() => void loadArchived()}
-                        disabled={isLoadingArchived}
+                        onClick={checkStatus}
+                        disabled={isLoadingArchived || isProcessing}
                       >
                         Retry status
                       </Button>
@@ -846,7 +894,9 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
                     const staleArchive = latestArchive && !verifiedArchive ? latestArchive : null
                     const latestOperation = recovery?.latest_operation
                     const hasRetryableOperation = isResumableHotArchiveOperation(recovery)
+                    const entry = feedback.get(c.id)
                     const exportCanStart = recovery?.export_available
+                      && (!entry || entry.status === 'retry' || entry.status === 'restored')
                       && !(latestOperation?.status === 'failed' && latestOperation.retryable === false)
                     return (
                       <div
@@ -876,7 +926,7 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
                             <div className="mt-1 text-sm text-text-muted">
                               {dateRange ?? 'Semester dates not set'}
                             </div>
-                            {verifiedArchive ? (
+                            {entry?.status === 'restored' && !verifiedArchive ? null : verifiedArchive ? (
                               <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
                                 <span className="inline-flex items-center gap-1 font-medium text-success">
                                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -929,7 +979,7 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
                               variant="surface"
                               size="xs"
                               onClick={() => void openHotArchiveExport(c, recovery)}
-                              disabled={openingClassroomId !== null || reusingClassroomId !== null || isProcessing}
+                              disabled={staleList || openingClassroomId !== null || reusingClassroomId !== null || isProcessing}
                             >
                               <DatabaseBackup className="h-3.5 w-3.5" aria-hidden="true" />
                               {hasRetryableOperation
@@ -937,6 +987,7 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
                                 : 'Create recovery copy'}
                             </Button>
                           ) : null}
+                          {notice(c.id)}
                         </div>
                         <div className="shrink-0 self-start lg:self-center">
                           <TeacherWorkSurfaceIconMenuButton
@@ -945,7 +996,7 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
                             icon={reusingClassroomId === c.id
                               ? <CircularProgress className="h-5 w-5" />
                               : <Settings className="h-5 w-5" aria-hidden="true" />}
-                            disabled={openingClassroomId !== null || reusingClassroomId !== null}
+                            disabled={staleList || isProcessing || openingClassroomId !== null || reusingClassroomId !== null}
                             buttonProps={{ 'aria-busy': reusingClassroomId === c.id || undefined }}
                             items={[
                               {
@@ -981,13 +1032,16 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
                       restoreEnabled={coldArchiveRestoreEnabled}
                       purgeEnabled={coldClassroomPurgeEnabledIds.has(archive.classroom_id)}
                       disabled={
-                        isProcessing
+                        staleList || isProcessing
+                        || (feedback.has(archive.classroom_id) && feedback.get(archive.classroom_id)?.status !== 'retry')
                         || openingClassroomId !== null
                         || coldPurgeArchive !== null
                       }
                       onRestore={() => openColdRestore(archive)}
                       onDelete={() => setColdPurgeArchive(archive)}
-                    />
+                    >
+                      {notice(archive.classroom_id)}
+                    </ColdClassroomArchiveRow>
                   ))}
                 </>
               )}
@@ -1059,6 +1113,7 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
           onClose={() => setPurgeClassroom(null)}
           onCompleted={() => {
             invalidateTeacherClassrooms()
+            clearFeedback(purgeClassroom.id)
             setArchivedClassrooms((previous) =>
               previous.filter((classroom) => classroom.id !== purgeClassroom.id),
             )
@@ -1076,6 +1131,7 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
           onClose={() => setColdPurgeArchive(null)}
           onCompleted={() => {
             invalidateTeacherClassrooms()
+            clearFeedback(coldPurgeArchive.classroom_id)
             setColdArchives((previous) => previous.filter(
               (archive) => archive.classroom_id !== coldPurgeArchive.classroom_id,
             ))
