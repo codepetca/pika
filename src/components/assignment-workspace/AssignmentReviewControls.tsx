@@ -1,6 +1,5 @@
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Sparkles, Users } from 'lucide-react'
-import { Button } from '@/ui/Button'
-import { ConfirmDialog } from '@/ui/Dialog'
+import { Button, ConfirmDialog, cn } from '@/ui'
 import { AssessmentStatusIcon } from '@/components/AssessmentStatusIcon'
 import { TeacherWorkSurfaceMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import type { ReviewGroup, reviewTargets } from '@/lib/assignment-review'
@@ -20,7 +19,8 @@ function groupIcon(group: ReviewGroup) {
 
 type Groups = Record<ReviewGroup, readonly unknown[]>
 
-export function ReviewGroupMenu({ group, groups, disabled, onChoose }: {
+export function ReviewGroupMenu({ group, groups, disabled, narrow, onChoose }: {
+  narrow: boolean
   disabled: boolean
   group: ReviewGroup
   groups: Groups
@@ -35,8 +35,8 @@ export function ReviewGroupMenu({ group, groups, disabled, onChoose }: {
       disabled={disabled}
       menuAlign="start"
       menuAriaLabel="Review group"
-      menuClassName="w-60 [@media(max-width:380px)]:-left-6 [@media(max-width:380px)]:w-56 [&_[role=menuitemradio]]:min-h-11"
-      className="whitespace-nowrap px-2 sm:px-3 [@media(max-width:366px)]:gap-1 [@media(max-width:366px)]:px-1.5 [@media(max-width:366px)]:text-[13px] [@media(max-width:366px)]:[&>svg:first-child]:hidden"
+      menuClassName={cn('w-60 [&_[role=menuitemradio]]:min-h-11', narrow && '-left-6 w-56')}
+      className={cn('whitespace-nowrap px-2 sm:px-3', narrow && 'gap-1 px-1.5 text-xs [&>svg:first-child]:hidden')}
       items={options.map(key => ({
         id: key,
         checked: key === group,
@@ -77,7 +77,8 @@ export function ReviewPager({ index, count, disabled, onPrevious, onNext }: {
   )
 }
 
-export function ReviewActions({ aiCount, reviewCount, reviewDisabled, disabled, onGrade, onReview }: {
+export function ReviewActions({ aiCount, reviewCount, reviewDisabled, disabled, narrow, onGrade, onReview }: {
+  narrow: boolean
   aiCount: number
   reviewCount: number
   reviewDisabled: boolean
@@ -89,7 +90,7 @@ export function ReviewActions({ aiCount, reviewCount, reviewDisabled, disabled, 
     <>
       {aiCount > 0 && (
         <Button size="sm" variant="primary" disabled={disabled} onClick={onGrade}
-          className="whitespace-nowrap px-2 sm:px-3 [@media(max-width:366px)]:gap-1 [@media(max-width:366px)]:px-1.5 [@media(max-width:366px)]:text-[13px]">
+          className={cn('whitespace-nowrap px-2 sm:px-3', narrow && 'gap-1 px-1.5 text-xs')}>
           <Sparkles size={16} /> AI grade {aiCount}
         </Button>
       )}

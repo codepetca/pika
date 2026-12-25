@@ -1973,6 +1973,7 @@ export function TeacherClassroomView({
   }, [reviewGroup, reviewGroups, selectedStudentRow, currentStudentRows])
   const selectedStudentIndex = navigationRows.findIndex(row => row === selectedStudentRow)
   const compactReview = workspaceWidth > 0 && workspaceWidth < 700
+  const narrowReview = workspaceWidth > 0 && workspaceWidth < 350
   const {
     selectedIds: tableSelectedIds,
     toggleSelect: batchToggleSelect,
@@ -2983,12 +2984,13 @@ export function TeacherClassroomView({
         </TeacherWorkSurfaceActionCluster>
         {isIndividualStudentView && (
           <>
-            <ReviewGroupMenu disabled={workspaceGradeBusy} group={reviewGroup} groups={reviewGroups} onChoose={chooseReviewGroup} />
+            <ReviewGroupMenu narrow={narrowReview} disabled={workspaceGradeBusy} group={reviewGroup} groups={reviewGroups} onChoose={chooseReviewGroup} />
             {!compactReview && pager}
           </>
         )}
         {!isIndividualStudentView && (batchSelectedCount || !actionRows.length) ? studentMenu : (
           <ReviewActions
+            narrow={narrowReview}
             aiCount={isReadOnly || (!isIndividualStudentView && (actionGroup === 'return' || actionGroup === 'batch'))
               ? 0 : targets.names.length}
             reviewDisabled={workspaceGradeBusy || !canCycleSplitPaneView}
