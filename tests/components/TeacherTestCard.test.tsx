@@ -53,9 +53,9 @@ describe('TeacherTestCard', () => {
   })
 
   it.each([
-    { status: 'active' as const, open: 1, closed: 1, label: 'Open' },
+    { status: 'active' as const, open: 1, closed: 1, label: 'Open to 1' },
     { status: 'active' as const, open: 0, closed: 2, label: 'Closed' },
-    { status: 'draft' as const, open: 0, closed: 2, label: 'Draft' },
+    { status: 'active' as const, open: 2, closed: 0, label: 'Open to all' },
   ])('shows $label alongside the accessible submission fraction', ({ status, open, closed, label }) => {
     const test = { ...createMockTest({ title: 'Unit Test', status }), stats: { total_students: 2, submitted: 1, responded: 1, questions_count: 3, open_access: open, closed_access: closed } }
     render(<TeacherTestCard test={test} isReadOnly editMode={false}
@@ -63,6 +63,49 @@ describe('TeacherTestCard', () => {
     expect(screen.getByRole('img', { name: '1 of 2 submitted' })).toHaveTextContent('1/2')
     expect(screen.getByText(label)).toBeInTheDocument()
     expect(screen.queryByLabelText('1 open')).not.toBeInTheDocument()
+  })
+
+  it('opens the workspace from the count or access badge and keeps Preview independent', async () => {
+    const user = userEvent.setup()
+    const test = { ...createMockTest({ title: 'Energy transfer', status: 'closed' }),
+      stats: { total_students: 28, submitted: 25, responded: 26, questions_count: 5, open_access: 1, closed_access: 27 } }
+    const onSelect = vi.fn()
+    const preview = vi.fn()
+    render(<TeacherTestCard test={test} gradebookCode="T5" isReadOnly={false} editMode={false}
+      onSelect={onSelect} onRequestPreview={preview} onRequestDelete={vi.fn()} />, { wrapper: TooltipProvider })
+    const row = screen.getByRole('button', { name: 'T5 Energy transfer' })
+    expect(row).toHaveAccessibleDescription('25 of 28 submitted Open to 1')
+    await user.click(screen.getByText('25/28 submitted'))
+    await user.click(screen.getByText('Open to 1'))
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Preview T5 Energy transfer' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(preview).toHaveBeenCalledOnce()
+    expect(onSelect).toHaveBeenCalledTimes(2)
+  })
+
+  it('distinguishes publication, early access and publication day without inferring access from a date', () => {
+    const test = { ...createMockTest({ title: 'Climate change', status: 'closed', test_date: '2026-11-02' }),
+      stats: { total_students: 28, submitted: 0, responded: 0, questions_count: 5, open_access: 0, closed_access: 28 } }
+    const props = { isReadOnly: false, editMode: false, onSelect: vi.fn(), onRequestPreview: vi.fn(), onRequestDelete: vi.fn() }
+    const view = render(<TeacherTestCard {...props} test={test} today="2026-11-01" />, { wrapper: TooltipProvider })
+    expect(screen.getByText('Publishes Nov 2')).toBeVisible()
+    expect(screen.queryByText(/submitted/)).not.toBeInTheDocument()
+
+    const early = { ...test, stats: { ...test.stats, open_access: 2, closed_access: 26 } }
+    view.rerender(<TeacherTestCard {...props} test={early} today="2026-11-01" />)
+    expect(screen.getByText('Open to 2')).toBeVisible()
+    expect(screen.getByText('Nov 2, 2026')).toBeVisible()
+    expect(screen.getByText('0/28 submitted')).toBeVisible()
+
+    const priorWork = { ...test, stats: { ...test.stats, submitted: 1, responded: 1 } }
+    view.rerender(<TeacherTestCard {...props} test={priorWork} today="2026-11-01" />)
+    expect(screen.getByText('Closed')).toBeVisible()
+    expect(screen.getByText('1/28 submitted')).toBeVisible()
+    view.rerender(<TeacherTestCard {...props} test={test} today="2026-11-02" />)
+    expect(screen.getByText('Closed')).toBeVisible()
+    expect(screen.getByText('0/28 submitted')).toBeVisible()
+    expect(screen.queryByText(/Nov 2/)).not.toBeInTheDocument()
   })
 
   it('does not present unavailable access or counts as known', () => {
@@ -83,6 +126,7 @@ describe('TeacherTestCard', () => {
       expect(screen.getByText('Nov 10, 2026')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Scheduled draft, test date November 10, 2026' })).toBeInTheDocument()
       expect(screen.getByText('Draft')).toBeInTheDocument()
+      expect(screen.queryByText(/submitted/)).not.toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }

@@ -3258,6 +3258,7 @@ test('shows publication language only at the publish transition', async ({ page 
 test('shows teacher test list status from effective student access', async ({ page }, testInfo) => {
   const { viewport, theme } = getExperienceMetadata(testInfo)
   await applyProjectTheme(page, testInfo)
+  await page.clock.setFixedTime(new Date('2026-10-29T14:00:00Z'))
 
   await page.route('**/api/teacher/tests?**', async (route) => {
     await route.fulfill({
@@ -3307,6 +3308,18 @@ test('shows teacher test list status from effective student access', async ({ pa
             documents: [],
             stats: { total_students: 2, responded: 0, submitted: 0, open_access: 0, closed_access: 2, questions_count: 1 },
           },
+          {
+            id: '30000000-0000-4000-8000-000000000016',
+            classroom_id: TEST_GRADING_FIXTURE_CLASSROOM_ID,
+            title: 'Climate change', status: 'closed', test_date: '2026-11-02', position: 3, documents: [],
+            stats: { total_students: 2, responded: 0, submitted: 0, open_access: 0, closed_access: 2, questions_count: 1 },
+          },
+          {
+            id: '30000000-0000-4000-8000-000000000017',
+            classroom_id: TEST_GRADING_FIXTURE_CLASSROOM_ID,
+            title: 'Field study skills', status: 'active', position: 4, documents: [],
+            stats: { total_students: 2, responded: 1, submitted: 1, open_access: 2, closed_access: 0, questions_count: 1 },
+          },
         ],
       }),
     })
@@ -3315,7 +3328,13 @@ test('shows teacher test list status from effective student access', async ({ pa
   await page.goto('/e2e-fixtures/teacher-test-grading?view=list', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'T2 Reopened for one student', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'T1 Closed for everyone', exact: true })).toBeVisible()
-  await expect(page.getByText('Open', { exact: true })).toBeVisible()
+  const makeup = page.getByRole('button', { name: 'T2 Reopened for one student', exact: true })
+  await expect(makeup.getByText('Open to 1')).toBeVisible()
+  await expect(makeup.getByText('1/2 submitted')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'T5 Field study skills' }).getByText('Open to all')).toBeVisible()
+  await expect(page.getByText('Publishes Nov 2')).toBeVisible()
+  await expect(page.getByText('0/2 submitted')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect(page.getByText('Closed', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'T3 Scheduled draft', exact: true })).toBeVisible()
   await expect(page.getByText('Nov 10, 2099')).toBeVisible()
@@ -3324,6 +3343,9 @@ test('shows teacher test list status from effective student access', async ({ pa
     path: testInfo.outputPath(`teacher-test-list-access-${viewport}-${theme}.png`),
     animations: 'disabled',
   })
+  await makeup.focus()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Preview T2 Reopened for one student' })).toBeFocused()
 })
 
 test('shows published closed Tests to students without opening them', async ({ page }, testInfo) => {
