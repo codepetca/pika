@@ -110,7 +110,8 @@ function ScoreInput({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
-          className="min-w-0 border-0 bg-transparent px-2 text-center text-sm font-semibold text-text-default [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-w-0 border-0 bg-transparent px-2 text-center text-sm font-semibold text-text-default aria-[invalid=true]:bg-danger-bg aria-[invalid=true]:text-danger [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          aria-invalid={value.trim() !== '' && selected === null}
           aria-label={`${label} score`}
         />
         <div className="flex min-w-[2rem] items-center justify-center border-l border-border bg-surface-2 px-1.5 text-xs font-medium text-text-muted">
@@ -484,7 +485,7 @@ export function TeacherWorkInspector({
   const scores = [scoreCompletion, scoreThinking, scoreWorkflow]
   const hasCompleteScores = scores.every((value) => {
     const score = Number(value)
-    return value.trim() !== '' && Number.isFinite(score) && score >= 0 && score <= 10
+    return value.trim() !== '' && Number.isInteger(score) && score >= 0 && score <= 10
   })
   const previousGrade = hasCompleteScores && data.status === 'resubmitted' && !!data.doc?.graded_at
     && !!data.doc.submitted_at && Date.parse(data.doc.submitted_at) > Date.parse(data.doc.graded_at)

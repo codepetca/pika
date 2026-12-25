@@ -1,3 +1,4 @@
+import { ASSIGNMENT_GRADING_BATCH_LIMIT } from '@/lib/assignment-grading-limits'
 import { z } from 'zod'
 
 export const assignmentIdSchema = z.string().uuid('assignment id must be a valid UUID')
@@ -5,7 +6,7 @@ export const assignmentIdSchema = z.string().uuid('assignment id must be a valid
 const assignmentStudentIdsSchema = z.object({
   student_ids: z.array(z.string().uuid('student_ids must contain valid UUIDs'))
     .min(1, 'student_ids array is required')
-    .max(100, 'Cannot process more than 100 students at once'),
+    .max(ASSIGNMENT_GRADING_BATCH_LIMIT, `Cannot process more than ${ASSIGNMENT_GRADING_BATCH_LIMIT} students at once`),
 })
 
 export const assignmentStudentIdsRequestSchema = assignmentStudentIdsSchema.transform(({ student_ids }) => ({

@@ -1256,6 +1256,22 @@ describe('TeacherStudentWorkPanel', () => {
     expect(screen.queryByPlaceholderText('Leave a comment...')).not.toBeInTheDocument()
   })
 
+  it.each(['11', '5.5'])('keeps an invalid partial score of %s unsaved until corrected', async value => {
+    mockFetchByStudent({ 'student-1': { graded: false } })
+    const gradeCalls = () => (global.fetch as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([url]) => String(url).endsWith('/grade'))
+    render(<TeacherStudentWorkPanel classroomId="classroom-1" assignmentId="assignment-1"
+      studentId="student-1" mode="details" inspectorCollapsed={false} inspectorWidth={40} totalWidth={1200} />)
+    const input = await screen.findByLabelText('Completion score')
+    fireEvent.change(input, { target: { value } })
+    expect(await screen.findByText('Scores must be integers 0–10', {}, { timeout: 2500 })).toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(gradeCalls()).toHaveLength(0)
+    fireEvent.change(input, { target: { value: '6' } })
+    await waitFor(() => expect(gradeCalls()).toHaveLength(1), { timeout: 2500 })
+    expect(JSON.parse(String(gradeCalls()[0][1].body))).toMatchObject({ score_completion: 6, save_mode: 'draft' })
+  })
+
   it('autosaves blanks as a draft while keeping an explicit zero and finalizing a complete rubric', async () => {
     mockFetchByStudent({ 'student-1': { graded: false } })
     const gradeBodies = () => (global.fetch as ReturnType<typeof vi.fn>).mock.calls

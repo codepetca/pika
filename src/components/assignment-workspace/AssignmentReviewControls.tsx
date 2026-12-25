@@ -2,6 +2,7 @@ import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Sparkles, Users } f
 import { Button, ConfirmDialog, cn } from '@/ui'
 import { AssessmentStatusIcon } from '@/components/AssessmentStatusIcon'
 import { TeacherWorkSurfaceMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
+import { ASSIGNMENT_GRADING_BATCH_LIMIT } from '@/lib/assignment-grading-limits'
 import type { ReviewGroup, reviewTargets } from '@/lib/assignment-review'
 
 const labels = {
@@ -91,7 +92,7 @@ export function ReviewActions({ aiCount, reviewCount, reviewDisabled, disabled, 
       {aiCount > 0 && (
         <Button size="sm" variant="primary" disabled={disabled} onClick={onGrade}
           className={cn('whitespace-nowrap px-2 sm:px-3', narrow && 'gap-1 px-1.5 text-xs')}>
-          <Sparkles size={16} /> AI grade {aiCount}
+          <Sparkles size={16} /> {aiCount > ASSIGNMENT_GRADING_BATCH_LIMIT ? 'AI grade…' : 'AI grade ' + aiCount}
         </Button>
       )}
       {onReview && (

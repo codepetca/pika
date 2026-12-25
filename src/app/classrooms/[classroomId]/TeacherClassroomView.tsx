@@ -66,6 +66,7 @@ import { SortableSurveyCard } from '@/components/surveys/SortableSurveyCard'
 import { CreationModalShell } from '@/components/creation/CreationModalShell'
 import { SurveySnapshotWorkspace } from '@/components/surveys/TeacherSurveyWorkspace'
 import { TeacherSurveyResultsPane } from '@/components/surveys/TeacherSurveyResultsPane'
+import { ASSIGNMENT_GRADING_BATCH_LIMIT } from '@/lib/assignment-grading-limits'
 import { groupAssignmentRows, reviewTargets, type ReviewGroup } from '@/lib/assignment-review'
 import {
   ReviewActions,
@@ -2164,7 +2165,7 @@ export function TeacherClassroomView({
     if (!activeSelectedAssignmentData || selectedStudentActionsBusy) return
     if (confirmation && (confirmation.owner !== reviewOwner || groupGradeDisabled)) return
     const ids = confirmation ? Object.keys(confirmation.targets.revisions) : Array.from(batchSelectedIds)
-    if (!ids.length) return
+    if (!ids.length || ids.length > ASSIGNMENT_GRADING_BATCH_LIMIT) return
     setBatchProgressCount(ids.length)
     setIsAutoGrading(true)
     setError('')
@@ -2924,6 +2925,10 @@ export function TeacherClassroomView({
   const groupGradeDisabled = selectedStudentActionsBusy || selectedAssignmentLoading || !!selectedAssignmentError ||
     !targets.names.length || !!(reviewConfirm && (reviewConfirm.owner !== reviewOwner ||
       reviewConfirm.group !== actionGroup || reviewConfirm.targets !== targets))
+  const confirmedCount = reviewConfirm?.owner === reviewOwner
+    ? reviewConfirm.targets.names.length
+    : showBatchAutoGradeConfirm ? batchSelectedCount : 0
+  const exceedsGradingLimit = confirmedCount > ASSIGNMENT_GRADING_BATCH_LIMIT
   const studentMenu = (
     <TeacherWorkSurfaceMenuButton
       label={(
@@ -3459,7 +3464,25 @@ export function TeacherClassroomView({
         />
       </div>
 
-      {reviewConfirm?.owner === reviewOwner && (
+      {exceedsGradingLimit && (
+        <ConfirmDialog
+          isOpen
+          title={`Choose up to ${ASSIGNMENT_GRADING_BATCH_LIMIT} students`}
+          description="Select a smaller group from the roster to grade with AI."
+          confirmLabel="Roster"
+          onCancel={() => {
+            setReviewConfirm(null)
+            setShowBatchAutoGradeConfirm(false)
+          }}
+          onConfirm={() => {
+            setReviewConfirm(null)
+            setShowBatchAutoGradeConfirm(false)
+            if (isIndividualStudentView) handleSelectSplitPaneView('students-grading')
+          }}
+        />
+      )}
+
+      {!exceedsGradingLimit && reviewConfirm?.owner === reviewOwner && (
         <ReviewGradeDialog
           confirmation={reviewConfirm}
           disabled={groupGradeDisabled}
@@ -3472,7 +3495,7 @@ export function TeacherClassroomView({
       )}
 
       <ConfirmDialog
-        isOpen={showBatchAutoGradeConfirm}
+        isOpen={showBatchAutoGradeConfirm && !exceedsGradingLimit}
         title={isIndividualStudentView
           ? `AI grade ${selectedStudentDisplayName ?? 'student'}?`
           : `AI grade ${batchSelectedCount} student${batchSelectedCount === 1 ? '' : 's'}`}

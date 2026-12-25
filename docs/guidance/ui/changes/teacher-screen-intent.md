@@ -67,7 +67,9 @@ visible after saving so the teacher can finish feedback at their own pace.
 **Grade deliberately.** Put grades and comments above history and repository
 details. Leave ungraded scores blank and distinguish a previous mark from
 a new one. Save partial scores as a draft, including an explicit zero.
-Group AI grading targets eligible hand-ins only. Confirm the
+Keep an invalid entry visibly unsaved until corrected. Group AI grading
+targets eligible hand-ins only. Above 100 recipients, offer the roster
+for a smaller selection before sending any work. Confirm the
 recipients and warn about replaced marks, draft comments and changes to
 visible grades. Keep individual actions under the name. Keep returning
 work separate so the teacher can check the results first. Keep the last

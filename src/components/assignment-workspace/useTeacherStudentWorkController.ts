@@ -161,40 +161,17 @@ function parseGradeInputs({
   scoreThinking: string
   scoreWorkflow: string
 }) {
-  const sc = Number(scoreCompletion)
-  const st = Number(scoreThinking)
-  const sw = Number(scoreWorkflow)
+  const parse = (value: string) => value.trim() ? Number(value) : null
+  const sc = parse(scoreCompletion)
+  const st = parse(scoreThinking)
+  const sw = parse(scoreWorkflow)
   const values = [sc, st, sw]
-
   return {
-    isValid: [scoreCompletion, scoreThinking, scoreWorkflow].every(value => value.trim() !== '')
-      && values.every((value) => Number.isInteger(value) && value >= 0 && value <= 10),
+    valid: values.every(value => value === null || (Number.isInteger(value) && value >= 0 && value <= 10)),
+    incomplete: values.includes(null),
     scoreCompletion: sc,
     scoreThinking: st,
     scoreWorkflow: sw,
-  }
-}
-
-function serializeDraftGradeInputs({
-  scoreCompletion,
-  scoreThinking,
-  scoreWorkflow,
-}: {
-  scoreCompletion: string
-  scoreThinking: string
-  scoreWorkflow: string
-}) {
-  const normalize = (value: string) => {
-    const trimmed = value.trim()
-    if (!trimmed) return null
-    const parsed = Number(trimmed)
-    return Number.isInteger(parsed) && parsed >= 0 && parsed <= 10 ? parsed : null
-  }
-
-  return {
-    scoreCompletion: normalize(scoreCompletion),
-    scoreThinking: normalize(scoreThinking),
-    scoreWorkflow: normalize(scoreWorkflow),
   }
 }
 
@@ -647,25 +624,15 @@ export function useTeacherStudentWorkController({
         scoreThinking,
         scoreWorkflow,
       })
-      const serializedDraftScores = serializeDraftGradeInputs({
-        scoreCompletion,
-        scoreThinking,
-        scoreWorkflow,
-      })
-      // An unfinished rubric can autosave only as a draft. Keep the teacher's
-      // Final preference so completing the last field still finalizes it.
-      const incomplete = [scoreCompletion, scoreThinking, scoreWorkflow].some(value => !value.trim())
-      const saveAsDraft = selectedSaveMode === 'draft' || (options?.source === 'autosave' && incomplete)
-      if (!saveAsDraft && !parsedScores.isValid) {
-        if (options?.source !== 'autosave') {
-          setGradeError('Scores must be integers 0–10')
-        }
+      // Blank cells may be saved as draft nulls. A nonblank invalid entry
+      // must never be acknowledged as saved or silently converted to null.
+      const saveAsDraft = selectedSaveMode === 'draft' || (options?.source === 'autosave' && parsedScores.incomplete)
+      if (!parsedScores.valid || (!saveAsDraft && parsedScores.incomplete)) {
+        setGradeError('Scores must be integers 0–10')
         return
       }
 
-      const sc = saveAsDraft ? serializedDraftScores.scoreCompletion : parsedScores.scoreCompletion
-      const st = saveAsDraft ? serializedDraftScores.scoreThinking : parsedScores.scoreThinking
-      const sw = saveAsDraft ? serializedDraftScores.scoreWorkflow : parsedScores.scoreWorkflow
+      const { scoreCompletion: sc, scoreThinking: st, scoreWorkflow: sw } = parsedScores
       const nextSnapshot = buildGradeSnapshot({
         scoreCompletion,
         scoreThinking,
@@ -797,18 +764,6 @@ export function useTeacherStudentWorkController({
     })
 
     if (nextSnapshot === lastSavedGradeSnapshotRef.current) {
-      return
-    }
-
-    if (
-      selectedSaveMode === 'graded'
-      && [scoreCompletion, scoreThinking, scoreWorkflow].every(value => value.trim() !== '')
-      && !parseGradeInputs({
-        scoreCompletion,
-        scoreThinking,
-        scoreWorkflow,
-      }).isValid
-    ) {
       return
     }
 

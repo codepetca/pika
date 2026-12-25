@@ -4105,6 +4105,29 @@ describe('TeacherClassroomView', () => {
     expect(screen.getByText('2 of 2')).toBeInTheDocument()
   })
 
+  it.each([100, 101])('respects the grading limit for a group of %i students', async count => {
+    const details = makeAssignmentDetails('assignment-1', 'Assignment One', 'A')
+    details.students = Array.from({ length: count }, (_, index) => makeStudentSubmissionRow(String(index), {
+      doc: { is_submitted: true, updated_at: '2026-04-10T12:00:00Z', ai_gradable: true },
+    }))
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => ({
+      ok: true, json: async () => String(input).endsWith('/assignment-1') ? details : { class_days: [] },
+    }))
+    document.cookie = `${encodeURIComponent(`teacherAssignmentsSelection:${classroom.id}`)}=assignment-1; Path=/; SameSite=Lax`
+    render(<TeacherClassroomView classroom={classroom} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Review' }))
+    fireEvent.click(screen.getByRole('button', { name: count === 100 ? 'AI grade 100' : 'AI grade…' }))
+    if (count === 100) {
+      expect(screen.getByRole('dialog', { name: 'AI grade 100 submissions?' })).toBeInTheDocument()
+    } else {
+      const dialog = screen.getByRole('dialog', { name: 'Choose up to 100 students' })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Roster' }))
+      expect(screen.getByRole('button', { name: 'Change assignment layout: Student table' })).toBeInTheDocument()
+    }
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+  })
+
   it.each(['AI Grade', 'Return'] as const)('targets only the displayed student for individual %s actions', async (action) => {
     const details = makeAssignmentDetails('assignment-1', 'Assignment One', 'student-1')
     details.students.push(makeStudentSubmissionRow('student-2'))
