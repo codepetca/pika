@@ -548,6 +548,22 @@ describe('assignment utilities', () => {
   })
 
   describe('calculateAssignmentStats', () => {
+    it('keeps participation steady across return, resubmission and regrading without counting a missing zero', () => {
+      const first = '2026-10-01T13:00:00.000Z'
+      const marked = '2026-10-01T14:00:00.000Z'
+      const released = '2026-10-01T15:00:00.000Z'
+      const second = '2026-10-02T13:00:00.000Z'
+      const doc = { is_submitted: true, submitted_at: first, graded_at: marked, returned_at: null, teacher_cleared_at: null }
+      const returned = { ...doc, is_submitted: false, returned_at: released, teacher_cleared_at: released }
+      const missing = { ...returned, submitted_at: null }
+      const again = { ...returned, is_submitted: true, submitted_at: second }
+      const ready = { submitted: 1, review: 0, resubmitted: 0, ready: 1, returned: 0 }
+      expect(calculateAssignmentStats(second, [doc, missing], 2).progress).toEqual(ready)
+      expect(calculateAssignmentStats(second, [returned, missing], 2).progress).toEqual({ ...ready, ready: 0, returned: 1 })
+      expect(calculateAssignmentStats(second, [again, missing], 2).progress).toEqual({ ...ready, ready: 0, resubmitted: 1 })
+      expect(calculateAssignmentStats(second, [{ ...again, graded_at: second }, missing], 2).progress).toEqual(ready)
+    })
+
     it('counts only docs that still need to be returned', () => {
       const stats = calculateAssignmentStats(
         '2026-03-14T23:59:59.000Z',
@@ -584,6 +600,7 @@ describe('assignment utilities', () => {
         total_students: 31,
         submitted: 2,
         late: 1,
+        progress: { submitted: 4, review: 1, resubmitted: 1, ready: 0, returned: 1 },
       })
     })
 
@@ -605,6 +622,7 @@ describe('assignment utilities', () => {
         total_students: 5,
         submitted: 1,
         late: 0,
+        progress: { submitted: 1, review: 1, resubmitted: 0, ready: 0, returned: 0 },
       })
     })
 
@@ -632,6 +650,7 @@ describe('assignment utilities', () => {
         total_students: 25,
         submitted: 2,
         late: 1,
+        progress: { submitted: 2, review: 1, resubmitted: 1, ready: 0, returned: 0 },
       })
     })
 
@@ -659,6 +678,7 @@ describe('assignment utilities', () => {
         total_students: 2,
         submitted: 1,
         late: 1,
+        progress: { submitted: 2, review: 1, resubmitted: 0, ready: 0, returned: 1 },
       })
     })
 
@@ -680,6 +700,7 @@ describe('assignment utilities', () => {
         total_students: 2,
         submitted: 0,
         late: 1,
+        progress: { submitted: 1, review: 0, resubmitted: 0, ready: 0, returned: 1 },
       })
     })
   })

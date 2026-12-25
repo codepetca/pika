@@ -2,7 +2,7 @@
  * Root-run, local-only, READ-ONLY installed-SDK/PostgREST proof source.
  * Requires a separately reviewed scoped synthetic fixture manifest; this runner
  * neither provisions fixtures nor changes relationships to manufacture races.
- * Successful owner cases require migration 347 and members require migration 357. Runtime fallback has separate tests.
+ * Successful owner cases require migration 358 and members require migration 357. Runtime fallback has separate tests.
  * No execution or runtime-success claim accompanies this source-only slice.
  *
  * pnpm exec tsx scripts/check-contextual-assignment-list-reads.ts \
@@ -87,7 +87,7 @@ export function decodeAssignmentListProofManifest(value: unknown): AssignmentLis
 /** The only allowed owner RPC in an assignment-list proof. */
 export function isAssignmentListProofSummary(url: URL, init: RequestInit | undefined,
   scope: { permission: 'owner' | 'member'; actorId: string; classroomId: string; assignmentIds: string[] }, expectedBatch?: string[]) {
-  if (url.pathname !== '/rest/v1/rpc/get_assignment_list_summary_for_owner_v1') return false
+  if (url.pathname !== '/rest/v1/rpc/get_assignment_list_summary_for_owner_v2') return false
   assert(scope.permission === 'owner' && !url.search && init?.method === 'POST' && init.signal instanceof AbortSignal)
   assert(typeof init.body === 'string')
   const body = z.object({

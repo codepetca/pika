@@ -55338,12 +55338,16 @@ Verified detached marks stay held, copied rules cannot carry ink outside the ans
 
 Show the leading course code and centre a four-character form label and three-digit booklet number above the page count. Use the same short form label in the question footer and keep the full form ID in the QR. Checked both course headers, the full footer title and QR identity across bubble and written pages.
 
-<!-- pika-session-log-archive-batch:0347ed2b7f3fc82662fd5f65059790f44ca259270a0781ffc11fec9ef3409141 -->
+<!-- pika-session-log-archive-batch:7ee0b07f2a29c246ac0afcab9ab8ed61f1a2cb45d1d4e42bc957c966011ec7f9 -->
 ## 2026-12-18 — Billing recovery alert timing
 
 Require two adjacent failed monitoring checks per condition. Keep recovery errors immediate, including catch-up and partial analytics failures. Verified the alert and scheduler suites. Cloudflare rollout is separate.
 
-<!-- pika-session-log-archive-batch:51798d328ddec8990c31816f679354fb144de161ad3afe487e209894eb758425 -->
+<!-- pika-session-log-archive-batch:91d39ba5d90d5f7fb2feff8e219115dc358feb085ef2a47e37b252d7ee8fafbc -->
 ## 2026-12-18 — Preserve saved answers across page-local QR failures
 
 A conflicting continuation QR withholds only the affected reading. Access loss or a stale booklet stops the full panel load, including single-answer retries after oversized batches. Synthetic QR substitution and 189 targeted tests covered these paths. No live data or provider calls.
+
+## 2026-12-18 — Paper scan integration
+
+Combined request-scoped page reuse with bounded handwriting overflow. Each answer still gets its own crop after page verification. Saved reads do not change marks or initiate grading.

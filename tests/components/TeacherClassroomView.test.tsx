@@ -1640,6 +1640,29 @@ describe('TeacherClassroomView', () => {
     expect(screen.queryByTestId('teacher-work-panel')).not.toBeInTheDocument()
   })
 
+  it('refreshes Classwork once on returning from multiple grade saves', async () => {
+    ;(global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true, json: async () => makeAssignmentDetails('assignment-1', 'Assignment One', 'student-1'),
+    })
+    const { rerender } = render(<TeacherClassroomView classroom={classroom} selectedAssignmentId="assignment-1" />)
+    await screen.findByTestId('teacher-work-panel')
+    const key = `teacher-assignments:${classroom.id}`
+    const reads = () => mockFetchJSONWithCache.mock.calls.filter(([name]) => name === key).length
+    const before = reads()
+    for (const studentId of ['student-1', 'student-2']) {
+      act(() => {
+        window.dispatchEvent(new CustomEvent(TEACHER_GRADE_UPDATED_EVENT, {
+          detail: { assignmentId: 'assignment-1', studentId, doc: null },
+        }))
+      })
+    }
+    expect(reads()).toBe(before)
+    rerender(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} />)
+    await screen.findByRole('button', { name: 'Assignment One' })
+    expect(mockInvalidateCachedJSON).toHaveBeenCalledWith(key)
+    await waitFor(() => expect(reads()).toBe(before + 1))
+  })
+
   it('invalidates gradebook caches when assignment grade updates arrive', async () => {
     render(<TeacherClassroomView classroom={classroom} selectedAssignmentId={null} />)
 
