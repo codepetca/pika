@@ -161,39 +161,17 @@ function parseGradeInputs({
   scoreThinking: string
   scoreWorkflow: string
 }) {
-  const sc = Number(scoreCompletion)
-  const st = Number(scoreThinking)
-  const sw = Number(scoreWorkflow)
+  const parse = (value: string) => value.trim() ? Number(value) : null
+  const sc = parse(scoreCompletion)
+  const st = parse(scoreThinking)
+  const sw = parse(scoreWorkflow)
   const values = [sc, st, sw]
-
   return {
-    isValid: values.every((value) => Number.isInteger(value) && value >= 0 && value <= 10),
+    valid: values.every(value => value === null || (Number.isInteger(value) && value >= 0 && value <= 10)),
+    incomplete: values.includes(null),
     scoreCompletion: sc,
     scoreThinking: st,
     scoreWorkflow: sw,
-  }
-}
-
-function serializeDraftGradeInputs({
-  scoreCompletion,
-  scoreThinking,
-  scoreWorkflow,
-}: {
-  scoreCompletion: string
-  scoreThinking: string
-  scoreWorkflow: string
-}) {
-  const normalize = (value: string) => {
-    const trimmed = value.trim()
-    if (!trimmed) return null
-    const parsed = Number(trimmed)
-    return Number.isInteger(parsed) && parsed >= 0 && parsed <= 10 ? parsed : null
-  }
-
-  return {
-    scoreCompletion: normalize(scoreCompletion),
-    scoreThinking: normalize(scoreThinking),
-    scoreWorkflow: normalize(scoreWorkflow),
   }
 }
 
@@ -646,26 +624,15 @@ export function useTeacherStudentWorkController({
         scoreThinking,
         scoreWorkflow,
       })
-      const serializedDraftScores = serializeDraftGradeInputs({
-        scoreCompletion,
-        scoreThinking,
-        scoreWorkflow,
-      })
-      const isValidForSelectedMode =
-        selectedSaveMode === 'draft'
-          ? true
-          : parsedScores.isValid
-
-      if (!isValidForSelectedMode) {
-        if (options?.source !== 'autosave') {
-          setGradeError('Scores must be integers 0–10')
-        }
+      // Blank cells may be saved as draft nulls. A nonblank invalid entry
+      // must never be acknowledged as saved or silently converted to null.
+      const saveAsDraft = selectedSaveMode === 'draft' || (options?.source === 'autosave' && parsedScores.incomplete)
+      if (!parsedScores.valid || (!saveAsDraft && parsedScores.incomplete)) {
+        setGradeError('Scores must be integers 0–10')
         return
       }
 
-      const sc = selectedSaveMode === 'draft' ? serializedDraftScores.scoreCompletion : parsedScores.scoreCompletion
-      const st = selectedSaveMode === 'draft' ? serializedDraftScores.scoreThinking : parsedScores.scoreThinking
-      const sw = selectedSaveMode === 'draft' ? serializedDraftScores.scoreWorkflow : parsedScores.scoreWorkflow
+      const { scoreCompletion: sc, scoreThinking: st, scoreWorkflow: sw } = parsedScores
       const nextSnapshot = buildGradeSnapshot({
         scoreCompletion,
         scoreThinking,
@@ -717,11 +684,11 @@ export function useTeacherStudentWorkController({
         teacher_feedback_draft: feedbackDraft,
         teacher_feedback_draft_updated_at: new Date().toISOString(),
         graded_at:
-          selectedSaveMode === 'graded'
+          !saveAsDraft
             ? previousDoc?.graded_at || new Date().toISOString()
             : null,
         graded_by:
-          selectedSaveMode === 'graded'
+          !saveAsDraft
             ? previousDoc?.graded_by || 'teacher'
             : null,
         updated_at: new Date().toISOString(),
@@ -738,7 +705,7 @@ export function useTeacherStudentWorkController({
               score_thinking: st,
             score_workflow: sw,
             feedback: feedbackDraft,
-            save_mode: selectedSaveMode,
+            save_mode: saveAsDraft ? 'draft' : selectedSaveMode,
             expected_doc_updated_at: confirmedRevisionRef.current,
           }),
         })
@@ -748,9 +715,9 @@ export function useTeacherStudentWorkController({
         confirmedRevisionRef.current = result.doc?.updated_at ?? null
         lastSavedGradeSnapshotRef.current = nextSnapshot
         setData((current) => (current ? { ...current, doc: result.doc } : current))
-        setGradeMode(getInitialGradeSaveMode(result.doc))
+        setGradeMode(selectedSaveMode)
         dispatchGradeUpdated(result.doc)
-        if (selectedSaveMode === 'draft') {
+        if (saveAsDraft) {
           flashDraftAutosavedNotice()
         } else {
           clearDraftAutosavedNotice()
@@ -797,17 +764,6 @@ export function useTeacherStudentWorkController({
     })
 
     if (nextSnapshot === lastSavedGradeSnapshotRef.current) {
-      return
-    }
-
-    if (
-      selectedSaveMode === 'graded'
-      && !parseGradeInputs({
-        scoreCompletion,
-        scoreThinking,
-        scoreWorkflow,
-      }).isValid
-    ) {
       return
     }
 

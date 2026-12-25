@@ -539,6 +539,7 @@ describe('GET /api/teacher/assignments/[id]', () => {
       blocking_count: 1,
     })
     expect(data.students[0].doc).toEqual({
+      ai_gradable: true,
       is_submitted: true,
       submitted_at: submittedAt,
       updated_at: updatedAt,

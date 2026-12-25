@@ -1,3 +1,4 @@
+import { isAssignmentAiGradable } from '@/lib/server/assignment-ai-grading-scope'
 import { projectAssignmentReleaseStates } from '@/lib/server/billing/assignment-release-state'
 import { readAssignmentDeleteOperation, replayCompletedAssignmentDeletion, deleteAssignmentWithRepoLightCleanup } from '@/lib/server/repolight-assignment-delete'
 import { NextRequest, NextResponse } from 'next/server'
@@ -415,6 +416,7 @@ export const GET = withErrorHandler('GetTeacherAssignment', async (request, cont
       student_updated_at: doc ? (studentUpdatedAtByDocId.get(doc.id) ?? null) : null,
       doc: doc
         ? {
+            ai_gradable: isAssignmentAiGradable(doc.content, submissionArtifactsToAssignmentArtifacts(studentStructuredArtifacts)),
             is_submitted: doc.is_submitted,
             submitted_at: doc.submitted_at,
             updated_at: doc.updated_at,

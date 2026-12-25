@@ -227,12 +227,21 @@ export function calculateStudentAssignmentStatus(
   return calculateAssignmentStatusForAudience(assignment, doc, false)
 }
 
-export function isAssignmentAwaitingReturn(doc: AssignmentStatDoc): boolean {
+export function isAssignmentAwaitingReturn(doc: AssignmentReturnDoc): boolean {
   if (!doc.is_submitted) return false
   if (!doc.submitted_at) return true
   const clearedAt = getAssignmentFullReturnAt(doc)
   if (!clearedAt) return true
   return new Date(doc.submitted_at).getTime() > new Date(clearedAt).getTime()
+}
+
+export function assignmentReviewGroup(doc: (AssignmentReturnDoc & { graded_at?: string | null }) | null) {
+  if (!doc || !isAssignmentAwaitingReturn(doc)) return null
+  const lastReturn = getAssignmentFullReturnAt(doc)
+  const graded = doc.graded_at ? Date.parse(doc.graded_at) : NaN
+  if (doc.graded_at && (!doc.submitted_at || graded >= Date.parse(doc.submitted_at))
+    && (!lastReturn || graded > Date.parse(lastReturn))) return 'return'
+  return lastReturn && doc.submitted_at ? 'resubmitted' : 'review'
 }
 
 export function calculateAssignmentStats(
@@ -250,24 +259,13 @@ export function calculateAssignmentStats(
     }
     // Match get_assignment_list_summary_for_owner_v2. One row per enrolled
     // student, including any resubmission. A returned zero may have no hand-in.
-    const lastReturn = getAssignmentFullReturnAt(doc)
-    if (!isAssignmentAwaitingReturn(doc)) {
-      if (doc.submitted_at && lastReturn) {
-        progress.submitted++
-        if (doc.returned_at) progress.returned++
-      }
-      continue
-    }
-
-    progress.submitted++
-    const graded = doc.graded_at ? Date.parse(doc.graded_at) : NaN
-    if (doc.graded_at && (!doc.submitted_at || graded >= Date.parse(doc.submitted_at))
-      && (!lastReturn || graded > Date.parse(lastReturn))) {
-      progress.ready++
-    } else if (lastReturn && doc.submitted_at) {
-      progress.resubmitted++
-    } else {
-      progress.review++
+    const group = assignmentReviewGroup(doc)
+    if (group) {
+      progress.submitted++
+      progress[group === 'return' ? 'ready' : group]++
+    } else if (doc.submitted_at && getAssignmentFullReturnAt(doc)) {
+      progress.submitted++
+      if (doc.returned_at) progress.returned++
     }
   }
 

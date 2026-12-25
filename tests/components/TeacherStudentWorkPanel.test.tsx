@@ -371,6 +371,18 @@ describe('TeacherStudentWorkPanel', () => {
       setWrite: (next: typeof write) => { write = next } }
   }
 
+  it('identifies the saved score as previous after resubmission, until edited', async () => {
+    const h = recoveryHarness()
+    h.setDetail(() => Promise.resolve({ ok: true, status: 200, json: async () => ({
+      ...h.baseline, status: 'resubmitted',
+      doc: { ...h.baseline.doc, submitted_at: '2026-02-21T12:00:00Z' },
+    }) }))
+    render(<TeacherStudentWorkPanel {...h.props} />)
+    expect(await screen.findByText('Previous score')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Completion score'), { target: { value: '6' } })
+    expect(screen.queryByText('Previous score')).not.toBeInTheDocument()
+  })
+
   it.each(['503 response', 'interrupted response body'] as const)('retains dirty controls through %s and equal-revision retry', async (failure) => {
     const h = recoveryHarness()
     const { rerender } = render(<TeacherStudentWorkPanel {...h.props} />)
@@ -650,18 +662,17 @@ describe('TeacherStudentWorkPanel', () => {
       document.querySelectorAll('[data-testid^="inspector-section-"]'),
     ).map((element) => element.getAttribute('data-testid'))
     expect(sectionIds).toEqual([
-      'inspector-section-history',
       'inspector-section-grades',
       'inspector-section-comments',
+      'inspector-section-history',
     ])
 
     const gradesSection = screen.getByTestId('inspector-section-grades')
     const authenticitySummary = screen.getByText('Authenticity 64%')
-    const gradeSummary = within(gradesSection).getByText('0%')
+    expect(within(gradesSection).queryByText('0%')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Set Completion score to 0' })).toHaveAttribute('aria-pressed', 'false')
     expect(authenticitySummary).toHaveClass('text-text-muted', 'tabular-nums')
-    expect(gradeSummary).toHaveClass('text-text-default', 'tabular-nums')
     expect(authenticitySummary.closest('.text-right')).toBeInTheDocument()
-    expect(gradeSummary.closest('.text-right')).toBeInTheDocument()
     expect(within(gradesSection).getByText('Total')).toBeInTheDocument()
     expect(within(gradesSection).getByText('30')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Comments' })).toBeInTheDocument()
@@ -670,6 +681,11 @@ describe('TeacherStudentWorkPanel', () => {
     expect(screen.queryByRole('button', { name: 'Repo' })).not.toBeInTheDocument()
 
     expect(screen.getByLabelText('Completion score')).toBeInTheDocument()
+    for (const label of ['Completion', 'Thinking', 'Workflow']) {
+      fireEvent.click(screen.getByRole('button', { name: `Set ${label} score to 0` }))
+    }
+    expect(within(gradesSection).getByText('0%')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Set Completion score to 0' })).toHaveAttribute('aria-pressed', 'true')
     const completionQuickScore = screen.getByRole('button', { name: 'Set Completion score to 6' })
     fireEvent.click(completionQuickScore)
     expect(completionQuickScore).toHaveClass('bg-primary-solid', 'text-text-inverse')
@@ -1238,6 +1254,41 @@ describe('TeacherStudentWorkPanel', () => {
       expect(screen.queryByLabelText('Completion score')).not.toBeInTheDocument()
     })
     expect(screen.queryByPlaceholderText('Leave a comment...')).not.toBeInTheDocument()
+  })
+
+  it.each(['11', '5.5'])('keeps an invalid partial score of %s unsaved until corrected', async value => {
+    mockFetchByStudent({ 'student-1': { graded: false } })
+    const gradeCalls = () => (global.fetch as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([url]) => String(url).endsWith('/grade'))
+    render(<TeacherStudentWorkPanel classroomId="classroom-1" assignmentId="assignment-1"
+      studentId="student-1" mode="details" inspectorCollapsed={false} inspectorWidth={40} totalWidth={1200} />)
+    const input = await screen.findByLabelText('Completion score')
+    fireEvent.change(input, { target: { value } })
+    expect(await screen.findByText('Scores must be integers 0–10', {}, { timeout: 2500 })).toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(gradeCalls()).toHaveLength(0)
+    fireEvent.change(input, { target: { value: '6' } })
+    await waitFor(() => expect(gradeCalls()).toHaveLength(1), { timeout: 2500 })
+    expect(JSON.parse(String(gradeCalls()[0][1].body))).toMatchObject({ score_completion: 6, save_mode: 'draft' })
+  })
+
+  it('autosaves blanks as a draft while keeping an explicit zero and finalizing a complete rubric', async () => {
+    mockFetchByStudent({ 'student-1': { graded: false } })
+    const gradeBodies = () => (global.fetch as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([url]) => String(url).endsWith('/grade'))
+      .map(([, init]) => JSON.parse(String(init.body)))
+    render(<TeacherStudentWorkPanel classroomId="classroom-1" assignmentId="assignment-1"
+      studentId="student-1" mode="details" inspectorCollapsed={false} inspectorWidth={40} totalWidth={1200} />)
+    fireEvent.change(await screen.findByLabelText('Completion score'), { target: { value: '0' } })
+    await waitFor(() => expect(gradeBodies()[0]).toMatchObject({
+      save_mode: 'draft', score_completion: 0, score_thinking: null, score_workflow: null,
+    }), { timeout: 2500 })
+    expect(screen.getByText('Ungraded')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Thinking score'), { target: { value: '7' } })
+    fireEvent.change(screen.getByLabelText('Workflow score'), { target: { value: '8' } })
+    await waitFor(() => expect(gradeBodies()[1]).toMatchObject({
+      save_mode: 'graded', score_completion: 0, score_thinking: 7, score_workflow: 8,
+    }), { timeout: 2500 })
   })
 
   it('autosaves valid grading edits as final by default without a save button', async () => {

@@ -62,7 +62,7 @@ describe('TeacherAssignmentStudentTable', () => {
   it('renders assignment student rows with selection, sort, grade, and artifact cells', () => {
     render(
       <TeacherAssignmentStudentTable
-        rows={[row]}
+        rows={[{ ...row, artifacts: [{ type: 'link', url: 'https://example.com' }] }]}
         selectedStudentId="student-1"
         onSelectStudent={vi.fn()}
         onDeselectStudent={vi.fn()}
@@ -109,6 +109,21 @@ describe('TeacherAssignmentStudentTable', () => {
     expect(screen.getByRole('separator', { name: 'Resize Status column' })).toBeInTheDocument()
     expect(screen.getByRole('separator', { name: 'Resize Grade column' })).toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'Select all students' })).toBeChecked()
+  })
+
+  it('hides empty artifacts and distinguishes missing grades from zero', () => {
+    const props = {
+      rows: [{ ...row, doc: { ...row.doc!, score_completion: null, score_thinking: null, score_workflow: null } }],
+      selectedStudentId: null, onSelectStudent: vi.fn(), onDeselectStudent: vi.fn(),
+      selectedIds: new Set<string>(), onToggleSelect: vi.fn(), onToggleSelectAll: vi.fn(),
+      allSelected: false, someSelected: false, sortColumn: 'first' as const, sortDirection: 'asc' as const,
+      onToggleSort: vi.fn(), dueAtMs: 0, density: 'tight' as const, loading: false, error: '',
+    }
+    const view = render(<TeacherAssignmentStudentTable {...props} />)
+    expect(screen.queryByText('Artifacts')).not.toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /Ada Lovelace/ }).querySelectorAll('td')[4]).toBeEmptyDOMElement()
+    view.rerender(<TeacherAssignmentStudentTable {...props} rows={[{ ...row, doc: { ...row.doc!, score_completion: 0, score_thinking: 0, score_workflow: 0 } }]} />)
+    expect(screen.getByRole('row', { name: /Ada Lovelace/ }).querySelectorAll('td')[4]).toHaveTextContent('0')
   })
 
   it('keeps row selection and batch selection as separate behaviors', () => {

@@ -1,3 +1,4 @@
+import { isAssignmentAiGradable } from '@/lib/server/assignment-ai-grading-scope'
 import { projectAssignmentReleaseStates } from '@/lib/server/billing/assignment-release-state'
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
@@ -292,7 +293,7 @@ export async function readContextualAssignmentOverview(input: { supabase: Client
       return { student_id: enrollment.student_id, student_email: enrollment.users.email, student_first_name: profile?.first_name ?? null, student_last_name: profile?.last_name ?? null,
         student_name: profile ? `${profile.first_name} ${profile.last_name}`.trim() || null : null, status: calculateAssignmentStatus(assignment, doc as unknown as AssignmentDoc),
         student_updated_at: doc ? updated.get(doc.id) ?? null : null,
-        doc: doc ? { is_submitted: doc.is_submitted, submitted_at: doc.submitted_at, updated_at: doc.updated_at, score_completion: doc.score_completion, score_thinking: doc.score_thinking,
+        doc: doc ? { ai_gradable: isAssignmentAiGradable(doc.content, submissionArtifactsToAssignmentArtifacts(structured)), is_submitted: doc.is_submitted, submitted_at: doc.submitted_at, updated_at: doc.updated_at, score_completion: doc.score_completion, score_thinking: doc.score_thinking,
           score_workflow: doc.score_workflow, graded_at: doc.graded_at, returned_at: doc.returned_at, teacher_cleared_at: doc.teacher_cleared_at, feedback_returned_at: doc.feedback_returned_at } : null,
         artifacts: merged, submission_artifacts: structured, submission_completion: { required_count: completion.requiredCount, completed_required_count: completion.completedRequiredCount,
           can_submit: completion.canSubmit, blocking_count: completion.blockingRequirementIds.length } }

@@ -41,6 +41,7 @@ export interface TeacherAssignmentStudentRow {
   student_updated_at?: string | null
   artifacts: AssignmentArtifact[]
   doc: {
+    ai_gradable?: boolean
     is_submitted?: boolean | null
     submitted_at?: string | null
     updated_at?: string | null
@@ -147,6 +148,8 @@ export function TeacherAssignmentStudentTable({
     columns: COLUMN_LIMITS,
   })
 
+  const showArtifacts = rows.some((student) => student.artifacts?.length > 0)
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <KeyboardNavigableTable
@@ -168,7 +171,7 @@ export function TeacherAssignmentStudentTable({
               {error}
             </div>
           ) : (
-            <div className="relative" style={{ minWidth: `calc(${40 + Object.values(columnWidths).reduce((sum, width) => sum + width, 0)}px + var(--size-control-min) + var(--space-field))` }}>
+            <div className="relative" style={{ minWidth: `calc(${40 + Object.values(columnWidths).reduce((sum, width) => sum + width, 0)}px${showArtifacts ? ' + var(--size-control-min) + var(--space-field)' : ''})` }}>
               {busyOverlay}
               <DataTable density={density} className="table-fixed">
                 <colgroup>
@@ -177,7 +180,7 @@ export function TeacherAssignmentStudentTable({
                   <col style={{ width: `${columnWidths.last}px` }} />
                   <col style={{ width: `${columnWidths.status}px` }} />
                   <col style={{ width: `${columnWidths.grade}px` }} />
-                  <col />
+                  {showArtifacts && <col />}
                 </colgroup>
                 <DataTableHead dividers={showGridlines}>
                   <DataTableRow>
@@ -241,9 +244,11 @@ export function TeacherAssignmentStudentTable({
                         onChange: (width) => setColumnWidth('grade', width),
                       }}
                     />
-                    <DataTableHeaderCell className="whitespace-nowrap !px-1.5 !py-2">
-                      <span className="block truncate">Artifacts</span>
-                    </DataTableHeaderCell>
+                    {showArtifacts && (
+                      <DataTableHeaderCell className="whitespace-nowrap !px-1.5 !py-2">
+                        <span className="block truncate">Artifacts</span>
+                      </DataTableHeaderCell>
+                    )}
                   </DataTableRow>
                 </DataTableHead>
                 <DataTableBody dividers={showGridlines}>
@@ -308,19 +313,21 @@ export function TeacherAssignmentStudentTable({
                           </Tooltip>
                         </DataTableCell>
                         <DataTableCell align="center" className="whitespace-nowrap !px-1.5 text-text-muted" style={getColumnStyle(columnWidths.grade)}>
-                          {totalScore !== null ? `${Math.round((totalScore / 30) * 100)}` : '—'}
+                          {totalScore !== null ? `${Math.round((totalScore / 30) * 100)}` : null}
                         </DataTableCell>
-                        <DataTableCell className="align-top !px-1.5">
-                          <AssignmentArtifactsCell
-                            artifacts={student.artifacts || []}
-                            isCompact={density === 'tight'}
-                          />
-                        </DataTableCell>
+                        {showArtifacts && (
+                          <DataTableCell className="align-top !px-1.5">
+                            <AssignmentArtifactsCell
+                              artifacts={student.artifacts || []}
+                              isCompact={density === 'tight'}
+                            />
+                          </DataTableCell>
+                        )}
                       </DataTableRow>
                     )
                   })}
                   {rows.length === 0 && (
-                    <EmptyStateRow colSpan={6} message={emptyMessage} />
+                    <EmptyStateRow colSpan={showArtifacts ? 6 : 5} message={emptyMessage} />
                   )}
                 </DataTableBody>
               </DataTable>
