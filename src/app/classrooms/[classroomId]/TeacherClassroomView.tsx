@@ -60,6 +60,9 @@ import { isGeneratedAssessmentTitle } from '@/lib/assessment-titles'
 import { AssignmentWorkspaceViewToggle } from '@/components/assignment-workspace/AssignmentWorkspaceViewToggle'
 import { useTableSelection } from '@/hooks/useTableSelection'
 import { Spinner } from '@/components/Spinner'
+import { AssignmentPreview } from '@/components/AssignmentDraftControls'
+import { getAssignmentInstructionsMarkdown } from '@/lib/assignment-instructions'
+import { formatDateInToronto } from '@/lib/timezone'
 import { AssignmentModal } from '@/components/AssignmentModal'
 import { BlueprintDraftButton } from './BlueprintDraftButton'
 import { ClassroomBlueprintDraftDialog } from '@/components/ClassroomBlueprintDraftDialog'
@@ -1497,7 +1500,7 @@ export function TeacherClassroomView({
       setSelection({ mode: 'summary' })
       return
     }
-    // Draft/scheduled assignments open the editor for release controls.
+    // Unreleased assignments open in a dialog, with a preview for archived classrooms.
     if (assignment.is_draft || isScheduledAssignment(assignment)) {
       setEditAssignment(assignment)
       setSelection({ mode: 'summary' })
@@ -1540,7 +1543,7 @@ export function TeacherClassroomView({
       return
     }
 
-    // Draft/scheduled assignments open the editor for release controls.
+    // Unreleased assignments open in a dialog, with a preview for archived classrooms.
     if (assignment.is_draft || isScheduledAssignment(assignment)) {
       setEditAssignment(assignment)
       writeCookie(cookieName, 'summary')
@@ -1574,7 +1577,7 @@ export function TeacherClassroomView({
         setSelection({ mode: 'summary' })
         return
       }
-      // Draft/scheduled assignments open the editor for release controls.
+      // Unreleased assignments open in a dialog, with a preview for archived classrooms.
       if (assignment.is_draft || isScheduledAssignment(assignment)) {
         setEditAssignment(assignment)
         setSelection({ mode: 'summary' })
@@ -3566,28 +3569,42 @@ export function TeacherClassroomView({
         onConfirm={handleBatchReturn}
       />
 
-      <AssignmentModal
-        classworkAuthoring
-        isOpen={isCreateModalOpen || !!editAssignment}
-        classroomId={classroom.id}
-        assignment={editAssignment}
-        classroomName={classroom.title}
-        instructionsMode={assignmentInstructionsMode}
-        classDays={classDays}
-        onClose={closeAssignmentModal}
-        onRequestDelete={editAssignment ? () => setPendingDelete({ id: editAssignment.id, title: editAssignment.title }) : undefined}
-        onSuccess={(assignment, options) => {
-          if (editAssignment) {
-            handleEditSuccess(assignment)
-          } else {
-            handleCreateSuccess(assignment)
-          }
-          if (options?.closeModal === false || currentClassroomIdRef.current !== classroom.id) {
-            return
-          }
-          closeAssignmentModal()
-        }}
-      />
+      {isReadOnly ? (
+        editAssignment?.classroom_id === classroom.id && (
+          <AssignmentPreview
+            open
+            onClose={closeAssignmentModal}
+            title={editAssignment.title}
+            instructions={getAssignmentInstructionsMarkdown(editAssignment).markdown}
+            dueAt={formatDateInToronto(new Date(editAssignment.due_at))}
+            requirements={editAssignment.submission_requirements ?? []}
+            showDetails
+          />
+        )
+      ) : (
+        <AssignmentModal
+          classworkAuthoring
+          isOpen={isCreateModalOpen || !!editAssignment}
+          classroomId={classroom.id}
+          assignment={editAssignment}
+          classroomName={classroom.title}
+          instructionsMode={assignmentInstructionsMode}
+          classDays={classDays}
+          onClose={closeAssignmentModal}
+          onRequestDelete={editAssignment ? () => setPendingDelete({ id: editAssignment.id, title: editAssignment.title }) : undefined}
+          onSuccess={(assignment, options) => {
+            if (editAssignment) {
+              handleEditSuccess(assignment)
+            } else {
+              handleCreateSuccess(assignment)
+            }
+            if (options?.closeModal === false || currentClassroomIdRef.current !== classroom.id) {
+              return
+            }
+            closeAssignmentModal()
+          }}
+        />
+      )}
 
       <ConfirmDialog
         isOpen={!!pendingDelete}
