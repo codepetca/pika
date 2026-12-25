@@ -16,6 +16,7 @@ async function login(page: Page, email: string, password: string) {
 test('lost restore reply leaves one intact, inaccessible classroom until unarchive', async ({
   page, browser, baseURL,
 }, testInfo) => {
+  test.setTimeout(240_000)
   const { supabaseUrl } = assertLocalClassroomArchiveRecoveryDrillTarget({
     acknowledgement: process.env.CLASSROOM_ARCHIVE_RECOVERY_DRILL_ACK,
     serviceRoleKey: process.env.SUPABASE_SECRET_KEY,
@@ -28,13 +29,18 @@ test('lost restore reply leaves one intact, inaccessible classroom until unarchi
   const student = randomUUID()
   const classroomId = randomUUID()
   const assignmentId = randomUUID()
+  const draftId = randomUUID()
   const title = 'Grade 8 Science'
   const password = randomUUID()
   const password_hash = await hashPassword(password)
   const email = (id: string) => id + '@example.test'
   const now = new Date().toISOString()
   const assignment = {
-    id: assignmentId, classroom_id: classroomId, title: 'Lab notes',
+    id: assignmentId, classroom_id: classroomId, title: 'Rainfall report', is_draft: false, released_at: now, position: 1,
+    description: 'Measure rainfall', due_at: now, created_by: teacher,
+  }
+  const draftAssignment = {
+    id: draftId, classroom_id: classroomId, title: 'Lab notes', is_draft: true, position: 0,
     description: 'Measure rainfall', due_at: now, created_by: teacher,
   }
   const submission = {
@@ -58,15 +64,16 @@ test('lost restore reply leaves one intact, inaccessible classroom until unarchi
   await db.from('classroom_enrollments').insert({
     classroom_id: classroomId, student_id: student,
   }).throwOnError()
-  await db.from('assignments').insert(assignment).throwOnError()
+  await db.from('assignments').insert([assignment, draftAssignment]).throwOnError()
   await db.from('assignment_docs').insert(submission).throwOnError()
   const snapshot = async () => ({
-    assignment: (await db.from('assignments').select('*').eq('classroom_id', classroomId)
-      .single().throwOnError()).data,
+    assignments: (await db.from('assignments').select('*').eq('classroom_id', classroomId)
+      .order('id').throwOnError()).data,
     submission: (await db.from('assignment_docs').select('*').eq('assignment_id', assignmentId)
       .single().throwOnError()).data,
   })
   const before = await snapshot()
+  expect(before.assignments).toHaveLength(2)
   expect(before.submission).toMatchObject({ is_submitted: true, score_thinking: 9 })
   const learner = await browser.newPage({ baseURL })
   await login(learner, email(student), password)
@@ -155,6 +162,43 @@ test('lost restore reply leaves one intact, inaccessible classroom until unarchi
   await expect(button('Check status')).toHaveCount(0)
   expect(await snapshot()).toEqual(before)
   await studentAccess(false)
+
+  const classwork = await page.context().newPage()
+  const unexpected: string[] = []
+  classwork.on('request', request => {
+    const url = new URL(request.url())
+    if (url.pathname.includes('/classwork-authoring/') ||
+        (url.pathname.startsWith('/api/teacher/') && !['GET', 'HEAD'].includes(request.method()))) {
+      unexpected.push(request.method() + ' ' + url.pathname)
+    }
+  })
+  await classwork.goto('/classrooms/' + classroomId + '?tab=assignments')
+  const draft = classwork.getByRole('button', { name: /Lab notes$/ })
+  await expect(draft).toBeEnabled({ timeout: 60_000 })
+  await expect(classwork.getByText(
+    'This classroom is archived and read-only. Unarchive it to make changes and give students access again.',
+  )).toBeVisible()
+  await classwork.screenshot({ animations: 'disabled', path: testInfo.outputPath('teacher-classwork-full.png') })
+  await draft.click()
+  const preview = classwork.getByRole('dialog')
+  await expect(preview).toContainText('Measure rainfall')
+  await expect(preview).toContainText('Lab notes')
+  await expect(preview.getByRole('textbox')).toHaveCount(0)
+  await expect(preview.getByRole('button', { name: /Save|Retry|Post|Schedule|Delete/ })).toHaveCount(0)
+  await expect(classwork.getByText(/Save failed|read-only or unavailable/)).toHaveCount(0)
+  await classwork.screenshot({ animations: 'disabled', path: testInfo.outputPath('teacher-assignment-full.png') })
+  await classwork.keyboard.press('Escape')
+  await expect(preview).toHaveCount(0)
+  await classwork.close()
+  expect(unexpected).toEqual([])
+  const authoring = await page.request.get(
+    '/api/teacher/classrooms/' + classroomId + '/classwork-authoring/assignment/' + draftId,
+    { maxRedirects: 0 },
+  )
+  expect(authoring.status()).toBe(403)
+  expect(await snapshot()).toEqual(before)
+  await studentAccess(false)
+
   await button('Settings for ' + title).click()
   await page.getByRole('menuitem', { name: 'Unarchive' }).click()
   await changeArchive('Unarchive')

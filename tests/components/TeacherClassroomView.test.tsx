@@ -3107,6 +3107,37 @@ describe('TeacherClassroomView', () => {
     expect(screen.queryByRole('button', { name: 'Refresh submissions' })).not.toBeInTheDocument()
   })
 
+  it.each([
+    { name: 'Draft', isDraft: true, fromRoute: false },
+    { name: 'Scheduled', isDraft: false, fromRoute: true },
+  ])('shows a read-only $name preview in an archived classroom', async ({ name, isDraft, fromRoute }) => {
+    mockIsVisibleAtNow.mockReturnValue(false)
+    const item = makeAssignmentSummary('unreleased', name, {
+      is_draft: isDraft,
+      released_at: isDraft ? null : '2026-05-10T12:00:00Z',
+    })
+    mockFetchJSONWithCache.mockImplementation((key: string, fetcher: () => Promise<unknown>) => {
+      if (key === `teacher-assignments:${classroom.id}`) return Promise.resolve({ assignments: [item] })
+      if (key === `class-days:${classroom.id}`) return Promise.resolve({ class_days: [] })
+      if (key === `teacher-materials:${classroom.id}`) return Promise.resolve({ materials: [] })
+      if (key === `teacher-surveys:${classroom.id}`) return Promise.resolve({ surveys: [] })
+      return fetcher()
+    })
+    render(
+      <TeacherClassroomView
+        classroom={{ ...classroom, archived_at: '2026-06-01T12:00:00Z' }}
+        selectedAssignmentId={fromRoute ? item.id : null}
+        updateSearchParams={vi.fn()}
+      />,
+    )
+    if (!fromRoute) fireEvent.click(await screen.findByRole('button', { name }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent(name + ' instructions')
+    expect(dialog).not.toHaveTextContent('Editing')
+    expect(mockAssignmentModalRender.mock.calls.some(([props]) => props.isOpen)).toBe(false)
+  })
+
+
   it('keeps draft and scheduled assignments opening the editor in normal mode', async () => {
     mockIsVisibleAtNow.mockReturnValue(false)
     mockFetchJSONWithCache.mockImplementation((key: string, fetcher: () => Promise<unknown>) => {
