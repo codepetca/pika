@@ -2825,7 +2825,7 @@ export function TeacherClassroomView({
     <AssignmentWorkspaceViewToggle
       view={splitPaneView}
       onChange={handleSelectSplitPaneView}
-      disabled={!canCycleSplitPaneView || workspaceGradeBusy}
+      disabled={!canCycleSplitPaneView}
     />
   )
 
