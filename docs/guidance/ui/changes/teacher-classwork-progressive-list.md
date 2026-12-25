@@ -1,5 +1,11 @@
 # Teacher Classwork progressive list — 2026-11-03
 
+The [Classwork list intent](teacher-screen-intent.md#classwork-list) now
+defines participation and the tasks visible after loading. Reuse the existing
+row action and shared assessment symbols. Extend the row with labeled counts
+that fit the available space with either sidebar state. Keep the loading,
+failure and retry behavior below. No new controls are needed.
+
 Surface: teacher Classwork summary and its loading, count, error, retry, and
 reorder states. The approved reference is the existing teacher Classwork
 work-surface and its cards, with the teacher work-surface canon. Pattern Lab's

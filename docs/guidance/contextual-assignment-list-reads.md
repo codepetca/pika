@@ -8,8 +8,30 @@ Risk: runtime-platform (authorization, privacy, query compatibility).
 This batch-2 slice extends the existing teacher/student GET adapters through the
 single complete-experience admission contract. Present configuration authenticates
 before decoding configuration or inspecting request parameters. Unadmitted actors
-retain the old exact-pair/legacy decision. Legacy list bodies and POST writes are
+retain the old exact-pair/legacy decision. Member list bodies and POST writes are
 unchanged. No admission, page, home, provider, billing or AI activation is included.
+
+## Teacher Classwork progress
+
+Migration 358 adds `get_assignment_list_summary_for_owner_v2`. Keep v1
+available for earlier readers. Apply 358 before promoting this reader.
+The owner response adds `stats.progress` to the complete list. The existing
+`stats.submitted` still measures work awaiting return. The [Classwork
+list](ui/changes/teacher-screen-intent.md#classwork-list) uses
+`progress.submitted` for participation, including returned submissions.
+Each student contributes to at most one task per assignment. A teacher
+clearing a submission does not signal that a grade was returned. A current
+grade moves pending work to ready. A submission after a return needs
+another review until graded again. A mark for missing work alone never
+establishes participation.
+
+The owner RPC validates the classroom and current roster. The reader
+checks totals, batch identities and timestamps. Only a first-batch
+PGRST202 naming the missing v2 function permits the existing paginated
+owner reads. Reject malformed responses, lost access and later errors.
+Those reads and the legacy teacher route include `graded_at` for the same
+classification. No score, feedback or individual student is added to the
+list response. The lightweight title preview still omits counts.
 
 ## Statement-bound reads
 

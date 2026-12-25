@@ -4560,10 +4560,19 @@ test('retains teacher Classwork student editor and table through background refr
     due_at: null, position: 0, is_draft: false, released_at: '2026-01-01T12:00:00Z',
     created_by: '30000000-0000-4000-8000-000000000012',
     created_at: '2026-01-01T12:00:00Z', updated_at: '2026-01-01T12:00:00Z',
-    stats: { total_students: 35, submitted: 35, late: 0 },
+    stats: {
+      total_students: 35, submitted: 9, late: 0,
+      progress: { submitted: 32, review: 5, resubmitted: 1, ready: 3, returned: 23 },
+    },
   }
   const nextAssignmentId = '30000000-0000-4000-8000-000000000015'
-  const nextAssignment = { ...assignment, id: nextAssignmentId, title: 'Next classwork item' }
+  const nextAssignment = {
+    ...assignment, id: nextAssignmentId, title: 'Next classwork item',
+    stats: {
+      total_students: 35, submitted: 0, late: 0,
+      progress: { submitted: 35, review: 0, resubmitted: 0, ready: 0, returned: 35 },
+    },
+  }
   const students = Array.from({ length: 35 }, (_, index) => ({
     student_id: `continuity-student-${index}`, student_email: `student${index}@example.invalid`,
     student_first_name: `Student ${String(index).padStart(2, '0')}`, student_last_name: 'Example',
@@ -4717,6 +4726,15 @@ test('retains teacher Classwork student editor and table through background refr
   releaseRefresh!(false)
   await expect(page.getByRole('region', { name: 'Classwork', exact: true }).getByRole('alert')).toContainText('Classwork could not be refreshed')
   await expect(page.getByRole('button', { name: 'A1 Classwork continuity', exact: true })).toBeVisible()
+  // Keep the last verified participation and remaining work distinct during a failed refresh.
+  const mixed = page.getByRole('button', { name: 'A1 Classwork continuity', exact: true })
+  await expect(mixed).toHaveAccessibleDescription(/32\/35 submitted.*5 to review.*1 resubmitted.*3 to return/)
+  await expect(mixed.getByText('3 to return', { exact: true })).toBeVisible()
+  await expect(mixed.getByText('23 returned')).toHaveCount(0)
+  const complete = page.getByRole('button', { name: 'A2 Next classwork item', exact: true })
+  await expect(complete.getByText('35/35 submitted', { exact: true })).toBeVisible()
+  await expect(complete.getByText('35 returned', { exact: true })).toBeVisible()
+  expect(await mixed.evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true)
   await capture('navigation-summary-error')
   await page.getByRole('button', { name: 'Retry', exact: true }).evaluate((button: HTMLButtonElement) => button.click())
   await expect.poll(() => listReads).toBe(6)

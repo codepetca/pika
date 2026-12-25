@@ -50,6 +50,7 @@ type AssignmentStatsDocRow = {
   student_id: string
   is_submitted: boolean
   submitted_at: string | null
+  graded_at: string | null
   returned_at: string | null
   teacher_cleared_at: string | null
 }
@@ -57,9 +58,9 @@ type AssignmentStatsDocRow = {
 const ASSIGNMENT_LIST_STATS_FILTER_CHUNK_SIZE = 50
 const ASSIGNMENT_LIST_STATS_PAGE_SIZE = 1000
 const ASSIGNMENT_LIST_STATS_COLUMNS =
-  'assignment_id, student_id, is_submitted, submitted_at, returned_at, teacher_cleared_at'
+  'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at'
 const ASSIGNMENT_LIST_STATS_FALLBACK_COLUMNS =
-  'assignment_id, student_id, is_submitted, submitted_at, returned_at'
+  'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at'
 
 async function loadAssignmentDocsForListStats(
   supabase: any,

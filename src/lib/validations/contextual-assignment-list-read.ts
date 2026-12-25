@@ -51,6 +51,7 @@ export const contextualAssignmentListRequirementSchema = z.object({
 const docIdentity = z.object({ id: uuid, assignment_id: uuid, student_id: uuid }).strict()
 export const contextualAssignmentListStatsDocSchema = docIdentity.extend({
   is_submitted: z.boolean(), submitted_at: timestamp.nullable(), returned_at: timestamp.nullable(), teacher_cleared_at: timestamp.nullable(),
+  graded_at: timestamp.nullable(),
   participant: z.object({ id: uuid, enrollment: z.array(enrollment).length(1) }).strict(),
 }).strict()
 export const contextualAssignmentListMemberDocSchema = docIdentity.extend({
@@ -100,9 +101,16 @@ export const assignmentListOwnerSummaryEnvelopeSchema = envelope(z.object({
   assignments: z.array(z.object({
     id: uuid, updated_at: timestamp, due_at: timestamp,
     submitted: assignmentListCount, late: assignmentListCount,
+    progress: z.object({
+      submitted: assignmentListCount, review: assignmentListCount, resubmitted: assignmentListCount,
+      ready: assignmentListCount, returned: assignmentListCount,
+    }).strict(),
     requirement_count: assignmentListCount,
     requirements: z.array(contextualAssignmentListRequirementSchema).max(ASSIGNMENT_LIST_COLLECTION_LIMIT),
-  }).strict()).min(1).max(ASSIGNMENT_LIST_BATCH_SIZE),
+  }).strict().refine(({ submitted, progress }) =>
+    progress.review + progress.resubmitted + progress.ready === submitted &&
+    submitted + progress.returned <= progress.submitted
+  )).min(1).max(ASSIGNMENT_LIST_BATCH_SIZE),
 }).strict())
 
 export const missingAssignmentListOwnerSummarySchema = z.object({
@@ -110,6 +118,6 @@ export const missingAssignmentListOwnerSummarySchema = z.object({
   data: z.null(),
   error: z.object({
     code: z.literal('PGRST202'),
-    message: z.string().regex(/\bpublic\.get_assignment_list_summary_for_owner_v1\s*\(/),
+    message: z.string().regex(/\bpublic\.get_assignment_list_summary_for_owner_v2\s*\(/),
   }),
 })

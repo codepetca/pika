@@ -33,7 +33,7 @@ export function toCalendarAssignment({ id, title, due_at, is_draft }: CalendarAs
 
 const assignmentFields = 'id,classroom_id,title,description,due_at,position,created_by,created_at,updated_at,is_draft,released_at,instructions_markdown,rich_instructions,artifact_id,source_artifact_id,source_blueprint_version_id,blueprint_archived_at,points_possible,gradebook_category_id,gradebook_maximum_override,gradebook_score_scale,gradebook_weight,include_in_final,track_authenticity'
 const requirementFields = 'id,assignment_id,artifact_id,type,label,instructions,required,position,created_at,updated_at,source_artifact_id,source_blueprint_version_id,validation_policy_json'
-const statsFields = 'id,assignment_id,student_id,is_submitted,submitted_at,returned_at,teacher_cleared_at,participant:users!assignment_docs_student_id_fkey!inner(id,enrollment:classroom_enrollments!classroom_enrollments_student_id_fkey!inner(classroom_id,student_id))'
+const statsFields = 'id,assignment_id,student_id,is_submitted,submitted_at,graded_at,returned_at,teacher_cleared_at,participant:users!assignment_docs_student_id_fkey!inner(id,enrollment:classroom_enrollments!classroom_enrollments_student_id_fkey!inner(classroom_id,student_id))'
 const gradeFields = 'id,assignment_id,student_id,returned_at,score_completion,score_thinking,score_workflow,graded_at,graded_by'
 const feedbackFields = 'id,assignment_id,student_id,returned_at,feedback_returned_at,feedback'
 
@@ -202,13 +202,13 @@ export async function readContextualAssignmentList(input: {
         stats,
       })
     }
-    // A missing function on the first request is the only pre-347 compatibility
+    // A missing v2 function on the first request is the only pre-358 compatibility
     // window. Never mix projections or replay a denied, failed or partial read.
     async function readOwnerBatches() {
       const requirementIds = new Set<string>()
       let rosterSize: number | undefined
       for (const batch of batches) {
-        const response = await execute(() => input.supabase.rpc('get_assignment_list_summary_for_owner_v1', {
+        const response = await execute(() => input.supabase.rpc('get_assignment_list_summary_for_owner_v2', {
           p_actor_id: actorId, p_classroom_id: classroomId, p_assignment_ids: batch.map(a => a.id),
         }).abortSignal(controller.signal))
         if (rosterSize === undefined && missingAssignmentListOwnerSummarySchema.safeParse(response).success) return false
@@ -224,12 +224,14 @@ export async function readContextualAssignmentList(input: {
         for (const [index, summary] of row.assignments.entries()) {
           const assignment = batch[index]
           if (summary.id !== assignment.id || summary.updated_at !== assignment.updated_at || summary.due_at !== assignment.due_at
-            || summary.submitted > rosterSize || summary.late > rosterSize || summary.requirement_count !== summary.requirements.length) throw unavailable()
+            || summary.progress.submitted > rosterSize || summary.late > rosterSize || summary.requirement_count !== summary.requirements.length) throw unavailable()
           for (const requirement of summary.requirements) {
             if (requirement.assignment_id !== assignment.id || requirementIds.has(requirement.id)) throw unavailable()
             requirementIds.add(requirement.id)
           }
-          appendOwnerRow(assignment, summary.requirements, { total_students: rosterSize, submitted: summary.submitted, late: summary.late })
+          appendOwnerRow(assignment, summary.requirements, {
+            total_students: rosterSize, submitted: summary.submitted, late: summary.late, progress: summary.progress,
+          })
         }
       }
       return true

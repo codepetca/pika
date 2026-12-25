@@ -5,6 +5,7 @@ import { toTorontoTime } from '@/lib/timezone'
 import { formatInTimeZone } from 'date-fns-tz'
 
 type AssignmentStatDoc = Pick<AssignmentDoc, 'is_submitted' | 'submitted_at' | 'returned_at' | 'teacher_cleared_at'>
+  & { graded_at?: string | null }
 type AssignmentRubricDoc = {
   score_completion?: number | null
   score_thinking?: number | null
@@ -240,21 +241,41 @@ export function calculateAssignmentStats(
   totalStudents: number
 ): AssignmentStats {
   const dueAtMs = new Date(dueAtIso).getTime()
-  let submitted = 0
+  const progress = { submitted: 0, review: 0, resubmitted: 0, ready: 0, returned: 0 }
   let late = 0
 
   for (const doc of docs) {
     if (doc.submitted_at && new Date(doc.submitted_at).getTime() > dueAtMs) {
       late += 1
     }
-    if (!isAssignmentAwaitingReturn(doc)) continue
-    submitted += 1
+    // Match get_assignment_list_summary_for_owner_v2. One row per enrolled
+    // student, including any resubmission. A returned zero may have no hand-in.
+    const lastReturn = getAssignmentFullReturnAt(doc)
+    if (!isAssignmentAwaitingReturn(doc)) {
+      if (doc.submitted_at && lastReturn) {
+        progress.submitted++
+        if (doc.returned_at) progress.returned++
+      }
+      continue
+    }
+
+    progress.submitted++
+    const graded = doc.graded_at ? Date.parse(doc.graded_at) : NaN
+    if (doc.graded_at && (!doc.submitted_at || graded >= Date.parse(doc.submitted_at))
+      && (!lastReturn || graded > Date.parse(lastReturn))) {
+      progress.ready++
+    } else if (lastReturn && doc.submitted_at) {
+      progress.resubmitted++
+    } else {
+      progress.review++
+    }
   }
 
   return {
     total_students: totalStudents,
-    submitted,
+    submitted: progress.review + progress.resubmitted + progress.ready,
     late,
+    progress,
   }
 }
 

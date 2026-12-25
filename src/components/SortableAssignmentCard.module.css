@@ -1,0 +1,62 @@
+/* Adapt to the space left by the sidebar and the edit controls. */
+.content {
+  container: assignment-card / inline-size;
+}
+
+.row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.details {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.stages {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+@container assignment-card (width < 46rem) {
+  .count::before { content: ' · '; }
+}
+
+@container assignment-card (22rem <= width < 46rem) {
+  .details { @apply pl-6; }
+}
+
+.shortDate { display: none; }
+
+@container assignment-card (width < 22rem) {
+  .fullDate { display: none; }
+  .shortDate { display: inline; }
+  .row { @apply px-2 gap-x-1; }
+  .title { @apply gap-1; }
+  .stages > span { @apply px-1; }
+  .count { white-space: nowrap; }
+}
+
+@container assignment-card (width < 18rem) {
+  .row { grid-template-columns: minmax(0, 1fr); }
+  .stages {
+    grid-column: 1;
+    grid-row: 3;
+    @apply flex-row flex-wrap justify-start;
+  }
+  .stages:empty { display: none; }
+}
+
+@container assignment-card (width >= 46rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) 8rem 9rem 14rem;
+    @apply min-h-14 gap-x-3 px-4;
+  }
+  .title { @apply text-base; }
+  .details { @apply contents text-sm; }
+  .count { @apply text-right; }
+  .stages {
+    grid-column: 4;
+    grid-row: 1;
+    @apply flex-row flex-wrap items-center justify-end;
+  }
+}

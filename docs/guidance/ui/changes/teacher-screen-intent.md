@@ -39,6 +39,13 @@ Omit empty task badges. Keep drafts and scheduled releases explicit.
 While counts load or fail, preserve the title and show the actual state
 of the read. Never substitute zero for an unknown count.
 
+**Layout and freshness.** Use “Due today” and “Due tomorrow” on the
+Toronto calendar. Use a date otherwise. When the sidebar opens or the
+screen narrows, let the task counts move below the title. Keep each
+symbol beside its label. On the narrowest phones, shorten the date
+before splitting the submitted count. After grading, refresh progress
+when the teacher comes back to the list. Multiple saves need one refresh.
+
 **Try without hints.** Find the assignment with all 28 papers returned
 and the one where nobody has submitted. Of two assignments with eight
 papers outstanding, which has eight ready to return and which has five
