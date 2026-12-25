@@ -1997,8 +1997,7 @@ function ClassroomPageContent({
           <PageDensityProvider density={pageDensity}>
             {isArchived && (
               <div className="mb-3 rounded-md border border-warning bg-warning-bg px-3 py-2 text-sm text-warning">
-                This classroom is archived. You can view content, but changes are
-                disabled until it is restored.
+                This classroom is archived and read-only. Unarchive it to make changes and give students access again.
               </div>
             )}
 

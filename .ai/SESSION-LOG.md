@@ -11,22 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-18 — Preserve saved answers across page-local QR failures
-
-A conflicting continuation QR withholds only the affected reading. Access loss or a stale booklet stops the full panel load, including single-answer retries after oversized batches. Synthetic QR substitution and 189 targeted tests covered these paths. No live data or provider calls.
-
-## 2026-12-18 — Paper scan integration
-
-Combined request-scoped page reuse with bounded handwriting overflow. Each answer still gets its own crop after page verification. Saved reads do not change marks or initiate grading.
-
-## 2026-12-18 — Seasonal Pika logo
-
-Changed the in-app logo to the happy closed eye. Toronto dates select Santa from the Sunday strictly before Christmas through Dec 26 and New Year through Jan 2, with matching holiday artwork on student Daily. Verified all seven Christmas weekdays and open-page midnight transitions.
-
-## 2026-12-18 — Daily read timing integration
-
-Kept assignment warmup on Teacher Daily while deferring materials and announcements to intent or demand. Classwork and Tests retain the shared assessment labels.
-
 ## 2026-12-18 — Seasonal Pika dates
 
 Updated the shared Toronto schedule to start Santa on the last Sunday at least six days before Christmas (Dec 13–19). A Monday Christmas now starts Dec 17. New Year runs from Dec 27 through the Friday of the first full Monday–Friday week after Jan 1. Both the logo and student Daily follow this calendar rule.
@@ -177,3 +161,21 @@ Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols)
 ## 2026-12-25 Teacher Classwork participation and next actions
 
 Implemented the [teacher Classwork list](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) with shared symbols, separate participation and grading queues, and a refresh on return from grading. Migration 358 adds an owner summary alongside v1. The existing awaiting-return metric and student list remain intact. Verified local phone and expanded desktop layouts, loading and retry, and the disposable database progress contract. Production migration and promotion remain separate.
+
+## 2026-12-25 Teacher archive recovery
+
+[Archive intent](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms). Reject unreadable lists before caching. Keep check-only recovery beside the classroom until status is confirmed. Synthetic component and desktop/mobile browser checks covered lookup after a failed refresh without a second restore. Local only. No database or production changes.
+
+## 2026-12-25 Archive recovery browser rehearsal
+
+Added an [isolated local browser rehearsal](../docs/guidance/classroom-lifecycle-archives.md#non-production-recovery-rehearsal) for a lost restore response, a read-only status check, preserved graded work and student access through explicit unarchive. Match the visual assertion to the confirmation that the classroom stays archived and no data is removed.
+
+## 2026-12-25 Teacher Classwork production rollout
+
+The [preview](https://github.com/codepetca/pika/actions/runs/51794490626) identified only migration 358 from [reviewed main](https://github.com/codepetca/pika/commit/480e4c8e0de02c11418c57c4d9cc199dad645a5d). The [production rollout](https://github.com/codepetca/pika/actions/runs/51806777870) applied 358 once and verified history 001–358. Read-only checks matched the v2 owner summary body to the reviewed SQL, confirmed service role access, denied anonymous and authenticated execution, checked rejection of a missing owner and confirmed v1 remains installed.
+
+[Production PR #2019](https://github.com/codepetca/pika/pull/2019) shipped #2013–#2017 at [973ea4648](https://github.com/codepetca/pika/commit/973ea4648166ffaa29bafe268cdba5e641c04e68). Hosting reported success for that commit. The public login page served the new deployment and its JavaScript bundle returned HTTP 200. Classroom recovery #2018 remains on main.
+
+## 2026-12-25 Read archived Classwork without editing
+
+[Archived Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms) now explains when students regain access. Unreleased assignments open in the existing preview. The local browser rehearsal checks that viewing a draft avoids authoring requests, rejects direct authoring access, and preserves both assignments and the graded submission until the teacher unarchives the classroom.

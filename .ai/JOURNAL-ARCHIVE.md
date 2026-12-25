@@ -56172,3 +56172,22 @@ Show the leading course code and centre a four-character form label and three-di
 ## 2026-12-18 — Billing recovery alert timing
 
 Require two adjacent failed monitoring checks per condition. Keep recovery errors immediate, including catch-up and partial analytics failures. Verified the alert and scheduler suites. Cloudflare rollout is separate.
+
+<!-- pika-session-log-archive-batch:91d39ba5d90d5f7fb2feff8e219115dc358feb085ef2a47e37b252d7ee8fafbc -->
+## 2026-12-18 — Preserve saved answers across page-local QR failures
+
+A conflicting continuation QR withholds only the affected reading. Access loss or a stale booklet stops the full panel load, including single-answer retries after oversized batches. Synthetic QR substitution and 189 targeted tests covered these paths. No live data or provider calls.
+
+## 2026-12-18 — Paper scan integration
+
+Combined request-scoped page reuse with bounded handwriting overflow. Each answer still gets its own crop after page verification. Saved reads do not change marks or initiate grading.
+
+<!-- pika-session-log-archive-batch:1a4cb8e2f2a2d9b1b22d4592cb98121c2bd04b871da692c8bbe3094f11aac787 -->
+## 2026-12-18 — Seasonal Pika logo
+
+Changed the in-app logo to the happy closed eye. Toronto dates select Santa from the Sunday strictly before Christmas through Dec 26 and New Year through Jan 2, with matching holiday artwork on student Daily. Verified all seven Christmas weekdays and open-page midnight transitions.
+
+<!-- pika-session-log-archive-batch:a88a6e5b2f6c5f7e2b66fec45ea7ef5bd989bfe1b0326756601eda2150104d12 -->
+## 2026-12-18 — Daily read timing integration
+
+Kept assignment warmup on Teacher Daily while deferring materials and announcements to intent or demand. Classwork and Tests retain the shared assessment labels.
