@@ -194,6 +194,24 @@ describe('StudentTestsTab exam mode', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
+  it('keeps focus on the same test when a delayed Back refresh moves it into history', async () => {
+    queueTestList()
+    queueTestDetail()
+    const refresh = createDeferred<Response>()
+    fetchMock.mockReturnValueOnce(refresh.promise)
+    render(<StudentTestsTab classroom={classroom} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Midterm Test View details/ }))
+    await screen.findByRole('button', { name: 'Start the Test' })
+    fireEvent.click(screen.getByRole('button', { name: 'Back to tests' }))
+    expect(screen.getByRole('button', { name: /Midterm Test View details/ })).toHaveFocus()
+
+    await act(async () => refresh.resolve(jsonResponse({ tests: [{
+      id: 'test-1', title: 'Midterm Test', status: 'active', student_status: 'responded',
+    }] })))
+    const history = within(screen.getByRole('region', { name: 'Test history' }))
+    expect(history.getByRole('button', { name: /Midterm Test Submitted/ })).toHaveFocus()
+  })
+
   it('explains a scheduled Calendar selection without fetching locked detail', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ tests: [{
       id: 'future', title: 'Scheduled Test', gradebook_code: 'T6', assessment_type: 'test', status: 'closed',

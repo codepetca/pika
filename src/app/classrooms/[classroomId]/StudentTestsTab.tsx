@@ -489,6 +489,13 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
       ) {
         return
       }
+      // A change of section remounts the button. Follow only the row still focused at refresh time.
+      for (const [testId, button] of listItemRefs.current) {
+        if (button === document.activeElement) {
+          returnFocusTestIdRef.current = testId
+          break
+        }
+      }
       setTests(readTestsFromPayload(data))
       setLoadedTestsScope(requestScope)
       setListErrorState(null)
@@ -1490,9 +1497,11 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
       if (item && !item.disabled) item.focus()
       else testsRegionRef.current?.focus()
       returnFocusTestIdRef.current = null
-    } else if (selectedTestId && !focusEnabled) {
-      detailBackRef.current?.focus()
     }
+  }, [selectedTestId, tests, isActive])
+
+  useEffect(() => {
+    if (isActive && selectedTestId && !focusEnabled) detailBackRef.current?.focus()
   }, [selectedTestId, loadingTest, focusEnabled, isActive])
 
   const hasSelectedTest = selectedTestId !== null && selectedTest !== null
