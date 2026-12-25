@@ -314,3 +314,12 @@ the operation.
 term’s History classroom. Find out whether you can open it and whether students
 can see it. If you cannot verify the result, find what to give support without
 sharing student details.
+
+**Teacher · 2026-12-25 · Archived Classwork and assignment preview.** Read
+an unreleased assignment without entering an editor. The classroom banner
+explains that only Unarchive enables changes and gives students access again.
+Keep the existing preview and its close control. Opening it cannot save,
+publish or offer to retry a save.
+
+**Try without hints.** Read the instructions for last term’s draft. Can your
+students see this classroom? What would change that?

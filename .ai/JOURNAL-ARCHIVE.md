@@ -55357,7 +55357,12 @@ Combined request-scoped page reuse with bounded handwriting overflow. Each answe
 
 Changed the in-app logo to the happy closed eye. Toronto dates select Santa from the Sunday strictly before Christmas through Dec 26 and New Year through Jan 2, with matching holiday artwork on student Daily. Verified all seven Christmas weekdays and open-page midnight transitions.
 
-<!-- pika-session-log-archive-batch:3ba3fd9af85faa05f32aa761e9f1f7eab8d4ca9f5901e2fbd9259dbd65932ac8 -->
+<!-- pika-session-log-archive-batch:a88a6e5b2f6c5f7e2b66fec45ea7ef5bd989bfe1b0326756601eda2150104d12 -->
 ## 2026-12-18 — Daily read timing integration
 
 Kept assignment warmup on Teacher Daily while deferring materials and announcements to intent or demand. Classwork and Tests retain the shared assessment labels.
+
+<!-- pika-session-log-archive-batch:8b8925c2f39e84ac4308d816006f1eaba76546e28b9df83efdb2bee59d9260f2 -->
+## 2026-12-18 — Seasonal Pika dates
+
+Updated the shared Toronto schedule to start Santa on the last Sunday at least six days before Christmas (Dec 13–19). A Monday Christmas now starts Dec 17. New Year runs from Dec 27 through the Friday of the first full Monday–Friday week after Jan 1. Both the logo and student Daily follow this calendar rule.
