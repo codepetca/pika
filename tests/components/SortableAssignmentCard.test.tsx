@@ -89,14 +89,14 @@ describe('SortableAssignmentCard', () => {
 
   it('describes due date and submission count while retaining the title as the name', () => {
     renderCard({ editMode: false })
-    expect(screen.getByRole('button', { name: 'Assignment One' })).toHaveAccessibleDescription(/Due:.*1\/2/)
+    expect(screen.getByRole('button', { name: 'Assignment One' })).toHaveAccessibleDescription(/Due .*1 awaiting return/)
   })
 
   it('describes scheduled release and draft state without reporting a submission count', () => {
     render(<TooltipProvider><SortableAssignmentCard
       assignment={{ ...assignment, released_at: '2099-04-10T12:00:00Z' }} isReadOnly={false} editMode={false}
       onOpen={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} /></TooltipProvider>)
-    expect(screen.getByRole('button', { name: 'Assignment One' })).toHaveAccessibleDescription(/Scheduled.*Apr 10.*Due:/)
+    expect(screen.getByRole('button', { name: 'Assignment One' })).toHaveAccessibleDescription(/Scheduled.*Apr 10.*Due /)
   })
 
   it('describes survey status and responses separately from its name', () => {
@@ -146,7 +146,7 @@ describe('SortableAssignmentCard', () => {
     /></TooltipProvider>)
 
     const release = screen.getAllByText(/Fri Apr 10/).find((element) => !element.classList.contains('sr-only'))!
-    const due = screen.getByText(/^Due:/)
+    const due = screen.getByText('Due Mon Apr 20')
     expect(release.compareDocumentPosition(due) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByText('Scheduled')).toBeInTheDocument()
   })

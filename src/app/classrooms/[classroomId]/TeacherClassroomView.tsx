@@ -1,5 +1,7 @@
 'use client'
 
+import { useTorontoToday } from '@/hooks/use-toronto-today'
+
 import { AssessmentTitle } from '@/components/gradebook/AssessmentTitle'
 import { assignmentCodes, assessmentLabel } from '@/lib/assignment-labels'
 import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
@@ -872,6 +874,7 @@ export function TeacherClassroomView({
   selectedAssignmentStudentId,
   updateSearchParams,
 }: Props) {
+  const classworkToday = useTorontoToday()
   const isReadOnly = !!classroom.archived_at
   const isUrlSelectionControlled =
     selectedAssignmentIdProp !== undefined || selectedSurveyIdProp !== undefined
@@ -3276,6 +3279,7 @@ export function TeacherClassroomView({
               <SortableAssignmentCard
                 key={assignment.id}
                 assignment={assignment}
+                today={classworkToday}
                 code={codes.get(assignment.id)}
                 pending={!completeClasswork}
                 countsUnavailable={classworkLoadError}
