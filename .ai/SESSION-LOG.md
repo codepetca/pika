@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-18 — Seasonal Pika dates
-
-Updated the shared Toronto schedule to start Santa on the last Sunday at least six days before Christmas (Dec 13–19). A Monday Christmas now starts Dec 17. New Year runs from Dec 27 through the Friday of the first full Monday–Friday week after Jan 1. Both the logo and student Daily follow this calendar rule.
-
 ## 2026-12-18 — CPU measurements
 
 Tested two independent changes locally. Reusing matched QR geometry on identical page pixels cut median synthetic repeat CPU from 162 to 28 ms. Sharing the layout and page lookup within one render cut session queries from two to one on teacher and student Home and detail loads. Rolling 30-day production CPU remains unverified.
@@ -175,6 +171,12 @@ Added an [isolated local browser rehearsal](../docs/guidance/classroom-lifecycle
 The [preview](https://github.com/codepetca/pika/actions/runs/51794490626) identified only migration 358 from [reviewed main](https://github.com/codepetca/pika/commit/480e4c8e0de02c11418c57c4d9cc199dad645a5d). The [production rollout](https://github.com/codepetca/pika/actions/runs/51806777870) applied 358 once and verified history 001–358. Read-only checks matched the v2 owner summary body to the reviewed SQL, confirmed service role access, denied anonymous and authenticated execution, checked rejection of a missing owner and confirmed v1 remains installed.
 
 [Production PR #2019](https://github.com/codepetca/pika/pull/2019) shipped #2013–#2017 at [973ea4648](https://github.com/codepetca/pika/commit/973ea4648166ffaa29bafe268cdba5e641c04e68). Hosting reported success for that commit. The public login page served the new deployment and its JavaScript bundle returned HTTP 200. Classroom recovery #2018 remains on main.
+
+## 2026-12-25 — Teacher assignment grading
+
+Added [assignment grading intent](../docs/guidance/ui/changes/teacher-screen-intent.md#assignment-grading), group review and counted AI grading. Reuse Classwork classification, preserve the open response after a save and keep manual checkboxes separate. Protect group creation against stale, missing and blank work. Blank rubric cells autosave as draft values. No migration.
+
+Verified the signed-in local teacher route with controlled mixed submissions across desktop and phone, including the resubmission warning and manual selection. The experience matrix covers cancellation, returning to the roster and exact selected recipients. Used mocked grading requests without running a model or returning work to students.
 
 ## 2026-12-25 Read archived Classwork without editing
 

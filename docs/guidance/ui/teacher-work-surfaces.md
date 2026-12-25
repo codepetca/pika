@@ -366,7 +366,10 @@ summary, and summary does not reserve passive inspector space.
   pane toggles between the student table (`Users`) and individual work (`User`).
   Individual actions target only the displayed student and offer AI Grade with
   that student's name and Return; copying grades/comments remains table-only.
-  Returning to the student table clears checkbox selection.
+  Returning to the student table clears checkbox selection and keeps the
+  highlighted student. [Group review](./changes/teacher-screen-intent.md#assignment-grading)
+  has its own counted AI action and confirmation. Group membership never
+  selects checkboxes or returns work.
 
 ### Hard failures
 

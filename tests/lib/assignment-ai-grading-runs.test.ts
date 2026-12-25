@@ -81,6 +81,11 @@ function buildAssignmentDocsTable(docs: Array<{
   student_id: string
   content: unknown
   updated_at: string
+  graded_at?: string | null
+  is_submitted?: boolean
+  submitted_at?: string | null
+  returned_at?: string | null
+  teacher_cleared_at?: string | null
 }> = []) {
   return {
     select: vi.fn(() => ({
@@ -702,6 +707,62 @@ describe('createOrResumeAssignmentAiGradingRun', () => {
       students: [],
       initialsMap: {},
     })
+  })
+
+  const groupStamp = '2026-04-21T12:00:00.000Z'
+  const groupDoc = {
+    id: 'doc-1', student_id: 'student-1', updated_at: groupStamp, is_submitted: true,
+    submitted_at: groupStamp, returned_at: null as string | null, teacher_cleared_at: null as string | null,
+    content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'I completed the assignment and explained every step of my reasoning in detail.' }] }] },
+  }
+  function setupGroup(docs: Parameters<typeof buildAssignmentDocsTable>[0]) {
+    mockSupabaseClient.from.mockImplementation((table: string) => {
+      if (table === 'assignment_ai_grading_runs') return buildRunsTable()
+      if (table === 'assignment_docs') return buildAssignmentDocsTable(docs)
+      if (table === 'assignment_submission_artifacts') return buildAssignmentSubmissionArtifactsTable()
+      throw new Error(`Unexpected table: ${table}`)
+    })
+    mockSupabaseClient.rpc.mockResolvedValue({ data: { id: 'run-group', assignment_id: 'assignment-1', status: 'queued', created_at: groupStamp }, error: null })
+  }
+
+  it.each([
+    ['missing document', [], { 'student-1': groupStamp }],
+    ['missing revision', [groupDoc], {}],
+    ['absent revisions', [groupDoc], undefined],
+    ['stale revision', [groupDoc], { 'student-1': '2026-04-20T12:00:00.000Z' }],
+    ['unsubmitted work', [{ ...groupDoc, is_submitted: false }], { 'student-1': groupStamp }],
+    ['blank placeholder', [{ ...groupDoc, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Done' }] }] } }], { 'student-1': groupStamp }],
+    ['empty document', [{ ...groupDoc, content: { type: 'doc', content: [] } }], { 'student-1': groupStamp }],
+    ['returned missing zero', [{ ...groupDoc, is_submitted: false, submitted_at: null, returned_at: groupStamp }], { 'student-1': groupStamp }],
+  ] as const)('rejects group %s without calling a write RPC', async (_label, docs, revisions) => {
+    setupGroup(docs as any)
+    await expect(createOrResumeAssignmentAiGradingRun({ assignmentId: 'assignment-1', teacherId: 'teacher-1', studentIds: ['student-1'], reviewGroup: 'all', revisions: revisions as Record<string, string> | undefined }))
+      .rejects.toMatchObject({ statusCode: 409 })
+    expect(mockSupabaseClient.rpc).not.toHaveBeenCalled()
+  })
+
+  it.each(['review', 'resubmitted', 'return', 'all'] as const)('accepts matching submitted group revisions for %s', async reviewGroup => {
+    setupGroup([{
+      ...groupDoc,
+      returned_at: reviewGroup === 'resubmitted' ? '2026-04-20T12:00:00.000Z' : null,
+      graded_at: reviewGroup === 'return' ? groupStamp : null,
+    }])
+    await expect(createOrResumeAssignmentAiGradingRun({ assignmentId: 'assignment-1', teacherId: 'teacher-1', studentIds: ['student-1'], reviewGroup, revisions: { 'student-1': groupStamp } })).resolves.toMatchObject({ kind: 'created' })
+    expect(mockSupabaseClient.rpc).toHaveBeenCalledWith('create_assignment_ai_grading_run_atomic', expect.objectContaining({ p_gradable_count: 1, p_skipped_missing_count: 0, p_skipped_empty_count: 0 }))
+  })
+
+  it('rejects a mismatched review group even for a matching revision', async () => {
+    setupGroup([groupDoc])
+    await expect(createOrResumeAssignmentAiGradingRun({
+      assignmentId: 'assignment-1', teacherId: 'teacher-1', studentIds: ['student-1'],
+      reviewGroup: 'return', revisions: { 'student-1': groupStamp },
+    })).rejects.toMatchObject({ statusCode: 409 })
+    expect(mockSupabaseClient.rpc).not.toHaveBeenCalled()
+  })
+
+  it.each(['returned_at', 'teacher_cleared_at'] as const)('allows previously handed-in work retained after %s with is_submitted false', async field => {
+    setupGroup([{ ...groupDoc, is_submitted: false, [field]: groupStamp }])
+    await expect(createOrResumeAssignmentAiGradingRun({ assignmentId: 'assignment-1', teacherId: 'teacher-1', studentIds: ['student-1'], reviewGroup: 'all', revisions: { 'student-1': groupStamp } })).resolves.toMatchObject({ kind: 'created' })
   })
 
   it('creates the batch through the atomic RPC with queued and skipped item rows', async () => {

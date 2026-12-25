@@ -67,6 +67,15 @@ function fixture(options: { assignment?: Record<string, unknown>; count?: number
 }
 
 describe('statement-bound assignment overview with installed SDK', () => {
+  it('reports AI gradability from existing content and structured artifact evidence', async () => {
+    const blank = await fixture({ docs: [doc(0)] }).read()
+    expect(blank.students[0].doc?.ai_gradable).toBe(false)
+    const text = await fixture({ docs: [{ ...doc(0), content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'I completed the assignment and explained every step of my reasoning in detail.' }] }] } }] }).read()
+    expect(text.students[0].doc?.ai_gradable).toBe(true)
+    const link = await fixture({ docs: [doc(0)], requirements: [requirement(0)], artifacts: [artifact(0)] }).read()
+    expect(link.students[0].doc?.ai_gradable).toBe(true)
+  })
+
   it('rejects ownership transfer while the schedule lookup is in flight', async () => {
     let transferred = false
     const f = fixture({ assignment: { is_draft: true }, intercept: row => transferred ? null : row })

@@ -174,12 +174,6 @@
       "reviewBy": "phase-3-classwork",
       "values": [
         {
-          "kind": "arbitrary-spacing",
-          "count": 1,
-          "fingerprint": "67d78a17e7f955a5",
-          "reason": "layout-geometry"
-        },
-        {
           "kind": "raw-z-index",
           "count": 1,
           "fingerprint": "418e44ad4f9ebdab",

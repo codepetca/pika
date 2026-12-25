@@ -1,3 +1,5 @@
+import { isAssignmentAiGradable } from '@/lib/server/assignment-ai-grading-scope'
+import { assignmentReviewGroup, getAssignmentFullReturnAt } from '@/lib/assignments'
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AIOutboundDisabledError } from '@/lib/grading/providers/ai-outbound-gate'
@@ -975,6 +977,8 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
   assignmentId: string
   teacherId: string
   studentIds: string[]
+  reviewGroup?: 'review' | 'resubmitted' | 'return' | 'all'
+  revisions?: Record<string, string>
 }): Promise<CreateAssignmentAiGradingRunResult> {
   const supabase = getServiceRoleClient()
   const normalizedStudentIds = normalizeStudentIds(opts.studentIds)
@@ -1002,7 +1006,7 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
 
   const { data: docs, error: docsError } = await supabase
     .from('assignment_docs')
-    .select('id, student_id, content, updated_at')
+    .select('id, student_id, content, updated_at, is_submitted, submitted_at, returned_at, teacher_cleared_at, graded_at')
     .eq('assignment_id', opts.assignmentId)
     .in('student_id', normalizedStudentIds)
 
@@ -1010,9 +1014,18 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
     throw new Error('Failed to load assignment submissions for AI grading run')
   }
 
-  const docByStudentId = new Map(
-    ((docs as Array<{ id: string; student_id: string; content: unknown; updated_at: string }> | null) ?? []).map((doc) => [doc.student_id, doc]),
-  )
+  type Submission = {
+    id: string
+    student_id: string
+    content: unknown
+    updated_at: string
+    is_submitted: boolean
+    submitted_at: string | null
+    returned_at: string | null
+    teacher_cleared_at: string | null
+    graded_at: string | null
+  }
+  const docByStudentId = new Map(((docs as Submission[] | null) ?? []).map(doc => [doc.student_id, doc]))
   const docIds = Array.from(docByStudentId.values()).map((doc) => doc.id)
   const rawSubmissionArtifacts = await loadAssignmentSubmissionArtifactsForDocs(supabase, docIds)
   const submissionArtifactsByDocId = new Map<string, AssignmentSubmissionArtifact[]>()
@@ -1028,6 +1041,14 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
 
   const itemRows = normalizedStudentIds.map((studentId, index) => {
     const doc = docByStudentId.get(studentId)
+    // Group actions must never enter the legacy missing-grade RPC path.
+    if (opts.reviewGroup && (
+      !doc || !doc.updated_at || opts.revisions?.[studentId] !== doc.updated_at
+      || !(doc.is_submitted || (doc.submitted_at && getAssignmentFullReturnAt(doc)))
+      || (opts.reviewGroup !== 'all' && assignmentReviewGroup(doc) !== opts.reviewGroup)
+    )) {
+      throw apiErrors.conflict('Student work changed. Refresh and try again.')
+    }
     if (!doc) {
       skippedMissingCount += 1
       return {
@@ -1047,14 +1068,11 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
       }
     }
 
-    const parsed = parseContentField(doc.content)
     const submissionArtifacts = submissionArtifactsToAssignmentArtifacts(
       submissionArtifactsByDocId.get(doc.id) || [],
     )
-    if (
-      !hasGradableAssignmentSubmission(parsed, submissionArtifacts)
-      || isBlankAssignmentSubmission(parsed, submissionArtifacts)
-    ) {
+    if (!isAssignmentAiGradable(doc.content, submissionArtifacts)) {
+      if (opts.reviewGroup) throw apiErrors.conflict('Student work changed. Refresh and try again.')
       skippedEmptyCount += 1
       return {
         student_id: studentId,

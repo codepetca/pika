@@ -38,8 +38,6 @@ import { CSS } from '@dnd-kit/utilities'
 import {
   ArrowDownUp,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Code,
   Copy,
   EllipsisVertical,
@@ -71,6 +69,15 @@ import { SortableSurveyCard } from '@/components/surveys/SortableSurveyCard'
 import { CreationModalShell } from '@/components/creation/CreationModalShell'
 import { SurveySnapshotWorkspace } from '@/components/surveys/TeacherSurveyWorkspace'
 import { TeacherSurveyResultsPane } from '@/components/surveys/TeacherSurveyResultsPane'
+import { ASSIGNMENT_GRADING_BATCH_LIMIT } from '@/lib/assignment-grading-limits'
+import { groupAssignmentRows, reviewTargets, type ReviewGroup } from '@/lib/assignment-review'
+import {
+  ReviewActions,
+  ReviewGradeDialog,
+  ReviewGroupMenu,
+  ReviewPager,
+  type ReviewConfirmation,
+} from '@/components/assignment-workspace/AssignmentReviewControls'
 import {
   TeacherAssignmentStudentTable,
   type TeacherAssignmentStudentRow,
@@ -93,7 +100,6 @@ import { TeacherWorkspaceSplit } from '@/components/teacher-work-surface/Teacher
 import { TeacherWorkItemList } from '@/components/teacher-work-surface/TeacherWorkItemList'
 import { TeacherWorkItemCardFrame } from '@/components/teacher-work-surface/TeacherWorkItemCardFrame'
 import {
-  ACTIONBAR_ICON_BUTTON_CLASSNAME,
 } from '@/components/PageLayout'
 import {
   calculateAssignmentStatus,
@@ -736,7 +742,7 @@ function isAssignmentAiGradingRunActive(run: AssignmentAiGradingRunSummary | nul
 
 function isGradeSelectedScoreValueValid(value: string, allowBlank: boolean): boolean {
   const trimmed = value.trim()
-  if (allowBlank && !trimmed) return true
+  if (!trimmed) return allowBlank
   const parsed = Number(trimmed)
   return Number.isInteger(parsed) && parsed >= 0 && parsed <= 10
 }
@@ -1925,13 +1931,6 @@ export function TeacherClassroomView({
   )
   const selectedAssignmentKey =
     selection.mode === 'assignment' ? selection.assignmentId : null
-  const selectedStudentIndex = useMemo(() => {
-    if (!selectedStudentId) return -1
-    return currentStudentRows.findIndex((student) => student.student_id === selectedStudentId)
-  }, [currentStudentRows, selectedStudentId])
-
-  const canGoPrevStudent = selectedStudentIndex > 0
-  const canGoNextStudent = selectedStudentIndex !== -1 && selectedStudentIndex < currentStudentRows.length - 1
   const selectedStudentRow = useMemo(() => {
     if (!selectedStudentId) return null
     return currentStudentRows.find((student) => student.student_id === selectedStudentId) ?? null
@@ -1946,6 +1945,39 @@ export function TeacherClassroomView({
     : getDefaultAssignmentSplitPaneView()
 
   const isIndividualStudentView = splitPaneView === 'content-grading'
+  const [reviewGroup, setReviewGroup] = useState<ReviewGroup>('all')
+  const [reviewConfirm, setReviewConfirm] = useState<ReviewConfirmation | null>(null)
+  const [lastBatch, setLastBatch] = useState<Set<string> | null>(null)
+  const pendingBatch = useRef<{ run: string; ids: Set<string> } | null>(null)
+  const reviewOwner = JSON.stringify([classroom.id, selectedAssignmentId])
+  const currentReviewOwner = useRef(reviewOwner)
+  currentReviewOwner.current = reviewOwner
+  useEffect(() => {
+    setReviewGroup('all')
+    setReviewConfirm(null)
+    setShowBatchAutoGradeConfirm(false)
+    setLastBatch(null)
+    pendingBatch.current = null
+  }, [reviewOwner])
+
+  const reviewGroups = useMemo(() => groupAssignmentRows(currentStudentRows, lastBatch), [currentStudentRows, lastBatch])
+  const rosterGroup = reviewGroups.review.length ? 'review'
+    : reviewGroups.resubmitted.length ? 'resubmitted'
+    : reviewGroups.batch.length ? 'batch' : 'return'
+  const actionGroup = isIndividualStudentView ? reviewGroup : rosterGroup
+  const actionRows = reviewGroups[actionGroup]
+  const targets = useMemo(() => reviewTargets(actionRows, getStudentDisplayName), [actionRows])
+  // Keep the open paper on screen after a save. Only the live group can
+  // receive a batch action, even while the teacher finishes feedback.
+  const navigationRows = useMemo(() => {
+    const members = reviewGroups[reviewGroup]
+    if (!selectedStudentRow || members.includes(selectedStudentRow)) return members
+    const included = new Set([...members, selectedStudentRow])
+    return currentStudentRows.filter(row => included.has(row))
+  }, [reviewGroup, reviewGroups, selectedStudentRow, currentStudentRows])
+  const selectedStudentIndex = navigationRows.findIndex(row => row === selectedStudentRow)
+  const compactReview = workspaceWidth > 0 && workspaceWidth < 700
+  const narrowReview = workspaceWidth > 0 && workspaceWidth < 350
   const {
     selectedIds: tableSelectedIds,
     toggleSelect: batchToggleSelect,
@@ -2034,13 +2066,6 @@ export function TeacherClassroomView({
     name: [row.student_first_name, row.student_last_name].filter(Boolean).join(' ') || row.student_email,
   })), [currentStudentRows])
 
-  useEffect(() => {
-    if (!isIndividualStudentView) return
-    if (tableSelectedIds.size === batchSelectedIds.size &&
-      [...batchSelectedIds].every((studentId) => tableSelectedIds.has(studentId))) return
-    batchSetSelection(batchSelectedIds)
-  }, [batchSelectedIds, batchSetSelection, isIndividualStudentView, tableSelectedIds])
-
   const handleGradeTemplateChange = useCallback((template: TeacherAssignmentGradeTemplate | null) => {
     setGradeSelectedTemplate(template)
   }, [])
@@ -2117,7 +2142,14 @@ export function TeacherClassroomView({
 
     setPendingGradeRefresh(classroom.id)
     const message = formatAssignmentAiGradingRunMessage(activeAssignmentAiRun)
-    batchClearSelection()
+    const batch = pendingBatch.current
+    if (batch?.run === activeAssignmentAiRun.id) {
+      pendingBatch.current = null
+      if (activeAssignmentAiRun.completed_count === batch.ids.size) {
+        setLastBatch(batch.ids)
+        if (selectedStudentId && batch.ids.has(selectedStudentId)) setReviewGroup('batch')
+      }
+    }
     setRefreshCounter((count) => count + 1)
     if (selectedStudentId) {
       setGradeSelectedRefreshCounter((count) => count + 1)
@@ -2130,30 +2162,44 @@ export function TeacherClassroomView({
       setInfo(message.info)
       setError('')
     }
-  }, [activeAssignmentAiRun, batchClearSelection, classroom.id, hasActiveAssignmentAiRun, selectedStudentId])
+  }, [activeAssignmentAiRun, classroom.id, hasActiveAssignmentAiRun, selectedStudentId])
 
-  async function handleBatchAutoGrade() {
-    if (!selectedAssignmentData || batchSelectedCount === 0 || selectedStudentActionsBusy) return
-    setBatchProgressCount(batchSelectedCount)
+  async function handleBatchAutoGrade(confirmation?: ReviewConfirmation) {
+    if (!activeSelectedAssignmentData || selectedStudentActionsBusy) return
+    if (confirmation && (confirmation.owner !== reviewOwner || groupGradeDisabled)) return
+    const ids = confirmation ? Object.keys(confirmation.targets.revisions) : Array.from(batchSelectedIds)
+    if (!ids.length || ids.length > ASSIGNMENT_GRADING_BATCH_LIMIT) return
+    setBatchProgressCount(ids.length)
     setIsAutoGrading(true)
     setError('')
     setInfo('')
     try {
-      const res = await fetch(`/api/teacher/assignments/${selectedAssignmentData.assignment.id}/auto-grade`, {
+      const res = await fetch(`/api/teacher/assignments/${activeSelectedAssignmentData.assignment.id}/auto-grade`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ student_ids: Array.from(batchSelectedIds) }),
+        body: JSON.stringify({
+          student_ids: ids,
+          ...(confirmation && {
+            review_group: confirmation.group === 'batch' ? 'all' : confirmation.group,
+            revisions: confirmation.targets.revisions,
+          }),
+        }),
       })
       const data = await res.json()
+      if (currentReviewOwner.current !== reviewOwner) return
       if (res.status === 202 && data.run) {
+        pendingBatch.current = confirmation ? { run: data.run.id, ids: new Set(ids) } : null
+        setLastBatch(null)
+        if (reviewGroup === 'batch') setReviewGroup('all')
         setAssignmentAiGradingRun(data.run as AssignmentAiGradingRunSummary)
-        batchClearSelection()
+        if (!confirmation && !isIndividualStudentView) batchClearSelection()
         return
       }
       if (res.status === 409 && data.run) {
         setAssignmentAiGradingRun(data.run as AssignmentAiGradingRunSummary)
         throw new Error(data.error || 'Another grading run is already active')
       }
+      if (confirmation && res.status === 409) setRefreshCounter(c => c + 1)
       if (!res.ok) throw new Error(data.error || 'Auto-grade failed')
       const total = (data.graded_count ?? 0) + (data.skipped_count ?? 0)
       if (data.graded_count === 0) {
@@ -2162,14 +2208,14 @@ export function TeacherClassroomView({
         setInfo(`Graded ${data.graded_count} of ${total} • ${data.skipped_count} skipped`)
         setError('')
       }
-      batchClearSelection()
+      if (!confirmation && !isIndividualStudentView) batchClearSelection()
       // Reload assignment data to refresh statuses/grades
       setRefreshCounter((c) => c + 1)
       if (selectedStudentId) {
         setGradeSelectedRefreshCounter((c) => c + 1)
       }
     } catch (err: any) {
-      setError(err.message || 'Auto-grade failed')
+      if (currentReviewOwner.current === reviewOwner) setError(err.message || 'Auto-grade failed')
     } finally {
       setIsAutoGrading(false)
     }
@@ -2209,9 +2255,9 @@ export function TeacherClassroomView({
       const remainingSelectedIds = Array.from(batchSelectedIds).filter(
         (studentId) => !completedStudentIds.has(studentId)
       )
-      if (remainingSelectedIds.length > 0) {
+      if (!isIndividualStudentView && remainingSelectedIds.length > 0) {
         batchSetSelection(remainingSelectedIds)
-      } else {
+      } else if (!isIndividualStudentView) {
         batchClearSelection()
       }
 
@@ -2431,13 +2477,13 @@ export function TeacherClassroomView({
 
   const handleGoPrevStudent = useCallback(() => {
     if (selectedStudentIndex <= 0) return
-    setSelectedStudentAndNavigate(currentStudentRows[selectedStudentIndex - 1].student_id)
-  }, [currentStudentRows, selectedStudentIndex, setSelectedStudentAndNavigate])
+    setSelectedStudentAndNavigate(navigationRows[selectedStudentIndex - 1].student_id)
+  }, [navigationRows, selectedStudentIndex, setSelectedStudentAndNavigate])
 
   const handleGoNextStudent = useCallback(() => {
-    if (selectedStudentIndex === -1 || selectedStudentIndex >= currentStudentRows.length - 1) return
-    setSelectedStudentAndNavigate(currentStudentRows[selectedStudentIndex + 1].student_id)
-  }, [currentStudentRows, selectedStudentIndex, setSelectedStudentAndNavigate])
+    if (selectedStudentIndex === -1 || selectedStudentIndex >= navigationRows.length - 1) return
+    setSelectedStudentAndNavigate(navigationRows[selectedStudentIndex + 1].student_id)
+  }, [navigationRows, selectedStudentIndex, setSelectedStudentAndNavigate])
 
   useEffect(() => {
     if (!isUrlSelectionControlled) return
@@ -2463,8 +2509,10 @@ export function TeacherClassroomView({
 
     syncedStudentUrlKeyRef.current = syncKey
     defaultedWorkspaceKeyRef.current = null
+    if (nextStudentId && nextStudentId !== selectedStudentId) setReviewGroup('all')
     setSelectedStudentId(nextStudentId)
   }, [
+    selectedStudentId,
     currentStudentRows,
     isUrlSelectionControlled,
     selectedAssignmentLoading,
@@ -2521,6 +2569,7 @@ export function TeacherClassroomView({
     }
 
     if (nextView === 'students-grading') batchClearSelection()
+    setReviewGroup('all')
     setPersistedSplitPaneView(nextView)
   }, [
     batchClearSelection,
@@ -2861,39 +2910,67 @@ export function TeacherClassroomView({
     },
   ] : []
 
+  function chooseReviewGroup(group: ReviewGroup, start = false) {
+    const rows = reviewGroups[group]
+    if (!rows.length) return
+    const next = !start && selectedStudentRow && rows.includes(selectedStudentRow) ? selectedStudentRow : rows[0]
+    if (start) {
+      queueClassPaneScrollRestore()
+      setPersistedSplitPaneView('content-grading')
+    }
+    setReviewGroup(group)
+    if (next !== selectedStudentRow || start) {
+      setIndividualHeaderMeta(null)
+      setSelectedStudentAndNavigate(next.student_id)
+    }
+  }
+
+  const groupGradeDisabled = selectedStudentActionsBusy || selectedAssignmentLoading || !!selectedAssignmentError ||
+    !targets.names.length || !!(reviewConfirm && (reviewConfirm.owner !== reviewOwner ||
+      reviewConfirm.group !== actionGroup || reviewConfirm.targets !== targets))
+  const confirmedCount = reviewConfirm?.owner === reviewOwner
+    ? reviewConfirm.targets.names.length
+    : showBatchAutoGradeConfirm ? batchSelectedCount : 0
+  const exceedsGradingLimit = confirmedCount > ASSIGNMENT_GRADING_BATCH_LIMIT
+  const studentMenu = (
+    <TeacherWorkSurfaceMenuButton
+      label={(
+        <>
+          <span className="truncate">{isIndividualStudentView
+            ? selectedStudentDisplayName ?? 'Student actions'
+            : batchSelectedCount > 0 ? `${batchSelectedCount} selected` : 'Student actions'}</span>
+          <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+        </>
+      )}
+      items={selectedStudentActions}
+      disabled={batchSelectedCount === 0 || selectedStudentActionsBusy}
+      variant={isIndividualStudentView ? 'ghost' : 'secondary'}
+      className={isIndividualStudentView ? 'min-w-0 max-w-full px-1 font-semibold' : undefined}
+      size="sm"
+      menuPlacement="down"
+      menuAlign={isIndividualStudentView ? 'start' : 'center'}
+      menuAriaLabel="Selected student assignment actions"
+      buttonProps={{
+        'aria-label': isIndividualStudentView && selectedStudentDisplayName
+          ? `Student actions for ${selectedStudentDisplayName}`
+          : batchSelectedCount > 0
+          ? `Student actions for ${batchSelectedCount} selected`
+          : 'Student actions (select students to enable)',
+      }}
+    />
+  )
+  const pager = (
+    <ReviewPager disabled={workspaceGradeBusy} index={selectedStudentIndex} count={navigationRows.length}
+      onPrevious={handleGoPrevStudent} onNext={handleGoNextStudent} />
+  )
   const selectedStudentControls = (
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-      <div
-        className="min-w-0 max-w-[18rem] truncate text-sm font-medium text-text-default"
-        title={selectedStudentDisplayName ?? undefined}
-      >
-        {selectedStudentDisplayName ?? 'No student selected'}
-      </div>
-      {individualCharacterCountLabel && (
+    <div className="-my-1 flex min-w-0 items-center justify-between gap-1 [&>div:first-child]:min-w-0">
+      {studentMenu}
+      {compactReview ? pager : individualCharacterCountLabel && (
         <div className="shrink-0 text-xs text-text-muted" aria-label={individualCharacterCountLabel}>
           {individualCharacterCountLabel}
         </div>
       )}
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          className={ACTIONBAR_ICON_BUTTON_CLASSNAME}
-          onClick={handleGoPrevStudent}
-          disabled={!canGoPrevStudent}
-          aria-label="Previous student"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className={ACTIONBAR_ICON_BUTTON_CLASSNAME}
-          onClick={handleGoNextStudent}
-          disabled={!canGoNextStudent}
-          aria-label="Next student"
-        >
-          <ChevronRight className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
     </div>
   )
 
@@ -2909,34 +2986,28 @@ export function TeacherClassroomView({
       data-testid="assignment-workspace-actionbar-center"
       className="flex min-w-0 items-center justify-center gap-2"
     >
-      <div role="toolbar" aria-label="Assignment grading actions" className="flex max-w-full items-center justify-center gap-2">
+      <div role="toolbar" aria-label="Assignment grading actions" className="flex max-w-full items-center justify-center gap-1 sm:gap-2">
         <TeacherWorkSurfaceActionCluster>
           {assignmentLayoutToggle}
         </TeacherWorkSurfaceActionCluster>
-        <TeacherWorkSurfaceMenuButton
-          label={(
-            <span className="inline-flex items-center gap-2 whitespace-nowrap">
-              <span>{isIndividualStudentView
-                ? selectedStudentDisplayName ?? 'Student actions'
-                : batchSelectedCount > 0 ? `${batchSelectedCount} selected` : 'Student actions'}</span>
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            </span>
-          )}
-          items={selectedStudentActions}
-          disabled={batchSelectedCount === 0 || selectedStudentActionsBusy}
-          variant="secondary"
-          size="sm"
-          menuPlacement="down"
-          menuAlign="center"
-          menuAriaLabel="Selected student assignment actions"
-          buttonProps={{
-            'aria-label': isIndividualStudentView && selectedStudentDisplayName
-              ? `Student actions for ${selectedStudentDisplayName}`
-              : batchSelectedCount > 0
-              ? `Student actions for ${batchSelectedCount} selected`
-              : 'Student actions (select students to enable)',
-          }}
-        />
+        {isIndividualStudentView && (
+          <>
+            <ReviewGroupMenu narrow={narrowReview} disabled={workspaceGradeBusy} group={reviewGroup} groups={reviewGroups} onChoose={chooseReviewGroup} />
+            {!compactReview && pager}
+          </>
+        )}
+        {!isIndividualStudentView && (batchSelectedCount || !actionRows.length) ? studentMenu : (
+          <ReviewActions
+            narrow={narrowReview}
+            aiCount={isReadOnly || (!isIndividualStudentView && (actionGroup === 'return' || actionGroup === 'batch'))
+              ? 0 : targets.names.length}
+            reviewDisabled={workspaceGradeBusy || !canCycleSplitPaneView}
+            reviewCount={actionRows.length}
+            disabled={groupGradeDisabled}
+            onGrade={() => setReviewConfirm({ owner: reviewOwner, group: actionGroup, targets })}
+            onReview={isIndividualStudentView ? undefined : () => chooseReviewGroup(rosterGroup, true)}
+          />
+        )}
       </div>
     </div>
   ) : null
@@ -3161,7 +3232,7 @@ export function TeacherClassroomView({
     ) : (
       <TeacherWorkSurfaceContextBar
         ariaLabel={selection.mode === 'survey' ? 'Survey actions' : 'Assignment actions'}
-        className={selection.mode === 'assignment' ? 'py-2 sm:py-1' : undefined}
+        className={selection.mode === 'assignment' ? 'gap-y-0 px-0 pt-0 pb-1 sm:py-1 sm:grid-cols-[minmax(0,1fr)_auto_44px] sm:px-0 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:px-3' : undefined}
         context={selection.mode === 'assignment' ? (
           <div className="flex w-full min-w-0 items-center gap-2">
             {selectedAssignmentSummary ? (
@@ -3185,11 +3256,11 @@ export function TeacherClassroomView({
             {workspaceStatus}
           </div>
         ) : null}
-        contextClassName={selection.mode === 'assignment' ? 'col-span-3 row-start-1 w-full max-w-full justify-self-stretch overflow-visible sm:col-span-1 sm:col-start-1 sm:row-start-1' : undefined}
+        contextClassName={selection.mode === 'assignment' ? 'col-span-3 col-start-1 row-start-1 w-full max-w-full justify-self-stretch overflow-visible pr-11 sm:pr-0 sm:col-span-1 sm:col-start-1 sm:row-start-1' : undefined}
         primary={selection.mode === 'survey' ? selectedSurveyControls : assignmentWorkspaceControls}
-        primaryClassName={selection.mode === 'assignment' ? 'col-start-2 row-start-2 sm:row-start-1' : undefined}
+        primaryClassName={selection.mode === 'assignment' ? 'col-span-3 col-start-1 row-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-1' : undefined}
         actions={selection.mode === 'assignment' ? assignmentWorkspaceUtilities : null}
-        trailingClassName={selection.mode === 'assignment' ? 'col-start-3 row-start-2 overflow-visible sm:row-start-1' : 'overflow-visible'}
+        trailingClassName={selection.mode === 'assignment' ? 'col-start-3 row-start-1 overflow-visible' : 'overflow-visible'}
       />
     )
 
@@ -3341,7 +3412,7 @@ export function TeacherClassroomView({
       inspectorEditMode={assignmentEditMode}
       onDetailsMetaChange={setIndividualHeaderMeta}
       onGradeTemplateChange={handleGradeTemplateChange}
-      mutationsDisabled={isReturning || isGradeSelectedSaving || repoBatchRunning}
+      mutationsDisabled={isReturning || isGradeSelectedSaving || repoBatchRunning || isAutoGrading || hasActiveAssignmentAiRun}
       onGradePersistenceStateChange={handleGradePersistenceStateChange}
     />
   ) : null
@@ -3396,12 +3467,44 @@ export function TeacherClassroomView({
         />
       </div>
 
+      {exceedsGradingLimit && (
+        <ConfirmDialog
+          isOpen
+          title={`Choose up to ${ASSIGNMENT_GRADING_BATCH_LIMIT} students`}
+          description="Select a smaller group from the roster to grade with AI."
+          confirmLabel="Roster"
+          onCancel={() => {
+            setReviewConfirm(null)
+            setShowBatchAutoGradeConfirm(false)
+          }}
+          onConfirm={() => {
+            setReviewConfirm(null)
+            setShowBatchAutoGradeConfirm(false)
+            if (isIndividualStudentView) handleSelectSplitPaneView('students-grading')
+          }}
+        />
+      )}
+
+      {!exceedsGradingLimit && reviewConfirm?.owner === reviewOwner && (
+        <ReviewGradeDialog
+          confirmation={reviewConfirm}
+          disabled={groupGradeDisabled}
+          onCancel={() => setReviewConfirm(null)}
+          onConfirm={() => {
+            setReviewConfirm(null)
+            void handleBatchAutoGrade(reviewConfirm)
+          }}
+        />
+      )}
+
       <ConfirmDialog
-        isOpen={showBatchAutoGradeConfirm}
+        isOpen={showBatchAutoGradeConfirm && !exceedsGradingLimit}
         title={isIndividualStudentView
           ? `AI grade ${selectedStudentDisplayName ?? 'student'}?`
           : `AI grade ${batchSelectedCount} student${batchSelectedCount === 1 ? '' : 's'}`}
-        description="This will overwrite existing grade, comments and teacher edits."
+        description={currentStudentRows.some(row => batchSelectedIds.has(row.student_id) && row.doc?.returned_at)
+          ? 'This will overwrite existing grade, comments and teacher edits. Students may see changes to previously returned grades immediately.'
+          : 'This will overwrite existing grade, comments and teacher edits.'}
         confirmLabel="AI grade"
         confirmVariant="danger"
         isConfirmDisabled={selectedStudentActionsBusy || batchSelectedCount === 0}

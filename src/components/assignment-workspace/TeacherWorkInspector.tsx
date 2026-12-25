@@ -66,7 +66,7 @@ function ScoreInput({
 }) {
   const quickScores = Array.from({ length: 11 }, (_, index) => index)
   const numericValue = Number(value)
-  const selected = Number.isInteger(numericValue) && numericValue >= 0 && numericValue <= 10
+  const selected = value.trim() !== '' && Number.isInteger(numericValue) && numericValue >= 0 && numericValue <= 10
     ? numericValue
     : null
 
@@ -110,7 +110,8 @@ function ScoreInput({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
-          className="min-w-0 border-0 bg-transparent px-2 text-center text-sm font-semibold text-text-default [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-w-0 border-0 bg-transparent px-2 text-center text-sm font-semibold text-text-default aria-[invalid=true]:bg-danger-bg aria-[invalid=true]:text-danger [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          aria-invalid={value.trim() !== '' && selected === null}
           aria-label={`${label} score`}
         />
         <div className="flex min-w-[2rem] items-center justify-center border-l border-border bg-surface-2 px-1.5 text-xs font-medium text-text-muted">
@@ -327,7 +328,7 @@ function AnimatedSectionContent({
   )
 }
 
-function ScoreTotalBox({ value, total }: { value: number; total: number }) {
+function ScoreTotalBox({ value, total }: { value: number | null; total: number }) {
   return (
     <div className="grid h-8 grid-cols-[1fr_auto] overflow-hidden rounded border border-border bg-surface-2">
       <div className="flex min-w-[2.75rem] items-center justify-center px-2 text-sm font-semibold tabular-nums text-text-muted">
@@ -481,6 +482,15 @@ export function TeacherWorkInspector({
         ? 'Draft autosaved'
         : null
 
+  const scores = [scoreCompletion, scoreThinking, scoreWorkflow]
+  const hasCompleteScores = scores.every((value) => {
+    const score = Number(value)
+    return value.trim() !== '' && Number.isInteger(score) && score >= 0 && score <= 10
+  })
+  const previousGrade = hasCompleteScores && data.status === 'resubmitted' && !!data.doc?.graded_at
+    && !!data.doc.submitted_at && Date.parse(data.doc.submitted_at) > Date.parse(data.doc.graded_at)
+    && scores.every((value, index) => Number(value) === [data.doc?.score_completion, data.doc?.score_thinking, data.doc?.score_workflow][index])
+
   const sections: Array<{
     id: InspectorSectionId
     title: string
@@ -534,7 +544,12 @@ export function TeacherWorkInspector({
     {
       id: 'grades',
       title: 'Grade',
-      summary: <GradeSummary totalPercent={totalPercent} />,
+      summary: hasCompleteScores ? (
+        <>
+          {previousGrade && <span className="mr-1 text-xs text-text-muted">Previous score</span>}
+          <GradeSummary totalPercent={totalPercent} />
+        </>
+      ) : <span className="text-xs text-text-muted">Ungraded</span>,
       content: (
         <div className="space-y-3">
           <ScoreInput label="Completion" value={scoreCompletion} onChange={setScoreCompletion} disabled={gradeMutationsDisabled} />
@@ -543,7 +558,7 @@ export function TeacherWorkInspector({
           <div className="grid grid-cols-[4.75rem_minmax(0,1fr)_4.75rem] items-center gap-x-2">
             <div className="whitespace-nowrap text-[11px] font-medium text-text-muted">Total</div>
             <div />
-            <ScoreTotalBox value={totalScore} total={30} />
+            <ScoreTotalBox value={hasCompleteScores ? totalScore : null} total={30} />
           </div>
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 text-xs text-text-muted">{gradeStatusLabel ?? ''}</div>
@@ -643,6 +658,7 @@ export function TeacherWorkInspector({
       <div className="flex-1 overflow-y-auto scrollbar-hover">
         <div>
           {sections
+            .sort((a, b) => ['grades', 'comments', 'history', 'repository'].indexOf(a.id) - ['grades', 'comments', 'history', 'repository'].indexOf(b.id))
             .filter((section) => section.id === 'repository' || editMode || visibleSections.includes(section.id))
             .map((section) => {
               const visible = section.id === 'repository' || visibleSections.includes(section.id)

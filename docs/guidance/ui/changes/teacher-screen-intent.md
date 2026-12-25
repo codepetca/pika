@@ -52,6 +52,34 @@ papers outstanding, which has eight ready to return and which has five
 to review and three to return? Find the student work submitted again.
 Repeat on a phone. Opening a row must leave grades private.
 
+## Assignment grading
+
+**Agreed 2026-12-25.** A teacher can work through new submissions,
+regrade a group or choose students by hand from the full roster.
+
+**Start and move.** Offer review and AI grading with counts. Keep the roster
+one switch away. In individual view show the group, position and student
+name once. Keep arrows within the group and move them beside the name on
+phones. Use the Classwork symbols and counts for To review, Resubmitted and
+To return. All students includes missing work. Keep the current response
+visible after saving so the teacher can finish feedback at their own pace.
+
+**Grade deliberately.** Put grades and comments above history and repository
+details. Leave ungraded scores blank and distinguish a previous mark from
+a new one. Save partial scores as a draft, including an explicit zero.
+Keep an invalid entry visibly unsaved until corrected. Group AI grading
+targets eligible hand-ins only. Above 100 recipients, offer the roster
+for a smaller selection before sending any work. Confirm the
+recipients and warn about replaced marks, draft comments and changes to
+visible grades. Keep individual actions under the name. Keep returning
+work separate so the teacher can check the results first. Keep the last
+fully graded batch together for review while the assignment stays open.
+Going back to the roster keeps the highlight and starts with no checks.
+
+**Try without hints.** Three students handed in revisions. Check who would
+be regraded, cancel, read the second revision and pick two other students
+from the class for a separate action. Verify no grades changed.
+
 ## New Assignment
 
 **Teacher’s goal.** Write instructions here or bring in a complete assignment
