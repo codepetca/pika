@@ -180,7 +180,10 @@ navigation events can overlap. Use the recorded exit total.
 in amber and count affected students once in the Review button. Open the
 same dialog from Review or a nonzero count. Take the teacher directly to
 the student when opened from a count. Put **To review** first, then
-**Earlier**. Distinguish new exits from lifetime totals for the attempt.
+**Earlier**. Separate students with space. Use one divider between the
+groups only when both appear. Keep the reminder about intent to one short
+sentence and omit it when there are no exits.
+Distinguish new exits from lifetime totals for the attempt.
 Place the summary directly under the student’s name with no extra gap.
 Keep **Mark reviewed** alongside the details so its tap target never
 pushes the notes down. Show reasons and total time away without hover.

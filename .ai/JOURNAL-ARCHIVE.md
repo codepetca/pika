@@ -55381,3 +55381,8 @@ Extended the shared Toronto logo and student Daily with 13 calendar-only designs
 ## 2026-12-18 — Extra assessment labels
 
 Renamed the Gradebook create action and item type to extra assessment and switched generated item codes to X1, X2, etc. No scoring or storage changes. Passed 158 targeted tests and checked teacher menu, dialog and X1 in Playwright with desktop/mobile light and dark fixtures.
+
+<!-- pika-session-log-archive-batch:95d6a3a54fae6eae8140caafd24bea17721b1eeab83f4d1bd9a1ceddf135fabc -->
+## 2026-12-18 — Compact Daily doodle
+
+Keep the decorative student Daily mouse at 32 px in both layouts. Browser measurements from 320 to 1440 px kept the date row at 20 px and the following content stationary with or without artwork.

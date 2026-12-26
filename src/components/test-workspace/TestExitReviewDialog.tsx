@@ -58,11 +58,11 @@ export function TestExitReviewDialog({
   ] as const) {
     if (groupStudents.length === 0) continue
     contents.push(
-      <li key={`group-${group}`} className={group === 'earlier' && toReview.length > 0 ? 'pt-4' : ''}>
+      <li key={`group-${group}`} className={group === 'earlier' && toReview.length > 0 ? 'mt-2 border-t border-border pt-3' : ''}>
         <h3 className="pb-1 text-sm font-medium text-text-muted">{label} ({groupStudents.length})</h3>
       </li>
     )
-    groupStudents.forEach((student, index) => {
+    groupStudents.forEach(student => {
       const total = getTestExitCount(student.focus_summary)
       const newCount = pending.get(student.student_id) ?? 0
       const summary = student.focus_summary
@@ -81,7 +81,7 @@ export function TestExitReviewDialog({
           ref={node => { if (node) rows.current.set(student.student_id, node); else rows.current.delete(student.student_id) }}
           tabIndex={-1}
           aria-labelledby={nameId}
-          className={`py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-control ${index > 0 ? 'border-t border-border' : ''}`}
+          className="rounded-control py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           <div className="grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr] gap-x-2">
             <div className="min-w-0 break-words text-sm">
@@ -116,9 +116,9 @@ export function TestExitReviewDialog({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {contents.length > 0 ? <ul>{contents}</ul> : <p className="py-2 text-sm text-text-muted">No test exits recorded.</p>}
       </div>
-      <p className="mt-3 shrink-0 border-t border-border pt-3 text-xs leading-5 text-text-muted">
-        Pika records changes in test activity. It can’t tell why they happened.
-      </p>
+      {withExits.length > 0 && (
+        <p className="mt-2 shrink-0 text-xs leading-5 text-text-muted">Exits don’t show intent.</p>
+      )}
     </DialogPanel>
   )
 }
