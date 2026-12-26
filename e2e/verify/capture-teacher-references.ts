@@ -94,7 +94,7 @@ async function capture() {
       await save(tab)
       if (tab === 'assignments' || tab === 'tests') {
         await page.getByText(tab === 'assignments' ? 'Long roster assignment' : 'Long roster test', { exact: true }).first().click()
-        await expect(page.getByText('Alpha01', { exact: true }).first()).toBeVisible()
+        await expect(page.getByText(tab === 'tests' ? 'Student 01 Alpha01' : 'Alpha01', { exact: true }).first()).toBeVisible()
         await save(tab + '-grading')
         if (tab === 'assignments') {
           await page.getByRole('button', { name: 'Change assignment layout: Student table' }).click()

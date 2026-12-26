@@ -53,7 +53,8 @@ the quiet treatment of other leading information.
 
 The table begins immediately below this row. Avoid an empty spacer, a second
 summary row, or permanent top chrome. On narrow screens, preserve the centered
-scope/actions and condense edge information instead of wrapping another row.
+scope/actions and condense edge information. On phones the selected Test
+workspace places the title, publication and More above the centered controls.
 
 ## Table anatomy
 
@@ -119,8 +120,8 @@ Do not repeat the same counts in the context row.
 - Let only rows pass beneath the sticky header. Do not insert an
   `overflow-hidden` ancestor between it and the intended scroller.
 - Keep global scope commands stable when rows are selected.
-- Keep one selection-aware menu visible in the centered cluster. It is disabled
-  with no selection and becomes a selected-count trigger when enabled.
+- Use one selected-count menu in the centered cluster. In Tests it replaces
+  the submission fraction only while students are checked.
 - Keep the menu limited to feature-owned actions that truly apply to the
   selection. Do not duplicate global commands or add a clear-selection item.
 - Apply immediate, reversible row state changes inline with a non-color state
@@ -128,7 +129,7 @@ Do not repeat the same counts in the context row.
 - Confirm broad global state changes and destructive actions. For costly or
   overwrite-capable actions, ask for the meaningful scope at execution time.
 - `TeacherSelectionBar` remains legacy compatibility with no current production
-  owner. Operational tables use the centered persistent menu and do not add
+  owner. Operational tables use the centered menu and do not add
   bottom selection clearance.
 
 ## Executable composition
@@ -172,12 +173,12 @@ the overall composition fits.
 ## Action targets
 
 A highlighted row is the current context. Only checked rows count toward
-**Student actions**. With no checks the centered menu is disabled. With checks
+**Student actions**. In Tests, hide this menu until a row is checked. With checks
 its label shows the count, such as **2 selected**. Roster can offer a separate
 menu named for the highlighted student while there are no checks. Confirm
 removal against the exact target shown. Gradebook and Classwork show the active
-student in their details pane. In Tests, keep the class-wide access controls
-beside a visible scope label even while some students are checked.
+student in their details pane. The [Test access menu](./changes/teacher-screen-intent.md#test-workspace)
+always shows its scope, even when some students are checked.
 
 See the [teacher screen guide](./changes/teacher-screen-guide.md) for the
 screens, implementation owners and verification sequence.
@@ -190,7 +191,7 @@ screens, implementation owners and verification sequence.
 | Daily with Pika Manual Attendance | Keep date, time and More together. Attendance from log and class-wide commands live in More. | Same Student, marks, Undo and log treatment. Omit QR and scan evidence. | Attendance from log derives Present from a completed Pika log when enabled. Otherwise students start Unmarked. Teachers can undo overrides in either mode. |
 | Classwork operational list | Active collection, range, or selected assignment plus immediate commands | Title or student identity, relevant dates/metadata, Status | Use only for a small set of row states teachers actively triage |
 | Tests summary | Active filter/scope and immediate create or management command | Test title, availability, response metadata, Status | Use only when counts map to visible test rows |
-| Selected Test grading roster | Persistent Open All/Close All icons plus the disabled-until-selection student-actions menu | First, Last, Access, score/activity metadata, Status | Suitable for a small mutually meaningful set such as submission/review states |
+| Selected Test grading roster | Access menu beside submission progress or selected-count actions | Name, Access, Status, Score, Seen, Exits, Away | Prioritize Submitted or Returned from Status. Review exits from the roster |
 
 These mappings define hierarchy, not final feature requirements. Before each
 adoption, inspect the existing workflow, name its row states, and verify the

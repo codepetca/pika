@@ -795,7 +795,7 @@ describe('TeacherTestsTab', () => {
     })
     renderTab({ testExperienceMode: 'shared', selectedTestId: test.id, selectedTestMode: 'grading' })
     await screen.findByText('Alice Zephyr')
-    fireEvent.click(within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', { name: 'Publish', hidden: true }))
+    fireEvent.click(within(screen.getByTestId('test-workspace-trailing-actions')).getByRole('button', { name: 'Publish', hidden: true }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Publish today' }))
     expect(await screen.findByText('Could not verify the saved test. Refresh and try again.')).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Publish test?' })).not.toBeInTheDocument()
@@ -813,7 +813,7 @@ describe('TeacherTestsTab', () => {
     })
     const view = renderTab({ testExperienceMode: mode, selectedTestId: first.id, selectedTestMode: 'grading' })
     await screen.findByText('Alice Zephyr')
-    fireEvent.click(within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', { name: 'Publish', hidden: true }))
+    fireEvent.click(within(screen.getByTestId('test-workspace-trailing-actions')).getByRole('button', { name: 'Publish', hidden: true }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Publish today' }))
     const dialog = await screen.findByRole('dialog', { name: 'Publish test?' })
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
@@ -1465,8 +1465,8 @@ describe('TeacherTestsTab', () => {
     renderTab()
 
     await openEditModalFromSelectedTest()
-    expect(screen.getByLabelText('Open All')).toBeDisabled()
-    expect(within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', { name: 'Publish', hidden: true })).toBeEnabled()
+    expect(screen.getByLabelText('Test access: Draft')).toBeDisabled()
+    expect(within(screen.getByTestId('test-workspace-trailing-actions')).getByRole('button', { name: 'Publish', hidden: true })).toBeEnabled()
 
     expect(await screen.findByTestId('mock-test-detail')).toHaveTextContent('Detail for Unit Test')
     expect(screen.getByTestId('mock-test-detail')).toHaveAttribute('data-question-layout', 'split')
@@ -1476,8 +1476,8 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mark pending markdown' }))
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Open All')).toBeDisabled()
-      expect(within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', { name: 'Publish', hidden: true })).toBeDisabled()
+      expect(screen.getByLabelText('Test access: Draft')).toBeDisabled()
+      expect(within(screen.getByTestId('test-workspace-trailing-actions')).getByRole('button', { name: 'Publish', hidden: true })).toBeDisabled()
       expect(
         screen.getByText('Apply or undo markdown changes before previewing or changing the test status.')
       ).toBeInTheDocument()
@@ -1487,8 +1487,8 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear pending markdown' }))
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Open All')).toBeDisabled()
-      expect(within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', { name: 'Publish', hidden: true })).toBeEnabled()
+      expect(screen.getByLabelText('Test access: Draft')).toBeDisabled()
+      expect(within(screen.getByTestId('test-workspace-trailing-actions')).getByRole('button', { name: 'Publish', hidden: true })).toBeEnabled()
       expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled()
     })
 
@@ -1517,10 +1517,9 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(await screen.findByText('Unit Test'))
     const row = await screen.findByTestId('test-grading-student-row-student-1')
     expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Open All' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Close All' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Student actions (select students to enable)' })).toBeDisabled()
-    expect(screen.queryByRole('button', { name: 'Exit detected' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Test access: Draft' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Student actions/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /New exits/ })).not.toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'Select all students' })).toBeDisabled()
     expect(screen.getByRole('checkbox', { name: 'Select Alice Zephyr' })).toBeDisabled()
     const selectionHelp = screen.getAllByRole('note', { name: 'Publish the test first to select students.' })
@@ -1528,9 +1527,6 @@ describe('TeacherTestsTab', () => {
     fireEvent.focus(selectionHelp[0])
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Publish the test first to select students.')
     fireEvent.blur(selectionHelp[0])
-    const actionsHelp = screen.getByRole('note', { name: 'Publish the test first to use student actions.' })
-    fireEvent.focus(actionsHelp)
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Publish the test first to use student actions.')
     expect(within(row).getByRole('button', { name: /Mark Alice Zephyr unsubmitted/ })).toBeDisabled()
     expect(within(row).getByRole('switch', { name: /Close access for Alice Zephyr/ })).toBeDisabled()
 
@@ -1569,8 +1565,8 @@ describe('TeacherTestsTab', () => {
     renderTab({ onSelectTest })
 
     await openEditModalFromSelectedTest()
-    expect(screen.getByLabelText('Open All')).toBeDisabled()
-    expect(within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', { name: 'Publish', hidden: true })).toBeEnabled()
+    expect(screen.getByLabelText('Test access: Draft')).toBeDisabled()
+    expect(within(screen.getByTestId('test-workspace-trailing-actions')).getByRole('button', { name: 'Publish', hidden: true })).toBeEnabled()
 
     expect(await screen.findByTestId('mock-test-detail')).toHaveTextContent('Detail for Unit Test')
     expect(listFetchCalls(fetchMock)).toHaveLength(1)
@@ -1579,8 +1575,8 @@ describe('TeacherTestsTab', () => {
 
     await waitFor(() => {
       expect(onSelectTest).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Unit Test Draft' }))
-      expect(screen.getByLabelText('Open All')).toBeDisabled()
-      expect(within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', { name: 'Publish', hidden: true })).toBeDisabled()
+      expect(screen.getByLabelText('Test access: Draft')).toBeDisabled()
+      expect(within(screen.getByTestId('test-workspace-trailing-actions')).getByRole('button', { name: 'Publish', hidden: true })).toBeDisabled()
     })
 
     expect(screen.getByTestId('mock-test-detail')).toBeInTheDocument()
@@ -1594,7 +1590,7 @@ describe('TeacherTestsTab', () => {
     renderTab({ onSelectTest })
 
     await openEditModalFromSelectedTest()
-    expect(screen.getByLabelText('Open All')).toBeDisabled()
+    expect(screen.getByLabelText('Test access: Draft')).toBeDisabled()
 
     expect(await screen.findByTestId('mock-test-detail')).toHaveTextContent('Detail for Unit Test')
     expect(listFetchCalls(fetchMock)).toHaveLength(1)
@@ -1604,7 +1600,7 @@ describe('TeacherTestsTab', () => {
     await waitFor(() => {
       expect(screen.getByTestId('mock-test-detail')).toHaveTextContent('Detail for Unit Test Updated')
       expect(onSelectTest).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Unit Test Updated' }))
-      expect(screen.getByLabelText('Open All')).toBeDisabled()
+      expect(screen.getByLabelText('Test access: Draft')).toBeDisabled()
     })
 
     expect(screen.getByTestId('mock-test-detail')).toBeInTheDocument()
@@ -1818,7 +1814,7 @@ describe('TeacherTestsTab', () => {
 
     fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
-    fireEvent.click(within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', { name: 'Publish', hidden: true }))
+    fireEvent.click(within(screen.getByTestId('test-workspace-trailing-actions')).getByRole('button', { name: 'Publish', hidden: true }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Publish today' }))
 
     expect(await screen.findByText('Publish test?')).toBeInTheDocument()
@@ -1839,8 +1835,7 @@ describe('TeacherTestsTab', () => {
     expect(contextualTestPublicationRequestSchema.safeParse(publicationBody).success).toBe(true)
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Open All' })).toBeEnabled()
-      expect(screen.getByRole('button', { name: 'Close All' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Test access: Closed' })).toBeEnabled()
       expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument()
     })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alice Zephyr' }))
@@ -1856,7 +1851,7 @@ describe('TeacherTestsTab', () => {
     renderTab()
 
     fireEvent.click(await screen.findByText('Unit Test'))
-    await screen.findByRole('button', { name: 'Open All' })
+    await screen.findByRole('button', { name: 'Test access: Closed' })
     fireEvent.click(screen.getByRole('button', { name: /Test date:/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unpublish' }))
 
@@ -1898,7 +1893,7 @@ describe('TeacherTestsTab', () => {
     renderTab()
 
     fireEvent.click(await screen.findByText('Unit Test'))
-    await screen.findByRole('button', { name: 'Open All' })
+    await screen.findByRole('button', { name: 'Test access: Closed' })
     fireEvent.click(screen.getByRole('button', { name: /Test date:/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unpublish' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Return test to draft?' })).getByRole('button', { name: 'Return to draft' }))
@@ -1920,7 +1915,7 @@ describe('TeacherTestsTab', () => {
     renderTab()
 
     fireEvent.click(await screen.findByText('Unit Test'))
-    await screen.findByRole('button', { name: 'Open All' })
+    await screen.findByRole('button', { name: 'Test access: Closed' })
     fireEvent.click(screen.getByRole('button', { name: /Test date:/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unpublish' }))
     await fetchJSONWithCache('teacher-test-detail:test-1', async () => ({ stamp: 'stale' }), 60_000)
@@ -1951,7 +1946,7 @@ describe('TeacherTestsTab', () => {
       renderTab()
 
       fireEvent.click(await screen.findByText('Unit Test'))
-      await screen.findByRole('button', { name: 'Open All' })
+      await screen.findByRole('button', { name: 'Test access: Closed' })
       fireEvent.click(screen.getByRole('button', { name: /Test date:/ }))
       fireEvent.click(screen.getByRole('menuitem', { name: 'Unpublish' }))
       await fetchJSONWithCache('teacher-test-detail:test-1', async () => ({ stamp: 'stale' }), 60_000)
@@ -2076,8 +2071,7 @@ describe('TeacherTestsTab', () => {
     })
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Open All' })).toBeEnabled()
-      expect(screen.getByRole('button', { name: 'Close All' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Test access: Closed' })).toBeEnabled()
       expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument()
     })
     expect(listFetchCalls(fetchMock)).toHaveLength(1)
@@ -2096,7 +2090,7 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(await screen.findByText('Untitled 2026-05-14 10:45:00'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     fireEvent.click(
-      within(screen.getByTestId('test-workspace-actionbar-center')).getByRole('button', {
+      within(screen.getByTestId('test-workspace-trailing-actions')).getByRole('button', {
         name: 'Publish',
       }),
     )
@@ -2107,7 +2101,7 @@ describe('TeacherTestsTab', () => {
     expect(fetchMock).not.toHaveBeenCalledWith('/api/teacher/tests/test-1', expect.anything())
   })
 
-  it('confirms and opens access for all students from the selected test split button', async () => {
+  it('confirms and opens access for all students from the test access menu', async () => {
     fetchMock
       .mockResolvedValueOnce({
         ok: true,
@@ -2148,8 +2142,9 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open All' }))
-    expect(await screen.findByText('Open access for 1 student(s)?')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Test access: Closed' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open for all 1' }))
+    expect(await screen.findByText('Open access for 1 student?')).toBeInTheDocument()
     expect(
       fetchMock.mock.calls.some(
         ([url]: [string]) => typeof url === 'string' && url === '/api/teacher/tests/test-1/student-access'
@@ -2175,7 +2170,7 @@ describe('TeacherTestsTab', () => {
     })
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Close All' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Test access: Open to all' })).toBeInTheDocument()
     })
     expect(listFetchCalls(fetchMock)).toHaveLength(1)
   })
@@ -2188,7 +2183,8 @@ describe('TeacherTestsTab', () => {
     renderTab()
     fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByText('Alice Zephyr')
-    fireEvent.click(screen.getByRole('button', { name: 'Close All' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Test access: Open to all' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close for all 1' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close Access' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Test is busy. Try again.')
@@ -2197,7 +2193,48 @@ describe('TeacherTestsTab', () => {
     await waitFor(() => expect(retry).toHaveFocus())
   })
 
-  it('confirms and closes access for all students from the selected test split button', async () => {
+  it('names the one open student, keeps the initial grouping stable and closes only that make-up', async () => {
+    const alice = makeGradingStudent({ effective_access: 'open' })
+    const bob = makeGradingStudent({
+      student_id: 'student-2', name: 'Bob Abel', first_name: 'Bob', last_name: 'Abel',
+      effective_access: 'closed', status: 'returned',
+    })
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ tests: [makeTest({ id: 'test-1', title: 'Unit Test', status: 'closed' })] }),
+      })
+      .mockResolvedValueOnce(makeResultsResponse({ testStatus: 'closed', students: [bob, alice] }))
+      .mockResolvedValueOnce({
+        ok: true, json: async () => ({ updated_count: 1, skipped_count: 0, state: 'closed' }),
+      })
+      .mockResolvedValueOnce(makeResultsResponse({
+        testStatus: 'closed', students: [bob, { ...alice, effective_access: 'closed' }],
+      }))
+
+    renderTab()
+    fireEvent.click(await screen.findByText('Unit Test'))
+    const access = await screen.findByRole('button', { name: 'Test access: Open to 1' })
+    const firstRow = () => screen.getAllByTestId(/^test-grading-student-row-/)[0]
+    expect(firstRow()).toHaveTextContent('Alice Zephyr')
+    expect(screen.getByText('2/2 submitted')).toBeVisible()
+    fireEvent.click(access)
+    expect(screen.getByRole('menuitem', { name: 'Open for all 2' })).toBeVisible()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Close for Alice Zephyr' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Close access for Alice Zephyr?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close Access' }))
+    await screen.findByRole('button', { name: 'Test access: Closed' })
+    const update = fetchMock.mock.calls.find(([url]) => url.endsWith('/student-access'))
+    expect(JSON.parse(update?.[1].body)).toMatchObject({ student_ids: ['student-1'], state: 'closed' })
+    expect(firstRow()).toHaveTextContent('Alice Zephyr')
+    const name = screen.getByRole('button', { name: 'Name' })
+    fireEvent.click(name)
+    expect(firstRow()).toHaveTextContent('Bob Abel')
+    fireEvent.click(name)
+    expect(firstRow()).toHaveTextContent('Alice Zephyr')
+  })
+
+  it('confirms and closes access for all students from the test access menu', async () => {
     fetchMock
       .mockResolvedValueOnce({
         ok: true,
@@ -2257,8 +2294,9 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close All' }))
-    expect(await screen.findByText('Close access for 1 student(s)?')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Test access: Open to all' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close for all 1' }))
+    expect(await screen.findByText('Close access for 1 student?')).toBeInTheDocument()
 
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close Access' }))
 
@@ -2279,7 +2317,7 @@ describe('TeacherTestsTab', () => {
     })
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Open All' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Test access: Closed' })).toBeInTheDocument()
     })
     expect(listFetchCalls(fetchMock)).toHaveLength(1)
   })
@@ -2707,16 +2745,16 @@ describe('TeacherTestsTab', () => {
     expect(table).not.toHaveClass('lg:table-auto')
 
     const row = screen.getByTestId('test-grading-student-row-student-1')
-    expect(within(row).getByText('Alice Zephyr').closest('td')).toHaveClass('max-w-0')
-    expect(within(row).getByLabelText(/Exits \d+\./).closest('td')).not.toHaveClass('hidden')
+    expect(within(row).getByText('Alice Zephyr').closest('td')).toHaveClass('min-w-0')
+    expect(within(row).getByRole('button', { name: 'Review exits for Alice Zephyr' }).closest('td')).not.toHaveClass('hidden')
     expect(within(row).getByLabelText(/Away time/)).toBeInTheDocument()
 
-    expect(screen.getByRole('columnheader', { name: 'Last' })).not.toHaveClass('hidden')
+    expect(screen.getByRole('columnheader', { name: 'Name' })).not.toHaveClass('hidden')
     expect(screen.getByRole('columnheader', { name: 'Seen' })).not.toHaveClass('hidden')
     expect(screen.getByRole('columnheader', { name: 'Exits' })).not.toHaveClass('hidden')
   })
 
-  it('formats sub-second away telemetry as whole seconds', async () => {
+  it('leaves rounded zero away time blank', async () => {
     fetchMock
       .mockResolvedValueOnce({
         ok: true,
@@ -2740,7 +2778,7 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(await screen.findByText('Unit Test'))
 
     const row = await screen.findByTestId('test-grading-student-row-student-1')
-    expect(within(row).getByLabelText(/Away time 0:00\./)).toBeInTheDocument()
+    expect(within(row).queryByLabelText(/Away time/)).not.toBeInTheDocument()
   })
 
   it('uses shared sorting, selection, and resizable grading columns', async () => {
@@ -2768,39 +2806,35 @@ describe('TeacherTestsTab', () => {
 
     fireEvent.click(await screen.findByText('Unit Test'))
 
-    const firstResize = await screen.findByRole('separator', { name: 'Resize First column' })
-    const lastResize = screen.getByRole('separator', { name: 'Resize Last column' })
-    expect(firstResize).toHaveAttribute('aria-valuenow', '96')
-    expect(lastResize).toHaveAttribute('aria-valuenow', '120')
+    const nameResize = await screen.findByRole('separator', { name: 'Resize Name column' })
+    expect(nameResize).toHaveAttribute('aria-valuenow', '180')
     expect(screen.getByRole('separator', { name: 'Resize Status column' })).toBeInTheDocument()
     expect(screen.getByRole('separator', { name: 'Resize Access column' })).toBeInTheDocument()
     expect(screen.getByRole('separator', { name: 'Resize Score column' })).toBeInTheDocument()
 
-    fireEvent.keyDown(firstResize, { key: 'Home' })
-    expect(firstResize).toHaveAttribute('aria-valuenow', '72')
+    fireEvent.keyDown(nameResize, { key: 'Home' })
+    expect(nameResize).toHaveAttribute('aria-valuenow', '112')
 
     const contextBar = screen.getByTestId('test-grading-context-bar')
     expect(contextBar).toHaveTextContent('Unit Test')
     expect(within(contextBar).getByTitle('T1 Unit Test')).toBeVisible()
     expect(within(contextBar).queryByRole('button', { name: /back/i })).not.toBeInTheDocument()
     expect(contextBar).not.toHaveTextContent(/Draft|Active|Closed/)
-    expect(within(contextBar).getByRole('button', { name: 'Close All' })).toBeEnabled()
+    expect(within(contextBar).getByRole('button', { name: 'Test access: Open to all' })).toBeEnabled()
     expect(within(contextBar).queryByRole('button', { name: 'Edit Test' })).not.toBeInTheDocument()
     expect(within(contextBar).getByRole('button', { name: 'More actions' })).toBeEnabled()
-    expect(within(contextBar).getByRole('button', { name: 'Open All' })).toBeDisabled()
-    const defaultStudentActionsButton = within(contextBar).getByRole('button', {
-      name: 'Student actions (select students to enable)',
-    })
-    expect(defaultStudentActionsButton).toBeDisabled()
-    expect(defaultStudentActionsButton).toHaveClass('w-36')
+    expect(within(contextBar).getByText('2/2 submitted')).toBeVisible()
+    expect(within(contextBar).queryByRole('button', { name: /Student actions/ })).not.toBeInTheDocument()
     expect(screen.getByTestId('test-grading-student-scroll-pane').querySelector('thead')).toHaveClass(
       'sticky',
       'top-0',
     )
 
     const submittedStatusSort = screen.getByRole('button', {
-      name: 'Status: Submitted, 2 students. Sort Returned first',
+      name: 'Status: Submitted, 2 students. Sort Submitted first',
     })
+    expect(submittedStatusSort).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(submittedStatusSort)
     expect(submittedStatusSort).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(submittedStatusSort)
     expect(screen.getByRole('button', { name: 'Status: Returned, 0 students. Sort Submitted first' })).toHaveAttribute('aria-pressed', 'true')
@@ -2817,9 +2851,7 @@ describe('TeacherTestsTab', () => {
     })
     expect(studentActionsButton).toBeEnabled()
     expect(studentActionsButton).toHaveTextContent('1 selected')
-    expect(studentActionsButton).toHaveClass('w-36')
-    expect(within(gradingToolbar).getByRole('button', { name: 'Open All' })).toBeInTheDocument()
-    expect(within(gradingToolbar).getByRole('button', { name: 'Close All' })).toBeInTheDocument()
+    expect(within(gradingToolbar).getByRole('button', { name: 'Test access: Open to all' })).toBeInTheDocument()
     fireEvent.click(studentActionsButton)
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'AI Grade 1 student',
@@ -2847,7 +2879,7 @@ describe('TeacherTestsTab', () => {
     )
   })
 
-  it('toggles one Status icon and count between Submitted and Returned', async () => {
+  it('toggles the Status heading between Submitted and Returned', async () => {
     const statuses = ['not_started', 'in_progress', 'closed', 'returned', 'submitted'] as const
     const students = statuses.map((status, index) => makeGradingStudent({
       student_id: `student-${index + 1}`,
@@ -2874,9 +2906,11 @@ describe('TeacherTestsTab', () => {
     const statusHeader = await screen.findByRole('columnheader', { name: 'Status' })
     const currentStatusButton = () => within(statusHeader).getByRole('button')
     expect(within(statusHeader).getAllByRole('button')).toHaveLength(1)
-    expect(within(statusHeader).queryByText('Status')).not.toBeInTheDocument()
+    expect(currentStatusButton()).toHaveTextContent('Status')
+    expect(currentStatusButton()).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('2/5 submitted')).toBeVisible()
+    fireEvent.click(currentStatusButton())
     expect(currentStatusButton()).toHaveAccessibleName('Status: Submitted, 1 student. Sort Returned first')
-    expect(currentStatusButton()).toHaveTextContent('1')
     expect(rowIds()).toEqual(['student-5', 'student-4', 'student-1', 'student-2', 'student-3'])
     expect(statusHeader).toHaveAttribute('aria-sort', 'ascending')
 
@@ -2884,13 +2918,11 @@ describe('TeacherTestsTab', () => {
     expect(currentStatusButton()).toHaveFocus()
     await userEvent.keyboard('{Enter}')
     expect(currentStatusButton()).toHaveAccessibleName('Status: Returned, 1 student. Sort Submitted first')
-    expect(currentStatusButton().querySelector('svg')).toHaveClass('lucide-reply')
     expect(rowIds()).toEqual(['student-4', 'student-5', 'student-1', 'student-2', 'student-3'])
     expect(statusHeader).toHaveAttribute('aria-sort', 'other')
 
     fireEvent.click(currentStatusButton())
     expect(currentStatusButton()).toHaveAccessibleName('Status: Submitted, 1 student. Sort Returned first')
-    expect(currentStatusButton()).toHaveTextContent('1')
     expect(rowIds()).toEqual(['student-5', 'student-4', 'student-1', 'student-2', 'student-3'])
     expect(statusHeader).toHaveAttribute('aria-sort', 'ascending')
   })
@@ -3271,10 +3303,12 @@ describe('TeacherTestsTab', () => {
 
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
     expect(screen.getByText('Ungraded')).toBeInTheDocument()
-    expect(within(screen.getByTestId('test-grading-student-row-student-1')).getByTestId('assessment-status-icon-submitted')).toHaveClass('text-success')
+    const icons = within(screen.getByTestId('test-grading-student-row-student-1')).getAllByTestId('assessment-status-icon-submitted')
+    expect(icons).toHaveLength(2)
+    for (const icon of icons) expect(icon).toHaveClass('text-success')
     expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Access' })).toBeInTheDocument()
-    expect(screen.queryByText('Submitted')).not.toBeInTheDocument()
+    expect(screen.getByText('Submitted')).toBeVisible()
 
     await act(async () => {
       intervalCallback?.()
@@ -3366,7 +3400,7 @@ describe('TeacherTestsTab', () => {
 
     const row = await screen.findByTestId('test-grading-student-row-student-1')
     expect(screen.queryByTestId('test-exit-detected-alert')).not.toBeInTheDocument()
-    expect(within(row).getByLabelText(/Exits 0\./)).toHaveClass('text-text-muted')
+    expect(within(row).queryByRole('button', { name: /Review exits/ })).not.toBeInTheDocument()
 
     await act(async () => {
       intervalCallback?.()
@@ -3391,19 +3425,20 @@ describe('TeacherTestsTab', () => {
       await Promise.resolve()
     })
 
-    const alert = await screen.findByRole('button', { name: 'Exit detected' })
+    const alert = await screen.findByRole('button', { name: /New exits · 1 student/ })
     const highlightedRow = screen.getByTestId('test-grading-student-row-student-1')
     expect(highlightedRow).toHaveClass('bg-warning-bg')
-    expect(within(highlightedRow).getByLabelText(/Exits 1\./)).toHaveClass('text-warning')
+    expect(within(highlightedRow).getByText('1')).toHaveClass('text-warning')
+    fireEvent.click(highlightedRow)
+    expect(alert).toBeInTheDocument()
 
     fireEvent.click(alert)
-
-    await waitFor(() => {
-      expect(screen.getByTestId('mock-test-grading-panel')).toHaveTextContent('Grading panel for test-1:student-1')
-    })
+    const dialog = await screen.findByRole('dialog', { name: 'Test exits' })
+    expect(within(dialog).getByText('Alice Zephyr')).toBeVisible()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mark reviewed for Alice Zephyr' }))
     expect(screen.queryByTestId('test-exit-detected-alert')).not.toBeInTheDocument()
-    expect(screen.getByTestId('test-grading-student-row-student-1')).toHaveClass('bg-surface-selected')
-    expect(screen.getByTestId('test-grading-student-row-student-1')).not.toHaveClass('bg-warning-bg')
+    expect(highlightedRow).toHaveClass('bg-surface-selected')
+    expect(within(highlightedRow).getByText('1')).toHaveClass('text-text-muted')
   })
 
   it('does not start polling when the server reports the test is closed', async () => {
@@ -3774,8 +3809,9 @@ describe('TeacherTestsTab', () => {
 
     fireEvent.click(screen.getByLabelText('Select Alice Zephyr'))
     expect(screen.getByRole('button', { name: 'Student actions for 1 selected' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Open All' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Close All' }))
+    expect(screen.getByRole('button', { name: 'Test access: Open to all' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Test access: Open to all' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close for all 1' }))
     expect(await screen.findByText(/Saved work stays available for grading/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Close Access' }))
 
@@ -4147,7 +4183,7 @@ describe('TeacherTestsTab', () => {
 
     expect(rowCheckbox.checked).toBe(false)
     expect(screen.getByRole('toolbar', { name: 'Test grading actions' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Student actions (select students to enable)' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Student actions/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
   })
 
@@ -4197,7 +4233,7 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(await screen.findByText('Unit Test'))
     expect(await screen.findByText('Alice Zephyr')).toBeInTheDocument()
 
-    expect(screen.getByRole('button', { name: 'Student actions (select students to enable)' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Student actions/ })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByLabelText('Select Alice Zephyr'))
     fireEvent.click(screen.getByRole('button', { name: 'Student actions for 1 selected' }))
@@ -4216,7 +4252,7 @@ describe('TeacherTestsTab', () => {
       ([url]: [string]) => typeof url === 'string' && url === '/api/teacher/tests/test-1/students/attempts/bulk-delete'
     )
     expect(JSON.parse(deleteCall?.[1]?.body as string)).toEqual({ student_ids: ['student-1'] })
-    expect(await screen.findByLabelText('Status Not started')).toBeInTheDocument()
+    expect(await screen.findAllByLabelText('Status Not started')).toHaveLength(2)
   })
 
   it('keeps selected test work pending when the atomic bulk delete fails', async () => {
@@ -4631,7 +4667,7 @@ describe('TeacherTestsTab', () => {
     fireEvent.click(await screen.findByText('Unit Test'))
     await screen.findByText('Alice Zephyr')
 
-    expect(screen.getByRole('button', { name: 'Student actions (select students to enable)' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Student actions/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Select Alice Zephyr'))
     fireEvent.click(screen.getByRole('button', { name: 'Student actions for 1 selected' }))
     expect(screen.getByRole('menuitem', { name: 'AI Grade 1 student' })).toBeEnabled()

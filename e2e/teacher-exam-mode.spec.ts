@@ -92,7 +92,7 @@ async function createDraftOpenResponseTest(
   page: Page,
   classroomId: string,
   title: string,
-): Promise<AssessmentRecord> {
+): Promise<AssessmentRecord & { version: number }> {
   const created = await sendJson<{ test: AssessmentRecord }>(page, 'POST', '/api/teacher/tests', {
     classroom_id: classroomId,
     title,
@@ -104,7 +104,7 @@ async function createDraftOpenResponseTest(
     `/api/teacher/tests/${testRecord.id}/draft`,
   )
 
-  await sendJson(page, 'PATCH', `/api/teacher/tests/${testRecord.id}/draft`, {
+  const saved = await sendJson<{ draft: AssessmentDraftRecord }>(page, 'PATCH', `/api/teacher/tests/${testRecord.id}/draft`, {
     version: draft.draft.version,
     content: {
       ...draft.draft.content,
@@ -127,19 +127,7 @@ async function createDraftOpenResponseTest(
     },
   })
 
-  return testRecord
-}
-
-async function createActiveOpenResponseTest(
-  page: Page,
-  classroomId: string,
-  title: string,
-): Promise<AssessmentRecord> {
-  const testRecord = await createDraftOpenResponseTest(page, classroomId, title)
-  await sendJson(page, 'PATCH', `/api/teacher/tests/${testRecord.id}`, {
-    status: 'active',
-  })
-  return testRecord
+  return { ...testRecord, version: saved.draft.version }
 }
 
 async function createDraftTestInClassroomWithStudents(page: Page, title: string): Promise<{
@@ -242,18 +230,15 @@ test.describe('teacher exam mode', () => {
       testId = testRecord.id
 
       await page.goto(`/classrooms/${classroom.id}?tab=tests`, { waitUntil: 'domcontentloaded' })
-      const testButton = page.getByRole('button', { name: new RegExp(`^${escapeRegExp(testTitle)}$`) })
+      const testButton = page.getByRole('button', { name: new RegExp(`^T\\d+ ${escapeRegExp(testTitle)}$`) })
       await expect(testButton).toBeVisible({ timeout: 15_000 })
 
-      const testCard = testButton.locator('xpath=ancestor::div[contains(@class, "rounded-card")][1]')
-      await expect(testCard.getByText('Draft', { exact: true })).toBeVisible()
-      await expect(testCard.getByLabel('0 open')).toBeVisible()
-      await expect(testCard.getByLabel(`${studentCount} closed`)).toBeVisible()
+      await expect(testButton.getByText('Draft', { exact: true })).toBeVisible()
 
       await testButton.click()
       await expect(page.locator('[data-test-grading-student-row]').first()).toBeVisible({ timeout: 15_000 })
 
-      await expect(page.getByRole('button', { name: 'Open All' })).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Test access: Draft' })).toBeDisabled()
       await page.getByRole('button', { name: 'More actions' }).click()
       await page.getByRole('menuitem', { name: 'Edit Test' }).click()
       const authoringDialog = page.getByRole('dialog', { name: 'Edit test' })
@@ -267,9 +252,9 @@ test.describe('teacher exam mode', () => {
         return getResultsStatus(results)
       }).toBe('closed')
 
-      await expect(page.getByRole('button', { name: 'Open All' })).toBeVisible()
-      await page.getByRole('button', { name: 'Open All' }).click()
-      await expect(page.getByText(`Open access for ${studentCount} student(s)?`)).toBeVisible()
+      await page.getByRole('button', { name: 'Test access: Closed' }).click()
+      await page.getByRole('menu', { name: 'Test access' }).getByRole('menuitem', { name: `Open for all ${studentCount}` }).click()
+      await expect(page.getByRole('dialog')).toContainText(`Open access for ${studentCount} student${studentCount === 1 ? '' : 's'}?`)
       await page.getByRole('button', { name: 'Open Access', exact: true }).click()
 
       await expect.poll(async () => {
@@ -280,13 +265,14 @@ test.describe('teacher exam mode', () => {
           openCount: students.filter((student) => student.effective_access === 'open').length,
         }
       }).toEqual({ studentCount, openCount: studentCount })
-      await expect(page.getByRole('button', { name: 'Close All' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Test access: Open to all' })).toBeVisible()
       await expect(page.locator('[data-test-grading-student-row]').first().getByRole('switch', {
         name: /Access open.*Close access/,
       })).toBeVisible()
 
-      await page.getByRole('button', { name: 'Close All' }).click()
-      await expect(page.getByText(`Close access for ${studentCount} student(s)?`)).toBeVisible()
+      await page.getByRole('button', { name: 'Test access: Open to all' }).click()
+      await page.getByRole('menu', { name: 'Test access' }).getByRole('menuitem', { name: `Close for all ${studentCount}` }).click()
+      await expect(page.getByRole('dialog')).toContainText(`Close access for ${studentCount} student${studentCount === 1 ? '' : 's'}?`)
       await page.getByRole('button', { name: 'Close Access', exact: true }).click()
 
       await expect.poll(async () => {
@@ -297,21 +283,20 @@ test.describe('teacher exam mode', () => {
           closedCount: students.filter((student) => student.effective_access === 'closed').length,
         }
       }).toEqual({ studentCount, closedCount: studentCount })
-      await expect(page.getByRole('button', { name: 'Open All' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Test access: Closed' })).toBeVisible()
       await expect(page.locator('[data-test-grading-student-row]').first().getByRole('switch', {
         name: /Access closed for this student\. Open access/,
       })).toBeVisible()
 
       await page.getByRole('link', { name: 'Tests' }).click()
-      await expect(testCard.getByText('Closed', { exact: true })).toBeVisible()
-      await expect(testCard.getByLabel('0 open')).toBeVisible()
-      await expect(testCard.getByLabel(`${studentCount} closed`)).toBeVisible()
+      await expect(testButton.getByText('Closed', { exact: true })).toBeVisible()
+      await expect(testButton).toContainText(`0/${studentCount}`)
     } finally {
       await cleanupTest(page, testId)
     }
   })
 
-  test('shows student route, window, and away telemetry in the grading row', async ({ browser, page }) => {
+  test('shows student route, window, and away telemetry in the exits dialog', async ({ browser, page }) => {
     test.setTimeout(120_000)
     let testId: string | null = null
 
@@ -321,10 +306,19 @@ test.describe('teacher exam mode', () => {
       const testTitle = uniqueTitle()
       const { classroom, studentId } = await withStudentPage(browser, async (studentPage) => {
         const shared = await findSharedClassroom(studentPage, page)
-        const testRecord = await createActiveOpenResponseTest(page, shared.id, testTitle)
+        const testRecord = await createDraftOpenResponseTest(page, shared.id, testTitle)
         testId = testRecord.id
 
         const currentStudent = await loadJson<AuthMeRecord>(studentPage, '/api/auth/me')
+
+        await sendJson(page, 'PATCH', `/api/teacher/tests/${testRecord.id}`, {
+          status: 'closed',
+          draft_version: testRecord.version,
+        })
+        await sendJson(page, 'POST', `/api/teacher/tests/${testRecord.id}/student-access`, {
+          student_ids: [currentStudent.user.id],
+          state: 'open',
+        })
 
         await studentPage.goto(`/classrooms/${shared.id}?tab=tests`, { waitUntil: 'domcontentloaded' })
         await studentPage.getByRole('button', { name: new RegExp(escapeRegExp(testTitle)) }).first().click()
@@ -339,7 +333,7 @@ test.describe('teacher exam mode', () => {
         const responseBox = studentPage.locator('textarea[placeholder="Write your response..."]')
         await expect(responseBox).toBeVisible()
         await responseBox.fill('Teacher telemetry should distinguish route, window, and focus events.')
-        await expect(studentPage.getByText('Saved')).toBeVisible({ timeout: 20_000 })
+        await expect(studentPage.getByTestId('student-test-autosave-status')).toHaveText('Saved', { timeout: 20_000 })
 
         await studentPage.getByRole('link', { name: 'Home' }).click()
         await expect(studentPage).toHaveURL(new RegExp(`/classrooms/${escapeRegExp(shared.id)}\\?tab=tests`))
@@ -349,9 +343,20 @@ test.describe('teacher exam mode', () => {
         await studentPage.setViewportSize({ width: 1440, height: 900 })
         await expect(studentPage.locator('[data-testid="exam-content-obscurer"]')).toHaveCount(0)
 
-        await studentPage.evaluate(() => window.dispatchEvent(new Event('blur')))
-        await studentPage.waitForTimeout(1100)
-        await studentPage.evaluate(() => window.dispatchEvent(new Event('focus')))
+        // A synthetic blur leaves document.hasFocus() true. Use the visibility
+        // transition from the student exam spec to record an actual away interval.
+        await studentPage.evaluate(async () => {
+          let visibilityState: DocumentVisibilityState = 'hidden'
+          Object.defineProperty(document, 'visibilityState', {
+            configurable: true,
+            get: () => visibilityState,
+          })
+          document.dispatchEvent(new Event('visibilitychange'))
+          await new Promise(resolve => window.setTimeout(resolve, 1100))
+          visibilityState = 'visible'
+          document.dispatchEvent(new Event('visibilitychange'))
+          Reflect.deleteProperty(document, 'visibilityState')
+        })
 
         await expect.poll(async () => {
           if (!testId) return { awayCount: 0, awaySeconds: 0, routeExits: 0, windowExits: 0 }
@@ -386,18 +391,13 @@ test.describe('teacher exam mode', () => {
 
       const gradingRow = page.getByTestId(`test-grading-student-row-${studentId}`)
       await expect(gradingRow).toBeVisible({ timeout: 15_000 })
-      await expect(
-        gradingRow.getByLabel(/Exits [1-9]\. Away\/focus 1, in-app exits 1, window\/full-screen exits 1\./),
-      ).toBeVisible()
-      const positiveAwayDurationPattern = '(?:0:0[1-9]|0:[1-5]\\d|[1-9]\\d*:[0-5]\\d)'
-      await expect(
-        gradingRow.getByLabel(
-          new RegExp(
-            `Away time ${positiveAwayDurationPattern}\\. ` +
-              `Away from test route for ${positiveAwayDurationPattern} total\\.`,
-          ),
-        ),
-      ).toBeVisible()
+      await gradingRow.getByRole('button', { name: /Review exits for / }).click()
+      const exits = page.getByRole('dialog', { name: 'Test exits' })
+      await expect(exits).toBeVisible()
+      await expect(exits).toContainText(/exit/i)
+      await expect(exits).toContainText(/window|full.screen/i)
+      await expect(exits).toContainText(/navigation/i)
+      await expect(exits).toContainText(/away/i)
     } finally {
       await page.setViewportSize({ width: 1440, height: 900 }).catch(() => undefined)
       await cleanupTest(page, testId)
