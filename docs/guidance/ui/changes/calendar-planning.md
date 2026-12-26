@@ -4,6 +4,8 @@
 
 Agreed 2026-12-26. Find today's lesson, see what comes next and reschedule work where it appears. Desktop Grid keeps the current week in context with readable titles and a tinted Today. List leads on phones, skipping empty weekends while retaining Today and days with activity. Respect an explicit view choice. Surface one Add lesson at the next unplanned class.
 
+In teacher Grid, wrap lesson text and chip titles when the day column has room. Narrow columns show the first lesson line and compact chips. Keep the full lesson available in List and in the editor. This refines the [earlier Grid truncation guidance](./calendar-term-list-grid.md) for teachers.
+
 Open a chip to visit its workspace. Drag an assignment or test to a highlighted date, or use Move date without dragging. Keep other chips stationary. A change edits the original record. Preserve Toronto due time, release, publication and access. Reject deadlines before a scheduled release, even while the assignment is a draft. Confirm shortened published deadlines and changes affecting existing late counts. Show the target day during a drag. Touch dragging stays within visible dates. Use More → Move date for longer jumps or keyboard access. Acknowledge routine saves with Undo when the original date is still eligible. Recheck the original date, student activity and submission count at save time. Explain a restriction or failed save and keep the authoritative date.
 
 **Try without hints** — Find today's plan, fill the next empty class, give students until Friday for a lab and move a closed test to Monday. Check Classwork and Tests, then reverse the last change. Try an earlier deadline that would make a submission late and back out.
