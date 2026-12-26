@@ -24,6 +24,8 @@ Keep the reason for a design decision here even when its controls change.
 | Teacher | Tests → Selected test → Review | [Review new and earlier exits](./changes/teacher-screen-intent.md#test-exits) |
 | Teacher | Tests → Test editor | [Revise one question and check the test draft](./changes/teacher-screen-intent.md#test-editor) |
 | Teacher | Gradebook → Visibility | [Control Grades tab visibility for the whole class](./changes/teacher-screen-intent.md#gradebook-visibility) |
+| Teacher | Calendar → Move date | [Plan and reschedule class work](./changes/calendar-planning.md#teacher-calendar) |
+| Student | Calendar | [Check dates and availability](./changes/calendar-planning.md#student-calendar) |
 | Teacher | Daily → Attendance | [Identify a student, mark attendance and check the log](./changes/teacher-screen-intent.md#daily-attendance) |
 | Teacher | Attendance → Schedule | [Set regular hours and change one date](./changes/teacher-screen-intent.md#attendance-schedule-dialog) |
 | Teacher | Tests → Authoring | [Write questions, manage references and check a draft before publishing](./changes/teacher-screen-intent.md#test-actions) |

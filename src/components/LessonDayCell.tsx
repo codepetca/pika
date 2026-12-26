@@ -1,9 +1,10 @@
 'use client'
 
+import { CalendarChip } from './CalendarMoves'
 import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { format } from 'date-fns'
-import { Megaphone, Pencil } from 'lucide-react'
+import { Megaphone, Pencil, Plus } from 'lucide-react'
 import { AnnouncementContent } from '@/components/AnnouncementContent'
 import { useLessonCellMotion } from './useLessonCellMotion'
 import { MarkdownContentEditor } from '@/components/editor'
@@ -46,6 +47,8 @@ interface LessonDayCellProps {
   isToday: boolean
   isClassDay?: boolean // undefined means class days not initialized
   editable: boolean
+  teacherPlanning?: boolean
+  showAddLesson?: boolean
   plainTextOnly?: boolean
   layout?: 'grid' | 'agenda'
   denseAgenda?: boolean
@@ -69,6 +72,8 @@ export const LessonDayCell = memo(function LessonDayCell({
   isToday,
   isClassDay,
   editable,
+  teacherPlanning = false,
+  showAddLesson = false,
   plainTextOnly = false,
   layout = 'grid',
   denseAgenda = false,
@@ -142,13 +147,15 @@ export const LessonDayCell = memo(function LessonDayCell({
       .trim()
   }, [renderPlainText, hasContent, markdown])
   const testLinks = tests.map(test => (
-    <Tooltip key={test.id} content={`Test: ${test.title}${test.status === 'draft' ? ' [Draft]' : ''}`}>
-      <Button variant="ghost" size="sm" aria-label={`Test: ${test.title}${test.status === 'draft' ? ' [Draft]' : ''}`}
-        onClick={event => { event.stopPropagation(); onTestClick?.(test) }}
-        className={`w-full overflow-hidden bg-calendar-assessment-bg px-0.5 text-calendar-assessment hover:bg-calendar-assessment-hover ${CALENDAR_GRID_CHIP_CLASS_NAME}`}>
-        <span className="truncate">Test: {test.title}{test.status === 'draft' ? ' [Draft]' : ''}</span>
-      </Button>
-    </Tooltip>
+    <CalendarChip key={test.id} item={test}>
+      <Tooltip content={`Test: ${test.title}${test.status === 'draft' ? ' [Draft]' : ''}`}>
+        <Button variant="ghost" size="sm" aria-label={`Test: ${test.title}${test.status === 'draft' ? ' [Draft]' : ''}`}
+          onClick={event => { event.stopPropagation(); onTestClick?.(test) }}
+          className={`w-full overflow-hidden bg-calendar-assessment-bg px-0.5 text-calendar-assessment hover:bg-calendar-assessment-hover ${CALENDAR_GRID_CHIP_CLASS_NAME}`}>
+          <span className="truncate">Test: {test.title}{test.status === 'draft' ? ' [Draft]' : ''}</span>
+        </Button>
+      </Tooltip>
+    </CalendarChip>
   ))
 
   const materialLinks = materials.map(material => {
@@ -181,7 +188,7 @@ export const LessonDayCell = memo(function LessonDayCell({
             onPresentDay()
           }
         } : undefined}
-        className={`group flex min-w-0 gap-3 px-3 sm:gap-6 sm:px-5 ${
+        className={`${teacherPlanning ? 'teacher-calendar-agenda-day' : ''} group flex min-w-0 gap-3 px-3 sm:gap-6 sm:px-5 ${
           denseAgenda ? `${isEditing ? 'items-start' : 'items-center'} py-0 ${onPresentDay && !isEditing ? `cursor-pointer ${nonClassDay ? 'hover:bg-surface' : 'hover:bg-surface-hover'}` : ''}` : nonClassDay && !hasContent && assignments.length === 0 && announcements.length === 0 && tests.length === 0 && materials.length === 0 ? 'py-3' : 'py-5'
         } ${nonClassDay ? 'bg-surface-3' : ''} ${isToday ? 'ring-2 ring-inset ring-primary' : ''}`}
       >
@@ -196,7 +203,7 @@ export const LessonDayCell = memo(function LessonDayCell({
             aria-label={`Open ${format(day, 'EEEE, MMMM d, yyyy')}`}
             className={denseAgenda ? 'w-16 justify-between gap-1 px-0 text-left hover:bg-transparent' : 'flex-col items-start px-0 text-left'}
           >
-            <span className="text-xs font-medium text-text-muted">{format(day, 'EEE')}</span>
+            <span className="text-xs font-medium text-text-muted">{teacherPlanning && isToday ? 'Today' : format(day, 'EEE')}</span>
             <time dateTime={date} aria-current={isToday ? 'date' : undefined} className={`${denseAgenda ? 'text-sm' : 'text-xl'} font-semibold leading-tight ${nonClassDay ? 'text-text-muted' : 'text-text-default'}`}>{format(day, 'd')}</time>
           </Button>
         </div>
@@ -213,7 +220,13 @@ export const LessonDayCell = memo(function LessonDayCell({
             }}
           >
             {canEdit && !isEditing && (
-              denseAgenda ? (
+              denseAgenda && teacherPlanning && showAddLesson ? (
+                <Button ref={editActionRef} variant="ghost" size="sm"
+                  aria-label={`Add lesson for ${format(day, 'MMMM d, yyyy')}`}
+                  onClick={handleStartEditing} className="teacher-calendar-add">
+                  <Plus aria-hidden="true" className="h-4 w-4" /> Add lesson
+                </Button>
+              ) : denseAgenda ? (
                 <IconButton ref={editActionRef} variant="ghost" size="sm" icon={Pencil}
                   label={`${hasContent ? 'Edit' : 'Add'} lesson for ${format(day, 'MMMM d, yyyy')}`}
                   tooltip={hasContent ? 'Edit lesson' : 'Add lesson'}
@@ -257,16 +270,20 @@ export const LessonDayCell = memo(function LessonDayCell({
           {(assignments.length > 0 || announcements.length > 0 || tests.length > 0 || materials.length > 0) && (
             <div className={denseAgenda ? 'flex min-w-0 flex-wrap items-center gap-x-1' : 'flex min-w-0 flex-wrap gap-2'}>
               {tests.map(test => (
-                <Button key={test.id} variant="ghost" size="sm" onClick={() => onTestClick?.(test)}
-                  className="max-w-full whitespace-normal bg-calendar-assessment-bg px-3 py-2 text-left text-calendar-assessment hover:bg-calendar-assessment-hover">
-                  <span className="min-w-0 break-words">Test: {test.title}{test.status === 'draft' ? ' [Draft]' : ''}</span>
-                </Button>
+                <CalendarChip key={test.id} item={test}>
+                  <Button variant="ghost" size="sm" onClick={() => onTestClick?.(test)}
+                    className="max-w-full whitespace-normal bg-calendar-assessment-bg px-3 py-2 text-left text-calendar-assessment hover:bg-calendar-assessment-hover">
+                    <span className="min-w-0 break-words">Test: {test.title}{test.status === 'draft' ? ' [Draft]' : ''}</span>
+                  </Button>
+                </CalendarChip>
               ))}
               {assignments.map(assignment => (
-                <Button key={assignment.id} variant="ghost" size="sm" onClick={() => onAssignmentClick?.(assignment)}
-                  className="h-auto min-w-0 max-w-full whitespace-normal bg-calendar-assessment-bg px-3 py-2 text-left text-calendar-assessment hover:bg-calendar-assessment-hover">
-                  <span className="min-w-0 break-words">Due: {assignment.title}{assignment.is_draft ? ' [Draft]' : ''}</span>
-                </Button>
+                <CalendarChip key={assignment.id} item={assignment}>
+                  <Button variant="ghost" size="sm" onClick={() => onAssignmentClick?.(assignment)}
+                    className="h-auto min-w-0 max-w-full whitespace-normal bg-calendar-assessment-bg px-3 py-2 text-left text-calendar-assessment hover:bg-calendar-assessment-hover">
+                    <span className="min-w-0 break-words">Due: {assignment.title}{assignment.is_draft ? ' [Draft]' : ''}</span>
+                  </Button>
+                </CalendarChip>
               ))}
               {materialLinks}
               {announcements.map(announcement => {
@@ -311,16 +328,17 @@ export const LessonDayCell = memo(function LessonDayCell({
         }
       }}
       className={`
-        relative h-full min-w-0 overflow-hidden flex flex-col
+        ${teacherPlanning ? 'teacher-calendar-grid-day' : ''} relative h-full min-w-0 overflow-hidden flex flex-col
         ${isToday ? 'ring-2 ring-inset ring-blue-500' : ''}
         ${isEditing && !isToday ? 'ring-2 ring-inset ring-primary' : ''}
         ${isWeekend ? 'bg-surface-2' : isNonClassDay || (!editable && !hasContent) ? 'bg-surface-2/50' : ''}
       `}
     >
       <div ref={canEdit ? outerRef : undefined} className="relative shrink-0 transition-[height] duration-standard ease-standard motion-reduce:transition-none">
-        <div ref={canEdit ? innerRef : undefined}>
+        <div ref={canEdit ? innerRef : undefined} className={teacherPlanning ? 'teacher-calendar-day-parts' : undefined}>
           {/* Date header */}
-          <div className={isWeekend ? 'px-0.5 py-0 text-center' : 'px-1 py-0 text-right'}>
+          <div className={`${teacherPlanning ? 'teacher-calendar-date' : ''} ${isWeekend ? 'px-0.5 py-0 text-center' : 'px-1 py-0 text-right'}`}>
+            {teacherPlanning && isToday && <span className="teacher-calendar-today-label">Today</span>}
             <span
               className={`
                 font-medium
@@ -338,18 +356,20 @@ export const LessonDayCell = memo(function LessonDayCell({
           {assignments.length > 0 && (
             <div className="min-w-0 px-0.5 space-y-0.5">
               {assignments.map((assignment) => (
-                <Tooltip key={assignment.id} content={assignment.is_draft ? `[Draft] ${assignment.title}` : assignment.title}>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onAssignmentClick?.(assignment)
-                    }}
-                    className={`w-full min-w-0 rounded bg-calendar-assessment-bg text-calendar-assessment font-medium hover:bg-calendar-assessment-hover text-center text-[10px] px-0.5 py-px ${CALENDAR_GRID_CHIP_CLASS_NAME} ${assignment.is_draft ? 'opacity-50' : ''}`}
-                  >
-                    <span className="block truncate">Due: {assignment.title}</span>
-                  </button>
-                </Tooltip>
+                <CalendarChip key={assignment.id} item={assignment}>
+                  <Tooltip content={assignment.is_draft ? `[Draft] ${assignment.title}` : assignment.title}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onAssignmentClick?.(assignment)
+                      }}
+                      className={`w-full min-w-0 rounded bg-calendar-assessment-bg text-calendar-assessment font-medium hover:bg-calendar-assessment-hover text-center text-[10px] px-0.5 py-px ${CALENDAR_GRID_CHIP_CLASS_NAME} ${assignment.is_draft ? 'opacity-50' : ''}`}
+                    >
+                      <span className="block truncate">Due: {assignment.title}</span>
+                    </button>
+                  </Tooltip>
+                </CalendarChip>
               ))}
             </div>
           )}
@@ -405,9 +425,9 @@ export const LessonDayCell = memo(function LessonDayCell({
                 aria-hidden={isEditing || undefined}
                 aria-label={`${hasContent ? 'Edit' : 'Add'} lesson for ${format(day, 'MMMM d, yyyy')}`}
                 onClick={handleStartEditing}
-                className="calendar-lesson-preview block w-full cursor-text text-left"
+                className={`calendar-lesson-preview block w-full cursor-text text-left ${teacherPlanning && showAddLesson && !isEditing ? 'teacher-calendar-add' : ''}`}
               >
-                {lessonPreview}
+                {teacherPlanning && showAddLesson && !isEditing ? <><Plus aria-hidden="true" className="h-4 w-4" /> Add lesson</> : lessonPreview}
               </button>
             ) : lessonPreview && <div className="calendar-lesson-preview">{lessonPreview}</div>}
             {isEditing && (

@@ -572,3 +572,30 @@ describe('material calendar chips', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
+
+describe('teacher planning presentation', () => {
+  it.each(['list', 'grid'] as const)('offers one next empty class in %s', viewMode => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-16T16:00:00Z'))
+    render(<LessonCalendar classroom={mockClassroom} lessonPlans={[allModeLessonPlan]}
+      viewMode={viewMode} currentDate={new Date('2026-03-16T12:00:00')} editable teacherPlanning showHeader={false}
+      onDateChange={vi.fn()} onViewModeChange={vi.fn()} />, { wrapper: Wrapper })
+    const add = screen.getByRole('button', { name: 'Add lesson for March 17, 2026' })
+    expect(add).toHaveTextContent('Add lesson')
+    expect(screen.getAllByText('Add lesson')).toHaveLength(1)
+    expect(screen.getByText('Today')).toBeInTheDocument()
+  })
+
+  it('hides only empty weekends in the teacher list and preserves weekend activity for navigation', () => {
+    const onAssignmentClick = vi.fn()
+    const weekendAssignment = { ...mondayAssignment, due_at: '2026-03-21T16:00:00Z' }
+    const { container } = render(<LessonCalendar classroom={mockClassroom} lessonPlans={[]}
+      assignments={[weekendAssignment]} viewMode="list" currentDate={new Date('2026-03-16T12:00:00')}
+      editable={false} teacherPlanning onDateChange={vi.fn()} onViewModeChange={vi.fn()}
+      onAssignmentClick={onAssignmentClick} />, { wrapper: Wrapper })
+    expect(container.querySelector('[data-calendar-date="2026-03-22"]')).toBeNull()
+    expect(container.querySelector('[data-calendar-date="2026-03-21"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Due: Week 11 test' }))
+    expect(onAssignmentClick).toHaveBeenCalledWith(weekendAssignment)
+  })
+})
