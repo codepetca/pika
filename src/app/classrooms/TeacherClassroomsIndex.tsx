@@ -36,6 +36,7 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react'
+import { ClassroomJoinPrompt } from '@/components/ClassroomJoinCodeForm'
 import { CreateClassroomModal } from '@/components/CreateClassroomModal'
 import { ClassroomPurgeDialog } from '@/components/ClassroomPurgeDialog'
 import { ColdClassroomPurgeDialog } from '@/components/ColdClassroomPurgeDialog'
@@ -793,20 +794,27 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
           ) : view === 'active' && initialReadError && visibleClassrooms.length === 0 ? null
           : (view === 'active' ? visibleClassrooms.length === 0 && !joinedHome?.joined.length : !hasArchivedItems && !missing.length) ? (
             view === 'active' ? (
-              /* Empty active: center the CTA on screen */
-              <div className="flex flex-col items-center justify-center" style={{ minHeight: 'calc(100dvh - 12rem)' }}>
-                <p className="text-sm text-text-muted">{contextualHome ? 'No active classrooms' : 'Create your first classroom'}</p>
-                {contextualHome && <Button className="mt-4" onClick={() => router.push('/join?mode=code')}>Join classroom</Button>}
-                {canCreate && <IconButton
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  className="mt-4"
-                  onClick={() => setShowCreate(true)}
-                  icon={Plus}
-                  label="Create classroom"
-                />}
-              </div>
+              canCreate ? (
+                <PageState
+                  kind="empty"
+                  title={contextualHome ? 'No active classrooms' : 'Create your first classroom'}
+                  description={contextualHome
+                    ? 'Set up a class you teach or join another class with a code.'
+                    : 'Start with a name and your first and last class dates. You can add students later.'}
+                  action={
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button onClick={() => setShowCreate(true)}>Create classroom</Button>
+                      {contextualHome && (
+                        <Button variant="secondary" onClick={() => router.push('/join?mode=code')}>
+                          Join classroom
+                        </Button>
+                      )}
+                    </div>
+                  }
+                />
+              ) : (
+                <ClassroomJoinPrompt codeOnly />
+              )
             ) : (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <p className="text-sm font-medium text-text-default">No archived classrooms</p>

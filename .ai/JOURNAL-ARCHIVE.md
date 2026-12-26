@@ -55366,3 +55366,8 @@ Kept assignment warmup on Teacher Daily while deferring materials and announceme
 ## 2026-12-18 — Seasonal Pika dates
 
 Updated the shared Toronto schedule to start Santa on the last Sunday at least six days before Christmas (Dec 13–19). A Monday Christmas now starts Dec 17. New Year runs from Dec 27 through the Friday of the first full Monday–Friday week after Jan 1. Both the logo and student Daily follow this calendar rule.
+
+<!-- pika-session-log-archive-batch:fc01abd79889168cec07dfe498d463f30216acffb0f8d9e74d2917854c955726 -->
+## 2026-12-18 — CPU measurements
+
+Tested two independent changes locally. Reusing matched QR geometry on identical page pixels cut median synthetic repeat CPU from 162 to 28 ms. Sharing the layout and page lookup within one render cut session queries from two to one on teacher and student Home and detail loads. Rolling 30-day production CPU remains unverified.

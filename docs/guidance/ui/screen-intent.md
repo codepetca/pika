@@ -7,6 +7,9 @@ Keep the reason for a design decision here even when its controls change.
 
 | Role | Surface | Task |
 |---|---|---|
+| Teacher or member | Classrooms → Active | [Start or join a class](./changes/classroom-onboarding.md#teaching-and-joining-from-classrooms) |
+| Student or member | Classrooms → Join | [Enter a classroom code](./changes/classroom-onboarding.md#student-code-entry) |
+| Invite recipient | Join → Error | [Correct a code](./changes/classroom-onboarding.md#join-recovery) |
 | Student | Daily → Daily Log | [Write today’s log and tell whether it saved](./changes/student-screen-intent.md#daily-log) |
 | Student | Classwork | [Find the next task or the latest post](./changes/student-screen-intent.md#classwork-list) |
 | Student | Classwork → Assignment | [Read the task and begin work](./changes/student-screen-intent.md#assignment-workspace) |

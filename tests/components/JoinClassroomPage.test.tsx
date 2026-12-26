@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -50,6 +51,46 @@ describe('JoinClassroomPage', () => {
     cleanup()
   })
 
+  it('submits the automatic join once when React replays mount effects', async () => {
+    const request = vi.fn().mockResolvedValue(jsonResponse({
+      classroom: { id: 'classroom-1', title: 'Biology' },
+    }))
+    vi.stubGlobal('fetch', request)
+    render(<StrictMode><JoinClassroomPage /></StrictMode>)
+    expect(await screen.findByRole('heading', { name: 'You joined this classroom' })).toBeVisible()
+    expect(request).toHaveBeenCalledOnce()
+  })
+
+  it.each([200, 401])('ignores late responses from the previous invitation (%i)', async status => {
+    let finish!: (value: Response) => void
+    const first = new Promise<Response>(resolve => { finish = resolve })
+    const request = vi.fn()
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce(jsonResponse({ classroom: { id: 'new', title: 'Biology' } }))
+    vi.stubGlobal('fetch', request)
+    const { rerender } = render(<JoinClassroomPage />)
+    navigation.code = 'DEF456'
+    rerender(<JoinClassroomPage />)
+    expect(await screen.findByText('Biology')).toBeVisible()
+    await act(async () => {
+      finish(jsonResponse({ classroom: { id: 'old', title: 'Chemistry' } }, status === 200, status))
+      await first
+    })
+    expect(screen.getByText('Biology')).toBeVisible()
+    expect(screen.queryByText('Chemistry')).not.toBeInTheDocument()
+    expect(push).not.toHaveBeenCalled()
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([false, true])('allows code correction without retrying the rejected code (codeOnly=%s)', async codeOnly => {
+    navigation.codeOnly = codeOnly
+    const request = vi.fn().mockResolvedValue(jsonResponse({ code: 'unavailable' }, false, 404))
+    vi.stubGlobal('fetch', request)
+    render(<JoinClassroomPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Enter a different code' }))
+    expect(push).toHaveBeenCalledExactlyOnceWith(codeOnly ? '/join?mode=code' : '/join')
+    expect(request).toHaveBeenCalledOnce()
+  })
 
   it('does not move focus during the initial pending request or response', async () => {
     let resolve!: (response: Response) => void
