@@ -229,8 +229,8 @@
       "values": [
         {
           "kind": "arbitrary-spacing",
-          "count": 13,
-          "fingerprint": "bc1665e7bda9caa5",
+          "count": 6,
+          "fingerprint": "25c5ceb1103b1c3a",
           "reason": "layout-geometry"
         }
       ]

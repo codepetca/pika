@@ -219,9 +219,9 @@ criteria rather than mechanically changing unrelated authoring surfaces.
   intended scroll region.
 - When row selection feeds real batch actions, keep global scope commands stable
   as selection changes.
-- In that selection-driven case, keep one selection-aware menu visible in the
-  centered action cluster, disabled until at least one checkbox is checked.
-  Show the checked count when enabled. Keep a named Roster action for one
+- Keep one selection menu in the center and show the checked count when
+  enabled. In Tests, show submission progress in its place until a checkbox
+  is checked. Keep a named Roster action for one
   highlighted student separate from that count. See [action targets](./teacher-operational-tables.md#action-targets).
 - Keep selection commands feature-owned. Escape and table selection controls
   provide clearance without a permanent clear-selection action.

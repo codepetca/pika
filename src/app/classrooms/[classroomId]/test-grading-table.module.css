@@ -3,54 +3,66 @@
   container: test-grading / inline-size;
 }
 
+.table td {
+  padding-block: 0;
+}
+
+.compactStatus {
+  display: none;
+}
+
 @container test-grading (max-width: 839px) {
   .table {
-    min-width: 360px;
+    min-width: 0;
   }
 
-  .table .secondaryColumn {
+  .table .secondaryColumn,
+  .table [role='separator'] {
     display: none;
   }
 
+  .compactStatus {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
   .table .nameColumn {
-    width: calc((100% - 260px) / 2) !important;
+    width: auto !important;
     max-width: none !important;
   }
 
-  /* Selection, Access, Seen and Exits keep predictable space; names share the rest. */
-  .table col:nth-child(4) {
-    width: 80px !important;
+  /* Keep selection, Access, Seen and Exits reachable. Let names wrap. */
+  .table col:first-child {
+    width: 2.25rem !important;
+  }
+
+  .table col:nth-child(3) {
+    width: 4.5rem !important;
   }
 
   .table col:nth-child(6) {
-    width: 76px !important;
+    width: 3.5rem !important;
   }
 
   .table col:nth-child(7) {
-    width: 60px !important;
+    width: 3rem !important;
   }
 
   .table td {
-    padding-left: 8px;
-    padding-right: 8px;
+    padding-inline: 0.25rem;
   }
 
   .table th button {
     position: relative;
-    padding-left: 4px !important;
-    padding-right: 16px !important;
+    padding-inline: 0.25rem !important;
+  }
+
+  .table th[aria-sort='none'] button > svg {
+    display: none;
   }
 
   .table th button > svg {
-    position: absolute;
-    right: 2px;
-    top: 50%;
-    width: 12px;
-    transform: translateY(-50%);
-  }
-
-  /* Compact names size automatically; preserve saved manual widths for the full table. */
-  .table [role='separator'] {
-    display: none;
+    width: 0.75rem;
+    flex-shrink: 0;
   }
 }

@@ -17,6 +17,8 @@ Keep the reason for a design decision here even when its controls change.
 | Teacher | Classwork → Assignment | [Review a group or choose students to grade](./changes/teacher-screen-intent.md#assignment-grading) |
 | Teacher | Classwork → New Assignment | [Write or paste instructions and check the draft](./changes/teacher-screen-intent.md#new-assignment) |
 | Teacher | Tests → List | [Distinguish class access, make-ups and publication](./changes/teacher-screen-intent.md#tests-list) |
+| Teacher | Tests → Selected test | [Check access and submissions](./changes/teacher-screen-intent.md#test-workspace) |
+| Teacher | Tests → Selected test → Review | [Review new and earlier exits](./changes/teacher-screen-intent.md#test-exits) |
 | Teacher | Tests → Test editor | [Revise one question and check the test draft](./changes/teacher-screen-intent.md#test-editor) |
 | Teacher | Gradebook → Visibility | [Control Grades tab visibility for the whole class](./changes/teacher-screen-intent.md#gradebook-visibility) |
 | Teacher | Daily → Attendance | [Identify a student, mark attendance and check the log](./changes/teacher-screen-intent.md#daily-attendance) |

@@ -141,6 +141,58 @@ available. Wait for verified statistics before enabling the workspace.
 Check when the next test publishes. Preview the draft, then open the make-up
 from its badge without changing access. Repeat by keyboard and on a phone.
 
+## Test workspace
+
+Teacher · Tests → Selected test · 2026-12-26
+
+**Goal** See who can write now, who has submitted and whose activity needs
+a closer look. Keep the roster in place while the teacher supervises.
+
+**Access and progress** Reuse the Tests list's access wording and colors.
+Center the access menu beside the submission fraction, including returned
+work. Keep Publish or the date next to More. Give the title and date their
+own line on phones. Keep drafts explicit and unavailable for student work.
+Show the scope before changing access. For one make-up, name the student.
+Confirm class changes against the group shown. Keep each green or red switch
+with its lock and change that student's access immediately.
+
+**Roster** Start with open students first for mixed access. Keep the initial
+grouping stable across refreshes and individual toggles. Otherwise start by
+last name. Name switches between first and last name A–Z. Keep Seen and Exits
+visible on phones, with the work status symbol beside the name. Desktop adds
+status text, Score and Away. Leave zero exits and zero away time blank. Only
+checked students replace the submission fraction with a selected-count menu.
+Opening a grading panel never selects a batch.
+
+**Check** Try one make-up, everyone open and everyone closed. Check a student
+and inspect someone else. Verify the access scope, switches and batch targets
+on a phone, with a desktop sidebar and beside the grading panel.
+
+## Test exits
+
+Teacher · Tests → Selected test → Review · 2026-12-26
+
+**Goal** See every student with new exits, including those below the fold.
+Describe observed activity without assigning intent. Focus, window and
+navigation events can overlap. Use the recorded exit total.
+
+**Review** Treat the first observation as history. Highlight new increases
+in amber and count affected students once in the Review button. Open the
+same dialog from Review or a nonzero count. Take the teacher directly to
+the student when opened from a count. Put **To review** first, then
+**Earlier**. Distinguish new exits from lifetime totals for the attempt.
+Show recorded reasons and total time away without requiring hover.
+
+**Acknowledgement** Only **Mark reviewed** clears that student's displayed
+increase. Preserve later arrivals. Keep historical counts available in gray.
+Opening a student, dismissing the dialog and checking a row leave new exits
+pending. Review lasts for this open workspace only. It changes no access,
+grades or student records. An incident timeline is deferred to phase 2.
+
+**Check** Start with earlier activity. Increase two students' counts on one
+refresh. Dismiss and reopen, review one at a time and check that totals remain
+after the last alert clears. Repeat by keyboard and touch.
+
 ## Test editor
 
 **Teacher’s goal (2026-12-23).** Build a test question by question, use shared

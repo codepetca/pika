@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { TeacherTestGradingStudentRow } from '@/lib/test-api-contract'
+import { testStudentLabel } from '@/lib/teacher-test-roster'
 import { getTestExitCount } from '@/lib/tests'
 import { Button, DialogPanel } from '@/ui'
 
@@ -65,7 +66,7 @@ export function TestExitReviewDialog({
       const total = getTestExitCount(student.focus_summary)
       const newCount = pending.get(student.student_id) ?? 0
       const summary = student.focus_summary
-      const name = student.name || [student.first_name, student.last_name].filter(Boolean).join(' ') || student.email
+      const name = testStudentLabel(student)
       const nameId = `${titleId}-${encodeURIComponent(student.student_id)}`
       const reasons: string[] = []
       if (summary?.away_count) reasons.push(`Test lost focus ${summary.away_count === 1 ? 'once' : `${summary.away_count} times`}`)

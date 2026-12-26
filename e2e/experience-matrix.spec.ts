@@ -2824,8 +2824,10 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
   await expect(scrollPane.locator('[data-test-grading-student-row]').first()).toHaveAttribute('data-test-grading-student-row-id', students[0].student_id)
   if (viewport === 'desktop') {
     await statusSortButton.click()
+    await expect(statusSortButton).toHaveText('Submitted')
     await expect(scrollPane.locator('[data-test-grading-student-row]').first()).toHaveAttribute('data-test-grading-student-row-id', students[3].student_id)
     await statusSortButton.click()
+    await expect(statusSortButton).toHaveText('Returned')
     await expect(scrollPane.locator('[data-test-grading-student-row]').first()).toHaveAttribute('data-test-grading-student-row-id', students[4].student_id)
   } else {
     const seenHeader = scrollPane.getByRole('columnheader', { name: 'Seen' })
