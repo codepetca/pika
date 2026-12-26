@@ -180,9 +180,10 @@ navigation events can overlap. Use the recorded exit total.
 in amber and count affected students once in the Review button. Open the
 same dialog from Review or a nonzero count. Take the teacher directly to
 the student when opened from a count. Put **To review** first, then
-**Earlier**. Show one compact card per student. Use one divider between the
-groups only when both appear. Keep the reminder about intent to one short
-sentence and omit it when there are no exits.
+**Earlier**. Give each visible group heading and count the same subtle
+background. Leave space between groups without a divider. Show one compact
+card per student. Keep the reminder about intent to one short sentence and
+omit it when there are no exits.
 Distinguish new exits from lifetime totals for the attempt.
 Place the summary directly under the student’s name with no extra gap.
 Show reasons and total time away without hover. Put a checkmark on the

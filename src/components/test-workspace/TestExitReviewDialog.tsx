@@ -59,8 +59,8 @@ export function TestExitReviewDialog({
   ] as const) {
     if (groupStudents.length === 0) continue
     contents.push(
-      <li key={`group-${group}`} className={group === 'earlier' && toReview.length > 0 ? 'mt-4 border-t border-border pt-3' : ''}>
-        <h3 className="pb-2 text-sm font-medium text-text-muted">{label} ({groupStudents.length})</h3>
+      <li key={`group-${group}`} className="mb-2 mt-4 first:mt-0">
+        <h3 className="rounded-control bg-surface-3 px-3 py-1 text-sm font-medium text-text-default">{label} ({groupStudents.length})</h3>
       </li>
     )
     groupStudents.forEach(student => {

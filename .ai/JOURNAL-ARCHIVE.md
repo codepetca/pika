@@ -55391,3 +55391,8 @@ Keep the decorative student Daily mouse at 32 px in both layouts. Browser measur
 ## 2026-12-18 — Classroom reads and authentication startup
 
 Joined student enrollments to active classrooms on home and detail. Deferred AuthKit in middleware and Pal event delivery modules until enabled. No session caching, policy or schema changes. Passed 95 targeted tests. Isolated Playwright/PostgREST reads fell from four to three on each enrolled student page, teacher counts unchanged. Checked archived and removed enrollment cases. Monthly CPU impact requires representative production traffic.
+
+<!-- pika-session-log-archive-batch:f80a0dd32a0ec17d64d38572d4a98f52dadd5a98762c81cfea6043977de580d9 -->
+## 2026-12-19 — Paper, session and dashboard CPU
+
+Separated verified faint QR recovery from direct geometry, deferred private range signing and removed per-pattern barcode allocations. Shared fresh watcher reads only with later synchronous list callers. Joined member calendar preflight, reused per-snapshot Toronto boundaries and deferred notification fallback modules. No schema, grading, polling or rollout changes. Isolated paper mark/return, notification SQL, class-day SDK and forced cleanup passed. Synthetic repeat faint-code CPU fell from 203 to 21 ms locally. Monthly impact needs production traffic.
