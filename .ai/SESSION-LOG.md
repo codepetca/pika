@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-18 — Classroom reads and authentication startup
-
-Joined student enrollments to active classrooms on home and detail. Deferred AuthKit in middleware and Pal event delivery modules until enabled. No session caching, policy or schema changes. Passed 95 targeted tests. Isolated Playwright/PostgREST reads fell from four to three on each enrolled student page, teacher counts unchanged. Checked archived and removed enrollment cases. Monthly CPU impact requires representative production traffic.
-
 ## 2026-12-19 — Paper, session and dashboard CPU
 
 Separated verified faint QR recovery from direct geometry, deferred private range signing and removed per-pattern barcode allocations. Shared fresh watcher reads only with later synchronous list callers. Joined member calendar preflight, reused per-snapshot Toronto boundaries and deferred notification fallback modules. No schema, grading, polling or rollout changes. Isolated paper mark/return, notification SQL, class-day SDK and forced cleanup passed. Synthetic repeat faint-code CPU fell from 203 to 21 ms locally. Monthly impact needs production traffic.
@@ -193,3 +189,7 @@ Kept each summary directly under the student's name in Test exits, matching Earl
 ## 2026-12-26 Teacher exit review groups
 
 Separated students with whitespace and added a single divider between To review and Earlier. Shortened the reminder and hid it for empty reports. Updated teacher intent and checked both groups and single groups in the local app on desktop and mobile.
+
+## 2026-12-26 Teacher exit review cards
+
+Made each pending student card a single checkmark action, with read-only Earlier cards. Updated intent and browser coverage. Checked card taps, keyboard focus, dismissal and review on desktop and mobile in the local app.

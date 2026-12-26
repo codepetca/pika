@@ -2912,7 +2912,12 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
   await exitsDialog.getByRole('button', { name: 'Close' }).click()
   await expect(alert).toBeVisible()
   await page.getByRole('button', { name: 'Review exits for Student 02 Alpha02' }).click()
-  await exitsDialog.getByRole('button', { name: 'Mark reviewed for Student 02 Alpha02' }).click()
+  await exitsDialog.getByText('Navigation attempt', { exact: true }).click()
+  await expect(exitsDialog).toContainText('To review (2)')
+  // Activate the middle of the card, away from the checkmark.
+  const pendingCard = exitsDialog.getByRole('listitem', { name: 'Student 02 Alpha02' })
+  await pendingCard.click()
+  await expect(pendingCard.getByRole('button')).toHaveCount(0)
   await expect(exitsDialog).toContainText('To review (1)')
   await exitsDialog.getByRole('button', { name: 'Close' }).click()
   await page.getByRole('button', { name: 'Review exits for Student 01 Alpha01' }).click()

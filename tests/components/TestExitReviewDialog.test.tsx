@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { TestExitReviewDialog, type TestExitReviewDialogProps } from '@/components/test-workspace/TestExitReviewDialog'
 import type { TeacherTestGradingStudentRow } from '@/lib/test-api-contract'
 import { emptyTestFocusSummary } from '@/lib/tests'
+import { TooltipProvider } from '@/ui'
 
 function student(id: string, total: number, summary = {}): TeacherTestGradingStudentRow {
   return {
@@ -27,7 +28,7 @@ function props(overrides: Partial<TestExitReviewDialogProps> = {}): TestExitRevi
 describe('TestExitReviewDialog', () => {
   it('shows counts, duration and independent reasons without treating viewing as acknowledgement', () => {
     const options = props()
-    render(<TestExitReviewDialog {...options} />)
+    render(<TestExitReviewDialog {...options} />, { wrapper: TooltipProvider })
     expect(screen.getByRole('dialog', { name: 'Test exits' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'To review (2)' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Earlier (1)' })).toBeInTheDocument()
@@ -38,7 +39,9 @@ describe('TestExitReviewDialog', () => {
     expect(screen.getByText('Exits don’t show intent.')).toBeInTheDocument()
     expect(screen.queryByText('No exits')).not.toBeInTheDocument()
     expect(options.onReview).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Mark reviewed for Mia Chen' }))
+    const review = screen.getByRole('button', { name: 'Mark reviewed for Mia Chen' })
+    expect(review).toHaveAccessibleDescription(/1 new.*3 exits.*Test lost focus 3 times/)
+    fireEvent.click(review)
     expect(options.onReview).toHaveBeenCalledWith('Mia Chen', 3)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(options.onClose).toHaveBeenCalledOnce()
@@ -47,20 +50,22 @@ describe('TestExitReviewDialog', () => {
 
   it('keeps the reviewed row and keyboard focus when it moves into earlier reports', () => {
     const options = props()
-    const { rerender } = render(<TestExitReviewDialog {...options} />)
+    const { rerender } = render(<TestExitReviewDialog {...options} />, { wrapper: TooltipProvider })
     const row = screen.getByRole('listitem', { name: 'Mia Chen' })
     fireEvent.click(within(row).getByRole('button'))
     expect(row).toHaveFocus()
     rerender(<TestExitReviewDialog {...options} pending={new Map([['Alex Park', 1]])} />)
     expect(screen.getByRole('listitem', { name: 'Mia Chen' })).toBe(row)
     expect(row).toHaveFocus()
+    fireEvent.click(within(row).getByText('Test lost focus 3 times'))
+    expect(options.onReview).toHaveBeenCalledOnce()
     expect(screen.queryByRole('button', { name: 'Mark reviewed for Mia Chen' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Mark reviewed for Alex Park' })).toBeInTheDocument()
   })
 
   it('locates the requested student once and preserves focus during polling updates', () => {
     const options = props({ initialStudentId: 'Zoe Evans' })
-    const { rerender } = render(<TestExitReviewDialog {...options} />)
+    const { rerender } = render(<TestExitReviewDialog {...options} />, { wrapper: TooltipProvider })
     const row = screen.getByRole('listitem', { name: 'Zoe Evans' })
     expect(row).toHaveFocus()
     const review = screen.getByRole('button', { name: 'Mark reviewed for Alex Park' })
@@ -73,7 +78,7 @@ describe('TestExitReviewDialog', () => {
 
   it('handles empty reports and closes without marking anything reviewed', () => {
     const options = props({ students: [], pending: new Map() })
-    render(<TestExitReviewDialog {...options} />)
+    render(<TestExitReviewDialog {...options} />, { wrapper: TooltipProvider })
     expect(screen.getByText('No test exits recorded.')).toBeInTheDocument()
     expect(screen.queryByText('Exits don’t show intent.')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }))

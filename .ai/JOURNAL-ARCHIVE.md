@@ -55386,3 +55386,8 @@ Renamed the Gradebook create action and item type to extra assessment and switch
 ## 2026-12-18 — Compact Daily doodle
 
 Keep the decorative student Daily mouse at 32 px in both layouts. Browser measurements from 320 to 1440 px kept the date row at 20 px and the following content stationary with or without artwork.
+
+<!-- pika-session-log-archive-batch:e38cc3f135c70f0ba8a56fd4b9bb14a4bf6a4af5e6255ee5f6bf4f163a789640 -->
+## 2026-12-18 — Classroom reads and authentication startup
+
+Joined student enrollments to active classrooms on home and detail. Deferred AuthKit in middleware and Pal event delivery modules until enabled. No session caching, policy or schema changes. Passed 95 targeted tests. Isolated Playwright/PostgREST reads fell from four to three on each enrolled student page, teacher counts unchanged. Checked archived and removed enrollment cases. Monthly CPU impact requires representative production traffic.
