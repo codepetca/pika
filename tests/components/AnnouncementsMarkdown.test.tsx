@@ -1855,6 +1855,7 @@ describe('announcement markdown rendering', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
     expect(screen.getByRole('textbox', { name: 'Edit announcement body' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }))
+    expect(screen.getByRole('button', { name: /Unit update/, expanded: false })).toHaveFocus()
     await act(async () => pending.resolve(new Response('{}', { status: 500 })))
     expect(screen.queryByText('Cancelled edit body')).not.toBeInTheDocument()
     editAnnouncement()

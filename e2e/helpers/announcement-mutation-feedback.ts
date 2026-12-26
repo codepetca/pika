@@ -81,6 +81,7 @@ export async function verifyAnnouncementMutationFeedback(page: Page, info: TestI
   await nativeTabTo(page, page.getByRole('button', { name: 'Cancel', exact: true }))
   await page.keyboard.press('Enter')
   await expect(cancelledEdit).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Unit update/, expanded: false })).toBeFocused()
   await writes[cancelledPatchBefore].fulfill({ status: 503, json: { error: 'Fixture cancelled edit' } })
   await expect(page.getByText('Cancelled edit body', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Edit announcement: Unit update', exact: true }).click()

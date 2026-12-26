@@ -218,9 +218,9 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
   const [pendingEditScheduleTime, setPendingEditScheduleTime] = useState('')
   const [showScheduleDropdown, setShowScheduleDropdown] = useState(false)
   const [showEditScheduleDropdown, setShowEditScheduleDropdown] = useState(false)
-  const editButtons = useRef(new Map<string, HTMLButtonElement>())
+  const rowFocusTargets = useRef(new Map<string, HTMLButtonElement>())
   const historyButton = useRef<HTMLButtonElement>(null)
-  const restorePencil = useRef<string | null>(null)
+  const restoreRowFocus = useRef<string | null>(null)
   const editTextareaRef = useRef<HTMLTextAreaElement>(null)
   const newTextareaRef = useRef<HTMLTextAreaElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -349,7 +349,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
     loadRequestIdRef.current += 1
     saveRequestIdRef.current += 1
     deleteRequestIdRef.current += 1
-    restorePencil.current = null
+    restoreRowFocus.current = null
     setShowAll(false)
     setEditingId(null)
     setEditTitle('')
@@ -473,14 +473,14 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
   }
 
   useLayoutEffect(() => {
-    const id = restorePencil.current
+    const id = restoreRowFocus.current
     if (!id || editingId) return
-    restorePencil.current = null
-    if (isActive && !isReadOnly) (editButtons.current.get(id) ?? historyButton.current)?.focus()
+    restoreRowFocus.current = null
+    if (isActive && !isReadOnly) (rowFocusTargets.current.get(id) ?? historyButton.current)?.focus()
   }, [editingId, isActive, isReadOnly])
 
   function dismissEditor() {
-    restorePencil.current = editingId
+    restoreRowFocus.current = editingId
     cancelEditing()
   }
 
@@ -1215,9 +1215,9 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
                   <TeacherAnnouncementRow
                     announcement={announcement}
                     pending={index < pending.length}
-                    editRef={(button) => {
-                      if (button) editButtons.current.set(announcement.id, button)
-                      else editButtons.current.delete(announcement.id)
+                    returnFocusRef={(button) => {
+                      if (button) rowFocusTargets.current.set(announcement.id, button)
+                      else rowFocusTargets.current.delete(announcement.id)
                     }}
                     onEdit={isReadOnly ? undefined : startEditing}
                     saving={saving}

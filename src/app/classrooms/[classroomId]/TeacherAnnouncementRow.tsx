@@ -13,12 +13,12 @@ import { Button, cn } from '@/ui'
 interface Props {
   announcement: Announcement
   pending: boolean
-  editRef?: Ref<HTMLButtonElement>
+  returnFocusRef?: Ref<HTMLButtonElement>
   onEdit?: (item: Announcement) => void
   saving: boolean
 }
 
-export function TeacherAnnouncementRow({ announcement, pending, onEdit, editRef, saving }: Props) {
+export function TeacherAnnouncementRow({ announcement, pending, onEdit, returnFocusRef, saving }: Props) {
   const [expanded, setExpanded] = useState(false)
   const title = normalizeAnnouncementTitle(announcement.title)
   const preview = useMemo(() => announcementPreview(announcement.content), [announcement.content])
@@ -36,6 +36,7 @@ export function TeacherAnnouncementRow({ announcement, pending, onEdit, editRef,
           variant="ghost"
           size="sm"
           fullWidth
+          ref={saving ? returnFocusRef : undefined}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
           className="block px-1 py-2 text-left font-normal sm:px-2"
@@ -72,7 +73,7 @@ export function TeacherAnnouncementRow({ announcement, pending, onEdit, editRef,
           variant="ghost"
           size="sm"
           className="shrink-0 px-2 sm:self-center"
-          ref={editRef}
+          ref={saving ? undefined : returnFocusRef}
           disabled={saving}
           onClick={() => onEdit(announcement)}
           aria-label={`Edit announcement: ${title ?? preview.slice(0, 80)}`}
