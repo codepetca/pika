@@ -26,18 +26,6 @@
       ]
     },
     {
-      "file": "src/app/classrooms/TeacherClassroomsIndex.tsx",
-      "reviewBy": "phase-2-design-foundation-debt",
-      "values": [
-        {
-          "kind": "arbitrary-spacing",
-          "count": 1,
-          "fingerprint": "b21402e17fb76e72",
-          "reason": "layout-geometry"
-        }
-      ]
-    },
-    {
       "file": "src/app/classrooms/[classroomId]/ClassroomPageClient.tsx",
       "reviewBy": "phase-2-design-foundation-debt",
       "values": [

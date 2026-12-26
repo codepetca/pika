@@ -6,7 +6,6 @@ import {
   CircularProgress,
   Button,
   Card,
-  EmptyState,
   PageActionBar,
   PageContent,
   PageHeading,
@@ -19,6 +18,7 @@ import {
   useStudentAttendanceStatusView,
 } from '@/components/StudentAttendanceStatus'
 import type { Classroom } from '@/types'
+import { ClassroomJoinPrompt } from '@/components/ClassroomJoinCodeForm'
 import { ClassroomsReadError } from './ClassroomsReadError'
 import { AttendanceScanButton, StudentAttendanceScanner, type AttendanceScannerPilot } from './StudentAttendanceScanner'
 
@@ -63,7 +63,9 @@ export function StudentClassroomsIndex({ initialClassrooms, studentId, initialRe
         primary={
           <div className="flex flex-wrap items-center justify-between gap-3">
             <PageHeading title="Classrooms" />
-            <Button size="sm" onClick={() => router.push('/join')}>Join classroom</Button>
+            {(sorted.length > 0 || initialReadError) && (
+              <Button size="sm" onClick={() => router.push('/join')}>Join classroom</Button>
+            )}
           </div>
         }
       />
@@ -71,11 +73,7 @@ export function StudentClassroomsIndex({ initialClassrooms, studentId, initialRe
       <PageContent>
         {initialReadError ? <ClassroomsReadError compact onRetry={() => classroomsRef.current?.focus()} /> : null}
         {initialReadError && sorted.length === 0 ? null : sorted.length === 0 ? (
-          <EmptyState
-            title="No classrooms yet"
-            description="Join a classroom to get your lessons, assignments, and daily work in one place."
-            action={<Button onClick={() => router.push('/join')}>Join classroom</Button>}
-          />
+          <ClassroomJoinPrompt codeOnly={false} />
         ) : (
           <StudentAttendanceScanner
             pilot={initialReadError ? undefined : attendanceScannerPilot}

@@ -111,6 +111,26 @@ describe('TeacherClassroomsIndex', () => {
     }} /></TooltipProvider>)
   }
 
+  it('shows only direct code entry when creation is unavailable and preserves code-only intent', () => {
+    render(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={[]} contextualHome={{
+      joined: [], hidden: [], canCreate: false, canImportBlueprint: false,
+    }} /></TooltipProvider>)
+    expect(screen.queryByRole('button', { name: 'Create classroom' })).not.toBeInTheDocument()
+    const code = '33333333-3333-4333-8333-333333333333'
+    fireEvent.change(screen.getByRole('textbox', { name: 'Join code' }), { target: { value: code } })
+    fireEvent.click(screen.getByRole('button', { name: 'Join classroom' }))
+    expect(push).toHaveBeenCalledExactlyOnceWith(`/join/${code}?mode=code`)
+  })
+
+  it('names both choices when an empty home allows teaching and joining', () => {
+    render(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={[]} contextualHome={{
+      joined: [], hidden: [], canCreate: true, canImportBlueprint: false,
+    }} /></TooltipProvider>)
+    expect(screen.getByRole('button', { name: 'Create classroom' })).toHaveTextContent('Create classroom')
+    fireEvent.click(screen.getByRole('button', { name: 'Join classroom' }))
+    expect(push).toHaveBeenCalledExactlyOnceWith('/join?mode=code')
+  })
+
   it('groups Teaching and Joined without counts or filters and hides unavailable creation', () => {
     renderHome()
     expect(screen.getByRole('region', { name: 'Teaching classrooms' })).toHaveTextContent('Owned math')

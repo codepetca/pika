@@ -43,12 +43,13 @@ describe('StudentClassroomsIndex', () => {
       rerender(view(true))
       expect(screen.getByRole('alert')).toHaveTextContent('Could not load classrooms')
       expect(screen.queryByText('No classrooms yet')).not.toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Join code' })).not.toBeInTheDocument()
       expect(screen.getAllByRole('button', { name: 'Join classroom' })).toHaveLength(1)
     }
     rerender(view(false))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByText('No classrooms yet')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Join classroom' })).toHaveLength(2)
+    expect(screen.getByRole('textbox', { name: 'Join code' })).toBeVisible()
   })
 
   it('retains warm data and local opening state on failure, accepts a successful empty recovery', () => {
@@ -161,12 +162,17 @@ describe('StudentClassroomsIndex', () => {
       .not.toBeInTheDocument()
   })
 
-  it('keeps joining a classroom directly available beside the page heading', () => {
+  it('offers one code entry on an empty home and submits the trimmed code directly', () => {
     render(<StudentClassroomsIndex initialClassrooms={[]} />)
     expect(screen.getByRole('heading', { level: 1, name: 'Classrooms' })).toBeInTheDocument()
-    const join = screen.getAllByRole('button', { name: 'Join classroom' })[0]
+    const join = screen.getByRole('button', { name: 'Join classroom' })
+    const code = screen.getByRole('textbox', { name: 'Join code' })
+    fireEvent.change(code, { target: { value: '   ' } })
+    expect(join).toBeDisabled()
+    fireEvent.change(code, { target: { value: ' abc123 ' } })
+    expect(code).toHaveValue(' ABC123 ')
     fireEvent.click(join)
-    expect(push).toHaveBeenCalledWith('/join')
+    expect(push).toHaveBeenCalledExactlyOnceWith('/join/ABC123')
     expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
   })
 })
