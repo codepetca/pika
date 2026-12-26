@@ -56201,3 +56201,33 @@ Updated the shared Toronto schedule to start Santa on the last Sunday at least s
 ## 2026-12-18 — CPU measurements
 
 Tested two independent changes locally. Reusing matched QR geometry on identical page pixels cut median synthetic repeat CPU from 162 to 28 ms. Sharing the layout and page lookup within one render cut session queries from two to one on teacher and student Home and detail loads. Rolling 30-day production CPU remains unverified.
+
+<!-- pika-session-log-archive-batch:c87d3b31a77c235c18884442804061250184b65f9ce971c67cadda2d1c7f670a -->
+## 2026-12-18 — Calendar doodles
+
+Extended the shared Toronto logo and student Daily with 13 calendar-only designs. Fixed seasonal dates, Halloween week and Observatory lunar dates require no classroom schedule or student data. The Christmas and New Year rules are unchanged. Verified the calendar from 2020 through 2100, including the Valentine’s Day overlap.
+
+<!-- pika-session-log-archive-batch:b0e062a36a8d20d6c9e758e3e52736b2c4a746dd9acd22fa92f8439f76207787 -->
+## 2026-12-18 — Extra assessment labels
+
+Renamed the Gradebook create action and item type to extra assessment and switched generated item codes to X1, X2, etc. No scoring or storage changes. Passed 158 targeted tests and checked teacher menu, dialog and X1 in Playwright with desktop/mobile light and dark fixtures.
+
+<!-- pika-session-log-archive-batch:95d6a3a54fae6eae8140caafd24bea17721b1eeab83f4d1bd9a1ceddf135fabc -->
+## 2026-12-18 — Compact Daily doodle
+
+Keep the decorative student Daily mouse at 32 px in both layouts. Browser measurements from 320 to 1440 px kept the date row at 20 px and the following content stationary with or without artwork.
+
+<!-- pika-session-log-archive-batch:e38cc3f135c70f0ba8a56fd4b9bb14a4bf6a4af5e6255ee5f6bf4f163a789640 -->
+## 2026-12-18 — Classroom reads and authentication startup
+
+Joined student enrollments to active classrooms on home and detail. Deferred AuthKit in middleware and Pal event delivery modules until enabled. No session caching, policy or schema changes. Passed 95 targeted tests. Isolated Playwright/PostgREST reads fell from four to three on each enrolled student page, teacher counts unchanged. Checked archived and removed enrollment cases. Monthly CPU impact requires representative production traffic.
+
+<!-- pika-session-log-archive-batch:f80a0dd32a0ec17d64d38572d4a98f52dadd5a98762c81cfea6043977de580d9 -->
+## 2026-12-19 — Paper, session and dashboard CPU
+
+Separated verified faint QR recovery from direct geometry, deferred private range signing and removed per-pattern barcode allocations. Shared fresh watcher reads only with later synchronous list callers. Joined member calendar preflight, reused per-snapshot Toronto boundaries and deferred notification fallback modules. No schema, grading, polling or rollout changes. Isolated paper mark/return, notification SQL, class-day SDK and forced cleanup passed. Synthetic repeat faint-code CPU fell from 203 to 21 ms locally. Monthly impact needs production traffic.
+
+<!-- pika-session-log-archive-batch:408af2d0146da355a56fbfd8dabaf198aa0063ccf4cdffac35f0064ec1c0d2c8 -->
+## 2026-12-19 — Classroom background CPU
+
+Combined simultaneous shared student schedule and notification misses under one authentication with independent membership checks. Scoped schedule and lesson reuse to the actor for 60 seconds, kept explicit retries, removed idle tab reads, bounded focus refreshes and slowed ordinary session polling outside Tests. Reused static CSP directives with fresh nonces. Local production Chromium verified both roles and one student dashboard request. Measure billed CPU after representative school days.

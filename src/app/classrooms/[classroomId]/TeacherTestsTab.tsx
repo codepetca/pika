@@ -28,7 +28,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import { ArrowDownUp, ChevronDown, ClockAlert, Code, EllipsisVertical, Lock, LogOut, Pencil, Printer, Reply, ScanLine, RotateCcw, Sparkles, Trash2, Unlock, X } from 'lucide-react'
+import { ArrowDownUp, ChevronDown, ClockAlert, Code, EllipsisVertical, Lock, LogOut, Pencil, Printer, Reply, ScanLine, RotateCcw, Sparkles, Trash2, Unlock, ChevronRight } from 'lucide-react'
 import { Spinner } from '@/components/Spinner'
 import { TeacherTestCard } from '@/components/TeacherTestCard'
 import { BlueprintDraftButton } from './BlueprintDraftButton'
@@ -37,7 +37,10 @@ import {
   AssessmentStatusIndicator,
   getTestGradingWorkStatusDisplay,
 } from '@/components/AssessmentStatusIndicator'
-import { AssessmentStatusIcon, type AssessmentStatusIconState } from '@/components/AssessmentStatusIcon'
+import { TestExitReviewDialog } from '@/components/test-workspace/TestExitReviewDialog'
+import { useTestExitReview } from '@/hooks/useTestExitReview'
+import { getEffectiveTestAccess, getInitialTestSort, sortTestRoster, testStudentLabel, type TestGradingSortColumn, type TestRosterSort } from '@/lib/teacher-test-roster'
+import { testAccessPresentation } from '@/lib/teacher-test-presentation'
 import { TestStudentGradingPanel } from '@/components/TestStudentGradingPanel'
 import { TeacherTestAuthoringDialog } from '@/components/test-workspace/TeacherTestAuthoringDialog'
 import { PrintTestDialog } from '@/components/test-workspace/PrintTestDialog'
@@ -47,7 +50,6 @@ import { PaperReviewSetting } from '@/components/test-workspace/PaperReviewSetti
 import { PaperScanDialog } from '@/components/test-workspace/PaperScanDialog'
 import {
   TeacherWorkSurfaceActionCluster,
-  TeacherWorkSurfaceIconButton,
   TeacherWorkSurfaceIconMenuButton,
   TeacherWorkSurfaceMenuButton,
   type TeacherWorkSurfaceActionItem,
@@ -64,7 +66,7 @@ import {
 } from '@/lib/events'
 import { invalidateGradebookForClassroom } from '@/lib/gradebook-cache'
 import { getTestExitCount } from '@/lib/tests'
-import { compareTestGradingStatusGroups, getTestGradingStatusGroup, type TestGradingStatusGroup, type TestGradingStatusSort } from '@/lib/test-grading-status-sort'
+import { getTestGradingStatusGroup, type TestGradingStatusGroup, type TestGradingStatusSort } from '@/lib/test-grading-status-sort'
 import { testCodes, assessmentLabel } from '@/lib/assignment-labels'
 import { getDisplayAssessmentTitle, isGeneratedAssessmentTitle } from '@/lib/assessment-titles'
 import { fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
@@ -78,7 +80,7 @@ import {
   type TeacherTestResultsPayload,
 } from '@/lib/test-api-contract'
 import { applyTestSummaryPatchToTest } from '@/lib/test-summary-patch'
-import { applyDirection, compareByNameFields, toggleSort } from '@/lib/table-sort'
+import { toggleSort } from '@/lib/table-sort'
 import { useTableSelection } from '@/hooks/useTableSelection'
 import { useTableColumnWidths } from '@/hooks/useTableColumnWidths'
 import { useScrollPositionMemory } from '@/hooks/useScrollPositionMemory'
@@ -147,44 +149,26 @@ interface Props {
   onRequestDelete?: () => void
 }
 
-type TestGradingSortColumn =
-  | 'first_name'
-  | 'last_name'
-  | 'status'
-  | 'access'
-  | 'score'
-  | 'last_activity'
-  | 'exits'
-  | 'away'
-type TestGradingResizableColumn = 'first' | 'last' | 'status' | 'access' | 'score' | 'last_activity'
+type TestGradingResizableColumn = 'name' | 'status' | 'access' | 'score' | 'last_activity'
 const TEST_GRADING_COLUMN_LIMITS = {
-  first: { defaultWidth: 96, min: 72, max: 180 },
-  last: { defaultWidth: 120, min: 80, max: 220 },
-  status: { defaultWidth: 88, min: 72, max: 160 },
-  access: { defaultWidth: 72, min: 56, max: 112 },
-  score: { defaultWidth: 80, min: 64, max: 120 },
+  name: { defaultWidth: 180, min: 112, max: 320 },
+  status: { defaultWidth: 146, min: 124, max: 208 },
+  access: { defaultWidth: 104, min: 88, max: 144 },
+  score: { defaultWidth: 104, min: 96, max: 144 },
   last_activity: { defaultWidth: 104, min: 80, max: 160 },
 } satisfies Record<TestGradingResizableColumn, { defaultWidth: number; min: number; max: number }>
 
 const TEST_GRADING_SORTABLE_STATUSES: TestGradingStatusSort[] = ['submitted', 'returned']
 
-const TEST_GRADING_STATUS_CHIP_META: Record<TestGradingStatusSort, { label: string; iconState: AssessmentStatusIconState }> = {
-  submitted: { label: 'Submitted', iconState: 'submitted' },
-  returned: { label: 'Returned', iconState: 'returned' },
-}
-
-const TEST_GRADING_STATUS_CHIP_CLASSES: Record<TestGradingStatusSort, string> = {
-  submitted: 'bg-success-bg text-success',
-  returned: 'bg-info-bg text-primary',
-}
+const STATUS_LABELS = { submitted: 'Submitted', returned: 'Returned' }
 
 const GRADING_POLL_INTERVAL_MS = 15_000
 
-function getTestGradingExitCount(student: TestGradingStudentRow): number {
-  return getTestExitCount(student.focus_summary)
+function studentCountLabel(count: number) {
+  return `${count} ${count === 1 ? 'student' : 'students'}`
 }
 
-function TestGradingStatusSortChip({
+function TestGradingStatusSortButton({
   status,
   count,
   active,
@@ -197,32 +181,23 @@ function TestGradingStatusSortChip({
   nextStatus: TestGradingStatusSort
   onClick: () => void
 }) {
-  const { label, iconState } = TEST_GRADING_STATUS_CHIP_META[status]
+  const label = STATUS_LABELS[status]
   const studentLabel = count === 1 ? 'student' : 'students'
-  const nextLabel = TEST_GRADING_STATUS_CHIP_META[nextStatus].label
+  const nextLabel = STATUS_LABELS[nextStatus]
 
   return (
     <Tooltip content={`${label}: ${count} ${studentLabel}. Click to sort ${nextLabel.toLowerCase()} first.`}>
       <Button
         type="button"
         variant="ghost"
-        size="xs"
-        className="rounded-badge px-0 py-0"
+        size="sm"
+        className="justify-start px-1 text-text-muted"
         aria-label={`Status: ${label}, ${count} ${studentLabel}. Sort ${nextLabel} first`}
         aria-pressed={active}
         onClick={onClick}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            'inline-flex h-6 min-w-9 items-center justify-center gap-1 rounded-badge px-1.5 text-sm font-semibold',
-            TEST_GRADING_STATUS_CHIP_CLASSES[status],
-            active && 'ring-foundation ring-focus ring-offset-2 ring-offset-surface',
-          )}
-        >
-          <AssessmentStatusIcon state={iconState} className="!h-3.5 !w-3.5" />
-          {count}
-        </span>
+        {active ? label : 'Status'}
+        {active && <ChevronDown className="h-3 w-3" aria-hidden="true" />}
       </Button>
     </Tooltip>
   )
@@ -287,39 +262,6 @@ function TestWorkspacePaneFrame({ children }: { children: ReactNode }) {
       </div>
     </div>
   )
-}
-
-function splitDisplayName(name: string | null): { firstName: string | null; lastName: string | null } {
-  const trimmed = (name || '').trim()
-  if (!trimmed) return { firstName: null, lastName: null }
-
-  const parts = trimmed.split(/\s+/)
-  if (parts.length === 1) return { firstName: parts[0], lastName: null }
-
-  return {
-    firstName: parts[0],
-    lastName: parts.slice(1).join(' '),
-  }
-}
-
-function getSortableNameParts(student: TestGradingStudentRow): { firstName: string | null; lastName: string | null } {
-  const firstName = (student.first_name || '').trim()
-  const lastName = (student.last_name || '').trim()
-  if (firstName || lastName) {
-    return {
-      firstName: firstName || null,
-      lastName: lastName || null,
-    }
-  }
-
-  return splitDisplayName(student.name)
-}
-
-function getEffectiveTestAccess(
-  student: Pick<TestGradingStudentRow, 'effective_access'>,
-  testStatus: TestAssessment['status'] | null | undefined,
-): 'open' | 'closed' {
-  return student.effective_access || (testStatus === 'active' ? 'open' : 'closed')
 }
 
 function formatTorontoTime(iso: string | null): { value: string; isPm: boolean } {
@@ -472,10 +414,6 @@ export function TeacherTestsTab({
     selectedTestId: null,
   })
   const latestGradingRequestIdRef = useRef(0)
-  const gradingExitCountsRef = useRef<{ testId: string | null; counts: Map<string, number> }>({
-    testId: null,
-    counts: new Map(),
-  })
   const latestCreateTestRequestIdRef = useRef(0)
   const latestUnpublishRequestIdRef = useRef(0)
   const unpublishMountedRef = useRef(true)
@@ -509,8 +447,12 @@ export function TeacherTestsTab({
   const [isDeletingTest, setIsDeletingTest] = useState(false)
 
   const [gradingStudents, setGradingStudents] = useState<TestGradingStudentRow[]>([])
-  const [unreviewedExitCounts, setUnreviewedExitCounts] = useState<Record<string, number>>({})
-  const [exitAlertStudentId, setExitAlertStudentId] = useState<string | null>(null)
+  const { pending: pendingExits, record: recordExits, reset: resetExits, review: reviewExits } = useTestExitReview()
+  const [exitReview, setExitReview] = useState<{ studentId: string | null } | null>(null)
+  const resetExitReview = useCallback(() => {
+    resetExits()
+    setExitReview(null)
+  }, [resetExits])
   const [gradingQuestions, setGradingQuestions] = useState<TestGradingQuestionSummary[]>([])
   const [gradingServerTestStatus, setGradingServerTestStatus] = useState<TestAssessment['status'] | null>(null)
   const [gradingServerTestId, setGradingServerTestId] = useState<string | null>(null)
@@ -519,11 +461,7 @@ export function TeacherTestsTab({
   const [gradingLoading, setGradingLoading] = useState(false)
   const [gradingRefreshing, setGradingRefreshing] = useState(false)
   const [gradingError, setGradingError] = useState('')
-  const [gradingSortState, setGradingSortState] = useState<{
-    column: TestGradingSortColumn
-    direction: 'asc' | 'desc'
-    status: TestGradingStatusSort
-  }>({ column: 'status', direction: 'asc', status: 'submitted' })
+  const [rosterSort, setRosterSort] = useState<TestRosterSort | null>(null)
   const [gradingInspectorWidth, setGradingInspectorWidth] = useState(50)
   const [testGradingPanelRefreshToken, setTestGradingPanelRefreshToken] = useState(0)
   const [testGradingSaveState, setTestGradingSaveState] = useState<{
@@ -606,9 +544,8 @@ export function TeacherTestsTab({
   const [unsubmitError, setUnsubmitError] = useState('')
   const [showUnsubmitConfirm, setShowUnsubmitConfirm] = useState(false)
   const [pendingUnsubmitStudent, setPendingUnsubmitStudent] = useState<TestGradingStudentRow | null>(null)
-  const [showCloseAccessConfirm, setShowCloseAccessConfirm] = useState(false)
   const [pendingOpenAccessStudentIds, setPendingOpenAccessStudentIds] = useState<string[] | null>(null)
-  const [pendingCloseAccessStudentIds, setPendingCloseAccessStudentIds] = useState<string[] | null>(null)
+  const [pendingCloseAccess, setPendingCloseAccess] = useState<{ ids: string[]; label: string } | null>(null)
   const [showBatchGradeModal, setShowBatchGradeModal] = useState(false)
   const [pendingDeleteStudentAttemptIds, setPendingDeleteStudentAttemptIds] = useState<string[] | null>(null)
   const [isDeletingStudentAttempt, setIsDeletingStudentAttempt] = useState(false)
@@ -715,71 +652,11 @@ export function TeacherTestsTab({
   }
   const paperDraft = selectedStudentId ? paper.drafts.get(selectedStudentId) : undefined
   const draftSelectionTooltip = 'Publish the test first to select students.'
-  const draftStudentActionsTooltip = 'Publish the test first to use student actions.'
-
+  const gradingSortState = useMemo(() => rosterSort ?? getInitialTestSort([], null), [rosterSort])
+  const sortByName = gradingSortState.column === 'first_name' || gradingSortState.column === 'last_name'
   const sortedGradingStudents = useMemo(
-    () =>
-      [...gradingStudents].sort((a, b) => {
-        const { column, direction, status } = gradingSortState
-        const aNameParts = getSortableNameParts(a)
-        const bNameParts = getSortableNameParts(b)
-        if (column === 'first_name' || column === 'last_name') {
-          return compareByNameFields(
-            {
-              firstName: aNameParts.firstName,
-              lastName: aNameParts.lastName,
-              id: a.email || a.student_id,
-            },
-            {
-              firstName: bNameParts.firstName,
-              lastName: bNameParts.lastName,
-              id: b.email || b.student_id,
-            },
-            column,
-            direction,
-          )
-        }
-        if (column === 'status') {
-          const statusGroupRank = compareTestGradingStatusGroups(a.status, b.status, status)
-          if (statusGroupRank !== 0) return statusGroupRank
-          return compareByNameFields(
-            {
-              firstName: aNameParts.firstName,
-              lastName: aNameParts.lastName,
-              id: a.email || a.student_id,
-            },
-            {
-              firstName: bNameParts.firstName,
-              lastName: bNameParts.lastName,
-              id: b.email || b.student_id,
-            },
-            'last_name',
-            'asc',
-          )
-        }
-        if (column === 'access') {
-          const aAccess = getEffectiveTestAccess(a, selectedTestWorkspace?.status)
-          const bAccess = getEffectiveTestAccess(b, selectedTestWorkspace?.status)
-          return applyDirection(aAccess.localeCompare(bAccess), direction)
-        }
-        if (column === 'score') {
-          const aScore = a.points_possible > 0 ? a.points_earned / a.points_possible : -1
-          const bScore = b.points_possible > 0 ? b.points_earned / b.points_possible : -1
-          return applyDirection(aScore - bScore, direction)
-        }
-        if (column === 'last_activity') {
-          const aActivity = a.last_activity_at ? new Date(a.last_activity_at).getTime() : 0
-          const bActivity = b.last_activity_at ? new Date(b.last_activity_at).getTime() : 0
-          return applyDirection(aActivity - bActivity, direction)
-        }
-        if (column === 'exits') {
-          return applyDirection(getTestGradingExitCount(a) - getTestGradingExitCount(b), direction)
-        }
-        const aAway = a.focus_summary?.away_total_seconds ?? 0
-        const bAway = b.focus_summary?.away_total_seconds ?? 0
-        return applyDirection(aAway - bAway, direction)
-      }),
-    [gradingSortState, gradingStudents, selectedTestWorkspace?.status]
+    () => sortTestRoster(gradingStudents, selectedTestWorkspace?.status, gradingSortState),
+    [gradingSortState, gradingStudents, selectedTestWorkspace?.status],
   )
 
   const gradingRowIds = useMemo(
@@ -809,23 +686,18 @@ export function TeacherTestsTab({
     if (batchSelectionGeneration.current === gradingStartSelectionGeneration.current) clearBatchSelection()
   }
   const { columnWidths: gradingColumnWidths, setColumnWidth: setGradingColumnWidth } = useTableColumnWidths({
-    storageKey: 'teacher-test-grading:v3',
+    storageKey: 'teacher-test-grading:v4',
     columns: TEST_GRADING_COLUMN_LIMITS,
   })
 
-  const handleGradingSort = useCallback((column: TestGradingSortColumn) => {
-    setGradingSortState((previous) => ({ ...toggleSort(previous, column), status: previous.status }))
-  }, [])
-
-  const handleGradingStatusGroupSort = useCallback(() => {
-    setGradingSortState((previous) => {
-      const currentIndex = TEST_GRADING_SORTABLE_STATUSES.indexOf(previous.status)
-      const status = previous.column === 'status'
-        ? TEST_GRADING_SORTABLE_STATUSES[(currentIndex + 1) % TEST_GRADING_SORTABLE_STATUSES.length]
-        : previous.status
-      return { column: 'status', direction: 'asc', status }
-    })
-  }, [])
+  function handleGradingSort(column: TestGradingSortColumn) {
+    const { status } = gradingSortState
+    if (column === 'first_name' || column === 'last_name') {
+      setRosterSort({ column, direction: 'asc', status })
+    } else {
+      setRosterSort({ ...toggleSort(gradingSortState, column), status })
+    }
+  }
 
   const gradingStatusCounts = useMemo(() => {
     const counts: Record<TestGradingStatusGroup, number> = { not_submitted: 0, submitted: 0, returned: 0 }
@@ -852,31 +724,14 @@ export function TeacherTestsTab({
     [batchSelectedSubmittedStudents]
   )
   const batchSelectedSubmittedCount = batchSelectedSubmittedStudents.length
-  const hasOpenGradingAccess = useMemo(
+  const openStudents = useMemo(
     () =>
-      sortedGradingStudents.some(
+      sortedGradingStudents.filter(
         (student) => getEffectiveTestAccess(student, selectedTestWorkspace?.status) === 'open'
       ),
     [selectedTestWorkspace?.status, sortedGradingStudents]
   )
-  const exitAlertStudent = useMemo(
-    () =>
-      exitAlertStudentId
-        ? sortedGradingStudents.find((student) => student.student_id === exitAlertStudentId) ?? null
-        : null,
-    [exitAlertStudentId, sortedGradingStudents]
-  )
-
-  const clearUnreviewedExitForStudent = useCallback((studentId: string) => {
-    setUnreviewedExitCounts((prev) => {
-      if (!(studentId in prev)) return prev
-      const next = { ...prev }
-      delete next[studentId]
-      return next
-    })
-    setExitAlertStudentId((prev) => (prev === studentId ? null : prev))
-  }, [])
-
+  const hasOpenGradingAccess = openStudents.length > 0
   useEffect(() => {
     if (previousClassroomIdRef.current === classroom.id) return
 
@@ -897,8 +752,8 @@ export function TeacherTestsTab({
     setStatusActionError('')
     setSelectedTestDraftSummary(null)
     setGradingStudents([])
-    setUnreviewedExitCounts({})
-    setExitAlertStudentId(null)
+    resetExitReview()
+    setRosterSort(null)
     setGradingQuestions([])
     setGradingServerTestStatus(null)
     setGradingServerTestId(null)
@@ -914,9 +769,8 @@ export function TeacherTestsTab({
     setShowReturnConfirm(false)
     setShowUnsubmitConfirm(false)
     setPendingUnsubmitStudent(null)
-    setShowCloseAccessConfirm(false)
     setPendingOpenAccessStudentIds(null)
-    setPendingCloseAccessStudentIds(null)
+    setPendingCloseAccess(null)
     setShowBatchGradeModal(false)
     setPendingDeleteStudentAttemptIds(null)
     setIsDeletingStudentAttempt(false)
@@ -928,7 +782,7 @@ export function TeacherTestsTab({
     setUnpublishError('')
     clearBatchSelection()
     clearTestWorkspace({ replace: true })
-  }, [classroom.id, clearBatchSelection, clearTestWorkspace])
+  }, [classroom.id, clearBatchSelection, clearTestWorkspace, resetExitReview])
 
   const {
     scrollRef: gradingStudentTableScrollRef,
@@ -963,86 +817,9 @@ export function TeacherTestsTab({
     selectedWorkspaceTab,
   ])
 
-  const scrollToGradingStudent = useCallback((studentId: string) => {
-    const scrollPane = gradingStudentTableScrollRef.current
-    if (!scrollPane) return
-
-    const row = Array.from(scrollPane.querySelectorAll('[data-test-grading-student-row-id]')).find(
-      (node) => node.getAttribute('data-test-grading-student-row-id') === studentId
-    )
-    if (row instanceof HTMLElement && typeof row.scrollIntoView === 'function') {
-      row.scrollIntoView({ block: 'center' })
-    }
-  }, [gradingStudentTableScrollRef])
-
   const handleGradingStudentSelect = useCallback((studentId: string) => {
-    if (isDraftSelectedTest) return
-    clearUnreviewedExitForStudent(studentId)
-    selectGradingStudent(studentId)
-  }, [clearUnreviewedExitForStudent, isDraftSelectedTest, selectGradingStudent])
-
-  const handleExitAlertClick = useCallback(() => {
-    if (!exitAlertStudentId || isDraftSelectedTest) return
-    clearUnreviewedExitForStudent(exitAlertStudentId)
-    selectGradingStudent(exitAlertStudentId)
-    const scrollAfterSelect = () => {
-      scrollToGradingStudent(exitAlertStudentId)
-    }
-    if (typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(scrollAfterSelect)
-      return
-    }
-    scrollAfterSelect()
-  }, [clearUnreviewedExitForStudent, exitAlertStudentId, isDraftSelectedTest, scrollToGradingStudent, selectGradingStudent])
-
-  const dismissExitAlert = useCallback(() => {
-    setExitAlertStudentId(null)
-  }, [])
-
-  const recordGradingExitCountChanges = useCallback((
-    testId: string,
-    students: TestGradingStudentRow[]
-  ) => {
-    const nextCounts = new Map(
-      students.map((student) => [student.student_id, getTestGradingExitCount(student)])
-    )
-    const previousSnapshot = gradingExitCountsRef.current
-
-    if (previousSnapshot.testId !== testId || previousSnapshot.counts.size === 0) {
-      gradingExitCountsRef.current = { testId, counts: nextCounts }
-      setUnreviewedExitCounts({})
-      setExitAlertStudentId(null)
-      return
-    }
-
-    const increasedStudents = students.filter((student) => {
-      const previousCount = previousSnapshot.counts.get(student.student_id) ?? 0
-      const nextCount = nextCounts.get(student.student_id) ?? 0
-      return nextCount > previousCount
-    })
-
-    gradingExitCountsRef.current = { testId, counts: nextCounts }
-
-    setUnreviewedExitCounts((prev) => {
-      const next: Record<string, number> = {}
-      for (const [studentId, exitCount] of Object.entries(prev)) {
-        if ((nextCounts.get(studentId) ?? 0) >= exitCount) {
-          next[studentId] = exitCount
-        }
-      }
-      for (const student of increasedStudents) {
-        next[student.student_id] = nextCounts.get(student.student_id) ?? 0
-      }
-      return next
-    })
-
-    if (increasedStudents.length > 0) {
-      setExitAlertStudentId((current) => {
-        if (current && nextCounts.has(current)) return current
-        return increasedStudents[0].student_id
-      })
-    }
-  }, [])
+    if (!isDraftSelectedTest) selectGradingStudent(studentId)
+  }, [isDraftSelectedTest, selectGradingStudent])
 
   const batchAutoGradePreflight = useMemo(() => {
     const selectedCount = batchSelectedStudents.length
@@ -1101,9 +878,8 @@ export function TeacherTestsTab({
       setGradingServerTestId(null)
       setTestAiGradingRun(null)
       setGradingRefreshing(false)
-      gradingExitCountsRef.current = { testId: null, counts: new Map() }
-      setUnreviewedExitCounts({})
-      setExitAlertStudentId(null)
+      resetExitReview()
+      setRosterSort(null)
       return
     }
 
@@ -1160,7 +936,8 @@ export function TeacherTestsTab({
         )
       }
       const nextStudents = results.students
-      recordGradingExitCountChanges(requestedTestId, nextStudents)
+      recordExits(requestedTestId, nextStudents)
+      setRosterSort(previous => previous ?? getInitialTestSort(nextStudents, nextStatus))
       setGradingStudents(nextStudents)
       setGradingQuestions(results.questions)
     } catch (error: any) {
@@ -1168,6 +945,7 @@ export function TeacherTestsTab({
       setGradingError(error.message || 'Failed to load test results')
       if (!preserveRows) {
         setGradingStudents([])
+        setGradingServerTestId(null)
         setGradingQuestions([])
         setTestAiGradingRun(null)
       }
@@ -1178,7 +956,7 @@ export function TeacherTestsTab({
       setGradingLoading(false)
       setGradingRefreshing(false)
     }
-  }, [apiBasePath, recordGradingExitCountChanges, resultsReader, selectedTestId, setTests])
+  }, [apiBasePath, recordExits, resetExitReview, resultsReader, selectedTestId, setTests])
 
   useEffect(() => {
     onSelectTest?.(workspaceState === 'selected' ? selectedTestWorkspace : null)
@@ -1200,16 +978,14 @@ export function TeacherTestsTab({
     setIsUnpublishing(false)
     setUnpublishError('')
     setSelectedTestDraftSummary(null)
-    gradingExitCountsRef.current = { testId: selectedTestId, counts: new Map() }
-    setUnreviewedExitCounts({})
-    setExitAlertStudentId(null)
+    resetExitReview()
+    setRosterSort(null)
     setPendingUnsubmitStudent(null)
     setShowUnsubmitConfirm(false)
-    setShowCloseAccessConfirm(false)
     setPendingOpenAccessStudentIds(null)
-    setPendingCloseAccessStudentIds(null)
+    setPendingCloseAccess(null)
     setPendingDeleteStudentAttemptIds(null)
-  }, [selectedTestId])
+  }, [resetExitReview, selectedTestId])
 
   useEffect(() => {
     if (selectedWorkspaceTab === 'grading') return
@@ -1218,12 +994,6 @@ export function TeacherTestsTab({
     setIsUnpublishing(false)
     setUnpublishError('')
   }, [selectedWorkspaceTab])
-
-  useEffect(() => {
-    if (!exitAlertStudentId) return
-    if (gradingStudents.some((student) => student.student_id === exitAlertStudentId)) return
-    setExitAlertStudentId(null)
-  }, [exitAlertStudentId, gradingStudents])
 
   useEffect(() => {
     if (previousTestsTabClickTokenRef.current === testsTabClickToken) return
@@ -1286,16 +1056,15 @@ export function TeacherTestsTab({
       setGradingLoading(false)
       setGradingRefreshing(false)
       setTestAiGradingRun(null)
-      gradingExitCountsRef.current = { testId: null, counts: new Map() }
-      setUnreviewedExitCounts({})
-      setExitAlertStudentId(null)
+      resetExitReview()
+      setRosterSort(null)
       clearBatchSelection()
       return
     }
 
     void loadGradingRows()
     return () => { latestGradingRequestIdRef.current += 1 }
-  }, [clearBatchSelection, loadGradingRows, selectedWorkspaceTab, setSelectedStudentId, workspaceState])
+  }, [clearBatchSelection, loadGradingRows, resetExitReview, selectedWorkspaceTab, setSelectedStudentId, workspaceState])
 
   useEffect(() => {
     if (workspaceState !== 'selected' || selectedWorkspaceTab !== 'grading') return
@@ -1833,9 +1602,9 @@ export function TeacherTestsTab({
 
   async function handleBatchStudentAccess(
     state: 'open' | 'closed',
-    options?: { studentIds?: string[]; preserveSelection?: boolean },
+    options: { studentIds: string[]; preserveSelection?: boolean },
   ) {
-    const targetStudentIds = options?.studentIds || Array.from(batchSelectedIds)
+    const targetStudentIds = options.studentIds
     if (!selectedTestId || targetStudentIds.length === 0) return
     const previousAccessByStudentId = new Map(
       gradingStudents
@@ -1895,12 +1664,11 @@ export function TeacherTestsTab({
         )
       }
 
-      if (!options?.preserveSelection) {
+      if (!options.preserveSelection) {
         clearBatchSelection()
       }
-      setShowCloseAccessConfirm(false)
       setPendingOpenAccessStudentIds(null)
-      setPendingCloseAccessStudentIds(null)
+      setPendingCloseAccess(null)
       await loadGradingRows({ fresh: true })
       setTestGradingPanelRefreshToken((prev) => prev + 1)
       onTestGradingDataRefresh?.()
@@ -2244,48 +2012,39 @@ export function TeacherTestsTab({
   const returnWarning = selectedUngradedCount === 0
     ? ''
     : ` ${selectedUngradedCount} ${selectedUngradedCount === 1 ? 'student has' : 'students have'} ungraded work.`
-  const allOpenAccessCount = sortedGradingStudents.filter((student) => {
-    return getEffectiveStudentAccess(student) === 'open'
-  }).length
-  const allStudentIds = useMemo(
-    () => sortedGradingStudents.map((student) => student.student_id),
-    [sortedGradingStudents]
-  )
-  const openAccessConfirmCount = pendingOpenAccessStudentIds?.length ?? allStudentIds.length
-  const closeAccessConfirmCount = pendingCloseAccessStudentIds?.length ?? allStudentIds.length
+  const rosterReady = !!selectedTestId && gradingServerTestId === selectedTestId && !gradingLoading
+  const total = gradingRowIds.length
+  const mixedAccess = openStudents.length > 0 && openStudents.length < total
+  const access = testAccessPresentation(openStudents.length, total)
+  const accessLabel = isDraftSelectedTest ? 'Draft' : rosterReady ? access.label
+    : gradingError ? 'Access unavailable' : 'Checking access'
+  const submittedCount = gradingStatusCounts.submitted + gradingStatusCounts.returned
+  const closeTarget = mixedAccess && openStudents.length === 1
+    ? testStudentLabel(openStudents[0])
+    : studentCountLabel(openStudents.length)
+  const accessItems = [
+    ...(openStudents.length < total ? [{
+      id: 'open-all',
+      label: `Open for all ${total}`,
+      icon: <Unlock className="h-4 w-4" aria-hidden="true" />,
+      onSelect: () => {
+        setGradingError('')
+        setPendingOpenAccessStudentIds(gradingRowIds)
+      },
+    }] : []),
+    ...(openStudents.length ? [{
+      id: 'close-open',
+      label: mixedAccess ? `Close for ${closeTarget}` : `Close for all ${total}`,
+      icon: <Lock className="h-4 w-4" aria-hidden="true" />,
+      onSelect: () => {
+        setGradingError('')
+        setPendingCloseAccess({ ids: openStudents.map(student => student.student_id), label: closeTarget })
+      },
+    }] : []),
+  ]
   const unsubmitConfirmTitle = pendingUnsubmitStudent
     ? `Mark ${pendingUnsubmitStudent.name || pendingUnsubmitStudent.email || 'this student'} unsubmitted?`
     : `Mark ${batchSelectedSubmittedCount} selected attempt${batchSelectedSubmittedCount === 1 ? '' : 's'} unsubmitted?`
-  const areGlobalAccessActionsBusy =
-    !selectedTestWorkspace ||
-    isReadOnly ||
-    isBatchAutoGrading ||
-    isBatchReturning ||
-    isBatchUnsubmitting ||
-    isBatchUpdatingAccess
-  const isOpenAllDisabled =
-    areGlobalAccessActionsBusy ||
-    (selectedTestWorkspace?.status === 'draft'
-      ? true
-      : allStudentIds.length === 0 || allOpenAccessCount === allStudentIds.length)
-  const isCloseAllDisabled = areGlobalAccessActionsBusy || isDraftSelectedTest || allOpenAccessCount === 0
-
-  function handleAllAccessAction(state: 'open' | 'closed') {
-    if (!selectedTestWorkspace || isDraftSelectedTest) return
-    setGradingError('')
-
-    if (state === 'open') {
-      if (selectedTestWorkspace.status === 'draft') return
-      if (allStudentIds.length === 0) return
-      setPendingOpenAccessStudentIds(allStudentIds)
-      return
-    }
-
-    if (allStudentIds.length === 0) return
-    setPendingCloseAccessStudentIds(allStudentIds)
-    setShowCloseAccessConfirm(true)
-  }
-
   function handleStudentAccessToggle(student: TestGradingStudentRow, effectiveAccess: 'open' | 'closed') {
     if (isDraftSelectedTest || isReadOnly || isCombinedTestActionsBusy) return
     void handleBatchStudentAccess(effectiveAccess === 'open' ? 'closed' : 'open', {
@@ -2340,7 +2099,7 @@ export function TeacherTestsTab({
 
       const target = event.target
       if (!(target instanceof HTMLElement)) return
-      if (target.closest('[data-test-grading-student-row]')) return
+      if (target.closest('[data-test-grading-student-row], [data-testid="test-exit-detected-alert"]')) return
 
       selectGradingStudent(null)
     },
@@ -2358,33 +2117,23 @@ export function TeacherTestsTab({
       className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
       onPointerDownCapture={handleGradingTablePointerDown}
     >
-      {exitAlertStudent ? (
-        <div
-          className="border-b border-warning bg-warning-bg px-3 py-2"
-          aria-live="polite"
+      {pendingExits.size > 0 && !isDraftSelectedTest && (
+        <Button
           data-testid="test-exit-detected-alert"
+          type="button"
+          variant="ghost"
+          className="w-full shrink-0 justify-between rounded-none bg-warning-bg px-3 text-sm text-warning hover:bg-warning-bg"
+          onClick={() => setExitReview({ studentId: null })}
         >
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={handleExitAlertClick}
-              disabled={isDraftSelectedTest}
-              className="inline-flex min-w-0 items-center gap-2 rounded-control px-2 py-1 text-sm font-semibold text-warning transition-colors hover:bg-surface/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-warning disabled:cursor-default disabled:opacity-50"
-            >
-              <LogOut className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-              <span>Exit detected</span>
-            </button>
-            <button
-              type="button"
-              onClick={dismissExitAlert}
-              className="inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-control text-warning transition-colors hover:bg-surface/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-warning"
-              aria-label="Dismiss exit detected alert"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      ) : null}
+          <span className="flex items-center gap-2" aria-live="polite">
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            {pendingExits.size === 1 ? 'New exits · 1 student' : `New exits · ${pendingExits.size} students`}
+          </span>
+          <span className="flex items-center gap-1 font-semibold">
+            Review <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </span>
+        </Button>
+      )}
       {gradingRefreshing ? (
         <RefreshingIndicator label="Refreshing grades" className="px-3 py-2" />
       ) : null}
@@ -2416,14 +2165,13 @@ export function TeacherTestsTab({
           <DataTable density="tight" className={cn('table-fixed text-sm', gradingTableStyles.table)}>
             <colgroup>
               <col style={{ width: '44px' }} />
-              <col className={gradingTableStyles.nameColumn} style={{ width: `${gradingColumnWidths.first}px` }} />
-              <col className={gradingTableStyles.nameColumn} style={{ width: `${gradingColumnWidths.last}px` }} />
+              <col className={gradingTableStyles.nameColumn} style={{ width: `${gradingColumnWidths.name}px` }} />
               <col style={{ width: `${gradingColumnWidths.access}px` }} />
+              <col className={gradingTableStyles.secondaryColumn} style={{ width: `${gradingColumnWidths.status}px` }} />
               <col className={gradingTableStyles.secondaryColumn} style={{ width: `${gradingColumnWidths.score}px` }} />
               <col style={{ width: `${gradingColumnWidths.last_activity}px` }} />
               <col style={{ width: '64px' }} />
               <col className={gradingTableStyles.secondaryColumn} style={{ width: '64px' }} />
-              <col className={gradingTableStyles.secondaryColumn} style={{ width: `${gradingColumnWidths.status}px` }} />
             </colgroup>
             <DataTableHead dividers={showGridlines} sticky>
               <DataTableRow>
@@ -2436,31 +2184,18 @@ export function TeacherTestsTab({
                   disabledTooltip={draftSelectionTooltip}
                 />
                 <SortableHeaderCell
-                  label="First"
+                  label="Name"
                   className={gradingTableStyles.nameColumn}
-                  isActive={gradingSortState.column === 'first_name'}
-                  direction={gradingSortState.direction}
-                  onClick={() => handleGradingSort('first_name')}
+                  isActive={sortByName}
+                  direction="asc"
+                  tooltipContent={gradingSortState.column === 'last_name' ? 'Sort by first name' : 'Sort by last name'}
+                  onClick={() => handleGradingSort(gradingSortState.column === 'last_name' ? 'first_name' : 'last_name')}
                   buttonClassName="!px-2 !pr-5 sm:!px-3 sm:!pr-5"
                   resize={{
-                    value: gradingColumnWidths.first,
-                    min: TEST_GRADING_COLUMN_LIMITS.first.min,
-                    max: TEST_GRADING_COLUMN_LIMITS.first.max,
-                    onChange: (width) => setGradingColumnWidth('first', width),
-                  }}
-                />
-                <SortableHeaderCell
-                  label="Last"
-                  className={gradingTableStyles.nameColumn}
-                  isActive={gradingSortState.column === 'last_name'}
-                  direction={gradingSortState.direction}
-                  onClick={() => handleGradingSort('last_name')}
-                  buttonClassName="!px-2 !pr-5 sm:!px-3 sm:!pr-5"
-                  resize={{
-                    value: gradingColumnWidths.last,
-                    min: TEST_GRADING_COLUMN_LIMITS.last.min,
-                    max: TEST_GRADING_COLUMN_LIMITS.last.max,
-                    onChange: (width) => setGradingColumnWidth('last', width),
+                    value: gradingColumnWidths.name,
+                    min: TEST_GRADING_COLUMN_LIMITS.name.min,
+                    max: TEST_GRADING_COLUMN_LIMITS.name.max,
+                    onChange: (width) => setGradingColumnWidth('name', width),
                   }}
                 />
                 <SortableHeaderCell
@@ -2476,6 +2211,31 @@ export function TeacherTestsTab({
                     onChange: (width) => setGradingColumnWidth('access', width),
                   }}
                 />
+                <DataTableHeaderCell
+                  className={cn('group relative !p-0', gradingTableStyles.secondaryColumn)}
+                  aria-label="Status"
+                  aria-sort={isStatusGroupSortActive
+                    ? statusSort === 'submitted' ? 'ascending' : 'other'
+                    : 'none'}
+                  style={{ width: `${gradingColumnWidths.status}px`, maxWidth: `${gradingColumnWidths.status}px` }}
+                >
+                  <div className="flex min-h-control items-center px-1 sm:px-2">
+                    <TestGradingStatusSortButton
+                      status={statusSort}
+                      count={gradingStatusCounts[statusSort]}
+                      active={isStatusGroupSortActive}
+                      nextStatus={nextStatusSort}
+                      onClick={() => setRosterSort({ column: 'status', direction: 'asc', status: nextStatusSort })}
+                    />
+                  </div>
+                  <ColumnResizeHandle
+                    label="Status"
+                    value={gradingColumnWidths.status}
+                    min={TEST_GRADING_COLUMN_LIMITS.status.min}
+                    max={TEST_GRADING_COLUMN_LIMITS.status.max}
+                    onChange={(width) => setGradingColumnWidth('status', width)}
+                  />
+                </DataTableHeaderCell>
                 <SortableHeaderCell
                   label="Score"
                   isActive={gradingSortState.column === 'score'}
@@ -2520,46 +2280,19 @@ export function TeacherTestsTab({
                   className={gradingTableStyles.secondaryColumn}
                   buttonClassName="!px-1"
                 />
-                <DataTableHeaderCell
-                  className={cn('group relative !p-0', gradingTableStyles.secondaryColumn)}
-                  aria-label="Status"
-                  aria-sort={isStatusGroupSortActive
-                    ? statusSort === 'submitted' ? 'ascending' : 'other'
-                    : 'none'}
-                  style={{ width: `${gradingColumnWidths.status}px`, maxWidth: `${gradingColumnWidths.status}px` }}
-                >
-                  <div className="flex min-h-control items-center px-1 sm:px-2">
-                    <TestGradingStatusSortChip
-                      status={statusSort}
-                      count={gradingStatusCounts[statusSort]}
-                      active={isStatusGroupSortActive}
-                      nextStatus={nextStatusSort}
-                      onClick={handleGradingStatusGroupSort}
-                    />
-                  </div>
-                  <ColumnResizeHandle
-                    label="Status"
-                    edge="left"
-                    value={gradingColumnWidths.status}
-                    min={TEST_GRADING_COLUMN_LIMITS.status.min}
-                    max={TEST_GRADING_COLUMN_LIMITS.status.max}
-                    onChange={(width) => setGradingColumnWidth('status', width)}
-                  />
-                </DataTableHeaderCell>
               </DataTableRow>
             </DataTableHead>
             <DataTableBody dividers={showGridlines}>
               {sortedGradingStudents.map((student) => {
                 const isSelected = student.student_id === selectedStudentId
-                const studentNameParts = getSortableNameParts(student)
+                const studentLabel = testStudentLabel(student)
                 const scoreLabel =
-                  student.status === 'not_started'
-                    ? '—'
+                  student.status === 'not_started' || student.status === 'in_progress'
+                    ? ''
                     : student.ungraded_open_responses > 0
                       ? 'Ungraded'
                       : `${formatPoints(student.points_earned)}/${formatPoints(student.points_possible)}`
                 const statusMeta = getTestGradingWorkStatusDisplay(student.status)
-                const awayCount = student.focus_summary?.away_count ?? 0
                 const awaySeconds = Math.max(
                   0,
                   Math.round(student.focus_summary?.away_total_seconds ?? 0)
@@ -2567,9 +2300,7 @@ export function TeacherTestsTab({
                 const awayMinutes = Math.floor(awaySeconds / 60)
                 const awayRemainder = awaySeconds % 60
                 const awayLabel = `${awayMinutes}:${String(awayRemainder).padStart(2, '0')}`
-                const routeExitAttempts = student.focus_summary?.route_exit_attempts ?? 0
-                const windowUnmaximizeAttempts = student.focus_summary?.window_unmaximize_attempts ?? 0
-                const exitsCount = getTestGradingExitCount(student)
+                const exitsCount = getTestExitCount(student.focus_summary)
                 const formattedLastActivity = formatTorontoTime(student.last_activity_at)
                 const effectiveAccess = getEffectiveTestAccess(student, selectedTestWorkspace?.status)
                 const accessSource = student.access_source || 'test'
@@ -2578,11 +2309,6 @@ export function TeacherTestsTab({
                   accessSource === 'student'
                     ? `Access ${accessLabel.toLowerCase()} for this student`
                     : `Access ${accessLabel.toLowerCase()}, inherited from test status`
-                const accessAriaLabel =
-                  accessSource === 'student'
-                    ? `Access ${accessLabel.toLowerCase()} for this student`
-                    : `Access ${accessLabel.toLowerCase()}, inherited from test status`
-                const studentLabel = student.name || student.email || 'student'
                 const canToggleAccess =
                   !isDraftSelectedTest &&
                   !isReadOnly &&
@@ -2599,10 +2325,8 @@ export function TeacherTestsTab({
                       : `Click to open access for ${studentLabel}.`
                 const canUnsubmitStudent =
                   student.status === 'submitted' && !isDraftSelectedTest && !isReadOnly && !isCombinedTestActionsBusy
-                const hasUnreviewedExit = unreviewedExitCounts[student.student_id] !== undefined
-                const exitsClassName = exitsCount > 0
-                  ? 'inline-flex min-w-6 cursor-help items-center justify-center rounded-badge border border-warning bg-warning-bg px-2 py-0.5 text-xs font-semibold text-warning'
-                  : 'cursor-help text-text-muted'
+                const hasUnreviewedExit = pendingExits.has(student.student_id)
+                const highlightOpen = mixedAccess && effectiveAccess === 'open'
 
                 return (
                   <DataTableRow
@@ -2619,7 +2343,7 @@ export function TeacherTestsTab({
                         ? 'border-l-2 border-l-primary bg-surface-selected shadow-sm'
                         : hasUnreviewedExit
                           ? 'border-l-2 border-l-warning bg-warning-bg hover:bg-warning-bg'
-                          : 'hover:bg-surface-hover',
+                          : highlightOpen ? 'bg-info-bg hover:bg-surface-hover' : 'hover:bg-surface-hover',
                     ].join(' ')}
                     style={
                       !isSelected && hasUnreviewedExit
@@ -2634,16 +2358,20 @@ export function TeacherTestsTab({
                     <TableSelectionCell
                       checked={batchSelectedIds.has(student.student_id)}
                       onChange={() => toggleBatchSelect(student.student_id)}
-                      ariaLabel={`Select ${student.name || 'student'}`}
+                      ariaLabel={`Select ${studentLabel}`}
                       disabled={isDraftSelectedTest}
                       disabledTooltip={draftSelectionTooltip}
-                      className="py-2"
+                      className="py-0"
                     />
-                    <DataTableCell className="min-w-0 max-w-0 px-2 py-2 sm:px-3 lg:max-w-none">
-                      {student.name ? <span className="sr-only">{student.name}</span> : null}
-                      <span className="block truncate font-medium text-text-default" title={studentNameParts.firstName || undefined}>
-                        {studentNameParts.firstName || '—'}
-                      </span>
+                    <DataTableCell className="min-w-0 px-2 py-0 sm:px-3">
+                      <div className="flex min-w-0 items-center gap-1">
+                        <span className={gradingTableStyles.compactStatus} role="img" aria-label={`Status ${statusMeta.label}`}>
+                          <AssessmentStatusIndicator display={statusMeta} showLabel={false} />
+                        </span>
+                        <span className="min-w-0 break-words font-medium text-text-default" title={studentLabel}>
+                          {studentLabel}
+                        </span>
+                      </div>
                       {paper.drafts.has(student.student_id) && (
                         <span className="block text-xs font-medium text-primary" title="Paper draft">
                           <ScanLine aria-hidden="true" className="h-4 w-4 sm:hidden" />
@@ -2651,21 +2379,47 @@ export function TeacherTestsTab({
                         </span>
                       )}
                     </DataTableCell>
-                    <DataTableCell className="min-w-0 max-w-0 px-2 py-2 sm:px-3 lg:max-w-none">
-                      <span className="block truncate font-medium text-text-default" title={studentNameParts.lastName || undefined}>
-                        {studentNameParts.lastName || '—'}
-                      </span>
-                    </DataTableCell>
-                    <DataTableCell className="px-2 py-2 sm:px-3">
+                    <DataTableCell className="px-2 py-0 sm:px-3">
                       <TestStudentAccessToggle
                         isOpen={effectiveAccess === 'open'}
                         disabled={!canToggleAccess}
-                        ariaLabel={`${accessAriaLabel}. ${accessActionLabel}`}
+                        ariaLabel={`${accessTooltip}. ${accessActionLabel}`}
                         tooltip={`${accessTooltip}. ${accessActionTooltip}`}
                         onToggle={() => handleStudentAccessToggle(student, effectiveAccess)}
                       />
                     </DataTableCell>
-                    <DataTableCell className={cn('px-2 py-2 text-text-default sm:px-3', gradingTableStyles.secondaryColumn)}>
+                    <DataTableCell className={cn('px-2 py-0 sm:px-3', gradingTableStyles.secondaryColumn)}>
+                      {student.status === 'submitted' ? (
+                        <Tooltip content={canUnsubmitStudent ? `${statusMeta.label}. Click to unsubmit online work for ${studentLabel}.` : statusMeta.label}>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            className="inline-flex min-w-5 cursor-pointer items-center justify-center rounded-control p-0.5 hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60"
+                            aria-label={`Status ${statusMeta.label}. Mark ${studentLabel} unsubmitted`}
+                            disabled={!canUnsubmitStudent}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setUnsubmitError('')
+                              setPendingUnsubmitStudent(student)
+                              setShowUnsubmitConfirm(true)
+                            }}
+                          >
+                            <AssessmentStatusIndicator display={statusMeta} />
+                          </Button>
+                        </Tooltip>
+                      ) : (
+                        <Tooltip content={statusMeta.label}>
+                          <span
+                            className="inline-flex min-w-5 cursor-help items-center justify-center"
+                            aria-label={`Status ${statusMeta.label}`}
+                          >
+                            <AssessmentStatusIndicator display={statusMeta} />
+                          </span>
+                        </Tooltip>
+                      )}
+                    </DataTableCell>
+                    <DataTableCell className={cn('px-2 py-0 text-text-default sm:px-3', gradingTableStyles.secondaryColumn)}>
                       {scoreLabel === 'Ungraded' ? (
                         <Tooltip content="Open responses still need grading.">
                           <span className="cursor-help">{scoreLabel}</span>
@@ -2674,7 +2428,7 @@ export function TeacherTestsTab({
                     </DataTableCell>
                     <DataTableCell
                       className={[
-                        'px-3 py-2 tabular-nums',
+                        'px-3 py-0 tabular-nums',
                         formattedLastActivity.isPm ? 'font-semibold text-text-default' : 'text-text-muted',
                       ].join(' ')}
                     >
@@ -2689,60 +2443,36 @@ export function TeacherTestsTab({
                         </span>
                       </Tooltip>
                     </DataTableCell>
-                    <DataTableCell className="px-3 py-2 text-xs tabular-nums">
-                      <Tooltip
-                        content={
-                          <div className="space-y-0.5">
-                            <p className="font-medium">Exits: {exitsCount}</p>
-                            <p>Away/focus: {awayCount}</p>
-                            <p>In-app exits: {routeExitAttempts}</p>
-                            <p>Window exits: {windowUnmaximizeAttempts}</p>
-                          </div>
-                        }
-                      >
-                        <span
-                          className={exitsClassName}
-                          aria-label={`Exits ${exitsCount}. Away/focus ${awayCount}, in-app exits ${routeExitAttempts}, window/full-screen exits ${windowUnmaximizeAttempts}.`}
+                    <DataTableCell align="center" className="tabular-nums">
+                      {exitsCount > 0 && !isDraftSelectedTest && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="min-w-0 px-1"
+                          aria-label={`Review exits for ${studentLabel}`}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setExitReview({ studentId: student.student_id })
+                          }}
                         >
-                          {exitsCount}
-                        </span>
-                      </Tooltip>
+                          <span className={cn(
+                            'inline-flex min-w-6 items-center justify-center rounded-badge px-1 py-0.5 text-xs font-semibold',
+                            hasUnreviewedExit ? 'border border-warning bg-warning-bg text-warning' : 'bg-surface-3 text-text-muted',
+                          )}>
+                            {exitsCount}
+                          </span>
+                        </Button>
+                      )}
                     </DataTableCell>
-                    <DataTableCell className={cn('px-3 py-2 text-xs text-text-muted tabular-nums', gradingTableStyles.secondaryColumn)}>
-                      <Tooltip content={`Away from test route for ${awayLabel} total.`}>
-                        <span
-                          className="cursor-help"
-                          aria-label={`Away time ${awayLabel}. Away from test route for ${awayLabel} total.`}
-                        >
-                          {awayLabel}
-                        </span>
-                      </Tooltip>
-                    </DataTableCell>
-                    <DataTableCell className={cn('px-2 py-2 sm:px-3', gradingTableStyles.secondaryColumn)}>
-                      {student.status === 'submitted' ? (
-                        <Tooltip content={canUnsubmitStudent ? `${statusMeta.label}. Click to unsubmit online work for ${studentLabel}.` : statusMeta.label}>
-                          <button
-                            type="button"
-                            className="inline-flex min-w-5 cursor-pointer items-center justify-center rounded-control p-0.5 hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60"
-                            aria-label={`Status ${statusMeta.label}. Mark ${studentLabel} unsubmitted`}
-                            disabled={!canUnsubmitStudent}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              setUnsubmitError('')
-                              setPendingUnsubmitStudent(student)
-                              setShowUnsubmitConfirm(true)
-                            }}
-                          >
-                            <AssessmentStatusIndicator display={statusMeta} showLabel={false} />
-                          </button>
-                        </Tooltip>
-                      ) : (
-                        <Tooltip content={statusMeta.label}>
+                    <DataTableCell align="center" className={cn('text-xs text-text-muted tabular-nums', gradingTableStyles.secondaryColumn)}>
+                      {awaySeconds > 0 && (
+                        <Tooltip content={`Away from test route for ${awayLabel} total.`}>
                           <span
-                            className="inline-flex min-w-5 cursor-help items-center justify-center"
-                            aria-label={`Status ${statusMeta.label}`}
+                            className="cursor-help"
+                            aria-label={`Away time ${awayLabel}. Away from test route for ${awayLabel} total.`}
                           >
-                            <AssessmentStatusIndicator display={statusMeta} showLabel={false} />
+                            {awayLabel}
                           </span>
                         </Tooltip>
                       )}
@@ -2881,76 +2611,52 @@ export function TeacherTestsTab({
   ]
 
   const selectedTestControls = selectedTestWorkspace ? (
-    <div
-      data-testid="test-workspace-actionbar-center"
-      className="flex min-w-0 flex-col items-center justify-center gap-2 sm:flex-row"
-    >
-      <TestPublicationControl
-        test={selectedTestWorkspace}
-        classroomId={classroom.id}
-        apiBasePath={apiBasePath}
-        onPublish={handleRequestSelectedTestPublish}
-        onSaved={(saved) => applyTestSummaryPatch(saved.id, { test_date: saved.test_date })}
-        onUnpublish={canOfferUnpublish ? () => { setUnpublishError(''); setShowUnpublishConfirm(true) } : undefined}
-        canUnpublish={!isUnpublishUnavailable}
-        allowFutureDate={selectedTestWorkspace.status === 'draft' || !isUnpublishUnavailable}
-        disabled={isReadOnly || hasPendingMarkdownImport || checkingPublication || statusUpdating || isUnpublishing || isCombinedTestActionsBusy || (selectedTestWorkspace.status === 'draft' && (selectedTestWorkspace.stats.questions_count || 0) < 1)}
-      />
-      <div role="toolbar" aria-label="Test grading actions" className="flex max-w-full items-center justify-center gap-2">
-        <TeacherWorkSurfaceActionCluster className="gap-0 overflow-hidden p-0">
-          <span className="whitespace-nowrap pl-2 text-xs font-medium text-text-muted">
-            <span className="lg:hidden">All</span>
-            <span className="hidden lg:inline">Whole class</span>
-          </span>
-          <TeacherWorkSurfaceIconButton
-            ariaLabel="Open All"
-            tooltip="Open access for all students"
-            icon={<Unlock className="h-4 w-4 text-success" aria-hidden="true" />}
-            variant="ghost"
-            className="rounded-r-none"
-            disabled={isOpenAllDisabled}
-            onClick={() => handleAllAccessAction('open')}
+    <div data-testid="test-workspace-actionbar-center">
+      <div role="toolbar" aria-label="Test grading actions" className="flex items-center justify-center gap-2">
+        <TeacherWorkSurfaceMenuButton
+          label={(
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              {rosterReady && !isDraftSelectedTest && (hasOpenGradingAccess
+                ? <Unlock className="h-4 w-4" aria-hidden="true" />
+                : <Lock className="h-4 w-4" aria-hidden="true" />)}
+              {accessLabel}
+              {!isDraftSelectedTest && <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+            </span>
+          )}
+          items={accessItems}
+          disabled={!rosterReady || isDraftSelectedTest || isReadOnly || !total || isCombinedTestActionsBusy}
+          variant="secondary"
+          className={cn('px-2', rosterReady && !isDraftSelectedTest && (
+            access.tone === 'all' ? 'bg-success-bg text-success' :
+              access.tone === 'individual' ? 'bg-info-bg text-info' : 'text-text-muted'
+          ))}
+          menuPlacement="down"
+          menuAlign="start"
+          menuAriaLabel="Test access"
+          buttonProps={{ 'aria-label': `Test access: ${accessLabel}` }}
+        />
+        {batchSelectedCount > 0 ? (
+          <TeacherWorkSurfaceMenuButton
+            label={(
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                {batchSelectedCount} selected
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              </span>
+            )}
+            items={selectedStudentUtilityActions}
+            disabled={areStudentActionsUnavailable}
+            variant="secondary"
+            className="px-2"
+            menuPlacement="down"
+            menuAlign="end"
+            menuAriaLabel="Selected student actions"
+            buttonProps={{ 'aria-label': `Student actions for ${batchSelectedCount} selected` }}
           />
-          <TeacherWorkSurfaceIconButton
-            ariaLabel="Close All"
-            tooltip="Close access for all students"
-            icon={<Lock className="h-4 w-4 text-danger" aria-hidden="true" />}
-            variant="ghost"
-            className="rounded-l-none border-l border-border"
-            disabled={isCloseAllDisabled}
-            onClick={() => handleAllAccessAction('closed')}
-          />
-        </TeacherWorkSurfaceActionCluster>
-        <Tooltip content={draftStudentActionsTooltip} disabled={!isDraftSelectedTest}>
-          <span
-            role={isDraftSelectedTest ? 'note' : undefined}
-            aria-label={isDraftSelectedTest ? draftStudentActionsTooltip : undefined}
-            tabIndex={isDraftSelectedTest ? 0 : undefined}
-            className="inline-flex rounded-control focus:outline-none focus-visible:ring-foundation focus-visible:ring-focus"
-          >
-            <TeacherWorkSurfaceMenuButton
-              label={(
-                <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                  <span>{batchSelectedCount > 0 ? `${batchSelectedCount} selected` : 'Student actions'}</span>
-                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                </span>
-              )}
-              items={selectedStudentUtilityActions}
-              disabled={batchSelectedCount === 0 || areStudentActionsUnavailable}
-              variant="secondary"
-              size="sm"
-              className="w-36"
-              menuPlacement="down"
-              menuAlign="end"
-              menuAriaLabel="Selected student actions"
-              buttonProps={{
-                'aria-label': batchSelectedCount > 0
-                  ? `Student actions for ${batchSelectedCount} selected`
-                  : 'Student actions (select students to enable)',
-              }}
-            />
+        ) : rosterReady && !isDraftSelectedTest && total > 0 && (
+          <span className="whitespace-nowrap text-xs tabular-nums text-text-muted sm:text-sm">
+            {submittedCount}/{total} submitted
           </span>
-        </Tooltip>
+        )}
       </div>
     </div>
   ) : null
@@ -2968,27 +2674,42 @@ export function TeacherTestsTab({
         title={selectedLabel}
         disabled={isReadOnly}
         onClick={() => openSelectedTestEditor()}
-        className="group/title h-11 min-h-11 min-w-11 flex-1 justify-start px-2 text-left text-lg font-medium text-text-default sm:text-xl"
+        className="group/title h-11 min-h-11 min-w-11 flex-1 justify-start px-0 text-left text-base sm:px-2 font-medium text-text-default sm:text-xl"
       >
         <AssessmentTitle title={getDisplayAssessmentTitle(selectedTestWorkspace.title, 'Untitled Test')} code={codes.get(selectedTestWorkspace.id)} />
         {!isReadOnly && (
-          <Pencil className="ml-auto h-4 w-4 shrink-0 text-text-muted opacity-0 transition-opacity duration-fast ease-standard group-hover/title:opacity-100 group-focus-visible/title:opacity-100 motion-reduce:transition-none" aria-hidden="true" />
+          <Pencil className="ml-auto hidden h-4 w-4 shrink-0 text-text-muted opacity-0 sm:block transition-opacity duration-fast ease-standard group-hover/title:opacity-100 group-focus-visible/title:opacity-100 motion-reduce:transition-none" aria-hidden="true" />
         )}
       </Button>
       {workspaceModeStatus}
     </div>
   ) : workspaceModeStatus
 
-  const selectedTestUtilities = deleteTestAction ? (
+  const selectedTestUtilities = selectedTestWorkspace ? (
     <div className="flex items-center" data-testid="test-workspace-trailing-actions">
-      <TeacherWorkSurfaceIconMenuButton
-        ariaLabel="More actions"
-        tooltip="More actions"
-        variant="ghost"
-        icon={<EllipsisVertical className="h-4 w-4" aria-hidden="true" />}
-        items={testUtilityActions}
-        menuAriaLabel="Test actions"
+      <TestPublicationControl
+        quiet
+        compactOnMobile
+        test={selectedTestWorkspace}
+        classroomId={classroom.id}
+        apiBasePath={apiBasePath}
+        onPublish={handleRequestSelectedTestPublish}
+        onSaved={(saved) => applyTestSummaryPatch(saved.id, { test_date: saved.test_date })}
+        onUnpublish={canOfferUnpublish ? () => { setUnpublishError(''); setShowUnpublishConfirm(true) } : undefined}
+        canUnpublish={!isUnpublishUnavailable}
+        allowFutureDate={selectedTestWorkspace.status === 'draft' || !isUnpublishUnavailable}
+        disabled={isReadOnly || hasPendingMarkdownImport || checkingPublication || statusUpdating || isUnpublishing || isCombinedTestActionsBusy || (selectedTestWorkspace.status === 'draft' && (selectedTestWorkspace.stats.questions_count || 0) < 1)}
       />
+      {deleteTestAction && (
+        <TeacherWorkSurfaceIconMenuButton
+          ariaLabel="More actions"
+          tooltip="More actions"
+          variant="ghost"
+          icon={<EllipsisVertical className="h-4 w-4" aria-hidden="true" />}
+          items={testUtilityActions}
+          menuAriaLabel="Test actions"
+        />
+      )}
     </div>
   ) : null
 
@@ -3040,13 +2761,14 @@ export function TeacherTestsTab({
     <TeacherWorkSurfaceContextBar
       ariaLabel="Test grading controls"
       testId="test-grading-context-bar"
-      className="py-2 sm:py-1"
+      primaryChrome="none"
+      className="grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto_minmax(min-content,1fr)]"
       context={selectedTestContext}
-      contextClassName="col-span-3 row-start-1 w-full max-w-full justify-self-stretch overflow-visible sm:col-span-1 sm:col-start-1 sm:row-start-1"
+      contextClassName="col-start-1 row-start-1 w-full justify-self-stretch"
       primary={selectedTestControls}
-      primaryClassName="col-start-2 row-start-2 sm:row-start-1"
+      primaryClassName="col-span-2 col-start-1 row-start-2 md:col-span-1 md:col-start-2 md:row-start-1"
       actions={selectedTestUtilities}
-      trailingClassName="col-start-3 row-start-2 self-start overflow-visible sm:row-start-1 sm:self-center"
+      trailingClassName="col-start-2 row-start-1 md:col-start-3"
     />
   ) : (
     <TeacherWorkSurfaceContextBar
@@ -3376,6 +3098,16 @@ export function TeacherTestsTab({
       >
         {testGradingSaveAnnouncement}
       </span>
+      {exitReview && selectedTestId && gradingServerTestId === selectedTestId && !isDraftSelectedTest && (
+        <TestExitReviewDialog
+          isOpen
+          initialStudentId={exitReview.studentId}
+          students={sortedGradingStudents}
+          pending={pendingExits}
+          onReview={reviewExits}
+          onClose={() => setExitReview(null)}
+        />
+      )}
       <div
         ref={testsRegionRef}
         role="region"
@@ -3546,8 +3278,8 @@ export function TeacherTestsTab({
       />
 
       <ConfirmDialog
-        isOpen={showCloseAccessConfirm}
-        title={`Close access for ${closeAccessConfirmCount} student(s)?`}
+        isOpen={!!pendingCloseAccess}
+        title={`Close access for ${pendingCloseAccess?.label}?`}
         description="Blocks access. Saved work stays available for grading."
         confirmLabel={isBatchUpdatingAccess ? 'Closing...' : 'Close Access'}
         cancelLabel="Cancel"
@@ -3555,19 +3287,18 @@ export function TeacherTestsTab({
         isConfirmDisabled={isBatchUpdatingAccess}
         isCancelDisabled={isBatchUpdatingAccess}
         onCancel={() => {
-          setShowCloseAccessConfirm(false)
-          setPendingCloseAccessStudentIds(null)
+          setPendingCloseAccess(null)
         }}
         onConfirm={() => {
           void handleBatchStudentAccess('closed', {
-            studentIds: pendingCloseAccessStudentIds ?? allStudentIds,
+            studentIds: pendingCloseAccess?.ids ?? [],
           })
         }}
       />
 
       <ConfirmDialog
         isOpen={!!pendingOpenAccessStudentIds}
-        title={`Open access for ${openAccessConfirmCount} student(s)?`}
+        title={`Open access for ${studentCountLabel(pendingOpenAccessStudentIds?.length ?? 0)}?`}
         description="Allows students to start or continue. Submission state is unchanged."
         confirmLabel={isBatchUpdatingAccess ? 'Opening...' : 'Open Access'}
         cancelLabel="Cancel"
@@ -3577,7 +3308,7 @@ export function TeacherTestsTab({
         onCancel={() => setPendingOpenAccessStudentIds(null)}
         onConfirm={() => {
           void handleBatchStudentAccess('open', {
-            studentIds: pendingOpenAccessStudentIds ?? allStudentIds,
+            studentIds: pendingOpenAccessStudentIds ?? [],
           })
         }}
       />
