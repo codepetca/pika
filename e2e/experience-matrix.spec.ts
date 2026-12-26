@@ -1636,7 +1636,7 @@ test.describe('Teacher student-table scroll containment', () => {
           await scrollPane.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
           await page.mouse.move(1, 1)
           await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
-          await expect(scrollPane.getByText('Alpha45', { exact: true }).first()).toBeInViewport()
+          await expect(scrollPane.getByText(surface === 'test' ? 'Student 45 Alpha45' : 'Alpha45', { exact: true }).first()).toBeInViewport()
           await page.screenshot({ path: testInfo.outputPath(`long-${surface}-${reducedMotion}-${state}.png`), animations: 'disabled' })
         }
         await verifyContainment('table')
@@ -1644,7 +1644,7 @@ test.describe('Teacher student-table scroll containment', () => {
         if (surface === 'roster' || surface === 'attendance') {
           await scrollPane.getByRole('checkbox').nth(1).check()
         } else {
-          await scrollPane.getByText('Student 01', { exact: true }).first().click()
+          await scrollPane.getByText(surface === 'test' ? 'Student 01 Alpha01' : 'Student 01', { exact: true }).first().click()
         }
         await verifyContainment('selected')
         if (surface === 'assignment' || surface === 'test') {
@@ -2635,14 +2635,15 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
       effective_access: accessClosed ? 'closed' : 'open',
       access_source: accessClosed ? 'student' : 'test',
       focus_summary: {
-        away_count: index % 3,
-        away_total_seconds: (index % 4) * 35,
-        route_exit_attempts: index % 2,
+        away_count: 0,
+        away_total_seconds: 0,
+        route_exit_attempts: index === 2 ? 1 : 0,
         window_unmaximize_attempts: 0,
       },
     }
   })
 
+  let liveExits = false
   await page.route('**/api/teacher/tests**', async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname === `/api/teacher/tests/${TEST_GRADING_FIXTURE_TEST_ID}/paper/review`) {
@@ -2660,7 +2661,12 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
             grading_finalized_at: null,
           },
           questions: [{ id: 'question-1', question_type: 'open_response', response_monospace: false }],
-          students,
+          students: students.map((student, index) => liveExits && index < 2 ? {
+            ...student,
+            focus_summary: index === 0
+              ? { ...student.focus_summary, away_count: 3, away_total_seconds: 65 }
+              : { ...student.focus_summary, window_unmaximize_attempts: 1 },
+          } : student),
           active_ai_grading_run: null,
         }),
       })
@@ -2722,22 +2728,18 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
   const selectAllCheckbox = page.getByRole('checkbox', { name: 'Select all students' })
   const firstStudentCheckbox = page.getByRole('checkbox', { name: 'Select Student 01 Alpha01' })
   await expect(contextBar).not.toContainText(/Draft|Active|Closed/)
-  await expect(primaryControl.getByRole('button', { name: 'Open All' })).toBeVisible()
-  await expect(primaryControl.getByRole('button', { name: 'Close All' })).toBeVisible()
-  const defaultStudentActionsButton = primaryControl.getByRole('button', {
-    name: 'Student actions (select students to enable)',
-  })
-  await expect(defaultStudentActionsButton).toBeDisabled()
-  const defaultStudentActionsBox = await defaultStudentActionsButton.boundingBox()
-  expect(defaultStudentActionsBox).not.toBeNull()
+  const accessButton = primaryControl.getByRole('button', { name: 'Test access: Open to 18' })
+  await expect(accessButton).toBeVisible()
+  await expect(primaryControl.getByText('18/45 submitted')).toBeVisible()
+  await expect(primaryControl.getByRole('button', { name: /Student actions/ })).toHaveCount(0)
   await expect(trailingActions).toBeVisible()
   const moreActionsButton = trailingActions.getByRole('button', { name: 'More actions' })
   await expect(moreActionsButton).toBeVisible()
   const statusHeader = scrollPane.getByRole('columnheader', { name: 'Status', includeHidden: true })
   const statusSortButton = statusHeader.getByRole('button', { includeHidden: true })
   if (viewport === 'desktop') {
-    await expect(statusSortButton).toHaveAccessibleName('Status: Submitted, 9 students. Sort Returned first')
-    await expect(statusSortButton).toContainText('9')
+    await expect(statusSortButton).toHaveAccessibleName('Status: Submitted, 9 students. Sort Submitted first')
+    await expect(statusSortButton).toContainText('Status')
   } else {
     await expect(statusHeader).toBeHidden()
   }
@@ -2746,11 +2748,6 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
   expect(await page.evaluate(() => document.body.scrollHeight)).toBeLessThanOrEqual(
     await page.evaluate(() => window.innerHeight + 1),
   )
-
-  const primaryBox = await primaryControl.boundingBox()
-  expect(primaryBox).not.toBeNull()
-  expect(Math.abs((primaryBox!.x + primaryBox!.width / 2) - (page.viewportSize()!.width / 2))).toBeLessThan(3)
-  expect(await primaryControl.locator('..').evaluate((element) => getComputedStyle(element).paddingTop)).toBe('0px')
 
   const [contextBox, scrollPaneBox, selectAllBox, firstStudentBox] = await Promise.all([
     contextBar.boundingBox(),
@@ -2769,8 +2766,6 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
   )).toBeLessThan(1)
 
   if (viewport === 'desktop') {
-    await primaryControl.getByRole('button', { name: 'Open All' }).hover()
-    await expect(page.getByRole('tooltip', { name: 'Open access for all students' })).toBeVisible()
     await moreActionsButton.hover()
     await expect(page.getByRole('tooltip', { name: 'More actions' })).toBeVisible()
   }
@@ -2786,8 +2781,11 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
   await expect(testActionsMenu).toBeHidden()
   await expect(moreActionsButton).toBeFocused()
 
-  await primaryControl.getByRole('button', { name: 'Close All' }).click()
-  await expect(page.getByRole('dialog')).toContainText(`Close access for ${students.length} student(s)?`)
+  await accessButton.click()
+  const accessMenu = page.getByRole('menu', { name: 'Test access' })
+  await expect(accessMenu.getByRole('menuitem', { name: 'Open for all 45' })).toBeVisible()
+  await accessMenu.getByRole('menuitem', { name: 'Close for 18 students' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Close access for 18 students?')
   await page.screenshot({
     path: testInfo.outputPath(`test-grading-${viewport}-close-all-confirm.png`),
     animations: 'disabled',
@@ -2803,7 +2801,7 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
   // Compact columns follow the pane width even within a desktop browser.
   const originalViewport = page.viewportSize()!
   if (viewport === 'desktop') await page.setViewportSize({ width: 720, height: originalViewport.height })
-  for (const label of ['First', 'Last', 'Access', 'Seen', 'Exits']) {
+  for (const label of ['Name', 'Access', 'Seen', 'Exits']) {
     await expect(scrollPane.getByRole('columnheader', { name: label, exact: true })).toBeVisible()
   }
   for (const label of ['Score', 'Away', 'Status']) {
@@ -2822,34 +2820,15 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
     element.scrollTop = element.scrollHeight
   })
   await expect(scrollPane.locator('thead')).toBeVisible()
-  await expect(scrollPane.locator('[data-test-grading-student-row]').first()).toHaveAttribute('data-test-grading-student-row-id', students[3].student_id)
+  // Partial access puts open students first, retaining alphabetical order within the group.
+  await expect(scrollPane.locator('[data-test-grading-student-row]').first()).toHaveAttribute('data-test-grading-student-row-id', students[0].student_id)
   if (viewport === 'desktop') {
-    await statusSortButton.hover()
-    await expect(page.getByRole('tooltip')).toContainText('Submitted: 9 students')
-    await page.mouse.move(0, 0)
-    await page.screenshot({
-      path: testInfo.outputPath(`test-grading-${viewport}-status-submitted-first.png`),
-      animations: 'disabled',
-    })
     await statusSortButton.click()
-    await expect(statusSortButton).toHaveAccessibleName('Status: Returned, 9 students. Sort Submitted first')
-    await expect(statusSortButton.locator('svg')).toHaveClass(/lucide-reply/)
-    await expect(scrollPane.locator('[data-test-grading-student-row]').first()).toHaveAttribute('data-test-grading-student-row-id', students[4].student_id)
-    await page.mouse.move(0, 0)
-    await page.screenshot({
-      path: testInfo.outputPath(`test-grading-${viewport}-status-returned-first.png`),
-      animations: 'disabled',
-    })
-    await statusSortButton.click()
-    await expect(statusSortButton).toHaveAccessibleName('Status: Submitted, 9 students. Sort Returned first')
-    await expect(statusSortButton).toContainText('9')
-    await expect(statusSortButton.locator('svg')).toHaveClass(/lucide-circle/)
+    await expect(statusSortButton).toHaveText('Submitted')
     await expect(scrollPane.locator('[data-test-grading-student-row]').first()).toHaveAttribute('data-test-grading-student-row-id', students[3].student_id)
-    await page.mouse.move(0, 0)
-    await page.screenshot({
-      path: testInfo.outputPath(`test-grading-${viewport}-status-submitted-again.png`),
-      animations: 'disabled',
-    })
+    await statusSortButton.click()
+    await expect(statusSortButton).toHaveText('Returned')
+    await expect(scrollPane.locator('[data-test-grading-student-row]').first()).toHaveAttribute('data-test-grading-student-row-id', students[4].student_id)
   } else {
     const seenHeader = scrollPane.getByRole('columnheader', { name: 'Seen' })
     await seenHeader.getByRole('button').click()
@@ -2861,11 +2840,7 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
   const gradingToolbar = page.getByRole('toolbar', { name: 'Test grading actions' })
   const studentActionsButton = gradingToolbar.getByRole('button', { name: 'Student actions for 1 selected' })
   await expect(studentActionsButton).toContainText('1 selected')
-  const selectedStudentActionsBox = await studentActionsButton.boundingBox()
-  expect(selectedStudentActionsBox).not.toBeNull()
-  expect(selectedStudentActionsBox!.width).toBeCloseTo(defaultStudentActionsBox!.width, 1)
-  await expect(gradingToolbar.getByRole('button', { name: 'Open All' })).toBeVisible()
-  await expect(gradingToolbar.getByRole('button', { name: 'Close All' })).toBeVisible()
+  await expect(accessButton).toBeVisible()
   const selectionBarBox = await gradingToolbar.boundingBox()
   const selectedScrollPaneBox = await scrollPane.boundingBox()
   expect(selectionBarBox).not.toBeNull()
@@ -2918,6 +2893,33 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
   })
   await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('checkbox', { name: 'Select Student 02 Alpha02' }).click()
+
+  // Polling exposes both new reports without acknowledging either by opening the dialog.
+  liveExits = true
+  const refresh = page.waitForResponse(response =>
+    new URL(response.url()).pathname === `/api/teacher/tests/${TEST_GRADING_FIXTURE_TEST_ID}/results`)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await refresh
+  const alert = page.getByRole('button', { name: 'New exits · 2 students Review' })
+  await expect(alert).toBeVisible()
+  await alert.click()
+  const exitsDialog = page.getByRole('dialog', { name: 'Test exits' })
+  await expect(exitsDialog).toContainText('To review (2)')
+  await expect(exitsDialog).toContainText('3 exits · 1m 5s away in total')
+  await expect(exitsDialog).toContainText('Test lost focus 3 times')
+  await expect(exitsDialog).toContainText('Window or full-screen change')
+  await expect(exitsDialog).toContainText('Navigation attempt')
+  await exitsDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(alert).toBeVisible()
+  await page.getByRole('button', { name: 'Review exits for Student 02 Alpha02' }).click()
+  await exitsDialog.getByRole('button', { name: 'Mark reviewed for Student 02 Alpha02' }).click()
+  await expect(exitsDialog).toContainText('To review (1)')
+  await exitsDialog.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Review exits for Student 01 Alpha01' }).click()
+  await expect(exitsDialog).toContainText('Student 03 Alpha03')
+  await exitsDialog.getByRole('button', { name: 'Mark reviewed for Student 01 Alpha01' }).click()
+  await exitsDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('button', { name: /New exits?/ })).toHaveCount(0)
 
   await verifyProjectContract(page, testInfo)
   await page.screenshot({
@@ -3182,7 +3184,7 @@ test('shows publication language only at the publish transition', async ({ page 
 
   const contextBar = page.getByTestId('test-grading-context-bar')
   await expect(contextBar).not.toContainText(/Draft|Active|Closed|Unpublished|Published/)
-  await expect(page.getByRole('button', { name: 'Open All' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Test access: Draft' })).toBeDisabled()
   await page.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Edit Test' }).click()
   const authoringDialog = page.getByRole('dialog', { name: 'Edit test' })

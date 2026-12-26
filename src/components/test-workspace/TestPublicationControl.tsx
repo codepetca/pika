@@ -21,6 +21,7 @@ interface Props {
   allowFutureDate?: boolean
   disabled?: boolean
   fullWidth?: boolean
+  quiet?: boolean
   compactOnMobile?: boolean
   menuPlacement?: 'up' | 'down'
   onFlushReady?: (flush: (() => Promise<boolean>) | null) => void
@@ -28,7 +29,7 @@ interface Props {
 
 /** Test-specific composition shared by the workspace and authoring dialog. */
 export function TestPublicationControl({ test, classroomId, apiBasePath, onPublish, onSaved, onUnpublish,
-  canUnpublish = false, allowFutureDate = false, disabled = false, fullWidth = false, compactOnMobile = false, menuPlacement = 'down', onFlushReady }: Props) {
+  canUnpublish = false, allowFutureDate = false, disabled = false, fullWidth = false, quiet = false, compactOnMobile = false, menuPlacement = 'down', onFlushReady }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [date, setDate] = useState('')
   const [busy, setBusy] = useState(false)
@@ -100,14 +101,19 @@ export function TestPublicationControl({ test, classroomId, apiBasePath, onPubli
           <span className="inline-flex min-w-0 items-center gap-1">
             {compactOnMobile && draft && <Send className="h-4 w-4 sm:hidden" aria-hidden="true" />}
             <span className={compactOnMobile && draft ? 'hidden truncate sm:inline' : 'truncate'}>
-              {draft ? busy ? 'Preparing...' : 'Publish' : label}
+              {draft ? busy ? 'Preparing...' : 'Publish' : quiet && value ? (
+                <>
+                  <span className="sm:hidden">{format(parseISO(value), 'MMM d')}</span>
+                  <span className="hidden sm:inline">{label}</span>
+                </>
+              ) : label}
             </span>
             <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
           </span>
         }
-        variant={draft ? 'primary' : 'subtle'}
+        variant={draft ? 'primary' : quiet ? 'ghost' : 'subtle'}
         disabled={unavailable || (draft && !onPublish)}
-        className={fullWidth ? 'w-full' : undefined}
+        className={fullWidth ? 'w-full' : quiet && !draft ? 'px-1 text-text-muted' : undefined}
         buttonProps={{ 'aria-label': draft ? 'Publish' : `Test date: ${label}` }}
         menuAriaLabel={draft ? 'Publish test' : 'Test publication'}
         menuPlacement={menuPlacement}

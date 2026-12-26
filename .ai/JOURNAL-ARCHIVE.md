@@ -55371,3 +55371,8 @@ Updated the shared Toronto schedule to start Santa on the last Sunday at least s
 ## 2026-12-18 — CPU measurements
 
 Tested two independent changes locally. Reusing matched QR geometry on identical page pixels cut median synthetic repeat CPU from 162 to 28 ms. Sharing the layout and page lookup within one render cut session queries from two to one on teacher and student Home and detail loads. Rolling 30-day production CPU remains unverified.
+
+<!-- pika-session-log-archive-batch:c87d3b31a77c235c18884442804061250184b65f9ce971c67cadda2d1c7f670a -->
+## 2026-12-18 — Calendar doodles
+
+Extended the shared Toronto logo and student Daily with 13 calendar-only designs. Fixed seasonal dates, Halloween week and Observatory lunar dates require no classroom schedule or student data. The Christmas and New Year rules are unchanged. Verified the calendar from 2020 through 2100, including the Valentine’s Day overlap.

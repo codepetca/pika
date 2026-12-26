@@ -50,7 +50,7 @@ test('returned Test feedback stays visible beside an empty composer and a new lo
   await page.getByRole('heading', { name: 'T1 Long roster test', exact: true }).first().click()
   const students = page.getByTestId('test-grading-student-scroll-pane')
   await expect(students).toBeVisible()
-  await students.getByText('Student 01', { exact: true }).first().click()
+  await students.getByText('Student 01 Alpha01', { exact: true }).first().click()
   const inspector = page.getByTestId('test-grading-inspector-scroll-pane')
   const composer = inspector.getByPlaceholder('Leave a comment...', { exact: true })
   await expect(inspector.getByText(returnedFeedback, { exact: true })).toBeVisible()
