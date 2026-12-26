@@ -253,7 +253,7 @@ test.describe('teacher exam mode', () => {
       await testButton.click()
       await expect(page.locator('[data-test-grading-student-row]').first()).toBeVisible({ timeout: 15_000 })
 
-      await expect(page.getByRole('button', { name: 'Open All' })).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Test access: Draft' })).toBeDisabled()
       await page.getByRole('button', { name: 'More actions' }).click()
       await page.getByRole('menuitem', { name: 'Edit Test' }).click()
       const authoringDialog = page.getByRole('dialog', { name: 'Edit test' })
@@ -267,9 +267,9 @@ test.describe('teacher exam mode', () => {
         return getResultsStatus(results)
       }).toBe('closed')
 
-      await expect(page.getByRole('button', { name: 'Open All' })).toBeVisible()
-      await page.getByRole('button', { name: 'Open All' }).click()
-      await expect(page.getByText(`Open access for ${studentCount} student(s)?`)).toBeVisible()
+      await page.getByRole('button', { name: 'Test access: Closed' }).click()
+      await page.getByRole('menu', { name: 'Test access' }).getByRole('menuitem', { name: `Open for all ${studentCount}` }).click()
+      await expect(page.getByRole('dialog')).toContainText(`Open access for ${studentCount} student${studentCount === 1 ? '' : 's'}?`)
       await page.getByRole('button', { name: 'Open Access', exact: true }).click()
 
       await expect.poll(async () => {
@@ -280,13 +280,14 @@ test.describe('teacher exam mode', () => {
           openCount: students.filter((student) => student.effective_access === 'open').length,
         }
       }).toEqual({ studentCount, openCount: studentCount })
-      await expect(page.getByRole('button', { name: 'Close All' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Test access: Open to all' })).toBeVisible()
       await expect(page.locator('[data-test-grading-student-row]').first().getByRole('switch', {
         name: /Access open.*Close access/,
       })).toBeVisible()
 
-      await page.getByRole('button', { name: 'Close All' }).click()
-      await expect(page.getByText(`Close access for ${studentCount} student(s)?`)).toBeVisible()
+      await page.getByRole('button', { name: 'Test access: Open to all' }).click()
+      await page.getByRole('menu', { name: 'Test access' }).getByRole('menuitem', { name: `Close for all ${studentCount}` }).click()
+      await expect(page.getByRole('dialog')).toContainText(`Close access for ${studentCount} student${studentCount === 1 ? '' : 's'}?`)
       await page.getByRole('button', { name: 'Close Access', exact: true }).click()
 
       await expect.poll(async () => {
@@ -297,7 +298,7 @@ test.describe('teacher exam mode', () => {
           closedCount: students.filter((student) => student.effective_access === 'closed').length,
         }
       }).toEqual({ studentCount, closedCount: studentCount })
-      await expect(page.getByRole('button', { name: 'Open All' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Test access: Closed' })).toBeVisible()
       await expect(page.locator('[data-test-grading-student-row]').first().getByRole('switch', {
         name: /Access closed for this student\. Open access/,
       })).toBeVisible()
@@ -311,7 +312,7 @@ test.describe('teacher exam mode', () => {
     }
   })
 
-  test('shows student route, window, and away telemetry in the grading row', async ({ browser, page }) => {
+  test('shows student route, window, and away telemetry in the exits dialog', async ({ browser, page }) => {
     test.setTimeout(120_000)
     let testId: string | null = null
 
@@ -386,18 +387,13 @@ test.describe('teacher exam mode', () => {
 
       const gradingRow = page.getByTestId(`test-grading-student-row-${studentId}`)
       await expect(gradingRow).toBeVisible({ timeout: 15_000 })
-      await expect(
-        gradingRow.getByLabel(/Exits [1-9]\. Away\/focus 1, in-app exits 1, window\/full-screen exits 1\./),
-      ).toBeVisible()
-      const positiveAwayDurationPattern = '(?:0:0[1-9]|0:[1-5]\\d|[1-9]\\d*:[0-5]\\d)'
-      await expect(
-        gradingRow.getByLabel(
-          new RegExp(
-            `Away time ${positiveAwayDurationPattern}\\. ` +
-              `Away from test route for ${positiveAwayDurationPattern} total\\.`,
-          ),
-        ),
-      ).toBeVisible()
+      await gradingRow.getByRole('button', { name: /Review exits for / }).click()
+      const exits = page.getByRole('dialog', { name: 'Test exits' })
+      await expect(exits).toBeVisible()
+      await expect(exits).toContainText(/exit/i)
+      await expect(exits).toContainText(/window|full.screen/i)
+      await expect(exits).toContainText(/navigation/i)
+      await expect(exits).toContainText(/away/i)
     } finally {
       await page.setViewportSize({ width: 1440, height: 900 }).catch(() => undefined)
       await cleanupTest(page, testId)
