@@ -55406,3 +55406,8 @@ Combined simultaneous shared student schedule and notification misses under one 
 ## 2026-12-19 — Protect assignment autosave during badge delivery
 
 Production review caught a late dashboard update restarting the student assignment read and cancelling a scheduled save. Preserve the current first-view callback without coupling document loading to badge state. Regression checks cover typing before dashboard delivery with both available and blocked browser storage.
+
+<!-- pika-session-log-archive-batch:1653918399396b583560f4b1414c7a32f09982e8ce41146692f6272fbb9ce5ce -->
+## 2026-12-19 Stream room check-in feedback
+
+Validated live room scans stream a non-interactive waiting screen during session lookup. Local progress and playful phrases stop on the result. The existing poster tap, teacher routing, attendance request and expiry rules remain in place. Verified with synthetic delayed responses in both themes. No change to Bara or Daily.
