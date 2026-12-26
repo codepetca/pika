@@ -71,7 +71,7 @@ export async function verifyAnnouncementMutationFeedback(page: Page, info: TestI
   await capture(page, info, 'teacher-cancelled-post')
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
 
-  await page.getByText('Unit update', { exact: true }).click()
+  await page.getByRole('button', { name: 'Edit announcement: Unit update', exact: true }).click()
   const cancelledEdit = page.getByRole('textbox', { name: 'Edit announcement body', exact: true })
   await cancelledEdit.fill('Cancelled edit body')
   const cancelledPatchBefore = writes.length
@@ -83,7 +83,7 @@ export async function verifyAnnouncementMutationFeedback(page: Page, info: TestI
   await expect(cancelledEdit).toHaveCount(0)
   await writes[cancelledPatchBefore].fulfill({ status: 503, json: { error: 'Fixture cancelled edit' } })
   await expect(page.getByText('Cancelled edit body', { exact: true })).toHaveCount(0)
-  await page.getByText('Unit update', { exact: true }).click()
+  await page.getByRole('button', { name: 'Edit announcement: Unit update', exact: true }).click()
   await expect(cancelledEdit).toBeEnabled()
   await expect(cancelledEdit).toHaveValue(unit.content)
   await expect(page.locator('main').last().getByRole('alert')).toHaveCount(0)
@@ -94,6 +94,9 @@ export async function verifyAnnouncementMutationFeedback(page: Page, info: TestI
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   captureFacts.push({ cancelledSessions: ['POST', 'PATCH'], explicitWrites: 2, rollbackSettled: true, freshControlsEnabled: true, noStaleFeedback: true })
 
+  await page.getByText('Unit update', { exact: true }).click()
+  await expect(page.getByRole('link', { name: 'your notes' })).toHaveAttribute('href', 'https://example.invalid/notes')
+  await expect(cancelledEdit).toHaveCount(0)
   for (const mode of ['publish', 'draft', 'schedule'] as const) {
     await page.getByRole('button', { name: 'Create announcement', exact: true }).click()
     await page.getByPlaceholder('Title (optional)').fill(`Retained ${mode}`)
@@ -165,7 +168,7 @@ export async function verifyAnnouncementMutationFeedback(page: Page, info: TestI
     captureFacts.push({ mode, explicitWrites: 2, retainedBody: true, caret: baseline.caret, height: baseline.height, failureFocusPreserved: true, editorScrollPreserved: true, scrollBefore, scrollAfter, anchorBefore, anchorAfter })
   }
 
-  await page.getByText('Retained publish body', { exact: true }).click()
+  await page.getByRole('button', { name: 'Edit announcement: Retained publish', exact: true }).click()
   const edit = page.getByRole('textbox', { name: 'Edit announcement body', exact: true })
   const originalEdit = await edit.elementHandle()
   await edit.fill('Edited announcement body')
@@ -197,8 +200,9 @@ export async function verifyAnnouncementMutationFeedback(page: Page, info: TestI
   await expect(page.locator('main').last().getByRole('alert')).toHaveCount(0)
   await capture(page, info, 'edit-recovered')
 
-  const card = page.locator('div.rounded-lg').filter({ has: page.getByText('Unit update', { exact: true }) }).last()
-  await card.getByRole('button', { name: 'Delete announcement', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit announcement: Unit update', exact: true }).click()
+  await page.getByRole('button', { name: 'More actions', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete announcement', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Delete announcement?', exact: true })
   await expect(dialog).toContainText('Unit update')
   const deleteBefore = writes.length

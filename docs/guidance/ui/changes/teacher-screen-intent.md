@@ -388,3 +388,21 @@ publish or offer to retry a save.
 
 **Try without hints.** Read the instructions for last term’s draft. Can your
 students see this classroom? What would change that?
+
+## Announcements
+
+**Agreed 2026-12-26.** A teacher returning to Announcements should immediately
+find unfinished messages and see what students will receive next. Show drafts
+by last save, then scheduled messages by next release. Keep these above Posted
+even when the draft is older than the five most recent posts. Show the Toronto
+release time separately from the date chosen for Calendar.
+
+Keep one Create announcement action. A compact preview opens the full message
+and its links. The pencil edits. Keep Delete under More in the editor and name
+the message in the confirmation. A destructive action should never be easier
+to find than revising a message. Archived classrooms still support reading.
+
+**Try without hints** — Six posts have gone out since you began a project
+reminder. Finish the draft, check when the field trip reminder goes out, read
+the full lab instructions and correct a typo. Back out of deleting the reminder
+and check that the edits remain.

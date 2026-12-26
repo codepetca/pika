@@ -55411,3 +55411,8 @@ Production review caught a late dashboard update restarting the student assignme
 ## 2026-12-19 Stream room check-in feedback
 
 Validated live room scans stream a non-interactive waiting screen during session lookup. Local progress and playful phrases stop on the result. The existing poster tap, teacher routing, attendance request and expiry rules remain in place. Verified with synthetic delayed responses in both themes. No change to Bara or Daily.
+
+<!-- pika-session-log-archive-batch:36a044a391eb0b8b301a4860e6c4c55d1fe50014ee4872c20d9982007884be95 -->
+## 2026-12-19 — Confirm room attendance with the seasonal Pika mouse
+
+The streamed check-in card uses the shared server-rendered mark for today's Toronto date. A soft highlight crosses the filled arc while the result is pending, even after progress pauses. Reduced motion disables both effects. The confirmed class name and time use larger text. Tap anywhere on a single confirmation to open Today. Multiple results link each confirmed class separately and preserve retry. No prefetch, polling, new attendance requests, auth or schema changes.

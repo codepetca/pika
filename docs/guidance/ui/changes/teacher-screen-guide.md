@@ -38,7 +38,7 @@ grading view while exploring examples. Keep the student gallery unchanged.
 ## Acceptance checks
 
 - At 320 and 390 px in both themes, tap the right edge of each primary action
-  and check the adjacent utility menu separately. Repeat on desktop.
+  and check the adjacent utility menu where present. Announcements has one creation action. Check More inside its editor. Repeat on desktop.
 - Scroll a highlighted Roster student out of view and check the name in the
   open menu. Confirm that keyboard focus starts on the first enabled action.
 - From Gradebook, try the linked example. Change the mobile student and check
