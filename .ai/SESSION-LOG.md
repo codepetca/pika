@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-18 — Extra assessment labels
-
-Renamed the Gradebook create action and item type to extra assessment and switched generated item codes to X1, X2, etc. No scoring or storage changes. Passed 158 targeted tests and checked teacher menu, dialog and X1 in Playwright with desktop/mobile light and dark fixtures.
-
 ## 2026-12-18 — Compact Daily doodle
 
 Keep the decorative student Daily mouse at 32 px in both layouts. Browser measurements from 320 to 1440 px kept the date row at 20 px and the following content stationary with or without artwork.
@@ -193,3 +189,7 @@ denial, wrong-code recovery, joining and repeat access with one enrollment.
 The test configured the class code, enrollment and roster directly. Reviewed
 both roles at desktop and mobile widths in light and dark. No access policy,
 schema, deployment or live classroom changes.
+
+## 2026-12-26 Teacher exit review spacing
+
+Kept each summary directly under the student's name in Test exits, matching Earlier. Mark reviewed spans the name and summary while preserving its tap target. Updated the teacher intent and checked long names and narrow phones in the local app.

@@ -181,7 +181,9 @@ in amber and count affected students once in the Review button. Open the
 same dialog from Review or a nonzero count. Take the teacher directly to
 the student when opened from a count. Put **To review** first, then
 **Earlier**. Distinguish new exits from lifetime totals for the attempt.
-Show recorded reasons and total time away without requiring hover.
+Place the summary directly under the student’s name with no extra gap.
+Keep **Mark reviewed** alongside the details so its tap target never
+pushes the notes down. Show reasons and total time away without hover.
 
 **Acknowledgement** Only **Mark reviewed** clears that student's displayed
 increase. Preserve later arrivals. Keep historical counts available in gray.

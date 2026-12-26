@@ -55376,3 +55376,8 @@ Tested two independent changes locally. Reusing matched QR geometry on identical
 ## 2026-12-18 — Calendar doodles
 
 Extended the shared Toronto logo and student Daily with 13 calendar-only designs. Fixed seasonal dates, Halloween week and Observatory lunar dates require no classroom schedule or student data. The Christmas and New Year rules are unchanged. Verified the calendar from 2020 through 2100, including the Valentine’s Day overlap.
+
+<!-- pika-session-log-archive-batch:b0e062a36a8d20d6c9e758e3e52736b2c4a746dd9acd22fa92f8439f76207787 -->
+## 2026-12-18 — Extra assessment labels
+
+Renamed the Gradebook create action and item type to extra assessment and switched generated item codes to X1, X2, etc. No scoring or storage changes. Passed 158 targeted tests and checked teacher menu, dialog and X1 in Playwright with desktop/mobile light and dark fixtures.

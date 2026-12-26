@@ -83,14 +83,14 @@ export function TestExitReviewDialog({
           aria-labelledby={nameId}
           className={`py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-control ${index > 0 ? 'border-t border-border' : ''}`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <h4 id={nameId} className="min-w-0 break-words text-sm font-semibold text-text-default">{name}</h4>
-              {newCount > 0 && <span className="rounded-badge bg-warning-bg px-2 py-0.5 text-xs font-medium text-warning">{newCount} new</span>}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr] gap-x-2">
+            <div className="min-w-0 break-words text-sm">
+              <h4 id={nameId} className="inline font-semibold text-text-default">{name}</h4>
+              {newCount > 0 && <span className="ml-2 whitespace-nowrap rounded-badge bg-warning-bg px-2 py-0.5 text-xs font-medium text-warning">{newCount} new</span>}
             </div>
             {newCount > 0 && (
               <Button
-                variant="ghost" size="xs" className="shrink-0 text-primary"
+                variant="ghost" size="xs" className="col-start-2 row-span-2 row-start-1 -my-0.5 self-start text-primary"
                 aria-label={`Mark reviewed for ${name}`}
                 onClick={() => {
                   // Keep focus on the same keyed row when its action disappears.
@@ -99,11 +99,11 @@ export function TestExitReviewDialog({
                 }}
               >Mark reviewed</Button>
             )}
+            <p className="col-start-1 text-pretty text-xs leading-5 text-text-muted">
+              {countLabel(total, 'exit')}
+              {(summary?.away_total_seconds ?? 0) > 0 && ` · ${awayDuration(summary!.away_total_seconds)} away in total`}
+            </p>
           </div>
-          <p className="text-xs leading-5 text-text-muted">
-            {countLabel(total, 'exit')}
-            {(summary?.away_total_seconds ?? 0) > 0 && ` · ${awayDuration(summary!.away_total_seconds)} away in total`}
-          </p>
           {reasons.map(reason => <p key={reason} className="text-xs leading-5 text-text-muted">{reason}</p>)}
         </li>
       )
