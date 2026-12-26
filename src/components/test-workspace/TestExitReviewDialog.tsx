@@ -1,10 +1,12 @@
 'use client'
 
+import { Check } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { TeacherTestGradingStudentRow } from '@/lib/test-api-contract'
 import { testStudentLabel } from '@/lib/teacher-test-roster'
 import { getTestExitCount } from '@/lib/tests'
-import { Button, DialogPanel } from '@/ui'
+import { cn, DialogPanel, IconButton } from '@/ui'
+import styles from './TestExitReviewDialog.module.css'
 
 export interface TestExitReviewDialogProps {
   isOpen: boolean
@@ -57,9 +59,13 @@ export function TestExitReviewDialog({
     ['earlier', 'Earlier', earlier],
   ] as const) {
     if (groupStudents.length === 0) continue
+    // Keep keyed rows in one list so moving between groups preserves focus.
+    const groupBackground = group === 'pending' ? styles.pending : 'bg-surface-3'
     contents.push(
-      <li key={`group-${group}`} className={group === 'earlier' && toReview.length > 0 ? 'pt-4' : ''}>
-        <h3 className="pb-1 text-sm font-medium text-text-muted">{label} ({groupStudents.length})</h3>
+      <li key={`group-${group}`} className={cn('mt-3.5 rounded-t-card px-3 pt-2.5 first:mt-0', groupBackground)}>
+        <h3 className={cn('text-sm font-semibold', group === 'pending' ? 'text-warning' : 'text-text-default')}>
+          {label} ({groupStudents.length})
+        </h3>
       </li>
     )
     groupStudents.forEach((student, index) => {
@@ -81,30 +87,48 @@ export function TestExitReviewDialog({
           ref={node => { if (node) rows.current.set(student.student_id, node); else rows.current.delete(student.student_id) }}
           tabIndex={-1}
           aria-labelledby={nameId}
-          className={`py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-control ${index > 0 ? 'border-t border-border' : ''}`}
+          className={cn(
+            'group/exit focus:outline-none',
+            groupBackground,
+            index === groupStudents.length - 1 && 'rounded-b-card pb-1'
+          )}
         >
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr] gap-x-2">
-            <div className="min-w-0 break-words text-sm">
-              <h4 id={nameId} className="inline font-semibold text-text-default">{name}</h4>
-              {newCount > 0 && <span className="ml-2 whitespace-nowrap rounded-badge bg-warning-bg px-2 py-0.5 text-xs font-medium text-warning">{newCount} new</span>}
+          <div className={cn(
+            'relative flex items-center gap-2 rounded-card px-3 py-2 group-focus-visible/exit:ring-2 group-focus-visible/exit:ring-inset group-focus-visible/exit:ring-focus',
+            newCount > 0 && styles.pendingRow
+          )}>
+            <div id={`${nameId}-details`} className="min-w-0 flex-1">
+              <div className="break-words text-sm">
+                <h4 id={nameId} className="inline font-semibold text-text-default">{name}</h4>
+                {newCount > 0 && (
+                  <span className={cn('ml-2 whitespace-nowrap rounded-badge px-2 py-0.5 text-xs font-medium text-warning', styles.badge)}>
+                    {newCount} new
+                  </span>
+                )}
+              </div>
+              <p className="text-pretty text-xs leading-5 text-text-muted">
+                {countLabel(total, 'exit')}
+                {(summary?.away_total_seconds ?? 0) > 0 && ` · ${awayDuration(summary!.away_total_seconds)} away in total`}
+              </p>
+              {reasons.map(reason => <p key={reason} className="text-xs leading-5 text-text-muted">{reason}</p>)}
             </div>
             {newCount > 0 && (
-              <Button
-                variant="ghost" size="xs" className="col-start-2 row-span-2 row-start-1 -my-0.5 self-start text-primary"
-                aria-label={`Mark reviewed for ${name}`}
+              // Stretch the button's hit area to the row without a second focus stop.
+              <IconButton
+                variant="ghost"
+                icon={Check}
+                label={`Mark reviewed for ${name}`}
+                tooltip="Mark reviewed"
+                aria-describedby={`${nameId}-details`}
+                className="-mr-1 cursor-pointer rounded-full bg-info-bg text-primary after:absolute after:inset-0 after:rounded-card hover:bg-info-bg-hover hover:text-primary"
                 onClick={() => {
                   // Keep focus on the same keyed row when its action disappears.
                   rows.current.get(student.student_id)?.focus({ preventScroll: true })
                   onReview(student.student_id, total)
                 }}
-              >Mark reviewed</Button>
+              />
             )}
-            <p className="col-start-1 text-pretty text-xs leading-5 text-text-muted">
-              {countLabel(total, 'exit')}
-              {(summary?.away_total_seconds ?? 0) > 0 && ` · ${awayDuration(summary!.away_total_seconds)} away in total`}
-            </p>
           </div>
-          {reasons.map(reason => <p key={reason} className="text-xs leading-5 text-text-muted">{reason}</p>)}
         </li>
       )
     })
@@ -116,9 +140,9 @@ export function TestExitReviewDialog({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {contents.length > 0 ? <ul>{contents}</ul> : <p className="py-2 text-sm text-text-muted">No test exits recorded.</p>}
       </div>
-      <p className="mt-3 shrink-0 border-t border-border pt-3 text-xs leading-5 text-text-muted">
-        Pika records changes in test activity. It can’t tell why they happened.
-      </p>
+      {withExits.length > 0 && (
+        <p className="mt-2 shrink-0 text-xs leading-5 text-text-muted">Exits don’t show intent.</p>
+      )}
     </DialogPanel>
   )
 }

@@ -1,0 +1,13 @@
+.pending {
+  background-color: color-mix(in srgb, var(--color-warning-bg) 53%, var(--color-surface));
+}
+
+.badge {
+  background-color: color-mix(in srgb, var(--color-warning) 6%, var(--color-warning-bg));
+}
+
+@media (hover: hover) {
+  .pendingRow:hover {
+    background-color: color-mix(in srgb, var(--color-warning-bg) 64%, transparent);
+  }
+}

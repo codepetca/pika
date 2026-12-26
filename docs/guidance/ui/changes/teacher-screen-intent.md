@@ -180,20 +180,31 @@ navigation events can overlap. Use the recorded exit total.
 in amber and count affected students once in the Review button. Open the
 same dialog from Review or a nonzero count. Take the teacher directly to
 the student when opened from a count. Put **To review** first, then
-**Earlier**. Distinguish new exits from lifetime totals for the attempt.
+**Earlier**. Use one shared card per visible group. The heading, count and
+all student rows share a continuous pale amber background for **To review**
+and a neutral grey background for **Earlier**. Separate groups and students
+with space. Skip dividers and individual card borders. Keep the reminder
+about intent to one short sentence and omit it when there are no exits.
+Distinguish new exits from lifetime totals for the attempt.
 Place the summary directly under the student’s name with no extra gap.
-Keep **Mark reviewed** alongside the details so its tap target never
-pushes the notes down. Show reasons and total time away without hover.
+Show reasons and total time away without hover. Put a checkmark on the
+right of each pending row. Make the entire row one button with a
+**Mark reviewed** tooltip and a student-specific accessible name.
+Group headings and earlier rows have no action.
 
-**Acknowledgement** Only **Mark reviewed** clears that student's displayed
-increase. Preserve later arrivals. Keep historical counts available in gray.
+**Acknowledgement** Tapping a pending row or activating its checkmark by
+keyboard clears only that student's displayed increase. Preserve later
+arrivals. Keep historical counts available in gray.
 Opening a student, dismissing the dialog and checking a row leave new exits
 pending. Review lasts for this open workspace only. It changes no access,
 grades or student records. An incident timeline is deferred to phase 2.
 
 **Check** Start with earlier activity. Increase two students' counts on one
 refresh. Dismiss and reopen, review one at a time and check that totals remain
-after the last alert clears. Repeat by keyboard and touch.
+after the last alert clears. Check taps on names, notes and the checkmark,
+keyboard focus after a move, and that scrolling or tapping a heading or
+earlier row leaves counts alone. When the last pending row moves, only the
+grey card should remain.
 
 ## Test editor
 

@@ -2912,12 +2912,35 @@ test('keeps the selected Test grading roster compact and selection-driven', asyn
   await exitsDialog.getByRole('button', { name: 'Close' }).click()
   await expect(alert).toBeVisible()
   await page.getByRole('button', { name: 'Review exits for Student 02 Alpha02' }).click()
-  await exitsDialog.getByRole('button', { name: 'Mark reviewed for Student 02 Alpha02' }).click()
+  await exitsDialog.getByRole('heading', { name: 'To review (2)' }).click()
+  await exitsDialog.getByText('Navigation attempt', { exact: true }).click()
+  await expect(exitsDialog).toContainText('To review (2)')
+  const [pendingTitle, firstRow, secondRow, earlierTitle, earlierRow] =
+    await exitsDialog.getByRole('listitem').evaluateAll(items => items.map(item => ({
+      fill: getComputedStyle(item).backgroundColor,
+      top: item.getBoundingClientRect().top,
+      bottom: item.getBoundingClientRect().bottom,
+    })))
+  expect(firstRow.fill).toBe(pendingTitle.fill)
+  expect(secondRow.fill).toBe(pendingTitle.fill)
+  expect(firstRow.top).toBe(pendingTitle.bottom)
+  expect(secondRow.top).toBe(firstRow.bottom)
+  expect(earlierTitle.top).toBeGreaterThan(secondRow.bottom)
+  expect(earlierTitle.fill).not.toBe(pendingTitle.fill)
+  expect(earlierRow.fill).toBe(earlierTitle.fill)
+  expect(earlierRow.top).toBe(earlierTitle.bottom)
+  // Activate the middle of the row, away from the checkmark.
+  const reviewedRow = exitsDialog.getByRole('listitem', { name: 'Student 02 Alpha02' })
+  await reviewedRow.click()
+  await expect(reviewedRow.getByRole('button')).toHaveCount(0)
+  await expect(reviewedRow).toHaveCSS('background-color', earlierTitle.fill)
   await expect(exitsDialog).toContainText('To review (1)')
   await exitsDialog.getByRole('button', { name: 'Close' }).click()
   await page.getByRole('button', { name: 'Review exits for Student 01 Alpha01' }).click()
   await expect(exitsDialog).toContainText('Student 03 Alpha03')
   await exitsDialog.getByRole('button', { name: 'Mark reviewed for Student 01 Alpha01' }).click()
+  await expect(exitsDialog.getByRole('heading', { name: /^To review/ })).toHaveCount(0)
+  await expect(exitsDialog.getByRole('heading', { name: 'Earlier (3)' })).toBeVisible()
   await exitsDialog.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('button', { name: /New exits?/ })).toHaveCount(0)
 
