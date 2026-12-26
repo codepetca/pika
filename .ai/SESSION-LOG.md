@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-18 — CPU measurements
-
-Tested two independent changes locally. Reusing matched QR geometry on identical page pixels cut median synthetic repeat CPU from 162 to 28 ms. Sharing the layout and page lookup within one render cut session queries from two to one on teacher and student Home and detail loads. Rolling 30-day production CPU remains unverified.
-
 ## 2026-12-18 — Calendar doodles
 
 Extended the shared Toronto logo and student Daily with 13 calendar-only designs. Fixed seasonal dates, Halloween week and Observatory lunar dates require no classroom schedule or student data. The Christmas and New Year rules are unchanged. Verified the calendar from 2020 through 2100, including the Valentine’s Day overlap.
@@ -181,3 +177,17 @@ Verified the signed-in local teacher route with controlled mixed submissions acr
 ## 2026-12-25 Read archived Classwork without editing
 
 [Archived Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms) now explains when students regain access. Unreleased assignments open in the existing preview. The local browser rehearsal checks that viewing a draft avoids authoring requests, rejects direct authoring access, and preserves both assignments and the graded submission until the teacher unarchives the classroom.
+
+## 2026-12-26 — Classroom onboarding
+
+Made classroom creation explicit on empty teaching lists and reused code entry
+on empty student and join-only homes. Added code correction while keeping retry
+and code-only intent. One mounted invitation submits once even under effect
+replay. A late result cannot overwrite a different invitation or redirect it.
+
+The 92 component checks and four live home fixture scenarios passed. Chromium
+with synthetic accounts and a disposable local database covered creation, roster
+denial, wrong-code recovery, joining and repeat access with one enrollment.
+The test configured the class code, enrollment and roster directly. Reviewed
+both roles at desktop and mobile widths in light and dark. No access policy,
+schema, deployment or live classroom changes.
