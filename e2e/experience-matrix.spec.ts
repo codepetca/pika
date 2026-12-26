@@ -1636,7 +1636,7 @@ test.describe('Teacher student-table scroll containment', () => {
           await scrollPane.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
           await page.mouse.move(1, 1)
           await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
-          await expect(scrollPane.getByText('Alpha45', { exact: true }).first()).toBeInViewport()
+          await expect(scrollPane.getByText(surface === 'test' ? 'Student 45 Alpha45' : 'Alpha45', { exact: true }).first()).toBeInViewport()
           await page.screenshot({ path: testInfo.outputPath(`long-${surface}-${reducedMotion}-${state}.png`), animations: 'disabled' })
         }
         await verifyContainment('table')
@@ -1644,7 +1644,7 @@ test.describe('Teacher student-table scroll containment', () => {
         if (surface === 'roster' || surface === 'attendance') {
           await scrollPane.getByRole('checkbox').nth(1).check()
         } else {
-          await scrollPane.getByText('Student 01', { exact: true }).first().click()
+          await scrollPane.getByText(surface === 'test' ? 'Student 01 Alpha01' : 'Student 01', { exact: true }).first().click()
         }
         await verifyContainment('selected')
         if (surface === 'assignment' || surface === 'test') {
