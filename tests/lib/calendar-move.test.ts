@@ -52,6 +52,15 @@ describe('Calendar date changes', () => {
     expect(send.mock.calls[1][0]).toContain('/api/teacher/tests?')
     expect(send.mock.calls[1][1].method).toBeUndefined()
   })
+  it('reconciles offsets and trailing zeroes without losing a concurrent microsecond edit', async () => {
+    const original = { ...lab, due_at: '2026-10-30T18:00:00.123450Z' }
+    const offline = (due_at: string) => vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ assignments: [{ ...lab, due_at }] }) }))
+    offline('2026-11-02T14:00:00.12345-05:00')
+    expect((await saveCalendarMove('room', original, '2026-11-02')).warning).toBe('')
+    offline('2026-11-02T14:00:00.123451-05:00')
+    await expect(saveCalendarMove('room', original, '2026-11-02')).rejects.toThrow(/confirm/)
+  })
   it('reports an unverified write when the original date remains', async () => {
     respond({ tests: [quiz] })
     await expect(saveCalendarMove('room', quiz, '2026-11-02')).rejects.toThrow(/confirm/)

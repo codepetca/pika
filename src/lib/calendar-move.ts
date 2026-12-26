@@ -56,6 +56,12 @@ function valueOf(item: CalendarItem) {
   return 'due_at' in item ? item.due_at : item.test_date
 }
 
+// Date.parse normalizes offsets but discards the last three PostgreSQL digits.
+function sameDeadline(a: string, b: string) {
+  const fraction = (value: string) => (value.match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0')
+  return Date.parse(a) === Date.parse(b) && fraction(a) === fraction(b)
+}
+
 async function reconcile(classroomId: string, item: CalendarItem, next: CalendarItem) {
   const path = 'due_at' in item ? 'assignments' : 'tests'
   const list = await fetchJSON<{ assignments?: CalendarAssignment[]; tests?: CalendarTest[] }>(
@@ -63,7 +69,7 @@ async function reconcile(classroomId: string, item: CalendarItem, next: Calendar
   ).catch(() => null)
   const current = list?.[path]?.find(row => row.id === item.id)
   if (current && 'due_at' in current && 'due_at' in next) {
-    return Date.parse(current.due_at) === Date.parse(next.due_at) && current.is_draft === next.is_draft
+    return sameDeadline(current.due_at, next.due_at) && current.is_draft === next.is_draft
   }
   return current && 'status' in current && 'status' in next && current.status === next.status && current.test_date === next.test_date
 }
