@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-19 Stream room check-in feedback
-
-Validated live room scans stream a non-interactive waiting screen during session lookup. Local progress and playful phrases stop on the result. The existing poster tap, teacher routing, attendance request and expiry rules remain in place. Verified with synthetic delayed responses in both themes. No change to Bara or Daily.
-
 ## 2026-12-19 — Confirm room attendance with the seasonal Pika mouse
 
 The streamed check-in card uses the shared server-rendered mark for today's Toronto date. A soft highlight crosses the filled arc while the result is pending, even after progress pauses. Reduced motion disables both effects. The confirmed class name and time use larger text. Tap anywhere on a single confirmation to open Today. Multiple results link each confirmed class separately and preserve retry. No prefetch, polling, new attendance requests, auth or schema changes.
@@ -193,3 +189,9 @@ Grouped pending students and their heading on one pale amber card and earlier st
 ## 2026-12-26 Calendar planning
 
 Teacher Calendar emphasizes the current week on desktop and starts in List on phones without an explicit preference. Added date-only assignment and test moves, keyboard and touch alternatives, late-count confirmation and Undo. Recorded teacher and student intent. Verified local signed-in screenshots and both roles' reads after dragging disposable work. Lesson, announcement and material moves remain deferred. Migration 359 rechecks ownership, date and impact in one transaction. Verified fresh disposable replay and rollback probes. Apply 359 before releasing the Calendar, and revert the app first for rollback. No hosted changes.
+
+## 2026-12-26 Calendar production rollout
+
+The [preview](https://github.com/codepetca/pika/actions/runs/52018929054) identified only migration 359 from [reviewed main](https://github.com/codepetca/pika/commit/a23fa9174101880e07231d80cf046a90d2a7309b). The [production rollout](https://github.com/codepetca/pika/actions/runs/52019085673) applied 359 once and verified history 001–359. Read-only checks matched the Calendar move function body to the reviewed SQL and verified service-role execution with direct anonymous and authenticated access denied. No production fixtures were written.
+
+[Production PR #2032](https://github.com/codepetca/pika/pull/2032) shipped [Calendar planning and rescheduling](../docs/guidance/ui/changes/calendar-planning.md) from #2031 at [e3a2d8bc5](https://github.com/codepetca/pika/commit/e3a2d8bc5cefe226d44e8ba739d398ba6a0e7619). Vercel reported success for that commit. The public login page served a new deployment identifier and its login script returned HTTP 200. Teacher moves and student dates were tested locally.
