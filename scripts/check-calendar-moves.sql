@@ -20,6 +20,11 @@ declare
   room uuid := 'a3590000-0000-4000-8000-000000000010';
   lab uuid;
   exam uuid;
+  scheduled uuid;
+  release_day date := (now() at time zone 'America/Toronto')::date + 6;
+  release_time timestamptz := (release_day + time '12:00') at time zone 'America/Toronto';
+  original_due text := (((release_day + 2) + time '12:00') at time zone 'America/Toronto')::text;
+  too_early text := (((release_day - 1) + time '12:00') at time zone 'America/Toronto')::text;
   original text := '2026-11-01T06:30:00.000Z';
   later text := '2026-11-02T06:30:00.000Z';
   first_day text := ((now() at time zone 'America/Toronto')::date + 2)::text;
@@ -50,9 +55,26 @@ begin
     then raise exception 'changed impact was ignored'; end if;
   perform public.move_calendar_item_for_owner_v1(actor,room,lab,'assignment',later,'published',original,1);
   if (select due_at from public.assignments where id = lab) <> original::timestamptz then raise exception 'wrong DST instant'; end if;
+  insert into public.assignments(classroom_id,title,due_at,created_by,is_draft,released_at)
+    values(room,'Scheduled lab',original_due::timestamptz,actor,true,null) returning id into scheduled;
+  insert into private.billing_assignment_release_intents(assignment_id,classroom_id,subject_user_id,scheduled_for)
+    values(scheduled,room,actor,release_time);
+  begin
+    perform public.move_calendar_item_for_owner_v1(actor,room,scheduled,'assignment',original_due,'draft',too_early,-1);
+    raise exception 'deadline before pending release accepted';
+  exception when sqlstate 'PT400' then
+    if sqlerrm <> 'before_release' then raise; end if;
+  end;
+  perform public.move_calendar_item_for_owner_v1(actor,room,scheduled,'assignment',original_due,'draft',release_time::text,-1);
+  if not exists(select 1 from public.assignments a join private.billing_assignment_release_intents i on a.id=i.assignment_id
+      where a.id=scheduled and a.due_at=release_time and a.is_draft and a.released_at is null
+        and i.state='pending' and i.scheduled_for=release_time)
+    then raise exception 'scheduled release changed'; end if;
+
   insert into public.tests(classroom_id,title,test_date,status,created_by)
     values(room,'Calendar test',first_day::date,'closed',actor) returning id into exam;
-  perform public.move_calendar_item_for_owner_v1(actor,room,exam,'test',first_day,'closed',next_day,-1);
+  result := public.move_calendar_item_for_owner_v1(actor,room,exam,'test',first_day,'closed',next_day,-1);
+  if result->>'canUndo' is distinct from 'true' then raise exception 'unused test should allow undo'; end if;
   if not exists(select 1 from public.tests where id = exam and status = 'closed' and test_date = next_day::date)
     then raise exception 'test move failed'; end if;
   insert into public.test_student_availability(test_id,student_id,state) values(exam,learner,'open');
@@ -62,6 +84,9 @@ begin
   exception when sqlstate 'PT409' then
     if sqlerrm <> 'test_in_use' then raise; end if;
   end;
+  result := public.move_calendar_item_for_owner_v1(actor,room,exam,'test',next_day,'closed',
+    ((now() at time zone 'America/Toronto')::date)::text,-1);
+  if result->>'canUndo' is distinct from 'false' then raise exception 'undo offered despite open access'; end if;
 end;
 $check$;
 rollback;

@@ -11,7 +11,7 @@ import { ApiError } from '@/lib/api-error'
 import type { CalendarAssignment, CalendarTest } from '@/types'
 
 export type CalendarItem = CalendarAssignment | CalendarTest
-export type CalendarMove = { item: CalendarItem; date: string; warning: string; affected: number; next: CalendarItem }
+export type CalendarMove = { item: CalendarItem; date: string; warning: string; affected: number; canUndo: boolean; next: CalendarItem }
 
 export function itemDate(item: CalendarItem) {
   return ('due_at' in item ? getCalendarAssignmentDate(item) : item.test_date) ?? ''
@@ -81,6 +81,8 @@ export async function saveCalendarMove(
     ...('due_at' in item ? { kind: 'assignment', status: item.is_draft ? 'draft' : 'published', confirmedCount }
       : { kind: 'test', status: item.status }),
   }
+  // A calendar read cannot prove that a future test has no individual access.
+  let canUndo = 'due_at' in item || item.status === 'draft' || itemDate(item) <= getTodayInToronto()
   try {
     const result = calendarMoveResult.parse(await fetchJSON<unknown>('/api/teacher/calendar/move', {
       init: { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
@@ -92,13 +94,14 @@ export async function saveCalendarMove(
       const warning = affected
         ? `${affected} submission${affected === 1 ? '' : 's'} would be ${earlier ? 'late' : 'on time'}.`
         : earlier ? 'Students will have an earlier deadline.' : 'No submissions would change status.'
-      return { item, date, next, warning, affected }
+      return { item, date, next, warning, affected, canUndo: false }
     }
     if (!result.applied || result.id !== item.id || result.date !== body.next) throw new Error()
+    canUndo = result.canUndo
   } catch (error) {
     if (error instanceof ApiError && error.statusCode < 500) throw error
     // Never replay an uncertain write. Only acknowledge a matching authoritative read.
     if (!await reconcile(classroomId, item, next)) throw new Error('Could not confirm the change. Check the current date.')
   }
-  return { item, date, next, warning: '', affected: 0 }
+  return { item, date, next, warning: '', affected: 0, canUndo }
 }

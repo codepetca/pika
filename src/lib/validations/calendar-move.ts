@@ -15,6 +15,6 @@ export const calendarMoveSchema = z.discriminatedUnion('kind', [
 ])
 
 export const calendarMoveResult = z.discriminatedUnion('applied', [
-  z.object({ applied: z.literal(true), id: z.string(), date: z.string() }).strict(),
+  z.object({ applied: z.literal(true), id: z.string(), date: z.string(), canUndo: z.boolean() }).strict(),
   z.object({ applied: z.literal(false), affected: z.number().int().nonnegative() }).strict(),
 ])

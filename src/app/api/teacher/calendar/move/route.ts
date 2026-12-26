@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { ApiError, withErrorHandler } from '@/lib/api-handler'
-import { requireRole } from '@/lib/auth'
+import { requireAuth, requireRole } from '@/lib/auth'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { authorizeContextualAssignmentOwnerMutationRequest } from '@/lib/server/contextual-assignment-owner-mutation-access'
 import { authorizeSharedTestDetailReadActor } from '@/lib/server/contextual-test-detail-read'
@@ -8,6 +8,8 @@ import { calendarMoveSchema, calendarMoveResult } from '@/lib/validations/calend
 import { ASSIGNMENT_SCHEDULE_DUE_DATE_ERROR } from '@/lib/assignment-schedule-validation'
 
 export const PATCH = withErrorHandler('MoveCalendarItem', async request => {
+  // Admission depends on the item kind. Authenticate before reading either payload.
+  await requireAuth()
   const input = calendarMoveSchema.parse(await request.json())
   // Preserve the same admission as each workspace. The RPC checks ownership,
   // parent, archive state, source date and impact inside one transaction.

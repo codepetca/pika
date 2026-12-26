@@ -245,7 +245,7 @@ for (const touch of [false, true]) {
           writes.push(body)
           if (body.id === exam.id) {
             exam.test_date = body.next
-            return route.fulfill({ json: { applied: true, date: body.next, id: exam.id } })
+            return route.fulfill({ json: { applied: true, canUndo: true, date: body.next, id: exam.id } })
           }
           if (body.confirmedCount === -1) return route.fulfill({ json: { applied: false, affected: 1 } })
           return route.fulfill({ status: 400, json: { error: 'Scheduled release must be on or before the due date.' } })

@@ -18,6 +18,8 @@ declare
   new_due timestamptz;
   affected integer;
   today date;
+  in_use boolean := false;
+  can_undo boolean := true;
   deadline timestamptz := clock_timestamp() + interval '8 seconds';
 begin
   if p_actor_id is null or p_classroom_id is null or p_item_id is null or p_expected is null
@@ -50,13 +52,15 @@ begin
     if not isfinite(destination) or destination = p_expected::date or (p_status = 'draft' and destination < today) then
       raise exception using errcode = 'PT400', message = 'invalid_move';
     end if;
-    if destination > today and p_status <> 'draft' and (
-      p_status <> 'closed' or t->>'questions_locked_at' is not null
+    if p_status <> 'draft' and greatest(destination, p_expected::date) > today then
+      in_use := p_status <> 'closed' or t->>'questions_locked_at' is not null
       or exists(select 1 from public.test_attempts where test_id = p_item_id)
       or exists(select 1 from public.test_responses where test_id = p_item_id)
       or exists(select 1 from public.test_focus_events where test_id = p_item_id)
-      or exists(select 1 from public.test_student_availability where test_id = p_item_id and state = 'open')
-    ) then
+      or exists(select 1 from public.test_student_availability where test_id = p_item_id and state = 'open');
+      can_undo := p_expected::date <= today or not in_use;
+    end if;
+    if destination > today and in_use then
       raise exception using errcode = 'PT409', message = 'test_in_use';
     end if;
   end if;
@@ -69,7 +73,11 @@ begin
   end if;
 
   if p_kind = 'assignment' then
-    if not a.is_draft and a.released_at > clock_timestamp() and new_due < a.released_at then
+    -- Guarded schedules keep the assignment in draft until the worker runs.
+    -- The assignment lock also serializes scheduling and release.
+    if (not a.is_draft and a.released_at > clock_timestamp() and new_due < a.released_at)
+      or exists(select 1 from private.billing_assignment_release_intents i
+        where i.assignment_id = a.id and i.state = 'pending' and new_due < i.scheduled_for) then
       raise exception using errcode = 'PT400', message = 'before_release';
     end if;
     -- Match Classwork's enrolled, millisecond-resolution comparison.
@@ -93,7 +101,7 @@ begin
       raise exception using errcode = 'PT409', message = 'changed';
     end if;
   end if;
-  return jsonb_build_object('applied', true, 'id', p_item_id, 'date', p_next);
+  return jsonb_build_object('applied', true, 'id', p_item_id, 'date', p_next, 'canUndo', can_undo);
 end;
 $function$;
 revoke all on function public.move_calendar_item_for_owner_v1(uuid,uuid,uuid,text,text,text,text,integer) from public, anon, authenticated;

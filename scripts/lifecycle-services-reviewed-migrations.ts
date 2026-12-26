@@ -191,7 +191,7 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
     [355, '356_classwork_authoring_drafts.sql', '5682183768e21357640e2ca29e75539c0588274531c38dbcad57b49503961834'],
     [356, '357_student_assignment_list_reads.sql', '15a1cbdb0f5839f2d5e72f539b3011386bc93a8883af231279d1a08cc13a3d66'],
     [357, '358_teacher_assignment_list_progress.sql', 'a139a17cba7451ec3a44c4e43fe50db04ef183657d3e45febe46b542421655e6'],
-    [358, '359_calendar_moves.sql', 'da0febf99183924cfb31bcd9aa764bc64844d3bae9f32a880743e9e6948fac40'],
+    [358, '359_calendar_moves.sql', 'f84999429efa26161c74107634046e6f6b0bb83d752cb7c8667da01ea5aef723'],
   ] as const) {
     if (migrations.length <= index) continue
     const migration = migrations[index]

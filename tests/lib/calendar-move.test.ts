@@ -26,12 +26,16 @@ describe('Calendar date changes', () => {
   it('sends the expected source and the exact original instant on Undo after fall back', async () => {
     const original = { ...lab, due_at: '2026-11-01T06:30:00.000Z' }
     const current = { ...lab, due_at: '2026-11-02T06:30:00.000Z' }
-    respond({ applied: true, id: lab.id, date: original.due_at })
+    respond({ applied: true, canUndo: true, id: lab.id, date: original.due_at })
     const saved = await saveCalendarMove('room', current, '2026-11-01', 0, original)
     expect(saved.next).toEqual(original)
     expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string)).toMatchObject({
       expected: current.due_at, next: original.due_at, confirmedCount: 0,
     })
+  })
+  it('respects a blocked return to a future date when a test has individual access', async () => {
+    respond({ applied: true, canUndo: false, id: quiz.id, date: '2026-10-29' })
+    expect((await saveCalendarMove('room', quiz, '2026-10-29')).canUndo).toBe(false)
   })
   it('omits unavailable reversals', () => {
     vi.useFakeTimers().setSystemTime(new Date('2026-11-05'))

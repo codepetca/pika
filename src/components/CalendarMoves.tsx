@@ -114,7 +114,7 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
       if (!owner.signal.aborted) {
         setFeedback({
           text: `${item.title} moved to ${dayLabel(date)}`,
-          undo: !restore && canUndoDate(item, start, end)
+          undo: !restore && move.canUndo && canUndoDate(item, start, end)
             ? { item: move.next, date: itemDate(item), restore: item } : undefined,
         })
         if (returnFocus) requestAnimationFrame(() => {
