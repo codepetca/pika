@@ -218,6 +218,9 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
   const [pendingEditScheduleTime, setPendingEditScheduleTime] = useState('')
   const [showScheduleDropdown, setShowScheduleDropdown] = useState(false)
   const [showEditScheduleDropdown, setShowEditScheduleDropdown] = useState(false)
+  const editButtons = useRef(new Map<string, HTMLButtonElement>())
+  const historyButton = useRef<HTMLButtonElement>(null)
+  const restorePencil = useRef<string | null>(null)
   const editTextareaRef = useRef<HTMLTextAreaElement>(null)
   const newTextareaRef = useRef<HTMLTextAreaElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -346,6 +349,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
     loadRequestIdRef.current += 1
     saveRequestIdRef.current += 1
     deleteRequestIdRef.current += 1
+    restorePencil.current = null
     setShowAll(false)
     setEditingId(null)
     setEditTitle('')
@@ -466,6 +470,18 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
       setEditScheduleDateTime('')
       setOriginalScheduledFor(null)
     }
+  }
+
+  useLayoutEffect(() => {
+    const id = restorePencil.current
+    if (!id || editingId) return
+    restorePencil.current = null
+    if (isActive && !isReadOnly) (editButtons.current.get(id) ?? historyButton.current)?.focus()
+  }, [editingId, isActive, isReadOnly])
+
+  function dismissEditor() {
+    restorePencil.current = editingId
+    cancelEditing()
   }
 
   function cancelEditing() {
@@ -708,9 +724,6 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
 
     setDeleting(true)
     const target = deleteTarget
-    if (editingId === target.id) cancelEditing()
-    const prevAnnouncements = announcements
-    setAnnouncements((prev) => prev.filter((a) => a.id !== target.id))
     try {
       const res = await fetch(
         `/api/teacher/classrooms/${classroomId}/announcements/${target.id}`,
@@ -720,12 +733,13 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
       invalidateCachedJSON(`teacher-announcements:${classroomId}`)
       invalidateCachedJSON(`student-announcements:${classroomId}`)
       if (deleteRequestIdRef.current !== requestId || currentClassroomIdRef.current !== classroomId) return
+      if (editingId === target.id) cancelEditing()
+      setAnnouncements((prev) => prev.filter((a) => a.id !== target.id))
       setDeleteTarget(null)
       setDeleteError((error) => error?.id === target.id ? null : error)
       window.dispatchEvent(new CustomEvent(CLASSROOM_ANNOUNCEMENTS_UPDATED_EVENT, { detail: { classroomId } }))
     } catch (err) {
       if (deleteRequestIdRef.current !== requestId || currentClassroomIdRef.current !== classroomId) return
-      setAnnouncements(prevAnnouncements)
       console.error('Delete error:', err)
       setDeleteError(target)
       setDeleteTarget(null)
@@ -738,7 +752,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
 
   function handleEditKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Escape') {
-      cancelEditing()
+      dismissEditor()
     }
   }
 
@@ -1104,7 +1118,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
                     <div className="flex items-center justify-between">
                       <button
                         type="button"
-                        onClick={cancelEditing}
+                        onClick={dismissEditor}
                         className="text-sm text-text-muted hover:text-text-default"
                       >
                         Cancel
@@ -1201,6 +1215,10 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
                   <TeacherAnnouncementRow
                     announcement={announcement}
                     pending={index < pending.length}
+                    editRef={(button) => {
+                      if (button) editButtons.current.set(announcement.id, button)
+                      else editButtons.current.delete(announcement.id)
+                    }}
                     onEdit={isReadOnly ? undefined : startEditing}
                     saving={saving}
                   />
@@ -1214,6 +1232,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
             <Button
               variant="ghost"
               size="sm"
+              ref={historyButton}
               onClick={() => setShowAll(true)}
               className="mx-auto mt-1 flex text-primary"
             >

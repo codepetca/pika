@@ -937,11 +937,19 @@ describe('announcement markdown rendering', () => {
     }))
     render(teacherAnnouncementsElement(classroom))
     await screen.findByText('Unit update')
-    openDeleteAnnouncement()
+    editAnnouncement()
+    const body = screen.getByRole('textbox', { name: 'Edit announcement body' })
+    fireEvent.change(body, { target: { value: 'Unsaved changes' } })
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Revised update' } })
+    fireEvent.change(screen.getByLabelText('Calendar date (Toronto)'), { target: { value: '2026-05-19' } })
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete announcement' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Pika could not confirm deleting “Unit update”.')
-    expect(screen.queryByRole('textbox', { name: 'Edit announcement body' })).not.toBeInTheDocument()
-    expect(screen.getByText('Unit update')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Edit announcement body' })).toBe(body)
+    expect(body).toHaveValue('Unsaved changes')
+    expect(screen.getByLabelText('Title')).toHaveValue('Revised update')
+    expect(screen.getByLabelText('Calendar date (Toronto)')).toHaveValue('2026-05-19')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(deleteCount).toBe(1)
     fireEvent.click(screen.getByRole('button', { name: 'Create announcement' }))
@@ -1232,6 +1240,23 @@ describe('announcement markdown rendering', () => {
     await user.tab()
     await user.keyboard(' ')
     expect(edit).toHaveBeenCalledWith(item)
+  })
+
+  it.each([null, 'Long reminder'])('bounds the name of a long preview with title %s', (title) => {
+    const item = { ...markdownAnnouncement, title, content: 'Bring notes. '.repeat(300) }
+    render(<TeacherAnnouncementRow announcement={item} pending={false} saving={false} />)
+    const disclosure = screen.getByRole('button', { expanded: false })
+    expect(disclosure).toHaveAccessibleName(title ? /Long reminder/ : /Bring notes/)
+    expect(disclosure).toHaveAccessibleName(/^.{1,120}$/)
+  })
+
+  it.each(['Escape', 'Cancel'])('returns focus to the same pencil on %s', async (action) => {
+    render(teacherAnnouncementsElement(classroom))
+    await screen.findByText('Unit update')
+    editAnnouncement()
+    if (action === 'Cancel') fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    else fireEvent.keyDown(screen.getByLabelText('Edit announcement body'), { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Edit announcement: Unit update' })).toHaveFocus()
   })
 
   it('allows an archived classroom to expand and read without edit controls', async () => {
@@ -1782,9 +1807,9 @@ describe('announcement markdown rendering', () => {
       )
     })
 
-    expect(screen.getByText('Unit update')).toBeInTheDocument()
+    expect(screen.getByLabelText('Title')).toHaveValue('Unit update')
     expect(screen.getByRole('alert')).toHaveTextContent('Pika could not confirm deleting “Unit update”.')
-    expect(screen.getByRole('button', { name: 'Edit announcement: Unit update' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeEnabled()
     consoleError.mockRestore()
   })
 

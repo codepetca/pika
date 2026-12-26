@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type Ref } from 'react'
 import { ChevronUp, Clock, FileText, Pencil } from 'lucide-react'
 import { AnnouncementContent } from '@/components/AnnouncementContent'
 import {
@@ -13,14 +13,16 @@ import { Button, cn } from '@/ui'
 interface Props {
   announcement: Announcement
   pending: boolean
+  editRef?: Ref<HTMLButtonElement>
   onEdit?: (item: Announcement) => void
   saving: boolean
 }
 
-export function TeacherAnnouncementRow({ announcement, pending, onEdit, saving }: Props) {
+export function TeacherAnnouncementRow({ announcement, pending, onEdit, editRef, saving }: Props) {
   const [expanded, setExpanded] = useState(false)
   const title = normalizeAnnouncementTitle(announcement.title)
   const preview = useMemo(() => announcementPreview(announcement.content), [announcement.content])
+  const needsShortName = !title && (expanded || preview.length > 80)
   const draft = announcement.is_draft
   const scheduled = pending && !draft
   const timestamp = draft ? announcement.updated_at
@@ -50,21 +52,17 @@ export function TeacherAnnouncementRow({ announcement, pending, onEdit, saving }
               {draft && 'Saved '}{formatAnnouncementTimestamp(timestamp)}
               {!pending && announcement.updated_at !== announcement.created_at && ' (edited)'}
             </time>
-            {expanded && (
-              <>
-                {!title && <span className="sr-only">{preview.slice(0, 80)}</span>}
-                <ChevronUp aria-hidden="true" className="ml-auto h-4 w-4 sm:order-last sm:ml-0" />
-              </>
-            )}
+            {needsShortName && <span className="sr-only">{preview.slice(0, 80)}</span>}
+            {expanded && <ChevronUp aria-hidden="true" className="ml-auto h-4 w-4 sm:order-last sm:ml-0" />}
             {(title || !expanded) && (
-              <span className={cn('w-full break-words font-semibold text-text-default sm:min-w-0 sm:flex-1',
+              <span aria-hidden={needsShortName} className={cn('w-full break-words font-semibold text-text-default sm:min-w-0 sm:flex-1',
                 !expanded && 'line-clamp-2 sm:line-clamp-1')}>
                 {title ?? preview}
               </span>
             )}
           </span>
           {title && !expanded && (
-            <span className="mt-1 line-clamp-2 break-words text-text-muted sm:line-clamp-1">{preview}</span>
+            <span aria-hidden="true" className="mt-1 line-clamp-2 break-words text-text-muted sm:line-clamp-1">{preview}</span>
           )}
         </Button>
         {expanded && <AnnouncementContent className="px-1 pb-3 sm:px-2" content={announcement.content} />}
@@ -74,6 +72,7 @@ export function TeacherAnnouncementRow({ announcement, pending, onEdit, saving }
           variant="ghost"
           size="sm"
           className="shrink-0 px-2 sm:self-center"
+          ref={editRef}
           disabled={saving}
           onClick={() => onEdit(announcement)}
           aria-label={`Edit announcement: ${title ?? preview.slice(0, 80)}`}
