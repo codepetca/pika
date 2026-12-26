@@ -5,7 +5,8 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { TeacherTestGradingStudentRow } from '@/lib/test-api-contract'
 import { testStudentLabel } from '@/lib/teacher-test-roster'
 import { getTestExitCount } from '@/lib/tests'
-import { Card, DialogPanel, IconButton } from '@/ui'
+import { cn, DialogPanel, IconButton } from '@/ui'
+import styles from './TestExitReviewDialog.module.css'
 
 export interface TestExitReviewDialogProps {
   isOpen: boolean
@@ -58,12 +59,16 @@ export function TestExitReviewDialog({
     ['earlier', 'Earlier', earlier],
   ] as const) {
     if (groupStudents.length === 0) continue
+    // Keep keyed rows in one list so moving between groups preserves focus.
+    const groupBackground = group === 'pending' ? styles.pending : 'bg-surface-3'
     contents.push(
-      <li key={`group-${group}`} className="mb-2 mt-4 first:mt-0">
-        <h3 className="rounded-control bg-surface-3 px-3 py-1 text-sm font-medium text-text-default">{label} ({groupStudents.length})</h3>
+      <li key={`group-${group}`} className={cn('mt-3.5 rounded-t-card px-3 pt-2.5 first:mt-0', groupBackground)}>
+        <h3 className={cn('text-sm font-semibold', group === 'pending' ? 'text-warning' : 'text-text-default')}>
+          {label} ({groupStudents.length})
+        </h3>
       </li>
     )
-    groupStudents.forEach(student => {
+    groupStudents.forEach((student, index) => {
       const total = getTestExitCount(student.focus_summary)
       const newCount = pending.get(student.student_id) ?? 0
       const summary = student.focus_summary
@@ -82,18 +87,24 @@ export function TestExitReviewDialog({
           ref={node => { if (node) rows.current.set(student.student_id, node); else rows.current.delete(student.student_id) }}
           tabIndex={-1}
           aria-labelledby={nameId}
-          className="group/exit mb-2 last:mb-0 focus:outline-none"
+          className={cn(
+            'group/exit focus:outline-none',
+            groupBackground,
+            index === groupStudents.length - 1 && 'rounded-b-card pb-1'
+          )}
         >
-          <Card
-            interactive={newCount > 0}
-            tone={newCount > 0 ? 'default' : 'muted'}
-            padding="none"
-            className="relative flex items-center gap-2 border border-border px-3 py-2 shadow-none group-focus-visible/exit:ring-2 group-focus-visible/exit:ring-inset group-focus-visible/exit:ring-focus"
-          >
+          <div className={cn(
+            'relative flex items-center gap-2 rounded-card px-3 py-2 group-focus-visible/exit:ring-2 group-focus-visible/exit:ring-inset group-focus-visible/exit:ring-focus',
+            newCount > 0 && styles.pendingRow
+          )}>
             <div id={`${nameId}-details`} className="min-w-0 flex-1">
               <div className="break-words text-sm">
                 <h4 id={nameId} className="inline font-semibold text-text-default">{name}</h4>
-                {newCount > 0 && <span className="ml-2 whitespace-nowrap rounded-badge bg-warning-bg px-2 py-0.5 text-xs font-medium text-warning">{newCount} new</span>}
+                {newCount > 0 && (
+                  <span className={cn('ml-2 whitespace-nowrap rounded-badge px-2 py-0.5 text-xs font-medium text-warning', styles.badge)}>
+                    {newCount} new
+                  </span>
+                )}
               </div>
               <p className="text-pretty text-xs leading-5 text-text-muted">
                 {countLabel(total, 'exit')}
@@ -102,7 +113,7 @@ export function TestExitReviewDialog({
               {reasons.map(reason => <p key={reason} className="text-xs leading-5 text-text-muted">{reason}</p>)}
             </div>
             {newCount > 0 && (
-              // Stretch the button's hit area to the card without a second focus stop.
+              // Stretch the button's hit area to the row without a second focus stop.
               <IconButton
                 variant="ghost"
                 icon={Check}
@@ -117,7 +128,7 @@ export function TestExitReviewDialog({
                 }}
               />
             )}
-          </Card>
+          </div>
         </li>
       )
     })

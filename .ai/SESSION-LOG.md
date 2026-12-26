@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-19 — Classroom background CPU
-
-Combined simultaneous shared student schedule and notification misses under one authentication with independent membership checks. Scoped schedule and lesson reuse to the actor for 60 seconds, kept explicit retries, removed idle tab reads, bounded focus refreshes and slowed ordinary session polling outside Tests. Reused static CSP directives with fresh nonces. Local production Chromium verified both roles and one student dashboard request. Measure billed CPU after representative school days.
-
 ## 2026-12-19 — Protect assignment autosave during badge delivery
 
 Production review caught a late dashboard update restarting the student assignment read and cancelling a scheduled save. Preserve the current first-view callback without coupling document loading to badge state. Regression checks cover typing before dashboard delivery with both available and blocked browser storage.
@@ -193,3 +189,7 @@ Made each pending student card a single checkmark action, with read-only Earlier
 ## 2026-12-26 Teacher exit review headings
 
 Removed the group divider and gave To review and Earlier the same subtle background. Updated screen intent and checked mixed and single groups in the local app on desktop and mobile in both themes.
+
+## 2026-12-26 Teacher exit review grouped cards
+
+Grouped pending students and their heading on one pale amber card and earlier students on one grey card. Preserved per-student actions and keyboard focus. Updated intent and checked grouping, scrolling and review in both themes on desktop and mobile.

@@ -55396,3 +55396,8 @@ Joined student enrollments to active classrooms on home and detail. Deferred Aut
 ## 2026-12-19 — Paper, session and dashboard CPU
 
 Separated verified faint QR recovery from direct geometry, deferred private range signing and removed per-pattern barcode allocations. Shared fresh watcher reads only with later synchronous list callers. Joined member calendar preflight, reused per-snapshot Toronto boundaries and deferred notification fallback modules. No schema, grading, polling or rollout changes. Isolated paper mark/return, notification SQL, class-day SDK and forced cleanup passed. Synthetic repeat faint-code CPU fell from 203 to 21 ms locally. Monthly impact needs production traffic.
+
+<!-- pika-session-log-archive-batch:408af2d0146da355a56fbfd8dabaf198aa0063ccf4cdffac35f0064ec1c0d2c8 -->
+## 2026-12-19 — Classroom background CPU
+
+Combined simultaneous shared student schedule and notification misses under one authentication with independent membership checks. Scoped schedule and lesson reuse to the actor for 60 seconds, kept explicit retries, removed idle tab reads, bounded focus refreshes and slowed ordinary session polling outside Tests. Reused static CSP directives with fresh nonces. Local production Chromium verified both roles and one student dashboard request. Measure billed CPU after representative school days.
