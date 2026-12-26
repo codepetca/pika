@@ -378,7 +378,7 @@ export function LessonCalendar({
                 const dateString = format(day, 'yyyy-MM-dd')
                 const isWeekendDay = isWeekend(day)
                 const hasActivity = Boolean(getLessonPlanMarkdown(plansByDate.get(dateString) || null).markdown.trim() || assignmentsByDate.has(dateString) || testsByDate.has(dateString) || materialsByDate.has(dateString) || announcementsByDate.has(dateString))
-                if (teacherPlanning && isWeekendDay && !hasActivity) return null
+                if (teacherPlanning && isWeekendDay && !hasActivity && !isSameDay(day, today)) return null
                 return <CalendarDayTarget key={dateString} data-calendar-date={dateString} className={day.getDay() === 0 ? 'border-t border-border' : ''}>
                   <LessonDayCell layout="agenda" denseAgenda teacherPlanning={teacherPlanning} showAddLesson={dateString === nextEmptyClassDate} date={dateString} day={day} lessonPlan={plansByDate.get(dateString) || null}
                     tests={testsByDate.get(dateString) || []} assignments={assignmentsByDate.get(dateString) || []}

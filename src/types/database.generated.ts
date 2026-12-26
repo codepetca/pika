@@ -13417,6 +13417,19 @@ export type Database = {
         Args: { p_actor_id: string; p_classroom_id: string; p_cutoff: string }
         Returns: Json
       }
+      move_calendar_item_for_owner_v1: {
+        Args: {
+          p_actor_id: string
+          p_classroom_id: string
+          p_confirmed_count: number
+          p_expected: string
+          p_item_id: string
+          p_kind: string
+          p_next: string
+          p_status: string
+        }
+        Returns: Json
+      }
       mutate_attendance_schedule_v1: {
         Args: {
           p_classroom_id: string

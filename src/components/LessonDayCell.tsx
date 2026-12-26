@@ -340,6 +340,7 @@ export const LessonDayCell = memo(function LessonDayCell({
           <div className={`${teacherPlanning ? 'teacher-calendar-date' : ''} ${isWeekend ? 'px-0.5 py-0 text-center' : 'px-1 py-0 text-right'}`}>
             {teacherPlanning && isToday && <span className="teacher-calendar-today-label">Today</span>}
             <span
+              aria-current={teacherPlanning && isToday ? 'date' : undefined}
               className={`
                 font-medium
                 text-xs

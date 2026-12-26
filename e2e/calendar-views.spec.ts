@@ -241,11 +241,13 @@ for (const touch of [false, true]) {
         const path = new URL(request.url()).pathname
         if (request.method() === 'PATCH') {
           const body = request.postDataJSON()
+          expect(path).toBe('/api/teacher/calendar/move')
           writes.push(body)
-          if (path.endsWith('/tests/safety')) {
-            exam.test_date = body.test_date
-            return route.fulfill({ json: { test: exam } })
+          if (body.id === exam.id) {
+            exam.test_date = body.next
+            return route.fulfill({ json: { applied: true, date: body.next, id: exam.id } })
           }
+          if (body.confirmedCount === -1) return route.fulfill({ json: { applied: false, affected: 1 } })
           return route.fulfill({ status: 400, json: { error: 'Scheduled release must be on or before the due date.' } })
         }
         const data: Record<string, unknown> = {
@@ -253,7 +255,6 @@ for (const touch of [false, true]) {
           'class-days': { class_days: [] }, 'lesson-plans': { lesson_plans: [] }, materials: { materials: [] },
           assignments: { assignments: [assignment] }, tests: { tests: [exam] }, announcements: { announcements: [] },
           classrooms: { classrooms: [] }, notifications: { notifications: [] },
-          lab: { assignment, students: [{ doc: { submitted_at: '2026-10-29T15:00:00Z' } }] },
         }
         await route.fulfill({ json: data[path.split('/').pop()!] ?? {} })
       })
@@ -282,9 +283,16 @@ for (const touch of [false, true]) {
         await page.mouse.up()
       }
       await expect(destination.getByText('Test: Field safety')).toBeVisible()
-      await page.getByRole('button', { name: 'Undo', exact: true }).click()
+      const undo = page.getByRole('button', { name: 'Undo', exact: true })
+      await undo.focus()
+      await page.keyboard.press('Enter')
       await expect(source).toBeVisible()
-      expect(writes).toEqual([{ test_date: '2026-11-02' }, { test_date: '2026-10-30' }])
+      const common = { id: exam.id, classroomId: classroom_id, status: 'closed', kind: 'test' }
+      expect(writes).toEqual([
+        { ...common, expected: '2026-10-30', next: '2026-11-02' },
+        { ...common, expected: '2026-11-02', next: '2026-10-30' },
+      ])
+      await expect(day('2026-10-30').getByRole('button', { name: 'Test: Field safety' })).toBeFocused()
 
       const lab = day('2026-10-30').getByRole('button', { name: /Field notes/ })
       await lab.press('Shift+F10')
@@ -292,11 +300,17 @@ for (const touch of [false, true]) {
       await modal.locator('input[type=date]').fill('2026-10-28')
       await modal.getByRole('button', { name: 'Move', exact: true }).click()
       await expect(page.getByText('1 submission would be late.')).toBeVisible()
-      expect(writes).toHaveLength(2)
+      expect(writes[2]).toMatchObject({ confirmedCount: -1 })
       await page.getByRole('button', { name: 'Move', exact: true }).click()
       await expect(page.getByRole('alert').filter({ hasText: 'Scheduled release' })).toBeVisible()
       await expect(lab).toBeVisible()
-      expect(writes[2]).toEqual({ due_at: '2026-10-28T18:00:00.000Z' })
+      await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
+      await page.clock.setFixedTime(new Date('2026-10-31T16:00:00Z'))
+      await page.reload({ waitUntil: 'networkidle' })
+      await expect(day('2026-10-31').locator('[aria-current="date"]')).toBeVisible()
+      if (touch) await expect(day('2026-10-31').getByText('Today', { exact: true })).toBeVisible()
+      expect(writes[3]).toEqual({ kind: 'assignment', id: assignment.id, classroomId: classroom_id, status: 'published',
+        expected: assignment.due_at, next: '2026-10-28T18:00:00.000Z', confirmedCount: 1 })
     })
   })
 }

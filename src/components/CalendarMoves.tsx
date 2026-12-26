@@ -5,7 +5,7 @@ import { DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin, useDr
 import { format, parseISO } from 'date-fns'
 import { formatInTimeZone } from 'date-fns-tz'
 import { Button, ConfirmDialog, DialogPanel, FormField, Input, Select } from '@/ui'
-import { checkCalendarMove, itemDate, refreshCalendarItem, saveCalendarMove, type CalendarItem, type CalendarMove } from '@/lib/calendar-move'
+import { canUndoDate, itemDate, refreshCalendarItem, saveCalendarMove, type CalendarItem, type CalendarMove } from '@/lib/calendar-move'
 import { CLASSROOM_CALENDAR_TIMEZONE } from '@/lib/calendar-items'
 import type { Classroom } from '@/types'
 
@@ -56,7 +56,7 @@ function DragChip({ item, children, open }: ChipProps & { open: (item: CalendarI
 
 type Props = { classroom: Classroom; items: CalendarItem[]; children: ReactNode }
 export type CalendarMoveHandle = { open: () => void }
-type Request = { item: CalendarItem; date: string; undo?: boolean }
+type Request = { item: CalendarItem; date: string; restore?: CalendarItem }
 type Feedback = { text: string; error?: boolean; undo?: Request }
 
 export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function CalendarMoves({ classroom, items, children }, ref) {
@@ -70,6 +70,7 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [busy, setBusy] = useState(false)
   const pending = useRef<AbortController | null>(null)
+  const region = useRef<HTMLDivElement>(null)
   const enabled = !classroom.archived_at
   const start = classroom.start_date ?? undefined
   const end = classroom.end_date ?? undefined
@@ -93,34 +94,43 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
   } }))
 
   async function submit(request: Request, approved?: CalendarMove) {
-    const { item, date, undo } = request
+    const { item, date, restore } = request
     if (pending.current || !enabled || date === itemDate(item)) return
     const owner = new AbortController()
     pending.current = owner
+    const returnFocus = document.activeElement?.matches(':focus-visible') || !!picker || !!confirmation
     setFeedback(null)
     setBusy(true)
     setPicker(null)
     setConfirmation(null)
     try {
       if ((start && date < start) || (end && date > end)) throw new Error('Choose a day in this term.')
-      const move = await checkCalendarMove(classroom.id, item, date, owner.signal)
-      if (owner.signal.aborted) return
-      if (move.warning && move.warning !== approved?.warning) {
-        setConfirmation({ request, move })
+      const move = await saveCalendarMove(classroom.id, item, date, approved?.affected, restore)
+      if (move.warning) {
+        if (!owner.signal.aborted) setConfirmation({ request, move })
         return
       }
-      await saveCalendarMove(classroom.id, move)
+      refreshCalendarItem(classroom.id, move.next, true)
       if (!owner.signal.aborted) {
         setFeedback({
           text: `${item.title} moved to ${dayLabel(date)}`,
-          undo: undo ? undefined : { item: move.next, date: itemDate(item), undo: true },
+          undo: !restore && canUndoDate(item, start, end)
+            ? { item: move.next, date: itemDate(item), restore: item } : undefined,
+        })
+        if (returnFocus) requestAnimationFrame(() => {
+          const root = region.current
+          if (!root || (document.activeElement !== document.body && !root.contains(document.activeElement))) return
+          const chip = Array.from(root.querySelectorAll<HTMLElement>('[data-calendar-chip]'))
+            .find(node => node.dataset.calendarChip === keyOf(item))
+          if (document.activeElement === document.body || chip?.contains(document.activeElement)) {
+            (chip?.querySelector('button') ?? root.querySelector<HTMLElement>('[aria-label="Calendar dates"]'))?.focus()
+          }
         })
       }
-      refreshCalendarItem(classroom.id, move.next, true)
     } catch (error) {
+      refreshCalendarItem(classroom.id, item)
       if (owner.signal.aborted) return
       setFeedback({ error: true, text: error instanceof Error ? error.message : 'Could not move this item.' })
-      refreshCalendarItem(classroom.id, item)
     } finally {
       pending.current = null
       if (!owner.signal.aborted) setBusy(false)
@@ -145,7 +155,7 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
           if (over.id !== itemDate(item)) void submit({ item, date: String(over.id) })
           else if (activatorEvent.type === 'touchstart') open(item)
         }}>
-        {children}
+        <div ref={region} className="contents">{children}</div>
         <DragOverlay dropAnimation={null} className="pointer-events-none">
           {drag && <div className={`rounded-control bg-calendar-assessment-bg px-2 py-1 text-sm text-calendar-assessment shadow-dialog ${drag.touch ? '-translate-y-full' : ''}`}>
             <div className="truncate">{drag.item.title}</div>

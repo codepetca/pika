@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkCalendarMove, moveDeadline, saveCalendarMove } from '@/lib/calendar-move'
+import { canUndoDate, moveDeadline, saveCalendarMove } from '@/lib/calendar-move'
 
 const lab = { id: 'lab', title: 'Lab', due_at: '2026-10-30T18:00:00Z', is_draft: false }
 const quiz = { id: 'quiz', title: 'Quiz', status: 'closed' as const, test_date: '2026-10-30' }
-const unused = { ...quiz, classroom_id: 'room', questions_locked_at: null, stats: { responded: 0, submitted: 0, open_access: 0 } }
-const signal = new AbortController().signal
 function respond(payload: unknown) {
   return vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => payload }))
 }
@@ -17,34 +15,41 @@ describe('Calendar date changes', () => {
     expect(() => moveDeadline('2026-03-06T07:30:00Z', '2026-03-08')).toThrow(/time/)
     expect(() => moveDeadline(lab.due_at, '2026-02-30')).toThrow()
   })
-  it('warns only for submissions crossing the cutoff, including the exact new deadline', async () => {
-    vi.useFakeTimers().setSystemTime(new Date('2026-12-01'))
-    respond({ assignment: { ...lab, classroom_id: 'room' }, students: [
-      { doc: null }, ...['2026-10-29T18:00:00Z', lab.due_at, '2026-10-31T00:00:00Z'].map(submitted_at => ({ doc: { submitted_at } })),
-    ] })
-    expect((await checkCalendarMove('room', lab, '2026-10-29', signal)).warning).toMatch(/1 submission would be late/)
-    expect((await checkCalendarMove('room', lab, '2026-11-02', signal)).warning).toMatch(/1 submission would be on time/)
+  it('confirms the current impact and asks again if the server reports a change', async () => {
+    respond({ applied: false, affected: 1 })
+    const move = await saveCalendarMove('room', lab, '2026-10-29')
+    expect(move.warning).toMatch(/1 submission would be late/)
+    respond({ applied: false, affected: 2 })
+    expect((await saveCalendarMove('room', lab, move.date, move.affected)).warning).toMatch(/2 submissions would be late/)
+    expect((await saveCalendarMove('room', lab, '2026-11-02')).warning).toMatch(/2 submissions would be on time/)
   })
-  it('confirms shortening, allows extensions and rejects stale undo', async () => {
-    vi.useFakeTimers().setSystemTime(new Date('2026-10-25'))
-    respond({ assignments: [lab] })
-    expect((await checkCalendarMove('room', lab, '2026-10-29', signal)).warning).toMatch(/earlier/)
-    expect((await checkCalendarMove('room', lab, '2026-11-02', signal)).warning).toBe('')
-    await expect(checkCalendarMove('room', { ...lab, due_at: '2026-11-02T19:00:00Z' }, '2026-10-30', signal)).rejects.toThrow(/changed/)
+  it('sends the expected source and the exact original instant on Undo after fall back', async () => {
+    const original = { ...lab, due_at: '2026-11-01T06:30:00.000Z' }
+    const current = { ...lab, due_at: '2026-11-02T06:30:00.000Z' }
+    respond({ applied: true, id: lab.id, date: original.due_at })
+    const saved = await saveCalendarMove('room', current, '2026-11-01', 0, original)
+    expect(saved.next).toEqual(original)
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string)).toMatchObject({
+      expected: current.due_at, next: original.due_at, confirmedCount: 0,
+    })
   })
-  it.each([{ questions_locked_at: '2026-10-01' }, { stats: { ...unused.stats, open_access: 1 } }, { stats: { ...unused.stats, responded: 1 } }])('protects future visibility for worked or open tests', async patch => {
-    vi.useFakeTimers().setSystemTime(new Date('2026-10-25'))
-    respond({ tests: [{ ...unused, ...patch }] })
-    await expect(checkCalendarMove('room', quiz, '2026-11-02', signal)).rejects.toThrow(/future/)
+  it('omits unavailable reversals', () => {
+    vi.useFakeTimers().setSystemTime(new Date('2026-11-05'))
+    expect(canUndoDate({ ...quiz, status: 'draft' })).toBe(false)
+    expect(canUndoDate(lab, '2026-11-01')).toBe(false)
+    expect(canUndoDate(quiz)).toBe(true)
   })
-  it('writes only the date and verifies the acknowledgement', async () => {
-    vi.useFakeTimers().setSystemTime(new Date('2026-10-25'))
-    respond({ tests: [unused] })
-    const move = await checkCalendarMove('room', quiz, '2026-11-02', signal)
-    respond({ test: { ...unused, test_date: move.date } })
-    await saveCalendarMove('room', move)
-    expect(fetch).toHaveBeenCalledWith('/api/teacher/tests/quiz', expect.objectContaining({ method: 'PATCH', body: '{"test_date":"2026-11-02"}' }))
-    respond({ test: unused })
-    await expect(saveCalendarMove('room', move)).rejects.toThrow()
+  it('reconciles an ambiguous write without replaying it', async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ tests: [{ ...quiz, test_date: '2026-11-02' }] }) })
+    vi.stubGlobal('fetch', send)
+    expect((await saveCalendarMove('room', quiz, '2026-11-02')).warning).toBe('')
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1][0]).toContain('/api/teacher/tests?')
+    expect(send.mock.calls[1][1].method).toBeUndefined()
+  })
+  it('reports an unverified write when the original date remains', async () => {
+    respond({ tests: [quiz] })
+    await expect(saveCalendarMove('room', quiz, '2026-11-02')).rejects.toThrow(/confirm/)
   })
 })
