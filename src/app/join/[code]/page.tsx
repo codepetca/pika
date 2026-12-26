@@ -20,12 +20,29 @@ type JoinView =
   | { kind: 'error'; title: string; description: string }
 
 export default function JoinClassroomPage() {
-  const { push } = useRouter()
   const params = useParams()
   const searchParams = useSearchParams()
   const code = String(params.code || '')
   const profileRequiredHint = searchParams.get('profile') === 'required'
   const codeOnly = searchParams.get('mode') === 'code'
+  return (
+    <JoinAttempt
+      key={JSON.stringify([code, codeOnly, profileRequiredHint])}
+      code={code}
+      codeOnly={codeOnly}
+      profileRequiredHint={profileRequiredHint}
+    />
+  )
+}
+
+function JoinAttempt({ code, codeOnly, profileRequiredHint }: {
+  code: string
+  codeOnly: boolean
+  profileRequiredHint: boolean
+}) {
+  const { push } = useRouter()
+  const started = useRef(false)
+  const active = useRef(false)
   const [view, setView] = useState<JoinView>({ kind: 'loading' })
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
@@ -55,6 +72,7 @@ export default function JoinClassroomPage() {
           ? { classroomId: code.trim(), ...(profile || {}) }
           : { classCode: code, ...(profile || {}) }),
       })
+      if (!active.current) return
       if (response.status === 401) {
         const returnQuery = new URLSearchParams()
         if (codeOnly) returnQuery.set('mode', 'code')
@@ -66,6 +84,7 @@ export default function JoinClassroomPage() {
       }
 
       const data = await response.json()
+      if (!active.current) return
       if (response.ok && data?.classroom?.id && data?.classroom?.title) {
         invalidateStudentClassrooms()
         setView({
@@ -117,6 +136,7 @@ export default function JoinClassroomPage() {
       }
       throw new Error('unavailable')
     } catch {
+      if (!active.current) return
       if (profile) {
         setProfileError('We couldn’t complete the join. It is safe to try again.')
       } else {
@@ -127,16 +147,19 @@ export default function JoinClassroomPage() {
         })
       }
     } finally {
-      if (profile) setProfileSubmitting(false)
+      if (profile && active.current) setProfileSubmitting(false)
     }
   }, [code, codeOnly, profileRequiredHint, push])
 
   useEffect(() => {
-    if (profileRequiredHint) {
-      setView({ kind: 'profile' })
-      return
+    active.current = true
+    // Joining spends an attempt. Effect replay must not submit the same invitation twice.
+    if (!started.current) {
+      started.current = true
+      if (profileRequiredHint) setView({ kind: 'profile' })
+      else void joinClassroom()
     }
-    void joinClassroom()
+    return () => { active.current = false }
   }, [joinClassroom, profileRequiredHint])
 
   function submitProfile(event: FormEvent<HTMLFormElement>) {
@@ -235,6 +258,13 @@ export default function JoinClassroomPage() {
               <p className="mt-2 text-sm text-text-muted">{view.description}</p>
               <Button className="mt-6 w-full" variant="secondary" onClick={retryJoin}>
                 Try again
+              </Button>
+              <Button
+                variant="ghost"
+                className="mt-2 w-full"
+                onClick={() => push(codeOnly ? '/join?mode=code' : '/join')}
+              >
+                Enter a different code
               </Button>
             </div>
           )}

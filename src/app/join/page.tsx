@@ -1,24 +1,15 @@
 'use client'
 
-import { Suspense, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { Button, FormField, Input } from '@/ui'
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { ClassroomJoinCodeForm } from '@/components/ClassroomJoinCodeForm'
 
 export default function JoinPage() {
-  return <Suspense><JoinCodeForm /></Suspense>
+  return <Suspense><JoinCodeEntry /></Suspense>
 }
 
-function JoinCodeForm() {
-  const router = useRouter()
+function JoinCodeEntry() {
   const codeOnly = useSearchParams().get('mode') === 'code'
-  const [code, setCode] = useState('')
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
-    const trimmed = code.trim()
-    if (!trimmed) return
-    router.push(`/join/${encodeURIComponent(trimmed)}${codeOnly ? '?mode=code' : ''}`)
-  }
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-page">
@@ -28,26 +19,9 @@ function JoinCodeForm() {
           Enter the join code your teacher gave you.
         </p>
 
-        <form className="mt-6 space-y-3" onSubmit={submit}>
-          <FormField label="Join code">
-            <Input
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="ABC123"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-          </FormField>
-
-          <Button
-            type="submit"
-            fullWidth
-            disabled={!code.trim()}
-          >
-            Join
-          </Button>
-        </form>
+        <div className="mt-6">
+          <ClassroomJoinCodeForm codeOnly={codeOnly} submitLabel="Join" />
+        </div>
       </div>
     </div>
   )
