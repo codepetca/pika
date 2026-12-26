@@ -1,0 +1,167 @@
+/* Teacher planning presentation. Student calendars retain the existing density. */
+.teacher-calendar-planning {
+  --calendar-today: color-mix(in srgb, var(--color-info-bg) 54%, var(--color-surface));
+}
+.teacher-calendar-grid > div:nth-child(-n+8) {
+  background: var(--color-surface-3);
+  padding-block: var(--space-control);
+  font-size: 13px;
+  font-weight: 600;
+}
+.teacher-calendar-grid-day {
+  container-type: inline-size;
+  min-height: calc(2.5 * var(--size-control-min));
+}
+.teacher-calendar-grid-day:has(.calendar-lesson-preview:empty) {
+  min-height: var(--size-control-min);
+}
+.teacher-calendar-grid-day:has(.teacher-calendar-today-label),
+.teacher-calendar-agenda-day:has([aria-current="date"]) {
+  background: var(--calendar-today);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+.teacher-calendar-day-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-control);
+  padding: var(--space-control);
+}
+.teacher-calendar-day-parts > div { padding-inline: 0; }
+.teacher-calendar-day-parts .teacher-calendar-date {
+  order: -2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: var(--space-section);
+}
+.teacher-calendar-day-parts .teacher-calendar-date:has(.teacher-calendar-today-label) {
+  justify-content: space-between;
+  color: var(--color-primary);
+}
+.teacher-calendar-today-label { font-size: 12px; font-weight: 600; }
+.teacher-calendar-date:has(.teacher-calendar-today-label) > span:last-child {
+  min-width: var(--space-section);
+  border-radius: 999px;
+  background: var(--color-primary-solid);
+  color: var(--color-text-inverse);
+  line-height: normal;
+  text-align: center;
+}
+.teacher-calendar-day-parts .calendar-grid-text { order: -1; overflow: visible; }
+.teacher-calendar-day-parts .calendar-lesson-preview { overflow: visible; height: auto; max-height: none; }
+.teacher-calendar-day-parts .calendar-lesson-preview span {
+  display: block;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: normal;
+  color: var(--color-text-muted);
+}
+.teacher-calendar-day-parts .calendar-lesson-preview span:first-child {
+  margin-bottom: var(--space-control);
+  color: var(--color-text-default);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: normal;
+}
+.teacher-calendar-day-parts > div:not(.calendar-grid-text):not(.teacher-calendar-date) button {
+  display: flex;
+  height: auto;
+  min-height: var(--size-control-min);
+  justify-content: flex-start;
+  gap: var(--space-control);
+  padding: var(--space-control);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: normal;
+}
+.teacher-calendar-day-parts button .truncate { white-space: normal; overflow: visible; }
+.teacher-calendar-planning .teacher-calendar-add {
+  display: flex;
+  width: fit-content;
+  min-height: var(--size-control-min);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-control);
+  padding: 0;
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+.teacher-calendar-add svg { flex: none; }
+.teacher-calendar-agenda section > div:first-child {
+  border: 0;
+  border-radius: 6px;
+  padding: var(--space-control);
+  line-height: normal;
+}
+.teacher-calendar-agenda [data-calendar-date] { border-bottom: thin solid var(--color-border); }
+.teacher-calendar-agenda-day { align-items: flex-start; gap: var(--space-control); padding: var(--space-control); }
+.teacher-calendar-agenda-day > div:first-of-type { width: var(--size-control-min); }
+.teacher-calendar-agenda-day > div:first-of-type button {
+  display: flex;
+  width: var(--size-control-min);
+  min-height: var(--size-control-min);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+}
+.teacher-calendar-agenda-day > div:first-of-type time { min-width: var(--space-section); text-align: center; font-size: 17px; }
+.teacher-calendar-agenda-day:has([aria-current="date"]) > div:first-of-type button {
+  border-radius: 8px;
+  background: var(--color-primary-solid);
+}
+.teacher-calendar-agenda-day:has([aria-current="date"]) > div:first-of-type button > * { color: var(--color-text-inverse); }
+.teacher-calendar-agenda-day > div:last-child { align-items: stretch; flex-direction: column; gap: var(--space-control); }
+.teacher-calendar-agenda-day .calendar-day-text { flex: auto; min-height: var(--size-control-min); }
+.teacher-calendar-agenda-day .calendar-day-text p { margin: 0; color: var(--color-text-muted); font-size: 13px; line-height: normal; }
+.teacher-calendar-agenda-day .calendar-day-text p:first-child { color: var(--color-text-default); font-size: 14px; font-weight: 600; line-height: normal; }
+.teacher-calendar-agenda-day .calendar-day-text > span > button { top: 0; right: 0; transform: none; opacity: 1; pointer-events: auto; }
+.teacher-calendar-agenda-day > div:last-child > div:not(.calendar-day-text) { display: flex; flex-wrap: wrap; gap: var(--space-control); }
+.teacher-calendar-agenda-day > div:last-child > div:not(.calendar-day-text) button { min-height: var(--size-control-min); height: auto; padding: var(--space-control); font-size: 13px; line-height: normal; }
+
+.teacher-calendar-planning [data-calendar-chip] {
+  -webkit-touch-callout: none;
+}
+.teacher-calendar-planning [data-drop-target] {
+  position: relative;
+}
+.teacher-calendar-planning [data-drop-target]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  pointer-events: none;
+}
+
+@media (pointer: fine) {
+  .teacher-calendar-day-parts > div:not(.calendar-grid-text):not(.teacher-calendar-date) button {
+    min-height: var(--space-section);
+  }
+}
+.teacher-calendar-agenda-day:has([aria-current="date"]):hover {
+  background: var(--color-info-bg);
+}
+
+/* Narrow weekend columns and the optional compact phone Grid. */
+@container (inline-size < 7rem) {
+  .teacher-calendar-day-parts { padding-inline: 0; }
+  .teacher-calendar-day-parts .teacher-calendar-date:has(.teacher-calendar-today-label) { justify-content: center; }
+  .teacher-calendar-today-label { display: none; }
+  .teacher-calendar-day-parts .calendar-lesson-preview span,
+  .teacher-calendar-day-parts button .truncate {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .teacher-calendar-day-parts .calendar-lesson-preview span:not(:first-child) { display: none; }
+  .teacher-calendar-day-parts .teacher-calendar-add { font-size: 0; }
+}

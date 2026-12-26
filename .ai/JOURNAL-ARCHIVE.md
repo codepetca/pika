@@ -56231,3 +56231,8 @@ Separated verified faint QR recovery from direct geometry, deferred private rang
 ## 2026-12-19 — Classroom background CPU
 
 Combined simultaneous shared student schedule and notification misses under one authentication with independent membership checks. Scoped schedule and lesson reuse to the actor for 60 seconds, kept explicit retries, removed idle tab reads, bounded focus refreshes and slowed ordinary session polling outside Tests. Reused static CSP directives with fresh nonces. Local production Chromium verified both roles and one student dashboard request. Measure billed CPU after representative school days.
+
+<!-- pika-session-log-archive-batch:9900d6ccf4b30c7acbf73be2d2ad1f15a5b5b769e622eb8397438d236d8a2802 -->
+## 2026-12-19 — Protect assignment autosave during badge delivery
+
+Production review caught a late dashboard update restarting the student assignment read and cancelling a scheduled save. Preserve the current first-view callback without coupling document loading to badge state. Regression checks cover typing before dashboard delivery with both available and blocked browser storage.

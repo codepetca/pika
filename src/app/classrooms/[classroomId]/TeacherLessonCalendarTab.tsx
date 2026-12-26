@@ -3,12 +3,14 @@
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { addMonths, addWeeks, endOfMonth, format, startOfMonth, subMonths, subWeeks } from 'date-fns'
+import { CalendarMoves, type CalendarMoveHandle } from '@/components/CalendarMoves'
 import { CalendarActionBar } from '@/components/CalendarActionBar'
 import { CalendarSourceErrors, type CalendarSourceFailure } from '@/components/CalendarSourceErrors'
 import { LessonCalendar, CalendarViewMode } from '@/components/LessonCalendar'
 import { PageContent, PageLayout } from '@/components/PageLayout'
 import { useRightSidebar } from '@/components/layout'
 import { applyPendingLessonPlanChanges, lessonPlansToMarkdown, markdownToLessonPlans } from '@/lib/lesson-plan-markdown'
+import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
 import { useClassDaysContext } from '@/hooks/useClassDays'
 import { useMarkdownPreference } from '@/contexts/MarkdownPreferenceContext'
 import type { Classroom, LessonPlan, CalendarAssignment, Announcement, ClassworkMaterial, CalendarTest } from '@/types'
@@ -172,10 +174,13 @@ export function TeacherLessonCalendarTab({
   } = useClassDaysContext()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [viewMode, setViewMode] = useState<CalendarViewMode>(() => {
+  const moveRef = useRef<CalendarMoveHandle>(null)
+  const mobile = useIsBreakpoint()
+  const [viewMode, setViewMode] = useState<CalendarViewMode>('grid')
+  useLayoutEffect(() => {
     const saved = readCookie(`calendarViewMode:${classroom.id}`)
-    return saved === 'list' || saved === 'week' ? 'list' : 'grid'
-  })
+    setViewMode(saved === 'grid' ? 'grid' : saved === 'list' || saved === 'week' || mobile ? 'list' : 'grid')
+  }, [classroom.id, mobile])
   const handleViewModeChange = useCallback((mode: CalendarViewMode) => {
     setViewMode(mode)
     writeCookie(`calendarViewMode:${classroom.id}`, mode)
@@ -491,8 +496,10 @@ export function TeacherLessonCalendarTab({
 
     // Re-fetch when assignments are created, updated, or released
     const handleAssignmentsUpdated = (e: Event) => {
-      const detail = (e as CustomEvent).detail
+      const detail = (e as CustomEvent<{ classroomId?: string; moved?: CalendarAssignment }>).detail
       if (!detail?.classroomId || detail.classroomId === classroom.id) {
+        const moved = detail?.moved
+        if (moved) setAssignments(rows => rows.map(row => row.id === moved.id ? { ...row, due_at: moved.due_at } : row))
         invalidateAssignmentLists('teacher', classroom.id)
         loadAssignments()
       }
@@ -559,8 +566,10 @@ export function TeacherLessonCalendarTab({
     loadTests()
 
     const handleTestsUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ classroomId?: string }>).detail
+      const detail = (event as CustomEvent<{ classroomId?: string; moved?: CalendarTest }>).detail
       if (!detail?.classroomId || detail.classroomId === requestedClassroomId) {
+        const moved = detail?.moved
+        if (moved) setTests(rows => rows.map(row => row.id === moved.id ? { ...row, test_date: moved.test_date } : row))
         invalidateCachedJSON(`teacher-calendar-tests:${requestedClassroomId}`)
         void loadTests()
       }
@@ -1263,17 +1272,22 @@ export function TeacherLessonCalendarTab({
         onToday={handleToday}
         onViewModeChange={handleViewModeChange}
         context={saving ? <span className="hidden text-sm text-text-muted sm:inline">Saving...</span> : null}
-        moreActions={showMarkdown ? [
-          {
-            id: 'edit-calendar-markdown',
-            label: 'Edit calendar in Markdown',
-            checked: isSidebarOpen,
-            checkedRole: 'menuitemcheckbox',
-            dividerBefore: true,
-            disabled: Boolean(classroom.archived_at),
-            onSelect: handleMarkdownToggle,
-          },
-        ] : []}
+        moreActions={[
+          ...(!classroom.archived_at && [...visibleAssignments, ...visibleTests].some(item => 'due_at' in item ? item.due_at : item.test_date) ? [{
+            id: 'move-calendar-date', label: 'Move date', onSelect: () => moveRef.current?.open(),
+          }] : []),
+          ...(showMarkdown ? [
+            {
+              id: 'edit-calendar-markdown',
+              label: 'Edit calendar in Markdown',
+              checked: isSidebarOpen,
+              checkedRole: 'menuitemcheckbox' as const,
+              dividerBefore: true,
+              disabled: Boolean(classroom.archived_at),
+              onSelect: handleMarkdownToggle,
+            },
+          ] : []),
+        ]}
       />
       <PageContent className="flex min-h-0 flex-1 flex-col px-0 pb-0 pt-1">
         <div ref={calendarWorkspaceRef} role="region" aria-label="Calendar workspace" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
@@ -1284,29 +1298,32 @@ export function TeacherLessonCalendarTab({
             message="Some lesson plan changes could not be saved."
           />
           <div className="flex min-h-0 flex-1 flex-col rounded-lg bg-surface">
-            <LessonCalendar
-              classroom={classroom}
-              lessonPlans={visibleLessonPlans}
-              tests={visibleTests}
-              onTestClick={test => onNavigateToTests(test.id)}
-              materials={visibleMaterials}
-              assignments={visibleAssignments}
-              announcements={visibleAnnouncements}
-              classDays={classDays}
-              viewMode={viewMode}
-              todayRequest={todayRequest}
-              initialSourcesLoading={isRefreshing}
-              currentDate={currentDate}
-              editable={!classroom.archived_at}
-              showHeader={false}
-              constrainToWorkspace
-              onDateChange={setCurrentDate}
-              onViewModeChange={handleViewModeChange}
-              onContentChange={handleContentChange}
-              onAssignmentClick={handleAssignmentClick}
-              onMaterialClick={material => onNavigateToMaterial(material.id)}
-              onAnnouncementClick={handleAnnouncementClick}
-            />
+            <CalendarMoves key={classroom.id} ref={moveRef} classroom={classroom} items={[...visibleAssignments, ...visibleTests]}>
+              <LessonCalendar
+                teacherPlanning
+                classroom={classroom}
+                lessonPlans={visibleLessonPlans}
+                tests={visibleTests}
+                onTestClick={test => onNavigateToTests(test.id)}
+                materials={visibleMaterials}
+                assignments={visibleAssignments}
+                announcements={visibleAnnouncements}
+                classDays={classDays}
+                viewMode={viewMode}
+                todayRequest={todayRequest}
+                initialSourcesLoading={isRefreshing}
+                currentDate={currentDate}
+                editable={!classroom.archived_at}
+                showHeader={false}
+                constrainToWorkspace
+                onDateChange={setCurrentDate}
+                onViewModeChange={handleViewModeChange}
+                onContentChange={handleContentChange}
+                onAssignmentClick={handleAssignmentClick}
+                onMaterialClick={material => onNavigateToMaterial(material.id)}
+                onAnnouncementClick={handleAnnouncementClick}
+              />
+            </CalendarMoves>
           </div>
         </div>
       </PageContent>

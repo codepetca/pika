@@ -87,6 +87,18 @@ export async function verifyCalendarDayInteraction(page: Page, testInfo: TestInf
   expect(await page.locator('html').evaluate(element => element.classList.contains('dark'))).toBe(theme === 'dark')
   const dates = page.getByRole('region', { name: 'Calendar dates' })
   await expect(dates.getByRole('button', { name: longAnnouncementTitle })).toBeVisible()
+  const teacherPhone = role === 'teacher' && testInfo.project.metadata.viewport === 'mobile'
+  const grid = page.getByRole('button', { name: 'Grid', exact: true })
+  if (teacherPhone) {
+    // List opens with the full lesson. Select Grid explicitly before measuring week rows.
+    await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    const today = dates.locator('[data-calendar-date="2026-10-05"]')
+    await expect(today.locator('time[aria-current="date"]')).toBeInViewport()
+    await expect(today.getByText('FINAL READING LINE', { exact: true })).toBeInViewport()
+    await page.screenshot({ path: testInfo.outputPath(`${role}-${motion}-list-opening.png`) })
+    await grid.click()
+  }
+  await expect(grid).toHaveAttribute('aria-pressed', 'true')
   const heading = dates.getByText('Mon', { exact: true })
   const expectGridPosition = () => expect.poll(() => heading.evaluate(element => {
     const scroller = element.closest<HTMLElement>('[role="region"]')!
@@ -206,7 +218,7 @@ export async function verifyCalendarDayInteraction(page: Page, testInfo: TestInf
   await page.keyboard.press('Escape')
   await expect(opener).toBeFocused()
   await expect.poll(() => page.locator('[data-modal-state]').count()).toBe(0)
-  await verifyGridLessonInteraction(page, role, capture)
+  await verifyGridLessonInteraction(page, role, teacherPhone, capture)
   expect(writes).toEqual([])
   expect(assignmentReads).toEqual([`/api/${role}/assignments?classroom_id=${classroomId}&calendar=1`])
   expect(errors).toEqual([])
@@ -214,43 +226,62 @@ export async function verifyCalendarDayInteraction(page: Page, testInfo: TestInf
     viewport: page.viewportSize(), verifiedDate, liveClock, consoleDiagnostics, media, geometry, initial, afterPage, observations, reads, writes, errors }, null, 2)), contentType: 'application/json' })
 }
 
-/** Grid shows every entry on first paint and retains teacher editing. */
-async function verifyGridLessonInteraction(page: Page, role: 'teacher' | 'student', capture: (state: string) => Promise<void>) {
+/** Teacher Grid wraps on desktop and shows a compact preview on phones. */
+async function verifyGridLessonInteraction(page: Page, role: 'teacher' | 'student', teacherPhone: boolean, capture: (state: string) => Promise<void>) {
   await page.getByRole('button', { name: 'Grid', exact: true }).click()
   const day = page.locator('[data-calendar-date="2026-10-05"]')
   const preview = day.locator('.calendar-lesson-preview')
   const title = day.getByRole('button', { name: longAnnouncementTitle }).locator('span')
-  await expect.poll(() => title.evaluate(element =>
-    element.scrollWidth > element.clientWidth && getComputedStyle(element).maskImage.includes('linear-gradient'))).toBe(true)
+  const wraps = role === 'teacher' && !teacherPhone
+  if (wraps) {
+    // The entire announcement must fit on multiple lines without a fade or a clamp.
+    await expect.poll(() => title.evaluate(element => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      const lines = Array.from(range.getClientRects())
+      const button = element.closest('button')!.getBoundingClientRect()
+      return lines.length > 1 && getComputedStyle(element).maskImage === 'none'
+        && lines.every(line => line.left >= button.left - 1 && line.right <= button.right + 1
+          && line.top >= button.top - 1 && line.bottom <= button.bottom + 1)
+    })).toBe(true)
+  } else {
+    await expect.poll(() => title.evaluate(element =>
+      element.scrollWidth > element.clientWidth && getComputedStyle(element).maskImage.includes('linear-gradient'))).toBe(true)
+  }
 
   const weekend = page.locator('[data-calendar-date="2026-10-04"]')
   for (const name of ['Weekend prep', 'Weekend reminder']) {
     await expect(weekend.getByRole('button', { name })).toBeInViewport()
   }
 
-  // DOM presence alone would pass with a line clamp. Check that the last
-  // line is inside both the painted preview and the cell before any click.
-  await expect.poll(() => preview.evaluate(element => {
-    const text = element.querySelector('div')!
-    const range = document.createRange()
-    range.selectNodeContents(text)
-    const end = Array.from(range.getClientRects()).at(-1)
-    return text.textContent?.endsWith('FINAL READING LINE') && !!end
-      && end.bottom <= text.getBoundingClientRect().bottom + 1
-      && end.bottom <= element.closest('[data-calendar-date]')!.getBoundingClientRect().bottom + 1
-
-  })).toBe(true)
-  await expect(preview.getByText('Discuss the calendar reading and concrete next steps.').first()).toHaveCSS('mask-image', /linear-gradient/)
-  await expect(preview.getByText('Lesson 5', { exact: true })).toHaveCSS('mask-image', 'none')
+  if (teacherPhone) {
+    await expect(preview.getByText('Lesson 5', { exact: true })).toBeInViewport()
+    await expect(preview.getByText('FINAL READING LINE', { exact: true })).toBeHidden()
+  } else {
+    // DOM presence alone would pass with a line clamp. Check that the last
+    // line is inside both the painted preview and the cell before any click.
+    await expect.poll(() => preview.evaluate(element => {
+      const text = element.querySelector('div')!
+      const range = document.createRange()
+      range.selectNodeContents(text)
+      const end = Array.from(range.getClientRects()).at(-1)
+      return text.textContent?.endsWith('FINAL READING LINE') && !!end
+        && end.bottom <= text.getBoundingClientRect().bottom + 1
+        && end.bottom <= element.closest('[data-calendar-date]')!.getBoundingClientRect().bottom + 1
+    })).toBe(true)
+    await expect(preview.getByText('Discuss the calendar reading and concrete next steps.').first()).toHaveCSS('mask-image', wraps ? 'none' : /linear-gradient/)
+    await expect(preview.getByText('Lesson 5', { exact: true })).toHaveCSS('mask-image', 'none')
+  }
   await expect(title).toBeInViewport()
   await capture('grid-first-items')
   await preview.evaluate(element => element.scrollIntoView({ block: 'end' }))
-  await capture('grid-last-line')
+  await capture(teacherPhone ? 'grid-compact-preview' : 'grid-last-line')
 
   if (role === 'teacher') {
     await preview.press('Enter')
     const editor = page.getByRole('textbox', { name: 'Lesson plan for October 5, 2026' })
     await expect(editor).toBeFocused()
+    await expect(editor).toContainText('FINAL READING LINE')
     await expect.poll(() => editor.evaluate(element =>
       element.getBoundingClientRect().bottom <= element.closest('[data-calendar-date]')!.getBoundingClientRect().bottom + 1)).toBe(true)
     await capture('grid-editing')
