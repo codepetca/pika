@@ -108,12 +108,6 @@
           "reason": "layout-geometry"
         },
         {
-          "kind": "raw-color-class",
-          "count": 8,
-          "fingerprint": "d8800159e0354a5f",
-          "reason": "legacy-visual-value"
-        },
-        {
           "kind": "raw-z-index",
           "count": 2,
           "fingerprint": "556991f875e0acb3",
