@@ -47,7 +47,7 @@ describe('Teacher Today', () => {
     const assignment = 'LongAssignment'.repeat(30)
     show(data([room({ title, lesson, assignments: [{ id: 'a', title: assignment, due_at: '2026-12-27T17:00:00Z', draft: true }] })]))
     for (const text of [title, lesson, assignment]) {
-      expect(screen.getByText(text)).toHaveClass('line-clamp-2', 'break-all')
+      expect(screen.getByText(text)).toHaveClass('line-clamp-2', 'break-words')
       expect(screen.getByText(text).closest('a')).toHaveAccessibleName(expect.stringContaining(text))
     }
   })
