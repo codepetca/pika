@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isTeacherTodayEnabled, loadTeacherToday } from '@/lib/server/teacher-today'
 import { classroomPageAdmission } from '@/lib/server/classroom-page-access'
+import { readClassroomAdmissionRegistry } from '@/lib/server/classroom-admission-registry'
 import type { AuthenticatedUser } from '@/types'
 
+vi.mock('@/lib/server/classroom-admission-registry', () => ({ readClassroomAdmissionRegistry: vi.fn() }))
 vi.mock('@/lib/server/classroom-page-access', () => ({ classroomPageAdmission: vi.fn(async () => ({ mode: 'legacy' })) }))
 const actor = { id: '00000000-0000-4000-8000-000000000001', role: 'teacher' } as AuthenticatedUser
 const id = '00000000-0000-4000-8000-000000000002'
@@ -36,6 +38,33 @@ describe('teacher today loader', () => {
     vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'true')
     expect(isTeacherTodayEnabled({ ...actor, role: 'student' })).toBe(false)
     expect(isTeacherTodayEnabled({ ...actor, id: 'bad' })).toBe(false)
+  })
+  it.each(['malformed', 'registry failure'])('fails closed before reads on %s with contextual Home disabled', async failure => {
+    vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'true')
+    vi.stubEnv('PIKA_CONTEXTUAL_CLASSROOM_HOME_ENABLED', 'false')
+    vi.stubEnv('PIKA_CLASSROOM_EXPERIENCE_ADMISSION', failure === 'malformed' ? '{' : JSON.stringify({ version: 2, source: 'registry', bootstrapManifestSha256: 'a'.repeat(64) }))
+    if (failure === 'registry failure') vi.mocked(readClassroomAdmissionRegistry).mockRejectedValueOnce(new Error('synthetic'))
+    const from = vi.fn()
+    await expect(loadTeacherToday({ user: actor, supabase: { from } as never, now })).rejects.toThrow('Unable to load teacher today')
+    expect(from).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['oversized', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x'.repeat(20_001) }] }] }],
+    ['malformed', '{bad json'],
+  ])('marks %s legacy plans unavailable', async (_name, content) => {
+    vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'true')
+    const result = await loadTeacherToday({ user: actor, now, supabase: client({ rooms: ok([room]), plans: ok([{ ...root, plans: [{ id: child, classroom_id: id, date, content_markdown: null, content, blueprint_archived_at: null }] }]) }) })
+    expect(result.rooms[0]).toMatchObject({ partial: true, lesson: null, unavailable: ['plans'] })
+    expect(result.partial).toBe(true)
+  })
+  it.each([
+    [null, null],
+    [{ type: 'doc', content: [] }, null],
+    [null, '# Markdown lesson'],
+  ])('preserves empty and valid markdown plans', async (content, content_markdown) => {
+    vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'true')
+    const result = await loadTeacherToday({ user: actor, now, supabase: client({ rooms: ok([room]), plans: ok([{ ...root, plans: [{ id: child, classroom_id: id, date, content_markdown, content, blueprint_archived_at: null }] }]) }) })
+    expect(result.rooms[0]).toMatchObject({ partial: false, unavailable: [], lesson: content_markdown ? 'Markdown lesson' : null })
   })
   it('reads bounded owner-scoped batches and returns only minimal today data', async () => {
     vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'true')

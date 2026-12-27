@@ -809,7 +809,11 @@ export function TeacherLessonCalendarTab({
 
   // Flush on unmount and handle page close
   useEffect(() => {
-    const handleBeforeUnload = () => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (markdownDraftsRef.current.size > 0) {
+        event.preventDefault()
+        event.returnValue = ''
+      }
       const unloadSaves = new Map<string, PendingLessonSave>(unsettledSavesRef.current)
       for (const save of pendingSavesRef.current.values()) {
         unloadSaves.set(lessonSaveMutationKey(save), save)

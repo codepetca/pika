@@ -19,7 +19,7 @@ export default function ClassroomNotFound() {
               title="Classroom unavailable"
               description="It may not exist, or you may not have access."
               action={
-                <Link href="/classrooms" className={ACTIONBAR_BUTTON_PRIMARY_CLASSNAME}>
+                <Link href="/classrooms?view=classrooms" className={ACTIONBAR_BUTTON_PRIMARY_CLASSNAME}>
                   Back to classrooms
                 </Link>
               }

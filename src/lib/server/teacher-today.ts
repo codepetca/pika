@@ -7,6 +7,7 @@ import { limitedMarkdownToPlainText } from '@/lib/limited-markdown'
 import { getLessonPlanMarkdown } from '@/lib/lesson-plan-content'
 import { isValidTiptapContent, parseContentField } from '@/lib/tiptap-content'
 import { resolveClassroomAccessFromRecord } from '@/lib/server/classroom-access'
+import { resolveClassroomExperienceAdmission } from '@/lib/server/classroom-experience-admission'
 import { classroomPageAdmission } from '@/lib/server/classroom-page-access'
 import type { getServiceRoleClient } from '@/lib/supabase'
 import { teacherTodayWindow } from '@/lib/teacher-today'
@@ -44,7 +45,7 @@ export async function loadTeacherToday({ user, supabase, now }: { user: Authenti
   const identity = uuid.parse(user.id)
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw unavailable()
   const window = teacherTodayWindow(now)
-  try { await classroomPageAdmission(user) } catch { throw unavailable() }
+  try { await classroomPageAdmission(user); await resolveClassroomExperienceAdmission(user) } catch { throw unavailable() }
   let result: { data: unknown; error: unknown }
   try {
     result = await supabase.from('classrooms').select('id,teacher_id,archived_at,title,theme_color,position,feature_visibility')
@@ -125,11 +126,14 @@ export async function loadTeacherToday({ user, supabase, now }: { user: Authenti
           let markdown = item.content_markdown ?? ''
           if (!markdown.trim()) {
             try {
-              if (JSON.stringify(item.content).length <= 20_000) {
-                const content = parseContentField(item.content)
-                if (isValidTiptapContent(content)) markdown = getLessonPlanMarkdown({ content_markdown: null, content }).markdown
-              }
-            } catch { room.partial = true; room.unavailable.push(kind) }
+              const serialized = JSON.stringify(item.content)
+              if (serialized === undefined || serialized.length > 20_000) throw new Error('Invalid lesson content')
+              // parseContentField intentionally hides malformed JSON, so validate strings first.
+              if (typeof item.content === 'string') JSON.parse(item.content)
+              const content = parseContentField(item.content)
+              if (!isValidTiptapContent(content)) throw new Error('Invalid lesson content')
+              markdown = getLessonPlanMarkdown({ content_markdown: null, content }).markdown
+            } catch { room.partial = true; if (!room.unavailable.includes(kind)) room.unavailable.push(kind) }
           }
           const line = limitedMarkdownToPlainText(markdown.slice(0, 20_000)).split('\n').map(s => s.trim()).find(Boolean)
           if (line) { room.lesson = line.slice(0, 160); break }

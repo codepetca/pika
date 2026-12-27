@@ -5,7 +5,7 @@ import { AppNavigation, type AppNavigationItem } from '@/components/AppNavigatio
 import { AppShell } from '@/components/AppShell'
 
 const teacherNavigationItems: AppNavigationItem[] = [
-  { href: '/classrooms', label: 'Classrooms' },
+  { href: '/classrooms?view=classrooms', label: 'Classrooms' },
   { href: '/teacher/blueprints', label: 'Blueprints', match: 'prefix' },
   { href: '/teacher/calendar', label: 'Calendar', match: 'prefix' },
 ]

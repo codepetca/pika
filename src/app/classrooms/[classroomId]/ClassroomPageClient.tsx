@@ -1999,7 +1999,7 @@ function ClassroomPageContent({
           <LeftSidebar
             exitMotion="opacity"
             mobileChildren={classroomNavigation(true)}
-            mobileHomeHref="/classrooms"
+            mobileHomeHref={teacherTodayEnabled && isTeacher && user.role === 'teacher' ? '/classrooms?view=classrooms' : '/classrooms'}
             onNavigateHome={handleHomeNavigationAttempt}
           >
             {classroomNavigation()}

@@ -1,11 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TeacherToday } from '@/app/classrooms/TeacherToday'
 import { TeacherHomeSwitcher } from '@/app/classrooms/TeacherHomeSwitcher'
 import { TooltipProvider } from '@/ui'
 import type { TeacherToday as TodayData, TeacherTodayRoom } from '@/lib/server/teacher-today'
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+const router = vi.hoisted(() => ({ refresh: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('@/hooks/use-toronto-today', () => ({ useTorontoToday: () => '2026-12-27' }))
 
 const userId = '11111111-1111-4111-8111-111111111111'
@@ -76,11 +77,22 @@ describe('Teacher Today', () => {
     localStorage.setItem(`pika:teacher-tab:${userId}:${roomId}`, 'tests')
     show(data([room()]))
     const link = screen.getByRole('link', { name: 'Algebra' })
-    fireEvent.mouseDown(link)
     expect(link).toHaveAttribute('href', `/classrooms/${roomId}?tab=tests`)
     localStorage.setItem(`pika:teacher-tab:${userId}:${roomId}`, 'settings')
     fireEvent.mouseDown(link)
     expect(link).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+  })
+
+  it('shows the dated snapshot during clock skew and retries refresh only a bounded number of times', () => {
+    vi.useFakeTimers()
+    router.refresh.mockClear()
+    const view = show(data([room()], { date: '2026-12-26' }))
+    expect(screen.getByRole('link', { name: 'Algebra' })).toBeInTheDocument()
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+    act(() => vi.advanceTimersByTime(180_000))
+    expect(router.refresh).toHaveBeenCalledTimes(4)
+    view.unmount()
+    vi.useRealTimers()
   })
 
   it('distinguishes empty from incomplete data and preserves long accessible names', () => {
@@ -104,8 +116,18 @@ describe('Teacher home switcher', () => {
     render(<TeacherHomeSwitcher userId={userId} view="today" />)
     expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Classrooms' })).toHaveAttribute('aria-pressed', 'false')
+    expect(document.cookie).not.toContain(`pika-teacher-home-${userId}=`)
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }))
     expect(document.cookie).toContain(`pika-teacher-home-${userId}=today`)
     expect(document.cookie).toContain('pika-teacher-home-other=classrooms')
+  })
+
+  it('saves a changed selection when activated', () => {
+    render(<TeacherHomeSwitcher userId={userId} view="today" />)
+    const navigationWarning = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Classrooms' }))
+    expect(document.cookie).toContain(`pika-teacher-home-${userId}=classrooms`)
+    navigationWarning.mockRestore()
   })
 
   it.each(['/classrooms?view=today&tab=daily', '/classrooms?view=today&view=today', '/classrooms?tab=daily'])('ignores ordinary or ambiguous query %s', url => {

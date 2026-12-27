@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatInTimeZone } from 'date-fns-tz'
 import { BookOpen, CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, FileQuestion } from 'lucide-react'
@@ -27,11 +27,24 @@ function roomRank(room: TeacherTodayRoom) {
 export function TeacherToday({ data, userId }: { data: TodayData; userId: string }) {
   const router = useRouter()
   const today = useTorontoToday()
+  const [savedTabs, setSavedTabs] = useState<Record<string, string>>({})
   useEffect(() => {
-    if (today !== data.date) router.refresh()
+    const tabs: Record<string, string> = {}
+    try {
+      for (const room of data.rooms) tabs[room.id] = readTeacherClassroomTab(window.localStorage, userId, room.id, room.tabs)
+    } catch { /* Use Daily when storage is blocked. */ }
+    setSavedTabs(tabs)
+  }, [data.rooms, userId])
+  useEffect(() => {
+    if (today === data.date) return
+    router.refresh()
+    let retries = 0
+    const timer = window.setInterval(() => {
+      if (++retries >= 3) window.clearInterval(timer)
+      router.refresh()
+    }, 30_000)
+    return () => window.clearInterval(timer)
   }, [today, data.date, router])
-
-  if (today !== data.date) return <PageState kind="loading" title="Loading today" />
 
   const rooms = [...data.rooms].sort((a, b) => roomRank(a) - roomRank(b))
 
@@ -91,7 +104,7 @@ export function TeacherToday({ data, userId }: { data: TodayData; userId: string
               return (
                 <section key={room.id} className="classroom-theme classroom-theme-card rounded-card bg-surface px-3 py-2 shadow-elevated sm:px-4" data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)}>
                   <div className="flex items-center justify-between gap-2">
-                    <a href={`${base}?tab=daily`} onMouseDown={resume} onClick={resume} className="flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 font-semibold text-text-default hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                    <a href={`${base}?tab=${savedTabs[room.id] ?? 'daily'}`} onMouseDown={resume} onClick={resume} className="flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 font-semibold text-text-default hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                       <span className="line-clamp-2 min-w-0 break-words">{room.title}</span>
                       <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     </a>

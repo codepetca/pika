@@ -273,6 +273,13 @@ describe('TeacherBlueprintsPage', () => {
     cleanup()
   })
 
+  it('opens the explicit classroom list from the Classrooms action', async () => {
+    render(<TeacherBlueprintsPage />)
+    await screen.findByText('Course Blueprints')
+    fireEvent.click(screen.getByRole('button', { name: 'Classrooms' }))
+    expect(mockPush).toHaveBeenCalledWith('/classrooms?view=classrooms')
+  })
+
   it('recovers a failed cold list without presenting empty or selection onboarding', async () => {
     searchParamsMap.clear()
     const defaultFetch = vi.mocked(fetch).getMockImplementation()!
