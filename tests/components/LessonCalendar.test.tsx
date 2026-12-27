@@ -82,6 +82,7 @@ function MarkdownPreferenceWrapper({ children }: { children: ReactNode }) {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   window.localStorage.clear()
 })
 
@@ -597,5 +598,59 @@ describe('teacher planning presentation', () => {
     expect(container.querySelector('[data-calendar-date="2026-03-21"]')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Due: Week 11 test' }))
     expect(onAssignmentClick).toHaveBeenCalledWith(weekendAssignment)
+  })
+})
+
+describe('teacher calendar responsive context', () => {
+  it('widens only populated weekend columns on desktop and leaves student columns unchanged', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+      matches: query === '(min-width: 768px)', media: query, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(),
+      removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }))
+    const saturday = { ...mondayAssignment, due_at: '2026-03-21T16:00:00Z' }
+    const calendar = (teacher: boolean, assignments: Assignment[]) => <LessonCalendar classroom={mockClassroom}
+      lessonPlans={[]} assignments={assignments} viewMode="grid" currentDate={new Date('2026-03-16')}
+      editable={false} teacherPlanning={teacher} onDateChange={vi.fn()} onViewModeChange={vi.fn()} />
+    const { container, rerender } = render(calendar(true, [saturday]), { wrapper: Wrapper })
+    const grid = () => container.querySelector<HTMLElement>('.grid[style*="grid-template-rows"]')!
+    expect(grid().style.gridTemplateColumns).toContain('clamp(118px, 10vw, 150px)')
+    expect(screen.getByText('Sat')).toBeInTheDocument()
+    expect(screen.getByText('S')).toBeInTheDocument()
+    rerender(calendar(false, [saturday]))
+    expect(grid().style.gridTemplateColumns).not.toContain('clamp')
+    rerender(calendar(true, []))
+    expect(grid().style.gridTemplateColumns).not.toContain('clamp')
+  })
+
+  it.each([
+    { previousTop: 200, todayHeight: 80, interacted: false, expected: 288 },
+    { previousTop: 60, todayHeight: 100, interacted: false, expected: 368 },
+    { previousTop: 200, todayHeight: 80, interacted: true, expected: 120 },
+  ])('positions phone list with complete prior rendered day when it fits', ({ previousTop, todayHeight, interacted, expected }) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-16T16:00:00Z'))
+    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+      matches: query === '(max-width: 767px)', media: query, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(),
+      removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }))
+    const date = new Date('2026-03-16')
+    const calendar = (loading: boolean) => <LessonCalendar classroom={mockClassroom} lessonPlans={[]} teacherPlanning
+      viewMode="list" currentDate={date} editable={false} initialSourcesLoading={loading}
+      onDateChange={vi.fn()} onViewModeChange={vi.fn()} />
+    const { rerender } = render(calendar(true), { wrapper: Wrapper })
+    const scroller = screen.getByRole('region', { name: 'Calendar dates' })
+    scroller.style.scrollPaddingTop = '32px'
+    scroller.scrollTop = 120
+    Object.defineProperty(scroller, 'clientHeight', { value: 300 })
+    const today = scroller.querySelector<HTMLElement>('[data-calendar-date="2026-03-16"]')!
+    const previous = scroller.querySelector<HTMLElement>('[data-calendar-date="2026-03-13"]')!
+    Object.defineProperty(today, 'offsetHeight', { value: todayHeight })
+    vi.spyOn(today, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 280))
+    vi.spyOn(previous, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, previousTop))
+    if (interacted) fireEvent.wheel(scroller)
+    rerender(calendar(false))
+    expect(scroller.scrollTop).toBe(expected)
   })
 })

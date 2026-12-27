@@ -55416,3 +55416,8 @@ Validated live room scans stream a non-interactive waiting screen during session
 ## 2026-12-19 — Confirm room attendance with the seasonal Pika mouse
 
 The streamed check-in card uses the shared server-rendered mark for today's Toronto date. A soft highlight crosses the filled arc while the result is pending, even after progress pauses. Reduced motion disables both effects. The confirmed class name and time use larger text. Tap anywhere on a single confirmation to open Today. Multiple results link each confirmed class separately and preserve retry. No prefetch, polling, new attendance requests, auth or schema changes.
+
+<!-- pika-session-log-archive-batch:df07efb937d2b04171dec1ab8d5a073b2fbffdd91923277fc3871590013bdeef -->
+## 2026-12-20 — Review teacher screens and Pattern Lab
+
+Reviewed classroom home and all ten teacher sections with synthetic desktop data at ff61d1ea. Reproduced Pattern Lab losing the Workspaces tab on refresh and Roster enabling student actions for an unchecked highlighted row. Recommended separating current screens from experiments and aligning selection across tables. No product changes or classroom writes. Risk profile none.
