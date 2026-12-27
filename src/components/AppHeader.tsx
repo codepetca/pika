@@ -55,6 +55,7 @@ function formatDuration(totalSeconds: number): string {
 }
 
 const EXIT_COUNT_PULSE_MS = 1600
+const TEACHER_TODAY_HREF = '/classrooms?view=today'
 
 /**
  * Compact global header (48px) with logo, classroom title, date, and user menu.
@@ -86,6 +87,7 @@ export function AppHeader({
   }, [])
 
   const isExamMode = Boolean(examModeHeader)
+  const showHomeSwitcher = !isExamMode && user?.role === 'teacher' && Boolean(user.id && teacherHomeView)
   const compactExam = useIsBreakpoint('max', 360) && isExamMode
   const examExitCount = examModeHeader?.exitsCount ?? null
   const isTextPageTitle = typeof pageTitle === 'string'
@@ -145,7 +147,8 @@ export function AppHeader({
     <header
       className={[
         'sticky top-0 z-app-chrome grid h-12 items-center bg-surface px-4',
-        teacherHomeView ? 'grid-cols-[44px_minmax(0,1fr)_44px] px-1 sm:px-4' : isExamMode ? 'grid-cols-[minmax(0,1fr)_auto_auto] gap-2'
+        isExamMode ? 'grid-cols-[minmax(0,1fr)_auto_auto] gap-2'
+          : showHomeSwitcher ? 'grid-cols-[44px_minmax(0,1fr)_44px] px-1 sm:grid-cols-[1fr_minmax(0,2fr)_1fr] sm:px-4'
           : usesFullWidthClassroomTitle ? 'grid-cols-[minmax(0,1fr)_auto] gap-3'
           : pageTitle === 'Classrooms' && !isExamMode ? 'grid-cols-[1fr_minmax(0,2fr)_1fr] sm:grid-cols-[1fr_minmax(0,1fr)_1fr]'
             : 'grid-cols-[1fr_minmax(0,1fr)_1fr]',
@@ -225,7 +228,7 @@ export function AppHeader({
             usesMobileClassroomNavigation ? 'hidden lg:flex' : 'flex',
           ].join(' ')}
         >
-          {teacherHomeView && user?.id ? <TeacherHomeSwitcher userId={user.id} view={teacherHomeView} /> : examModeHeader ? (
+          {examModeHeader ? (
             <div className="text-sm text-text-default">
               <div className="inline-flex items-center gap-3 whitespace-nowrap text-text-muted tabular-nums">
                 <span
@@ -248,7 +251,7 @@ export function AppHeader({
                 </span>
               </div>
             </div>
-          ) : pageTitle && isTextPageTitle ? (
+          ) : showHomeSwitcher && user?.id && teacherHomeView ? <TeacherHomeSwitcher userId={user.id} view={teacherHomeView} /> : pageTitle && isTextPageTitle ? (
             <h1 className={`truncate font-semibold text-text-default ${pageTitleClassName}`}>{pageTitle}</h1>
           ) : pageTitle ? (
             <div className="min-w-0 max-w-full">{pageTitle}</div>
@@ -258,8 +261,8 @@ export function AppHeader({
 
       {/* Right section */}
       <div className="flex items-center justify-end gap-0">
-        {teacherTodayShortcut && !isExamMode && <a href={String('/classrooms?view=today')} onClick={event => { if (onNavigateHome) { event.preventDefault(); onNavigateHome('/classrooms?view=today') } }} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm text-text-default hover:underline"><Sun className="h-4 w-4" aria-hidden="true" />Today</a>}
-        {!isExamMode && !teacherHomeView && (
+        {teacherTodayShortcut && !isExamMode && user?.role === 'teacher' && <Link href={TEACHER_TODAY_HREF} prefetch={false} onClick={event => { if (onNavigateHome) { event.preventDefault(); onNavigateHome(TEACHER_TODAY_HREF) } else { event.preventDefault(); window.location.assign(TEACHER_TODAY_HREF) } }} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm text-text-default hover:underline"><Sun className="h-4 w-4" aria-hidden="true" />Today</Link>}
+        {!isExamMode && (
           <Tooltip content={`${isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} (${hints.fullscreen})`}>
             <button
               type="button"

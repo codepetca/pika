@@ -32,16 +32,18 @@ import { isBillingLivePaymentAvailable, isBillingLiveTrialAvailable } from '@/li
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
+const TODAY_HREF = '/classrooms?view=today'
+
 async function TodayContent({ user, supabase }: { user: NonNullable<Awaited<ReturnType<typeof getClassroomRenderUser>>>; supabase: ReturnType<typeof getServiceRoleClient> }) {
   try {
     const data = await loadTeacherToday({ user, supabase, now: new Date() })
     return <TeacherToday key={`${user.id}:${data.date}`} data={data} userId={user.id} />
   } catch {
-    return <PageState kind="error" title="Could not load today" description="Please try again." action={<a className="text-primary underline" href={String('/classrooms?view=today')}>Try again</a>} />
+    return <PageState kind="error" title="Could not load today" description="Please try again." action={<a className="text-primary underline" href={TODAY_HREF}>Try again</a>} />
   }
 }
 
-export default async function ClassroomsIndexPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function ClassroomsIndexPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   const user = await getClassroomRenderUser()
 
   if (!user) {
@@ -51,10 +53,16 @@ export default async function ClassroomsIndexPage({ searchParams }: { searchPara
   const todayEnabled = isTeacherTodayEnabled(user)
   let homeView: 'today' | 'classrooms' = 'classrooms'
   if (todayEnabled) {
-    const query = await searchParams
+    const query = await searchParams ?? {}
     const explicit = teacherHomeView(query.view)
     const hasOtherQuery = Object.keys(query).some(key => key !== 'view')
-    homeView = hasOtherQuery ? 'classrooms' : explicit ?? teacherHomeView((await cookies()).get(teacherHomeCookieName(user.id))?.value) ?? 'classrooms'
+    let savedView: 'today' | 'classrooms' | null = null
+    if (!hasOtherQuery && !explicit) {
+      try {
+        savedView = teacherHomeView((await cookies()).get(teacherHomeCookieName(user.id))?.value)
+      } catch { /* Cookies are optional. */ }
+    }
+    homeView = hasOtherQuery ? 'classrooms' : explicit ?? savedView ?? 'classrooms'
   }
   const supabase = getServiceRoleClient()
   const attendanceScannerPilot = getAttendanceScannerPilot(user)

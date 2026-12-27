@@ -43,11 +43,12 @@ describe('teacher today loader', () => {
     const supabase = client({ rooms: ok([room]), class_days: ok([{ ...root, class_days: [{ id: child, classroom_id: id, date, is_class_day: true }] }]), plans: ok([{ ...root, plans: [{ id: child, classroom_id: id, date, content_markdown: '# Example lesson\nprivate next line', blueprint_archived_at: null }] }]), assignments: ok([{ ...root, assignments: [{ id: child, classroom_id: id, title: 'Practice', due_at: '2026-03-08T12:00:00+00:00', is_draft: true, blueprint_archived_at: null }] }]), tests: ok([{ ...root, tests: [{ id: child, classroom_id: id, title: 'Quiz', test_date: date, status: 'draft', blueprint_archived_at: null }] }]) }, calls)
     const result = await loadTeacherToday({ user: actor, supabase, now })
     expect(result.date).toBe(date)
-    expect(result.rooms[0]).toMatchObject({ classDay: true, lesson: 'Example lesson', assignments: [{ title: 'Practice', draft: true }], tests: [{ title: 'Quiz', status: 'draft' }] })
+    expect(result.rooms[0]).toMatchObject({ classDay: true, lesson: 'Example lesson', assignments: [{ id: child, title: 'Practice', draft: true }], tests: [{ id: child, title: 'Quiz', status: 'draft' }] })
     expect(JSON.stringify(result)).not.toContain('private next line')
     expect(calls.filter(x => x.startsWith('id,teacher_id'))).toHaveLength(5)
     expect(calls.filter(x => x === 'eq:teacher_id')).toHaveLength(5)
     expect(calls).toContain('gte:assignments.due_at')
+    expect(calls).toContain('order:due_at')
     expect(calls).toContain('eq:tests.test_date')
   })
   it('fails closed on owner mismatch and reports malformed child or query failures', async () => {

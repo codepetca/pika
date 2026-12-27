@@ -28,8 +28,8 @@ type Kind = 'class_days' | 'plans' | 'assignments' | 'tests'
 export type TeacherTodayRoom = {
   id: string; title: string; theme: ClassroomThemeColor; tabs: ClassroomTabId[]
   classDay: boolean | 'unknown'; lesson: string | null
-  assignments: { title: string; due_at: string; draft: boolean }[]
-  tests: { title: string; status: string }[]
+  assignments: { id: string; title: string; due_at: string; draft: boolean }[]
+  tests: { id: string; title: string; status: string }[]
   partial: boolean; limited: boolean; unavailable: Kind[]
 }
 export type TeacherToday = { date: string; rooms: TeacherTodayRoom[]; partial: boolean; limited: boolean; unavailable: boolean }
@@ -80,6 +80,7 @@ export async function loadTeacherToday({ user, supabase, now }: { user: Authenti
       if (kind === 'assignments') query = query.gte(`${kind}.${def.date}`, window.start).lt(`${kind}.${def.date}`, window.end)
       else query = query.eq(`${kind}.${def.date}`, window.date)
       if (kind !== 'class_days') query = query.is(`${kind}.blueprint_archived_at`, null)
+      if (kind === 'assignments') query = query.order('due_at', { referencedTable: kind })
       const response = await query.order('id', { referencedTable: kind }).limit(ITEM_LIMIT + 1, { referencedTable: kind }).limit(ROOM_LIMIT)
       if (response.error || !Array.isArray(response.data) || response.data.length !== rooms.length) return null
       const rows = new Map<string, unknown[]>()
@@ -97,7 +98,7 @@ export async function loadTeacherToday({ user, supabase, now }: { user: Authenti
           if (kind === 'assignments') {
             const due = (child as z.infer<typeof assignmentSchema>).due_at
             const time = Date.parse(due)
-            if (time < Date.parse(window.start) || time >= Date.parse(window.end)) return null
+            if (!Number.isFinite(time) || time < Date.parse(window.start) || time >= Date.parse(window.end)) return null
           } else if ((child as { date?: string; test_date?: string }).date !== window.date && (child as { test_date?: string }).test_date !== window.date) return null
         }
         rows.set(root.data.id, checked.data)
@@ -133,8 +134,8 @@ export async function loadTeacherToday({ user, supabase, now }: { user: Authenti
           const line = limitedMarkdownToPlainText(markdown.slice(0, 20_000)).split('\n').map(s => s.trim()).find(Boolean)
           if (line) { room.lesson = line.slice(0, 160); break }
         }
-      } else if (kind === 'assignments') room.assignments = (bounded as z.infer<typeof assignmentSchema>[]).map(item => ({ title: item.title, due_at: item.due_at, draft: item.is_draft }))
-      else room.tests = (bounded as z.infer<typeof testSchema>[]).map(item => ({ title: item.title, status: item.status }))
+      } else if (kind === 'assignments') room.assignments = (bounded as z.infer<typeof assignmentSchema>[]).map(item => ({ id: item.id, title: item.title, due_at: item.due_at, draft: item.is_draft }))
+      else room.tests = (bounded as z.infer<typeof testSchema>[]).map(item => ({ id: item.id, title: item.title, status: item.status }))
     }
   }
   return { date: window.date, rooms: output, limited, partial: output.some(room => room.partial), unavailable: false }
