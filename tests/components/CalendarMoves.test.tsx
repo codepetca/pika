@@ -18,12 +18,13 @@ const tests = Array.from({ length: 7 }, (_, index) => ({
 async function open(items: CalendarItem[]) {
   const ref = createRef<CalendarMoveHandle>()
   const user = userEvent.setup()
-  render(<CalendarMoves ref={ref} items={items} classroom={{ id: 'room' } as Classroom}>
+  const calendar = (rows: CalendarItem[]) => <CalendarMoves ref={ref} items={rows} classroom={{ id: 'room' } as Classroom}>
     <button onClick={() => ref.current?.open()}>Open picker</button>
-  </CalendarMoves>)
+  </CalendarMoves>
+  const { rerender } = render(calendar(items))
   await user.click(screen.getByRole('button', { name: 'Open picker' }))
   const dialog = within(await screen.findByRole('dialog', { name: 'Move date' }))
-  return { user, dialog }
+  return { user, dialog, update: (rows: CalendarItem[]) => rerender(calendar(rows)) }
 }
 
 describe('CalendarMoves', () => {
@@ -49,6 +50,16 @@ describe('CalendarMoves', () => {
     expect(dialog.getByRole('button', { name: /Quiz 0/ })).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(screen.getByRole('button', { name: 'Open picker' })).toHaveFocus()
+  })
+
+  it('defaults to upcoming when tests arrive late and honours an explicit earlier choice', async () => {
+    const { user, dialog, update } = await open([past])
+    expect(dialog.getByRole('heading', { name: 'Earlier' })).toBeVisible()
+    update([past, tests[0]])
+    expect(dialog.getByRole('button', { name: /Quiz 0/ })).toBeVisible()
+    await user.click(dialog.getByRole('button', { name: 'Earlier (1)' }))
+    update([past, ...tests])
+    expect(dialog.getByRole('button', { name: /First lab/ })).toBeVisible()
   })
 
   it('shows past work directly when nothing is upcoming, still requiring a choice', async () => {

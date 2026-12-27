@@ -221,9 +221,9 @@ export function LessonCalendar({
     day >= termStart && day <= termEnd && day.getDay() === weekday && hasActivityOnDate(format(day, 'yyyy-MM-dd'))
   )), [days, termStart, termEnd, hasActivityOnDate])
   const gridColumns = useMemo(() => {
-    if (!teacherDesktop) return GRID_COLUMNS_8
+    if (!teacherDesktop || !populatedWeekends.some(Boolean)) return GRID_COLUMNS_8
     const weekend = (hasActivity: boolean) => hasActivity ? 'clamp(118px, 10vw, 150px)' : `minmax(${GRID_DAY_MIN_WIDTH}, 0.5fr)`
-    return `24px ${weekend(populatedWeekends[0])} repeat(5, minmax(${GRID_DAY_MIN_WIDTH}, 2fr)) ${weekend(populatedWeekends[1])}`
+    return `24px ${weekend(populatedWeekends[0])} repeat(5, minmax(5.75rem, 2fr)) ${weekend(populatedWeekends[1])}`
   }, [teacherDesktop, populatedWeekends])
   const nextEmptyClassDate = useMemo(() => {
     if (!teacherPlanning || !editable) return null

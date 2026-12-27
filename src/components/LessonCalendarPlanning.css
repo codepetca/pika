@@ -151,8 +151,9 @@
   background: var(--color-info-bg);
 }
 
-/* Narrow weekend columns and the optional compact phone Grid. */
-@container (inline-size < 7rem) {
+/* Keep weekday titles wrapping even beside two populated weekend columns.
+   Only very narrow columns need the compact treatment. */
+@container (inline-size < 5.5rem) {
   .teacher-calendar-day-parts { padding-inline: 0; }
   .teacher-calendar-day-parts .teacher-calendar-date:has(.teacher-calendar-today-label) { justify-content: center; }
   .teacher-calendar-today-label { display: none; }

@@ -6,7 +6,7 @@ Agreed 2026-12-26. Find today's lesson, see what comes next and reschedule work 
 
 On a phone, opening List or tapping Today shows one complete previous day below the month heading when both days fit. Otherwise start at Today. Count the previous visible day, even across a month boundary or an empty weekend. Keep the teacher's scroll position if they start browsing while work loads.
 
-On desktop, give a weekend column enough room to identify work when it contains a lesson or a dated item. Keep an empty weekend column narrow. In teacher Grid, wrap lesson text and chip titles when the day column has room. Narrow columns show the first lesson line and compact chips. Keep the full lesson available in List and in the editor. This refines the [earlier Grid truncation guidance](./calendar-term-list-grid.md) for teachers.
+On desktop, give a weekend column enough room to identify work when it contains a lesson or a dated item. Keep an empty weekend column narrow. Widening both weekends must still leave weekday titles readable. In teacher Grid, wrap lesson text and chip titles when the day column has room. Narrow columns show the first lesson line and compact chips. Keep the full lesson available in List and in the editor. This refines the [earlier Grid truncation guidance](./calendar-term-list-grid.md) for teachers.
 
 More → Move date starts with a choice. Show the next five dated assignments and tests from today in Toronto, with full titles and dates. Keep more items and earlier work one tap away. If all work is in the past, start with the most recent. Never preselect an item from this menu. Selecting a row opens its date field. Going back returns to the chosen row. A chip's context menu or Shift+F10 opens that item's date directly.
 

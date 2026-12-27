@@ -191,7 +191,8 @@ function MovePicker({ items, initialItem, start, end, onClose, onMove }: {
   const title = useId()
   const today = useTorontoToday()
   const { upcoming, earlier } = useMemo(() => calendarMoveChoices(items, today), [items, today])
-  const [past, setPast] = useState(() => !upcoming.length ||
+  // An empty Upcoming group may just mean the other source is still loading.
+  const [past, setPast] = useState(() =>
     !!initialItem && earlier.some(row => keyOf(row.item) === keyOf(initialItem)))
   const [expanded, setExpanded] = useState(() => !!initialItem &&
     (past ? earlier : upcoming).findIndex(row => keyOf(row.item) === keyOf(initialItem)) >= previewCount)
@@ -251,6 +252,7 @@ function MovePicker({ items, initialItem, start, end, onClose, onMove }: {
                   className="gap-3 px-0 py-3 text-left font-normal text-text-default"
                   onClick={() => {
                     focusRow.current = keyOf(row.item)
+                    setPast(showEarlier)
                     setItem(row.item)
                     setDate(row.date)
                   }}>
@@ -278,6 +280,7 @@ function MovePicker({ items, initialItem, start, end, onClose, onMove }: {
               <Button variant="ghost" size="sm" className="ml-auto px-0 text-primary" aria-expanded={expanded}
                 onClick={() => {
                   focusRow.current = keyOf(choices[expanded ? 0 : previewCount].item)
+                  setPast(showEarlier)
                   setExpanded(!expanded)
                 }}>
                 {expanded ? 'Show less' : `Show ${choices.length - previewCount} more`}

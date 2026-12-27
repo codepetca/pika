@@ -234,6 +234,9 @@ for (const touch of [false, true]) {
       const assignment = { id: 'lab', classroom_id, title: 'Field notes', due_at: '2026-10-30T18:00:00Z', is_draft: false }
       const exam = { id: 'safety', classroom_id, title: 'Field safety', status: 'closed', test_date: '2026-10-30',
         questions_locked_at: null, stats: { responded: 0, submitted: 0, open_access: 0 } }
+      const weekend = touch ? [] : ['17', '18'].map(day => ({
+        ...assignment, id: 'weekend-' + day, title: 'Weekend write-up ' + day, due_at: `2026-10-${day}T16:00:00Z`,
+      }))
       const writes: unknown[] = []
       await page.clock.setFixedTime(new Date('2026-10-29T16:00:00Z'))
       await page.route('**/api/**', async route => {
@@ -253,7 +256,7 @@ for (const touch of [false, true]) {
         const data: Record<string, unknown> = {
           me: { user: { id: '30000000-0000-4000-8000-000000000012', role: 'teacher', email: 'teacher@example.invalid' } },
           'class-days': { class_days: [] }, 'lesson-plans': { lesson_plans: [] }, materials: { materials: [] },
-          assignments: { assignments: [assignment] }, tests: { tests: [exam] }, announcements: { announcements: [] },
+          assignments: { assignments: [assignment, ...weekend] }, tests: { tests: [exam] }, announcements: { announcements: [] },
           classrooms: { classrooms: [] }, notifications: { notifications: [] },
         }
         await route.fulfill({ json: data[path.split('/').pop()!] ?? {} })
@@ -261,6 +264,17 @@ for (const touch of [false, true]) {
       await page.goto('/e2e-fixtures/teacher-student-tables?role=teacher&tab=calendar&calendarTerm=true', { waitUntil: 'networkidle' })
       const day = (date: string) => page.locator(`[data-calendar-date="${date}"]`)
       await expect(page.getByRole('button', { name: touch ? 'List' : 'Grid', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      if (!touch) {
+        const dates = page.getByRole('region', { name: 'Calendar dates' })
+        await dates.evaluate(el => { el.style.maxWidth = '720px' })
+        for (const date of ['2026-10-17', '2026-10-18', '2026-10-30']) {
+          const cell = day(date)
+          await expect(cell.locator('[data-calendar-chip] .truncate').first()).toHaveCSS('white-space', 'normal')
+          expect(await cell.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(88)
+        }
+        await expect(day('2026-10-29').getByText('Today', { exact: true })).toBeVisible()
+        await dates.evaluate(el => { el.style.removeProperty('max-width') })
+      }
       const more = page.getByRole('button', { name: 'More actions' })
       await more.click()
       await page.getByRole('menuitem', { name: 'Move date' }).click()
