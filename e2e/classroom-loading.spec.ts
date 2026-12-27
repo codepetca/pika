@@ -86,7 +86,8 @@ test.describe('classroom loading - teacher', () => {
     await expect(notFound).toBeVisible({ timeout: 15_000 })
 
     // Should have the error message
-    await expect(page.getByText("Classroom not found or you don't have access")).toBeVisible()
+    await expect(notFound.getByRole('heading', { name: 'Classroom unavailable', exact: true })).toBeVisible()
+    await expect(notFound.getByText('It may not exist, or you may not have access.', { exact: true })).toBeVisible()
 
     // Should have link back to classrooms
     const backLink = page.getByRole('link', { name: 'Back to classrooms' })
@@ -180,7 +181,8 @@ test.describe('classroom loading - student', () => {
     const notFound = page.locator('[data-testid="classroom-not-found"]')
     await expect(notFound).toBeVisible({ timeout: 15_000 })
 
-    await expect(page.getByText("Classroom not found or you don't have access")).toBeVisible()
+    await expect(notFound.getByRole('heading', { name: 'Classroom unavailable', exact: true })).toBeVisible()
+    await expect(notFound.getByText('It may not exist, or you may not have access.', { exact: true })).toBeVisible()
   })
 
   test('student same-classroom tab switches do not show route skeleton', async ({ page }) => {
