@@ -25,6 +25,8 @@ try {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Release Webpack memory before type checking and page generation.
+  experimental: { webpackBuildWorker: true },
   poweredByHeader: false,
   outputFileTracingIncludes: scanTrace,
   devIndicators: process.env.PIKA_E2E_FIXTURES === 'true' ? false : undefined,

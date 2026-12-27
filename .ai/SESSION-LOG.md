@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-21 — Follow up on teacher toolbar and Pattern Lab review
-
-Reserved trailing action space at 320px for creation and Daily, allowed attendance controls to wrap, and kept the highlighted Roster student's name in the menu. Wired the sample Gradebook picker and email previews and retained the screen and subview when visiting examples. Checked the two original hit targets with synthetic classroom data and added browser and component regression coverage. Workspace-state review. No classroom writes or schema changes.
-
 ## 2026-12-21 — Student workflows and screen guide
 
 Added nine student screen references and aligned Pattern Lab with classroom navigation. Made both mobile Daily history controls explicit, kept full classroom, classwork, announcement and grade titles readable, and distinguished feedback links from standalone marks. Workspace-state review with synthetic data. No changes to submission, grade disclosure, autosave or schema. See docs/guidance/ui/changes/student-screen-guide.md.
@@ -195,3 +191,7 @@ The [preview](https://github.com/codepetca/pika/actions/runs/52018929054) identi
 ## 2026-12-27 — Reduce calendar bundle overhead and group related releases
 
 Separated Ontario holidays from routine calendar imports and shared UTC helpers. Local production builds estimated 433 kB → 215 kB of first-load JS on teacher Calendar. Preserve Toronto dates and all class-day rules. The promotion workflow groups compatible, authorized work already underway and keeps urgent, security and migration releases separate.
+
+## 2026-12-27 — Lower Pika build memory
+
+Use the Next.js Webpack build worker so the compiler exits before type checking and page generation. In protected Basic previews, peak used memory sampled during the warm build fell from 6.2 to 4.5 GiB. Both reached Ready in about 153 seconds. The eight-core comparison took 136 seconds. Keep lint, type checks, image tracing and runtime settings intact. Revisit the machine size if memory pressure returns.
