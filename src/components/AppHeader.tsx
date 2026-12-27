@@ -57,6 +57,10 @@ function formatDuration(totalSeconds: number): string {
 const EXIT_COUNT_PULSE_MS = 1600
 const TEACHER_TODAY_HREF = '/classrooms?view=today'
 
+function isPlainClick(event: React.MouseEvent<HTMLAnchorElement>) {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+}
+
 /**
  * Compact global header (48px) with logo, classroom title, date, and user menu.
  */
@@ -188,6 +192,13 @@ export function AppHeader({
               usesMobileClassroomNavigation ? 'hidden lg:flex' : 'flex',
             ].join(' ')}
             onClick={(event) => {
+              if (teacherTodayShortcut && !isExamMode && user?.role === 'teacher' && onNavigateHome) {
+                if (isPlainClick(event)) {
+                  event.preventDefault()
+                  onNavigateHome('/classrooms')
+                }
+                return
+              }
               const allow = onNavigateHome?.('/classrooms')
               if (allow === false) {
                 event.preventDefault()
@@ -261,7 +272,12 @@ export function AppHeader({
 
       {/* Right section */}
       <div className="flex items-center justify-end gap-0">
-        {teacherTodayShortcut && !isExamMode && user?.role === 'teacher' && <Link href={TEACHER_TODAY_HREF} prefetch={false} onClick={event => { if (onNavigateHome) { event.preventDefault(); onNavigateHome(TEACHER_TODAY_HREF) } else { event.preventDefault(); window.location.assign(TEACHER_TODAY_HREF) } }} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm text-text-default hover:underline"><Sun className="h-4 w-4" aria-hidden="true" />Today</Link>}
+        {teacherTodayShortcut && !isExamMode && user?.role === 'teacher' && <Link href={TEACHER_TODAY_HREF} prefetch={false} onClick={event => {
+          if (!isPlainClick(event)) return
+          event.preventDefault()
+          if (onNavigateHome) onNavigateHome(TEACHER_TODAY_HREF)
+          else window.location.assign(TEACHER_TODAY_HREF)
+        }} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm text-text-default hover:underline"><Sun className="h-4 w-4" aria-hidden="true" />Today</Link>}
         {!isExamMode && (
           <Tooltip content={`${isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} (${hints.fullscreen})`}>
             <button

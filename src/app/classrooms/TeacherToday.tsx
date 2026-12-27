@@ -43,14 +43,14 @@ export function TeacherToday({ data, userId }: { data: TodayData; userId: string
         </h1>
         {(data.partial || data.limited) && (
           <p role="status" className="mb-3 text-sm text-text-muted">
-            Some items could not be shown. Open a classroom for the full picture.
+            Some classrooms or items may be missing. Open a classroom for details.
           </p>
         )}
         {rooms.some(room => room.classDay === 'unknown') && (
           <p className="mb-3 text-sm text-text-muted">Some class days are unavailable.</p>
         )}
         {!rooms.length ? (
-          <PageState kind="empty" title="No classrooms yet" description="Your classrooms will appear here." />
+          data.partial || data.limited ? null : <PageState kind="empty" title="No classrooms yet" description="Your classrooms will appear here." />
         ) : (
           <div className="space-y-2">
             {rooms.map(room => {
@@ -64,23 +64,24 @@ export function TeacherToday({ data, userId }: { data: TodayData; userId: string
               const items = [
                 <a key="daily" className={rowClass} href={`${base}?tab=daily`}>
                   <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 break-words font-medium">
+                  <span className="line-clamp-2 min-w-0 break-all font-medium">
                     {room.unavailable.includes('plans') ? 'Daily · Lesson unavailable' : room.lesson || (room.classDay === true ? 'Daily · No lesson planned' : 'Daily')}
                   </span>
                 </a>,
                 ...room.assignments.map(item => (
                   <a key={`assignment-${item.id}`} className={rowClass} href={`${base}?tab=assignments&assignmentId=${encodeURIComponent(item.id)}`}>
                     <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 break-words">{item.title}</span>
+                    <span className="line-clamp-2 min-w-0 flex-1 break-all">{item.title}</span>
                     <span className="shrink-0 text-right text-xs text-text-muted">
-                      Due {formatInTimeZone(new Date(item.due_at), 'America/Toronto', 'h:mm a')}{item.draft ? ' · Draft' : ''}
+                      <span className="block">Due {formatInTimeZone(new Date(item.due_at), 'America/Toronto', 'h:mm a')}</span>
+                      {item.draft && <span className="block">Draft</span>}
                     </span>
                   </a>
                 )),
                 ...room.tests.map(item => (
                   <a key={`test-${item.id}`} className={rowClass} href={`${base}?tab=tests&testId=${encodeURIComponent(item.id)}`}>
                     <FileQuestion className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 break-words">{item.title}</span>
+                    <span className="line-clamp-2 min-w-0 flex-1 break-all">{item.title}</span>
                     <span className="shrink-0 text-right text-xs text-text-muted">{testStatus(item.status)}</span>
                   </a>
                 )),
@@ -89,7 +90,7 @@ export function TeacherToday({ data, userId }: { data: TodayData; userId: string
                 <section key={room.id} className="classroom-theme classroom-theme-card rounded-card bg-surface px-3 py-2 shadow-elevated sm:px-4" data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)}>
                   <div className="flex items-center justify-between gap-2">
                     <a href={`${base}?tab=daily`} onMouseDown={resume} onClick={resume} className="flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 font-semibold text-text-default hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-                      <span className="break-words">{room.title}</span>
+                      <span className="line-clamp-2 min-w-0 break-all">{room.title}</span>
                       <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     </a>
                     {room.tabs.includes('calendar') && (
