@@ -2,6 +2,16 @@
 
 Proposed and unshipped, 2026-12-27. This plan is not authorization to implement or release. The [screen intent](../guidance/ui/changes/teacher-today.md) records the agreed experience. All examples are synthetic.
 
+## Guiding principle
+
+The teacher manages the classroom. Pika manages the relationships. Enter information once anywhere. Calendar, Daily, Classwork, Tests and Today reflect the same underlying authorized records where relevant, without routine sync, required lesson completion or duplicate maintenance. A Calendar due date change updates the assignment without publishing it. Scheduled or assumed delivery stays distinct from confirmed delivery.
+
+Ask only about consequential decisions. A local edit stands alone. An optional, dismissible offer to apply it elsewhere requires an explicit choice and existing safeguards. AI, Course Plan maintenance and Blueprint reconciliation are optional and stay out of the daily path. At term end, teachers can select reusable changes.
+
+An unaided teacher changes an unpublished assignment's due date in Calendar, then finds the updated date in Classwork and Daily without entering it again. The assignment remains unpublished. The teacher dismisses an offer to apply the change elsewhere and the other section remains unchanged.
+
+**Single-entry acceptance** — In the applicable write phases, synthetic tests and an unaided teacher check verify that one authorized edit reaches each relevant view, preserves publication state and leaves unselected sections unchanged. No routine sync, lesson completion or duplicate entry is needed. Phase 1 remains read-only.
+
 ## Outcome and boundaries
 
 Give teachers an optional, calm view across their classes. Before class, show periods and preparation by time. During class, show the current period and then the next. After class, show follow-ups. Place secondary work under More. Preserve classroom workflows, unsaved edits and exam protections. Students see no change.

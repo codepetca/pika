@@ -2,6 +2,12 @@
 
 Proposed and unshipped. Agreed 2026-12-27. See the [engineering plan](../../../plans/teacher-today.md). Examples are synthetic.
 
+## Guiding principle
+
+The teacher manages the classroom. Pika manages the relationships. Enter information once anywhere. Calendar, Daily, Classwork, Tests and Today reflect the same underlying authorized records where relevant, without routine sync, required lesson completion or duplicate maintenance. A Calendar due date change updates the assignment without publishing it. Scheduled or assumed delivery stays distinct from confirmed delivery.
+
+Ask only about consequential decisions. A local edit stands alone. An optional, dismissible offer to apply it elsewhere requires an explicit choice and existing safeguards. AI, Course Plan maintenance and Blueprint reconciliation are optional and stay out of the daily path. At term end, teachers can select reusable changes.
+
 ## Find and resume the day
 
 **Role and surface** — Teacher, Today and classroom navigation.
