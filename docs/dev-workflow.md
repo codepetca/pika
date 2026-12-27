@@ -574,6 +574,20 @@ promotion is explicitly authorized, the helper creates one draft batch PR or
 updates the existing open promotion PR. Complete cumulative review once, mark
 the stable SHA ready, and merge only after `PR Gate` passes.
 
+Before opening the draft, check the full production-to-main diff and the
+other PRs in the same authorized task. Group related routine changes into one
+promotion when they share a rollback plan. If another such PR is already in
+review or CI, finish that work first when it fits within four hours of the
+first eligible merge. This is a ceiling, with no wait for hypothetical work.
+Keep each main PR's independent review and checks. List the included PRs and
+the combined verification plan in the promotion.
+
+Respect immediate release requests and separate rollout instructions. Never
+delay urgent fixes, security work or rollbacks to fill a batch. Keep migrations
+and changes requiring distinct rollout or rollback steps out of routine batches.
+Recheck the complete diff before review and merge. If it contains unrelated or
+unauthorized work, stop the promotion. A time window grants no release authority.
+
 ### 1) Prepare an ephemeral detached promotion worktree
 
 ```bash
