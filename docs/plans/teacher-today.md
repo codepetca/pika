@@ -1,31 +1,79 @@
 # Teacher Today engineering proposal
 
-Proposed and unshipped, 2026-12-27. This is a direction for future work, not authorization to implement or release. The [screen intent](../guidance/ui/changes/teacher-today.md) records the agreed experience. Examples here are synthetic.
+Proposed and unshipped, 2026-12-27. This plan is not authorization to implement or release. The [screen intent](../guidance/ui/changes/teacher-today.md) records the agreed experience. All examples are synthetic.
 
 ## Outcome and boundaries
 
-Give teachers an optional, calm view across their classes, with the current period first, upcoming work and near deadlines next, and secondary work under More. Preserve existing classroom workflows, unsaved edits and exam protections. Students see no change. The same labelled Today and Classrooms switcher belongs in the desktop and phone header. Remember the home choice and each classroom tab, with Daily as the safe fallback. The logo returns home and the classroom header provides a sun shortcut beside the avatar.
+Give teachers an optional, calm view across their classes. Before class, show periods and preparation by time. During class, show the current period and then the next. After class, show follow-ups. Place secondary work under More. Preserve classroom workflows, unsaved edits and exam protections. Students see no change.
 
-A split period may contain courses C and U. Its shared warmup and attendance entry and counts are optional, and each section retains its own roster and actions. Period 3 U and period 5 U may share a course while progressing differently. Group matching lessons only when identity is established, and reveal meaningful differences.
+The same header on desktop and phone has a labelled Today and Classrooms switch. Today uses a sun and Classrooms a school icon. Remember each teacher's selected home and each classroom tab. The logo returns to the selected home, and an unavailable tab falls back safely to Daily. The classroom header offers a sun and labelled Today shortcut on phones too.
+
+People in separate sections may meet in the same teaching period. Separately, sections in different periods may share curriculum and move at different paces. Establish each relationship explicitly. Alignment means working toward shared outcomes, with room for different timing and intentional buffers.
 
 ## Current foundation and gaps
 
-- [Teacher classrooms API](../../src/app/api/teacher/classrooms/route.ts) lists active classrooms through existing actor and access paths. It does not provide the proposed Today aggregate. [Classroom layout](../../src/app/classrooms/%5BclassroomId%5D/layout.tsx) is a starting point for navigation analysis, not proof that the proposed switcher or safe restoration exists.
-- [Class-day logic](../../src/lib/class-days.ts) and [scheduling helpers](../../src/lib/scheduling.ts) are existing foundations. Class days and deadlines use America/Toronto. The [attendance schedule guidance](../guidance/pika-attendance-scheduling-v1.md) describes a separate integration. Bara schedule information is optional and must not become a prerequisite. Where timing or class-day information is missing, show an honest fallback and links to existing workflows. Never infer split groups or identity from titles or coincident times. Explicit group relationships are a future dependency.
-- [Calendar move route](../../src/app/api/teacher/calendar/move/route.ts) and [calendar safeguards](../guidance/contextual-calendar-writes.md) are existing entry points to assess before any write. [Lesson plan mutations](../../src/lib/server/contextual-lesson-plan-mutation.ts) are section scoped. A durable delivery history and comparison suited to this proposal need separate design and verification.
-- [Blueprint versions](../../src/lib/server/course-blueprint-versions.ts) and [artifact identity](../../src/lib/course-blueprint-artifact-identity.ts) provide existing foundations. The [identity and versioning contract](../guidance/course-blueprint-identity-versioning.md) and [package contract](../guidance/course-blueprint-packages.md) remain authoritative. Link shared sections independently only when lineage is proven. Missing lineage is unknown, never a match inferred from title or time.
+The [classrooms page](../../src/app/classrooms/page.tsx) distinguishes owned and joined classrooms and routes between contextual and legacy paths. The [teacher index](../../src/app/classrooms/TeacherClassroomsIndex.tsx) opens classroom Daily. [AppHeader](../../src/components/AppHeader.tsx) contains the current logo, mobile layout and exam mode behavior. These are starting points, not proof that the proposed navigation exists.
+
+[Contextual lesson plan reads](../../src/lib/server/contextual-lesson-plan-read.ts) have distinct authorization and visibility paths. [Migration 022](../../supabase/migrations/022_lesson_plans.sql) establishes dated lesson plans, and [migration 125](../../supabase/migrations/125_ordered_lesson_plan_mutations.sql) supports ordered client mutations. A single class/date row and client sequence cannot express the proposed delivery history. [Classroom Blueprint source](../../src/lib/server/classroom-blueprint-source.ts) and [Blueprint proposals](../../src/lib/server/course-blueprint-proposals.ts) project dated plans into an ordered reusable template. That projection is not a record of confirmed delivery.
+
+Use existing [class-day logic](../../src/lib/class-days.ts), [scheduling helpers](../../src/lib/scheduling.ts), [calendar safeguards](../guidance/contextual-calendar-writes.md), [identity and versioning](../guidance/course-blueprint-identity-versioning.md) and [package rules](../guidance/course-blueprint-packages.md). Toronto time governs class days and deadlines. Missing lineage, schedules and delivery evidence remain unknown.
 
 ## Phases and acceptance
 
-1. **Read-only Today.** Gate a teacher-only multi-class view. Use bounded, batched server reads with actor and per-class authorization, constrained date windows and no per-class query loops. Deep-link to existing Pika workflows and provide the home switcher. No AI, new schema, Blueprint integration or attendance integration is required. Show useful loading, empty, unavailable and partial results without exposing unauthorized classes or presenting missing data as complete. Use known class-day and schedule data when available, and fall back clearly when it is not. Do not guess split groups. Acceptance requires correct ordering around Toronto midnight and daylight saving, safe navigation, responsive layouts, denied access and isolated partial failure. Measure query bounds and response time with synthetic multi-class fixtures before enabling the gate.
-2. **Section actions and history.** Design dated delivery records separately from the reusable relative sequence. Add single-class actions through existing calendar safeguards, preserving prior delivery history. Preview validated changes before applying them, then offer comparison and brief undo where safe. Validate current revision, permissions and conflicts at commit time. Cross-target operations require explicit, separate approvals and per-target checks. No background broadcast. Verify package compatibility before changing reusable artifacts.
-3. **Comparison and reconciliation.** Compare section delivery with version and Artifact IDs, showing missing provenance as unknown. Course guide, potentially labelled Course Plan later, remains the broad published overview. Calendar is the delivered history. At term end, let a teacher reconcile many differences into a Blueprint Draft, then deliberately create an immutable Version for the next term. Preserve existing identity, authority and package contracts. Do not clone live rows into a blueprint or silently modify other sections.
-4. **Deterministic planning, then optional AI.** Model schedules, intentional buffers and prerequisites deterministically first. For period 3 U, preview 20 minutes of review plus 55 minutes of lab while period 5 U keeps its 75-minute lab. Offer an explicit also-apply choice after the single-class preview. Alignment is by outcome, not identical timing. When work fits, remain quiet or place a subtle suggestion in the last buffer with a one-tap X. Recommend in amber only if required work cannot fit before a fixed test, with Keep my plan. Dismiss without a queue or confirmation, provide brief undo, remember declines and resurface only after material change. Proactive suggestions can be disabled independently of on-demand help. Later opt-in AI may infer prerequisites only with inspectable evidence and teacher correction. Lesson feedback comes after delivery and does not automatically establish mastery. Never silently change dates, publication or grades.
+### 1. Read-only Today and navigation
 
-Assessment changes need a later, separately scoped protection design covering submissions, attempts, returned grades, explicit regrade and divergent answer mapping. They are outside the first release.
+Propose a gated teacher-only vertical slice with a scoped server loader. Resolve the actor and authorize every target through the applicable service access path, including contextual and legacy cases. Never substitute ownership for contextual authorization or leak joined enrollments, rosters or inaccessible classrooms. Isolate preferences by account and fail closed when identity or access is uncertain.
+
+Return only authorized classroom identifiers, display labels, relevant period or class-day information, minimal work summaries and deep links needed for the visible window. Bound the date window and target count, batch reads without a query loop per classroom, and measure both query count and latency using synthetic fixtures. Show loading, empty, unavailable and partial states honestly. With class days but no times, show class-day work without inventing a current period. With no reliable schedule, say so and link to existing workflows.
+
+Keep Today read-only. Remember home and tab choices per teacher, guard unsaved edits and exam navigation, and restore Classrooms when the gate is off. Deep links open existing Daily, calendar and relevant work flows.
+
+**Acceptance — Safe daily navigation.** Synthetic tests cover owned and joined access, denied targets, account switches, partial failures, no writes, query bounds, Toronto midnight and daylight saving. Desktop and phone checks show correct ordering, safe tab restoration, labelled controls and unchanged student behavior.
+
+### 2. Teaching periods and work in context
+
+Propose explicit teacher timetable or session relationships for people meeting together, independent of shared curriculum. Optional named schedules and date exceptions may describe changing days. Do not infer a group from a title or matching time. Attendance entitlement and live Bara are not prerequisites. Preserve the separate [attendance schedule guidance](../guidance/pika-attendance-scheduling-v1.md).
+
+Within a period, show preparation and existing actions for each authorized target. A shared attendance entry may route to separate section operations and show separate counts. Preserve each roster, authorize each target, report partial failure clearly and allow retry of failed targets without repeating successful work.
+
+**Acceptance — Accurate period context.** Tests cover split periods, unrelated sections with matching times, schedule exceptions, unavailable attendance and a denied or failed target. A teacher can reach existing actions without confusing rosters.
+
+### 3. Delivery history and plan adjustment
+
+Propose additive private, per-section dated segments. Each records planned minutes and separately confirmed delivery, a revision, and a stable reusable lesson identity and source version when known. Support several lessons on one date and a lesson spanning dates. Never mark delivery complete automatically. Existing unlinked classes and missing history remain unknown, with a read-only fallback until safely linked.
+
+Choose one authoritative write model for Calendar and Daily. Update both in one transaction or use a recoverable projection from that source, with no double publishing. Design date exceptions, revision fences and idempotency for retries. Define archive and purge behavior with existing retention rules before writing. Preview section changes, check current authorization and revision at commit, preserve confirmed history, and provide undo where safe.
+
+**Acceptance — Trustworthy section history.** Tests cover multiple segments, spanning dates, exceptions, stale revisions, retries, archive and purge, unknown lineage, projection recovery and consistent Calendar and Daily views. A failed update cannot leave conflicting published plans.
+
+### 4. Shared curriculum and selective changes
+
+Compare sections using a common immutable Blueprint base, source Artifact IDs, reusable projections and each section's edits. Show legacy or missing lineage as unknown and require review of conflicts. Respect authority, package compatibility and unrelated Draft changes.
+
+Existing Version-to-classroom proposals and classroom-to-Draft proposals serve different directions. A future section-to-section selective patch needs its own preview and contract. It must not blindly broadcast or carry dates across sections. Scope each change to chosen targets. One confirmation may cover explicitly selected targets when permitted, after every target is revalidated. Use an atomic write or reject the batch before any write if atomicity cannot be guaranteed. Never silently partially write.
+
+**Acceptance — Deliberate propagation.** Tests cover common and divergent bases, legacy identity, unrelated Draft edits, incompatible packages, revoked access and a stale target. The preview names all targets and changes, and an invalid target produces no silent partial update.
+
+### 5. Deterministic risk, then optional AI
+
+Build reviewable capacity and prerequisite rules before optional AI. A synthetic period 3 has 75 minutes left before a fixed Friday test. Two required lessons need 50 and 40 minutes, so 90 required minutes exceed capacity by 15 and merit an amber suggestion. An intentionally free 15-minute buffer elsewhere is available only if the teacher chooses to use it. Unknown duration or an unverified prerequisite produces an unknown state, not a confident risk. Teachers can inspect and correct prerequisite evidence.
+
+When work fits, stay quiet. In the last available buffer, a subtle suggestion may be dismissed with one tap. Remember dismissal using meaningful facts such as section, relevant lesson identities and revisions, remaining capacity, fixed deadline and prerequisite state. Do not use timestamps as the key. Resurface only when those facts materially change. Keep my plan is always available.
+
+A preview might move period 3 to 20 minutes of review and 55 of lab while period 5 retains its 75-minute lab. Show the outcome and affected dates, confirm before a change and offer safe Undo. Proactive suggestions can be disabled independently of on-demand help. Later opt-in AI is suggestion-only, uses minimal approved inputs and makes no automatic mutations or silent changes. Feedback after delivery does not establish student mastery.
+
+**Acceptance — Explainable intervention.** Tests cover fitting work, last-buffer dismissal, the 75-versus-90 risk, fixed dates, unknowns, meaningful resurface changes, preview and Undo. Verify no automatic date, publication or grade changes.
+
+### 6. Term-end reconciliation
+
+Group many section differences for teacher review. Exclude delivery-only deviations by default and let the teacher select intended reusable changes. Reconcile into one editable Blueprint Draft, preserving unrelated Draft work, then deliberately create an immutable Version for new sections. Course Plan remains the broad overview and Calendar provides delivered evidence. Do not rewrite past section history.
+
+**Acceptance — Reusable outcomes with history intact.** Tests cover grouped changes, excluded delivery-only differences, conflicting and unrelated Draft edits, immutable Version creation and unchanged historical records.
+
+Assessment regrading, submissions, attempts, returned grades and answer mapping need a separate protection design and are deferred.
 
 ## Validation and rollout
 
-Start with synthetic fixtures for split periods, sections at different paces, missing schedules, stale revisions and a fixed test. In early unaided sessions, observe teachers finding the current class, returning to an edit on phone, comparing the two U sections and declining a recommendation. Record confusion and outcomes separately from automated results. Before each phase, run role and permission tests, focused unit and API tests, and desktop and phone end-to-end flows with synthetic data. The first release must pass the read-only acceptance cases above and demonstrate no mutations, no student change and no cross-class disclosure. Later phases must demonstrate preview accuracy, conflict rejection, history, target-specific approval and safe undo.
+Use synthetic fixtures throughout. Before each phase, run focused unit, API and role checks, plus desktop and phone flows for affected screens. Observe unaided teachers finding the current class, returning to an edit, comparing sections and declining a suggestion. Record outcomes separately from automated results.
 
-Roll out behind a teacher-only gate to a small authorized cohort after local verification and review. Observe availability, latency, partial failures and feedback without recording classroom content. Disable the gate to return to existing navigation if results regress. Later write phases need their own rollback and data recovery plan before release. Main risks are misleading schedule fallbacks, incorrect grouping, lost edits, stale changes, excess reads and accidental cross-section effects. Address these with explicit unknown states, proven lineage, navigation guards, bounded queries and revision checks.
+Release each phase behind an appropriate teacher-only gate after local verification and review. Monitor availability, latency and partial failures without recording classroom content. Turning off the first gate restores Classrooms. Write phases require their own rollback and data recovery plan. Main risks are misleading schedule fallbacks, incorrect grouping, lost edits, stale changes, excess reads and unintended cross-section effects. Explicit unknowns, proven lineage, navigation guards, bounded queries and revision checks address them.
