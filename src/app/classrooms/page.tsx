@@ -1,3 +1,9 @@
+import { Suspense } from 'react'
+import { cookies } from 'next/headers'
+import { PageState } from '@/ui'
+import { isTeacherTodayEnabled, loadTeacherToday } from '@/lib/server/teacher-today'
+import { teacherHomeCookieName, teacherHomeView } from '@/lib/teacher-today'
+import { TeacherToday } from './TeacherToday'
 import { StudentPalAmbientSurfaces } from '@/integrations/pal'
 import { getPalApiUrl } from '@/lib/server/pal-config'
 import { redirect } from 'next/navigation'
@@ -26,17 +32,41 @@ import { isBillingLivePaymentAvailable, isBillingLiveTrialAvailable } from '@/li
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
-export default async function ClassroomsIndexPage() {
+async function TodayContent({ user, supabase }: { user: NonNullable<Awaited<ReturnType<typeof getClassroomRenderUser>>>; supabase: ReturnType<typeof getServiceRoleClient> }) {
+  try {
+    const data = await loadTeacherToday({ user, supabase, now: new Date() })
+    return <TeacherToday key={`${user.id}:${data.date}`} data={data} userId={user.id} />
+  } catch {
+    return <PageState kind="error" title="Could not load today" description="Please try again." action={<a className="text-primary underline" href={String('/classrooms?view=today')}>Try again</a>} />
+  }
+}
+
+export default async function ClassroomsIndexPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getClassroomRenderUser()
 
   if (!user) {
     redirect(await getServerLoginRedirectPath())
   }
 
+  const todayEnabled = isTeacherTodayEnabled(user)
+  let homeView: 'today' | 'classrooms' = 'classrooms'
+  if (todayEnabled) {
+    const query = await searchParams
+    const explicit = teacherHomeView(query.view)
+    const hasOtherQuery = Object.keys(query).some(key => key !== 'view')
+    homeView = hasOtherQuery ? 'classrooms' : explicit ?? teacherHomeView((await cookies()).get(teacherHomeCookieName(user.id))?.value) ?? 'classrooms'
+  }
   const supabase = getServiceRoleClient()
   const attendanceScannerPilot = getAttendanceScannerPilot(user)
   const billingAvailable = user.role === 'teacher'
     && (isBillingPurchaseAvailable() || isBillingLiveTrialAvailable() || isBillingLivePaymentAvailable())
+
+  if (todayEnabled && homeView === 'today') {
+    const displayInfo = await getUserDisplayInfo(user, supabase)
+    return <AppShell initialNow={Date.now()} user={{ id: user.id, email: user.email, role: user.role, ...displayInfo }} teacherHomeView="today" billingAvailable={billingAvailable}>
+      <Suspense fallback={<div role="status" aria-label="Loading today" className="mx-auto max-w-3xl space-y-3 py-6"><div className="h-6 w-40 animate-pulse rounded bg-surface-2" /><div className="h-24 animate-pulse rounded-card bg-surface-2" /><div className="h-24 animate-pulse rounded-card bg-surface-2" /></div>}><TodayContent user={user} supabase={supabase} /></Suspense>
+    </AppShell>
+  }
 
   const contextualHomeAdmitted = await isContextualClassroomHomeAdmitted(user)
   if (contextualHomeAdmitted
@@ -66,9 +96,9 @@ export default async function ClassroomsIndexPage() {
       initialReadError = true
     }
     return (
-      <AppShell initialNow={Date.now()} user={{ id: user.id, email: user.email, role: user.role, ...displayInfo }} pageTitle="Classrooms" billingAvailable={billingAvailable} mainClassName="flex-1 min-h-0 w-full max-w-7xl mx-auto px-4 py-3">
+      <AppShell initialNow={Date.now()} user={{ id: user.id, email: user.email, role: user.role, ...displayInfo }} pageTitle="Classrooms" teacherHomeView={todayEnabled ? "classrooms" : undefined} billingAvailable={billingAvailable} mainClassName="flex-1 min-h-0 w-full max-w-7xl mx-auto px-4 py-3">
         {billingAvailable ? <ClassroomBillingNotice key={user.id} /> : null}
-        <TeacherClassroomsIndex initialClassrooms={initialClassrooms} initialReadError={initialReadError} contextualHome={contextualHome} attendanceScannerPilot={attendanceScannerPilot} />
+        <TeacherClassroomsIndex teacherHomeUserId={todayEnabled ? user.id : undefined} initialClassrooms={initialClassrooms} initialReadError={initialReadError} contextualHome={contextualHome} attendanceScannerPilot={attendanceScannerPilot} />
       </AppShell>
     )
   }
@@ -96,10 +126,11 @@ export default async function ClassroomsIndexPage() {
     ])
 
     return (
-      <AppShell initialNow={Date.now()} user={{ id: user.id, email: user.email, role: user.role, ...displayInfo }} pageTitle="Classrooms" billingAvailable={billingAvailable} mainClassName="flex-1 min-h-0 w-full max-w-7xl mx-auto px-4 py-3">
+      <AppShell initialNow={Date.now()} user={{ id: user.id, email: user.email, role: user.role, ...displayInfo }} pageTitle="Classrooms" teacherHomeView={todayEnabled ? "classrooms" : undefined} billingAvailable={billingAvailable} mainClassName="flex-1 min-h-0 w-full max-w-7xl mx-auto px-4 py-3">
         {offer}
         {billingAvailable ? <ClassroomBillingNotice key={user.id} /> : null}
         <TeacherClassroomsIndex
+          teacherHomeUserId={todayEnabled ? user.id : undefined}
           initialClassrooms={error ? [] : hydrateClassroomRecords((classrooms || []) as Record<string, any>[])}
           initialReadError={Boolean(error)}
         />

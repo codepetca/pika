@@ -1,3 +1,4 @@
+import { isTeacherTodayEnabled } from '@/lib/server/teacher-today'
 import { isBaraRoomAttendanceConfigured } from '@/lib/server/bara-attendance-client'
 import { redirect, notFound } from 'next/navigation'
 import { getClassroomRenderUser } from '@/lib/server/classroom-render-user'
@@ -133,6 +134,7 @@ export default async function ClassroomPage({ params, searchParams }: PageProps)
           role: user.role,
           ...displayInfo,
         }}
+        teacherTodayEnabled={isTeacherTodayEnabled(user)}
         classroomRole={classroomRole}
         testExperienceMode={testExperienceMode}
         teacherClassrooms={teacherClassrooms}

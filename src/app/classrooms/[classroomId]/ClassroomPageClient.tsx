@@ -1,5 +1,7 @@
 'use client'
 
+import { rememberTeacherClassroomTab } from '@/lib/teacher-today'
+
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { dashboardRequest, studentLessonKey, StudentDashboardContext, STUDENT_SCHEDULE_TTL_MS } from '@/lib/student-dashboard-client'
 import { useContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -108,6 +110,7 @@ interface SelectedAssignmentInstructions {
 }
 
 interface ClassroomPageClientProps {
+  teacherTodayEnabled?: boolean
   initialNow: number
   classroom: Classroom
   user: UserInfo
@@ -186,6 +189,7 @@ function buildInitialQueryString(
 }
 
 export function ClassroomPageClient({
+  teacherTodayEnabled = false,
   initialNow,
   classroom,
   user,
@@ -320,6 +324,11 @@ export function ClassroomPageClient({
     }, { replace: true })
   }, [defaultTab, tab, updateSearchParams, validTabs])
 
+  useEffect(() => {
+    if (!teacherTodayEnabled || !isTeacher || user.role !== 'teacher' || !validTabs.includes(activeTab as typeof validTabs[number])) return
+    try { rememberTeacherClassroomTab(window.localStorage, user.id, effectiveClassroom.id, activeTab) } catch { /* Storage is optional. */ }
+  }, [teacherTodayEnabled, isTeacher, user.id, user.role, effectiveClassroom.id, activeTab, validTabs])
+
   // Determine route key for layout config
   const routeKey = getRouteKeyFromTab(activeTab, experienceRole)
 
@@ -334,6 +343,7 @@ export function ClassroomPageClient({
       >
         <ClassroomPageContent
           initialNow={initialNow}
+          teacherTodayEnabled={teacherTodayEnabled}
           classroom={effectiveClassroom}
           user={user}
           classroomRole={experienceRole}
@@ -672,6 +682,7 @@ function StudentTodayWorkspace({
 
 // Separate component to access ThreePanelProvider context
 function ClassroomPageContent({
+  teacherTodayEnabled,
   initialNow,
   classroom,
   user,
@@ -691,6 +702,7 @@ function ClassroomPageContent({
   roomAttendanceAvailable,
 }: {
   initialNow: number
+  teacherTodayEnabled: boolean
   classroom: Classroom
   user: UserInfo
   classroomRole: UserInfo['role']
@@ -1971,6 +1983,7 @@ function ClassroomPageContent({
       currentClassroomId={classroom.id}
       onOpenSidebar={hideLeftRailForExamMode ? undefined : openLeft}
       onNavigateHome={handleHomeNavigationAttempt}
+      teacherTodayShortcut={teacherTodayEnabled && isTeacher && user.role === 'teacher'}
       mainClassName="max-w-none px-0 py-0"
       constrainToViewport={hasConstrainedWorkspace}
       allowShortViewportOverflow={activeTab === 'calendar'}

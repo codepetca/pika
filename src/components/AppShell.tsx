@@ -42,6 +42,8 @@ interface AppShellProps {
   } | null
   pageTitle?: ReactNode
   billingAvailable?: boolean
+  teacherHomeView?: 'today' | 'classrooms'
+  teacherTodayShortcut?: boolean
 }
 
 /**
@@ -67,6 +69,8 @@ export function AppShell({
   examModeHeader,
   pageTitle,
   billingAvailable,
+  teacherHomeView,
+  teacherTodayShortcut,
 }: AppShellProps) {
   const shouldConstrainViewport = constrainToViewport || !!examModeHeader
   const viewportClassName = shouldConstrainViewport
@@ -94,6 +98,8 @@ export function AppShell({
           examModeHeader={examModeHeader}
           pageTitle={pageTitle}
           billingAvailable={billingAvailable}
+          teacherHomeView={teacherHomeView}
+          teacherTodayShortcut={teacherTodayShortcut}
         />
       )}
       {navigation}

@@ -54,3 +54,7 @@ export function rememberTeacherClassroomTab(
   if (!key || !safeTab(tab)) return
   try { storage.setItem(key, tab) } catch { /* Storage can be unavailable. */ }
 }
+
+export function teacherHomeCookieName(userId: string): string {
+  return `pika-teacher-home-${userId.toLowerCase()}`
+}

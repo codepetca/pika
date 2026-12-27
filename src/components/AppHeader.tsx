@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ClockAlert, LogOut, Maximize, Menu, Minimize } from 'lucide-react'
+import { ClockAlert, LogOut, Maximize, Menu, Minimize, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -12,12 +12,14 @@ import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
 import { useFullscreen } from '@/hooks/use-fullscreen'
 import { useKeyboardShortcutHint } from '@/hooks/use-keyboard-shortcut-hint'
 import { getClassroomThemeDefinition, getClassroomThemeStyle, type ClassroomThemeColor } from '@/lib/classroom-theme'
+import { TeacherHomeSwitcher } from '@/app/classrooms/TeacherHomeSwitcher'
 import { APP_HOME_SELECTED_EVENT } from '@/lib/events'
 
 interface AppHeaderProps {
   /** Server snapshot reused by the first client render, in epoch milliseconds. */
   initialNow: number
   user?: {
+    id?: string
     email: string
     role: 'student' | 'teacher'
     first_name?: string | null
@@ -41,6 +43,8 @@ interface AppHeaderProps {
   } | null
   pageTitle?: ReactNode
   billingAvailable?: boolean
+  teacherHomeView?: 'today' | 'classrooms'
+  teacherTodayShortcut?: boolean
 }
 
 function formatDuration(totalSeconds: number): string {
@@ -66,6 +70,8 @@ export function AppHeader({
   examModeHeader,
   pageTitle,
   billingAvailable,
+  teacherHomeView,
+  teacherTodayShortcut,
 }: AppHeaderProps) {
   const [now, setNow] = useState(() => new Date(initialNow))
   const [exitCountPulseActive, setExitCountPulseActive] = useState(false)
@@ -139,7 +145,7 @@ export function AppHeader({
     <header
       className={[
         'sticky top-0 z-app-chrome grid h-12 items-center bg-surface px-4',
-        isExamMode ? 'grid-cols-[minmax(0,1fr)_auto_auto] gap-2'
+        teacherHomeView ? 'grid-cols-[44px_minmax(0,1fr)_44px] px-1 sm:px-4' : isExamMode ? 'grid-cols-[minmax(0,1fr)_auto_auto] gap-2'
           : usesFullWidthClassroomTitle ? 'grid-cols-[minmax(0,1fr)_auto] gap-3'
           : pageTitle === 'Classrooms' && !isExamMode ? 'grid-cols-[1fr_minmax(0,2fr)_1fr] sm:grid-cols-[1fr_minmax(0,1fr)_1fr]'
             : 'grid-cols-[1fr_minmax(0,1fr)_1fr]',
@@ -219,7 +225,7 @@ export function AppHeader({
             usesMobileClassroomNavigation ? 'hidden lg:flex' : 'flex',
           ].join(' ')}
         >
-          {examModeHeader ? (
+          {teacherHomeView && user?.id ? <TeacherHomeSwitcher userId={user.id} view={teacherHomeView} /> : examModeHeader ? (
             <div className="text-sm text-text-default">
               <div className="inline-flex items-center gap-3 whitespace-nowrap text-text-muted tabular-nums">
                 <span
@@ -252,7 +258,8 @@ export function AppHeader({
 
       {/* Right section */}
       <div className="flex items-center justify-end gap-0">
-        {!isExamMode && (
+        {teacherTodayShortcut && !isExamMode && <a href={String('/classrooms?view=today')} onClick={event => { if (onNavigateHome) { event.preventDefault(); onNavigateHome('/classrooms?view=today') } }} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm text-text-default hover:underline"><Sun className="h-4 w-4" aria-hidden="true" />Today</a>}
+        {!isExamMode && !teacherHomeView && (
           <Tooltip content={`${isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} (${hints.fullscreen})`}>
             <button
               type="button"
