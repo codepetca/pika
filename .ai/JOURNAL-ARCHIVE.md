@@ -55421,3 +55421,8 @@ The streamed check-in card uses the shared server-rendered mark for today's Toro
 ## 2026-12-20 — Review teacher screens and Pattern Lab
 
 Reviewed classroom home and all ten teacher sections with synthetic desktop data at ff61d1ea. Reproduced Pattern Lab losing the Workspaces tab on refresh and Roster enabling student actions for an unchecked highlighted row. Recommended separating current screens from experiments and aligning selection across tables. No product changes or classroom writes. Risk profile none.
+
+<!-- pika-session-log-archive-batch:6dcdde0c7d39c75bc78d1fc2e29ee5f00678fb00a90374e73d368010ff172b96 -->
+## 2026-12-21 — Align teacher workflows and rebuild the Pattern Lab screen guide
+
+Teacher screens now follow classroom navigation with 14 reproducible synthetic captures, source and guidance links, and separate experiments. Fixed mockup history, separated Roster highlights from checkbox actions, and clarified creation, grading, attendance setup and empty states. Workspace-state review. Focused tests passed (2,450) and local Chromium checked both lab roles, keyboard, dark mode and narrow layouts, including cancelling removal for a checked student while another was highlighted. See docs/guidance/ui/changes/teacher-screen-guide.md for refresh steps.

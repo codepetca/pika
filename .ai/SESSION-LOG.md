@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-21 — Align teacher workflows and rebuild the Pattern Lab screen guide
-
-Teacher screens now follow classroom navigation with 14 reproducible synthetic captures, source and guidance links, and separate experiments. Fixed mockup history, separated Roster highlights from checkbox actions, and clarified creation, grading, attendance setup and empty states. Workspace-state review. Focused tests passed (2,450) and local Chromium checked both lab roles, keyboard, dark mode and narrow layouts, including cancelling removal for a checked student while another was highlighted. See docs/guidance/ui/changes/teacher-screen-guide.md for refresh steps.
-
 ## 2026-12-21 — Follow up on teacher toolbar and Pattern Lab review
 
 Reserved trailing action space at 320px for creation and Daily, allowed attendance controls to wrap, and kept the highlighted Roster student's name in the menu. Wired the sample Gradebook picker and email previews and retained the screen and subview when visiting examples. Checked the two original hit targets with synthetic classroom data and added browser and component regression coverage. Workspace-state review. No classroom writes or schema changes.
@@ -195,3 +191,7 @@ The [preview](https://github.com/codepetca/pika/actions/runs/52018929054) identi
 ## 2026-12-26 Teacher Calendar readability and date selection
 
 [Calendar intent](../docs/guidance/ui/changes/calendar-planning.md#teacher-calendar) now records the Upcoming and Earlier choice before editing a date, readable populated weekends and a complete previous day on phone List when space allows. Keep direct chip moves, Toronto deadlines and the student read-only view. Local checks cover sample schedules, keyboard focus, touch, confirmation, Undo and rejected writes.
+
+## 2026-12-27 — Reduce calendar bundle overhead
+
+Separated the unused Ontario holiday helper from active calendar imports, preserving its calculations and weekday generation. Local production builds reported teacher Calendar first-load JS 433 kB → 215 kB; 61 calendar and class-day API tests passed. Runtime-platform risk; focused checks and independent review remain for the coordinator.

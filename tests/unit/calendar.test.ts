@@ -7,7 +7,6 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
-  getOntarioHolidays,
   getSemesterDates,
   generateClassDaysFromRange,
   generateClassDays,
@@ -16,6 +15,7 @@ import {
   getDefaultClassroomEndDate,
   SEMESTER_RANGES,
 } from '@/lib/calendar'
+import { getOntarioHolidays } from '@/lib/calendar-holidays'
 import {
   findFirstDayOfWeekInMonth,
   findNthDayOfWeekInMonth,
