@@ -76,7 +76,7 @@ A preview might move period 3 to 20 minutes of review and 55 of lab while period
 
 ### 6. Term-end reconciliation
 
-Group many section differences for teacher review. Exclude delivery-only deviations by default and let the teacher select intended reusable changes. Reconcile into one editable Blueprint Draft, preserving unrelated Draft work, then deliberately create an immutable Version for new sections. Course Plan remains the broad overview and Calendar provides delivered evidence. Do not rewrite past section history.
+Group many section differences for teacher review. Exclude delivery-only deviations by default and let the teacher select intended reusable changes. Reconcile into one editable Blueprint Draft, preserving unrelated Draft work, then deliberately create an immutable Version for new sections. Course Plan remains the broad overview. Calendar can show confirmed delivery alongside plans. A scheduled or assumed lesson alone does not establish what was taught. Do not rewrite past section history.
 
 **Acceptance — Reusable outcomes with history intact.** Tests cover grouped changes, excluded delivery-only differences, conflicting and unrelated Draft edits, immutable Version creation and unchanged historical records.
 
