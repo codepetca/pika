@@ -33,12 +33,32 @@ describe('Teacher Today', () => {
     const sections = document.querySelectorAll('section')
     expect(within(sections[0]).getByRole('link', { name: 'Algebra' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Assignment Due 12:00 PM Draft/ })).toHaveAttribute('href', `/classrooms/${roomId}?tab=assignments&assignmentId=a%2Fb`)
-    expect(screen.getByRole('link', { name: 'Calendar for Algebra' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=calendar`)
+    expect(screen.getByRole('link', { name: 'Daily for Algebra' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
     const disclosure = screen.getByText('More (1)').closest('details')!
     expect(disclosure).not.toHaveAttribute('open')
     fireEvent.click(within(disclosure).getByText('More (1)'))
     expect(disclosure).toHaveAttribute('open')
     expect(within(disclosure).getByRole('link', { name: 'Test Open' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=tests&testId=test%20id`)
+  })
+
+  it('opens a named lesson in Calendar and offers a Daily shortcut', () => {
+    show(data([room()]))
+    expect(screen.getByRole('link', { name: 'Synthetic lesson' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=calendar`)
+    expect(screen.getByRole('link', { name: 'Daily for Algebra' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+    expect(screen.queryByRole('link', { name: 'Calendar for Algebra' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the Daily row and Calendar shortcut when there is no lesson', () => {
+    show(data([room({ lesson: null })]))
+    expect(screen.getByRole('link', { name: 'Daily · No lesson planned' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+    expect(screen.getByRole('link', { name: 'Calendar for Algebra' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=calendar`)
+  })
+
+  it('opens Daily when Calendar is unavailable', () => {
+    show(data([room({ tabs: ['daily', 'assignments', 'tests'] })]))
+    expect(screen.getByRole('link', { name: 'Daily · Synthetic lesson' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+    expect(screen.queryByRole('link', { name: 'Calendar for Algebra' })).not.toBeInTheDocument()
+    expect(document.querySelector('a[href$="?tab=calendar"]')).not.toBeInTheDocument()
   })
 
   it('keeps full long labels accessible while limiting their visible lines', () => {

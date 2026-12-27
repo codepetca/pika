@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatInTimeZone } from 'date-fns-tz'
-import { BookOpen, CalendarDays, ChevronRight, ClipboardList, FileQuestion } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, FileQuestion } from 'lucide-react'
 import { PageContent, PageLayout, PageState, Tooltip } from '@/ui'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
@@ -55,6 +55,8 @@ export function TeacherToday({ data, userId }: { data: TodayData; userId: string
           <div className="space-y-2">
             {rooms.map(room => {
               const base = `/classrooms/${room.id}`
+              const hasLesson = Boolean(room.lesson) && !room.unavailable.includes('plans')
+              const lessonOpensCalendar = hasLesson && room.tabs.includes('calendar')
               const resume = (event: React.MouseEvent<HTMLAnchorElement>) => {
                 try {
                   const tab = readTeacherClassroomTab(window.localStorage, userId, room.id, room.tabs)
@@ -62,10 +64,10 @@ export function TeacherToday({ data, userId }: { data: TodayData; userId: string
                 } catch { /* Use Daily when storage is blocked. */ }
               }
               const items = [
-                <a key="daily" className={rowClass} href={`${base}?tab=daily`}>
+                <a key="daily" className={rowClass} href={`${base}?tab=${lessonOpensCalendar ? 'calendar' : 'daily'}`}>
                   <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="line-clamp-2 min-w-0 break-words font-medium">
-                    {room.unavailable.includes('plans') ? 'Daily · Lesson unavailable' : room.lesson || (room.classDay === true ? 'Daily · No lesson planned' : 'Daily')}
+                    {room.unavailable.includes('plans') ? 'Daily · Lesson unavailable' : room.lesson ? (lessonOpensCalendar ? room.lesson : `Daily · ${room.lesson}`) : (room.classDay === true ? 'Daily · No lesson planned' : 'Daily')}
                   </span>
                 </a>,
                 ...room.assignments.map(item => (
@@ -93,7 +95,14 @@ export function TeacherToday({ data, userId }: { data: TodayData; userId: string
                       <span className="line-clamp-2 min-w-0 break-words">{room.title}</span>
                       <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     </a>
-                    {room.tabs.includes('calendar') && (
+                    {lessonOpensCalendar ? (
+                      <Tooltip content="Daily">
+                        <a href={`${base}?tab=daily`} aria-label={`Daily for ${room.title}`} className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-sm text-text-muted hover:bg-surface-hover hover:text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                          <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                          <span>Daily</span>
+                        </a>
+                      </Tooltip>
+                    ) : room.tabs.includes('calendar') && (
                       <Tooltip content="Calendar">
                         <a href={`${base}?tab=calendar`} aria-label={`Calendar for ${room.title}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                           <CalendarDays className="h-4 w-4" aria-hidden="true" />
