@@ -12,7 +12,9 @@ Execute a deterministic `main` -> `production` merge flow that respects Pika wor
 ## Workflow
 
 1. Confirm the task is specifically to merge `main` into `production` in Pika.
-2. Run the preflight and merge helper script. It reuses the single open promotion
+2. Apply the [release grouping rules](../../../docs/dev-workflow.md#merging-main-into-production-pr-required)
+   before starting or updating a batch. Confirm scope again before merge.
+   Run the preflight and merge helper script. It reuses the single open promotion
    PR when one exists, returns it to draft before updating, and batches newer main
    commits into that same branch:
    - `bash .codex/skills/pika-main-to-production-merge/scripts/merge_main_into_production.sh`
@@ -42,7 +44,7 @@ Execute a deterministic `main` -> `production` merge flow that respects Pika wor
   production.
 - Use single-quoted PR body text when calling `gh pr create` to avoid shell interpolation.
 - Do not promote automatically after every main PR. Start a promotion only when
-  explicitly authorized, and batch additional reviewed main commits into the one
+  explicitly authorized, and batch only compatible, authorized and reviewed main commits into the one
   open draft promotion PR.
 
 ## Script
