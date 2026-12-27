@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-20 — Review teacher screens and Pattern Lab
-
-Reviewed classroom home and all ten teacher sections with synthetic desktop data at ff61d1ea. Reproduced Pattern Lab losing the Workspaces tab on refresh and Roster enabling student actions for an unchecked highlighted row. Recommended separating current screens from experiments and aligning selection across tables. No product changes or classroom writes. Risk profile none.
-
 ## 2026-12-21 — Align teacher workflows and rebuild the Pattern Lab screen guide
 
 Teacher screens now follow classroom navigation with 14 reproducible synthetic captures, source and guidance links, and separate experiments. Fixed mockup history, separated Roster highlights from checkbox actions, and clarified creation, grading, attendance setup and empty states. Workspace-state review. Focused tests passed (2,450) and local Chromium checked both lab roles, keyboard, dark mode and narrow layouts, including cancelling removal for a checked student while another was highlighted. See docs/guidance/ui/changes/teacher-screen-guide.md for refresh steps.
@@ -195,3 +191,7 @@ The [preview](https://github.com/codepetca/pika/actions/runs/52018929054) identi
 ## 2026-12-26 Teacher Announcements
 
 [Teacher Announcements intent](../docs/guidance/ui/changes/teacher-screen-intent.md#announcements) now keeps drafts and the next scheduled messages ahead of five posted previews. Expand to read links, use the pencil to edit and confirm deletion through the editor menu. One creation action. Verified the signed-in local teacher view at 1280, 1100, 390 and 320 px with synthetic posts. The older draft was immediately visible. Cancelling deletion preserved the edit and returned focus to More. Student reading and publication rules are unchanged.
+
+## 2026-12-26 Teacher Calendar readability and date selection
+
+[Calendar intent](../docs/guidance/ui/changes/calendar-planning.md#teacher-calendar) now records the Upcoming and Earlier choice before editing a date, readable populated weekends and a complete previous day on phone List when space allows. Keep direct chip moves, Toronto deadlines and the student read-only view. Local checks cover sample schedules, keyboard focus, touch, confirmation, Undo and rejected writes.

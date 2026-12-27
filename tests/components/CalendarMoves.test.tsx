@@ -1,0 +1,72 @@
+import { createRef } from 'react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { CalendarMoves, type CalendarMoveHandle } from '@/components/CalendarMoves'
+import type { CalendarItem } from '@/lib/calendar-move'
+import type { Classroom } from '@/types'
+
+vi.mock('@/lib/timezone', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/timezone')>(), getTodayInToronto: () => '2026-10-29',
+}))
+
+const past = { id: 'lab', title: 'First lab', due_at: '2026-10-17T03:59:00Z', is_draft: false }
+const tests = Array.from({ length: 7 }, (_, index) => ({
+  id: String(index), title: 'Quiz ' + index, status: 'closed' as const, test_date: '2026-11-0' + (index + 1),
+}))
+
+async function open(items: CalendarItem[]) {
+  const ref = createRef<CalendarMoveHandle>()
+  const user = userEvent.setup()
+  const calendar = (rows: CalendarItem[]) => <CalendarMoves ref={ref} items={rows} classroom={{ id: 'room' } as Classroom}>
+    <button onClick={() => ref.current?.open()}>Open picker</button>
+  </CalendarMoves>
+  const { rerender } = render(calendar(items))
+  await user.click(screen.getByRole('button', { name: 'Open picker' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Move date' }))
+  return { user, dialog, update: (rows: CalendarItem[]) => rerender(calendar(rows)) }
+}
+
+describe('CalendarMoves', () => {
+  it('requires a choice, shows the next five and restores focus when changing the choice', async () => {
+    const { user, dialog } = await open([past, ...tests])
+    expect(dialog.queryByLabelText(/date/i, { selector: 'input' })).toBeNull()
+    expect(dialog.queryByText(/First lab/)).toBeNull()
+    expect(dialog.queryByText(/Quiz 5/)).toBeNull()
+    const show = dialog.getByRole('button', { name: 'Show 2 more', expanded: false })
+    await user.click(show)
+    expect(show).toHaveAttribute('aria-expanded', 'true')
+    expect(dialog.getByRole('button', { name: /Quiz 5/ })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    const date = dialog.getByLabelText(/Test date/)
+    expect(date).toHaveValue('2026-11-06')
+    expect(date).toHaveFocus()
+    expect(dialog.getByRole('button', { name: 'Move' })).toBeDisabled()
+    await user.click(dialog.getByRole('button', { name: /Choose another/ }))
+    expect(dialog.getByRole('button', { name: /Quiz 5/ })).toHaveFocus()
+    await user.click(dialog.getByRole('button', { name: 'Earlier (1)' }))
+    expect(dialog.getByRole('button', { name: /First lab/ })).toHaveFocus()
+    await user.click(dialog.getByRole('button', { name: 'Upcoming (7)' }))
+    expect(dialog.getByRole('button', { name: /Quiz 0/ })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Open picker' })).toHaveFocus()
+  })
+
+  it('defaults to upcoming when tests arrive late and honours an explicit earlier choice', async () => {
+    const { user, dialog, update } = await open([past])
+    expect(dialog.getByRole('heading', { name: 'Earlier' })).toBeVisible()
+    update([past, tests[0]])
+    expect(dialog.getByRole('button', { name: /Quiz 0/ })).toBeVisible()
+    await user.click(dialog.getByRole('button', { name: 'Earlier (1)' }))
+    update([past, ...tests])
+    expect(dialog.getByRole('button', { name: /First lab/ })).toBeVisible()
+  })
+
+  it('shows past work directly when nothing is upcoming, still requiring a choice', async () => {
+    const { user, dialog } = await open([past])
+    expect(dialog.getByRole('heading', { name: 'Earlier' })).toBeVisible()
+    expect(dialog.queryByRole('button', { name: /Upcoming/ })).toBeNull()
+    await user.click(dialog.getByRole('button', { name: /First lab.*Fri Oct 16/ }))
+    expect(dialog.getByLabelText(/Due date/)).toHaveValue('2026-10-16')
+  })
+})

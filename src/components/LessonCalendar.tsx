@@ -14,6 +14,7 @@ import { getCalendarAnnouncementDate, getCalendarAssignmentDate, getCalendarMate
 import { getLessonPlanMarkdown } from '@/lib/lesson-plan-content'
 import { useKeyboardShortcutHint } from '@/hooks/use-keyboard-shortcut-hint'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
+import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
 import { Button, DialogPanel, IconButton, SegmentedControl, Tooltip } from '@/ui'
 import type { Announcement, CalendarAssignment, ClassDay, Classroom, ClassworkMaterial, LessonPlan, CalendarTest } from '@/types'
 
@@ -108,6 +109,7 @@ export function LessonCalendar({
   onMarkdownToggle,
   isSidebarOpen = false,
 }: LessonCalendarProps) {
+  const teacherDesktop = useIsBreakpoint('min', 768) && teacherPlanning
   const currentTorontoDate = useTorontoToday()
   const today = useMemo(() => parseISO(currentTorontoDate), [currentTorontoDate])
   const [presentedDay, setPresentedDay] = useState<Date | null>(null)
@@ -204,12 +206,25 @@ export function LessonCalendar({
   }, [classDays])
 
   const hasCompleteTerm = Boolean(classroom.start_date && classroom.end_date)
-  const termStart = useMemo(() => hasCompleteTerm ? parseISO(classroom.start_date!) : startOfMonth(currentDate), [hasCompleteTerm, classroom.start_date, currentDate])
-  const termEnd = useMemo(() => hasCompleteTerm ? parseISO(classroom.end_date!) : endOfMonth(currentDate), [hasCompleteTerm, classroom.end_date, currentDate])
+  const currentDateTime = currentDate.getTime()
+  const termStart = useMemo(() => hasCompleteTerm ? parseISO(classroom.start_date!) : startOfMonth(new Date(currentDateTime)), [hasCompleteTerm, classroom.start_date, currentDateTime])
+  const termEnd = useMemo(() => hasCompleteTerm ? parseISO(classroom.end_date!) : endOfMonth(new Date(currentDateTime)), [hasCompleteTerm, classroom.end_date, currentDateTime])
   const days = useMemo(() => eachDayOfInterval({
     start: startOfWeek(termStart, { weekStartsOn: 0 }),
     end: endOfWeek(termEnd, { weekStartsOn: 0 }),
   }), [termStart, termEnd])
+  const hasActivityOnDate = useCallback((date: string) => Boolean(
+    getLessonPlanMarkdown(plansByDate.get(date) || null).markdown.trim() || assignmentsByDate.has(date) ||
+    testsByDate.has(date) || materialsByDate.has(date) || announcementsByDate.has(date)
+  ), [plansByDate, assignmentsByDate, testsByDate, materialsByDate, announcementsByDate])
+  const populatedWeekends = useMemo(() => [0, 6].map(weekday => days.some(day =>
+    day >= termStart && day <= termEnd && day.getDay() === weekday && hasActivityOnDate(format(day, 'yyyy-MM-dd'))
+  )), [days, termStart, termEnd, hasActivityOnDate])
+  const gridColumns = useMemo(() => {
+    if (!teacherDesktop || !populatedWeekends.some(Boolean)) return GRID_COLUMNS_8
+    const weekend = (hasActivity: boolean) => hasActivity ? 'clamp(118px, 10vw, 150px)' : `minmax(${GRID_DAY_MIN_WIDTH}, 0.5fr)`
+    return `24px ${weekend(populatedWeekends[0])} repeat(5, minmax(5.75rem, 2fr)) ${weekend(populatedWeekends[1])}`
+  }, [teacherDesktop, populatedWeekends])
   const nextEmptyClassDate = useMemo(() => {
     if (!teacherPlanning || !editable) return null
     const next = days.find(day => {
@@ -247,11 +262,18 @@ export function LessonCalendar({
       const previousHeight = previousCell ? targetTop - previousCell.getBoundingClientRect().top : 0
       // Keep the previous week in view when Today can still open in the upper half.
       top = headingHeight + (previousHeight <= (scroller.clientHeight - headingHeight) / 2 ? previousHeight : 0)
+    } else if (teacherPlanning && !teacherDesktop) {
+      const visible = Array.from(scroller.querySelectorAll<HTMLElement>('[data-calendar-date]'))
+      const previous = visible[visible.indexOf(element) - 1]
+      const heading = element.closest('[data-calendar-month]')?.firstElementChild as HTMLElement | null
+      const headingHeight = heading?.offsetHeight || scrollPadding
+      const previousHeight = previous ? targetTop - previous.getBoundingClientRect().top : 0
+      top = headingHeight + (previous && previousHeight + element.offsetHeight <= scroller.clientHeight - headingHeight ? previousHeight : 0)
     } else {
       top = Math.max(scrollPadding, (scroller.clientHeight - element.offsetHeight) / 2)
     }
     scroller.scrollTop += targetTop - scroller.getBoundingClientRect().top - top
-  }, [termStart, termEnd, today, viewMode, teacherPlanning])
+  }, [termStart, termEnd, today, viewMode, teacherPlanning, teacherDesktop])
   const lastTodayRequest = useRef({ external: todayRequest, local: localTodayRequest })
   useLayoutEffect(() => {
     positionToday()
@@ -377,7 +399,7 @@ export function LessonCalendar({
               {days.filter(day => day >= termStart && day <= termEnd && format(day, 'yyyy-MM') === month).map(day => {
                 const dateString = format(day, 'yyyy-MM-dd')
                 const isWeekendDay = isWeekend(day)
-                const hasActivity = Boolean(getLessonPlanMarkdown(plansByDate.get(dateString) || null).markdown.trim() || assignmentsByDate.has(dateString) || testsByDate.has(dateString) || materialsByDate.has(dateString) || announcementsByDate.has(dateString))
+                const hasActivity = hasActivityOnDate(dateString)
                 if (teacherPlanning && isWeekendDay && !hasActivity && !isSameDay(day, today)) return null
                 return <CalendarDayTarget key={dateString} data-calendar-date={dateString} className={day.getDay() === 0 ? 'border-t border-border' : ''}>
                   <LessonDayCell layout="agenda" denseAgenda teacherPlanning={teacherPlanning} showAddLesson={dateString === nextEmptyClassDate} date={dateString} day={day} lessonPlan={plansByDate.get(dateString) || null}
@@ -395,9 +417,9 @@ export function LessonCalendar({
         </div>
       ) : (
         <div className="min-w-0">
-          <div className={teacherPlanning ? "grid teacher-calendar-grid" : "grid"} style={{ gridTemplateColumns: GRID_COLUMNS_8, gridTemplateRows: `auto ${weeks.map(() => 'auto').join(' ')}` }}>
+          <div className={teacherPlanning ? "grid teacher-calendar-grid" : "grid"} style={{ gridTemplateColumns: gridColumns, gridTemplateRows: `auto ${weeks.map(() => 'auto').join(' ')}` }}>
             <div ref={gridHeadingRef} className="sticky top-0 z-sticky-table border-b border-r border-border bg-surface" style={{ gridColumn: 1, gridRow: 1 }} />
-            {DAY_LABELS.map((label, idx) => <div key={label} className="sticky top-0 z-sticky-table border-b border-r border-border bg-surface py-1 text-center text-sm font-medium text-text-muted" style={{ gridColumn: idx + 2, gridRow: 1 }}>{idx === 0 || idx === 6 ? label.charAt(0) : label}</div>)}
+            {DAY_LABELS.map((label, idx) => <div key={label} className="sticky top-0 z-sticky-table border-b border-r border-border bg-surface py-1 text-center text-sm font-medium text-text-muted" style={{ gridColumn: idx + 2, gridRow: 1 }}>{(idx === 0 || idx === 6) && !(teacherDesktop && populatedWeekends[idx === 0 ? 0 : 1]) ? label.charAt(0) : label}</div>)}
             {monthSpans.map(span => <div key={span.month} className="relative flex items-center justify-center overflow-hidden border-b border-r border-border bg-surface-3" style={{ gridColumn: 1, gridRow: `${span.startIdx + 2} / span ${span.count}` }}><span className="whitespace-nowrap text-xs font-semibold text-text-default" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>{span.monthName}</span></div>)}
             {weeks.flatMap((week, weekIdx) => week.map((day, dayIdx) => {
               const dateString = format(day, 'yyyy-MM-dd')
