@@ -199,6 +199,7 @@ export default async function ClassroomPage({ params, searchParams }: PageProps)
 
   const studentPage = (
     <ClassroomPageClient initialNow={Date.now()}
+      teacherTodayEnabled={isTeacherTodayEnabled(user)}
       classroom={hydratedClassroom}
       user={{
         id: user.id,

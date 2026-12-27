@@ -94,7 +94,7 @@ test.describe('classroom loading - teacher', () => {
 
     // Clicking back link should navigate to classrooms index
     await backLink.click()
-    await expect(page).toHaveURL(/\/classrooms$/, { timeout: 10_000 })
+    await expect(page).toHaveURL(/\/classrooms\?view=classrooms$/, { timeout: 10_000 })
   })
 
   test('same-classroom tab switches do not show route skeleton and back/forward restores tab', async ({ page }) => {
