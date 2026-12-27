@@ -43,7 +43,7 @@ async function TodayContent({ user, supabase }: { user: NonNullable<Awaited<Retu
   }
 }
 
-export default async function ClassroomsIndexPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
+export default async function ClassroomsIndexPage(props: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getClassroomRenderUser()
 
   if (!user) {
@@ -53,7 +53,7 @@ export default async function ClassroomsIndexPage({ searchParams }: { searchPara
   const todayEnabled = isTeacherTodayEnabled(user)
   let homeView: 'today' | 'classrooms' = 'classrooms'
   if (todayEnabled) {
-    const query = await searchParams ?? {}
+    const query = (await props?.searchParams) ?? {}
     const explicit = teacherHomeView(query.view)
     const hasOtherQuery = Object.keys(query).some(key => key !== 'view')
     let savedView: 'today' | 'classrooms' | null = null
