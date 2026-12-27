@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-21 — Student workflows and screen guide
-
-Added nine student screen references and aligned Pattern Lab with classroom navigation. Made both mobile Daily history controls explicit, kept full classroom, classwork, announcement and grade titles readable, and distinguished feedback links from standalone marks. Workspace-state review with synthetic data. No changes to submission, grade disclosure, autosave or schema. See docs/guidance/ui/changes/student-screen-guide.md.
-
 ## 2026-12-22 — Teacher screen intent
 
 Linked the UI brief to teacher goals and unprompted review tasks for assignment Markdown paste and single-day attendance changes. Layout choices remain open.
@@ -195,3 +191,7 @@ Separated Ontario holidays from routine calendar imports and shared UTC helpers.
 ## 2026-12-27 — Lower Pika build memory
 
 Use the Next.js Webpack build worker so the compiler exits before type checking and page generation. In protected Basic previews, peak used memory sampled during the warm build fell from 6.2 to 4.5 GiB. Both reached Ready in about 153 seconds. The eight-core comparison took 136 seconds. Keep lint, type checks, image tracing and runtime settings intact. Revisit the machine size if memory pressure returns.
+
+## 2026-12-27 — Teacher Today design and phasing
+
+Recorded the proposed [teacher Today intent](../docs/guidance/ui/changes/teacher-today.md) and [six-phase plan](../docs/plans/teacher-today.md). The first step is a gated, read-only home across authorized classes. Teaching periods, shared Blueprint content and section delivery are separate concerns. The source review and prototype walkthroughs inform the plan. Product implementation and local app validation remain future work.
