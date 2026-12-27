@@ -15,6 +15,8 @@ Keep the reason for a design decision here even when its controls change.
 | Student | Classwork → Assignment | [Read the task and begin work](./changes/student-screen-intent.md#assignment-workspace) |
 | Student | Tests → List | [Find an open test or check past work](./changes/student-screen-intent.md#tests-list) |
 | Student | Tests → Take a test | [Answer, review and submit](./changes/student-screen-intent.md#test-attempt) |
+| Teacher | Today and classroom navigation | [Find and resume the day](./changes/teacher-today.md#find-and-resume-the-day) |
+| Teacher | Today → Planning | [Adjust one section and compare](./changes/teacher-today.md#adjust-a-plan) |
 | Teacher | Classrooms → Archived | [Check recovery without reopening student access](./changes/teacher-screen-intent.md#archived-classrooms) |
 | Teacher | Announcements | [Resume a draft, check the next release or revise a post](./changes/teacher-screen-intent.md#announcements) |
 | Teacher | Classwork | [Find work to review or return](./changes/teacher-screen-intent.md#classwork-list) |
