@@ -41,7 +41,7 @@ describe('teacher today loader', () => {
   })
   it.each(['malformed', 'registry failure'])('fails closed before reads on %s with contextual Home disabled', async failure => {
     vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'true')
-    vi.stubEnv('PIKA_CONTEXTUAL_CLASSROOM_HOME_ENABLED', 'false')
+    vi.stubEnv('PIKA_CLASSROOM_HOME_ACCESS_ENABLED', 'false')
     vi.stubEnv('PIKA_CLASSROOM_EXPERIENCE_ADMISSION', failure === 'malformed' ? '{' : JSON.stringify({ version: 2, source: 'registry', bootstrapManifestSha256: 'a'.repeat(64) }))
     if (failure === 'registry failure') vi.mocked(readClassroomAdmissionRegistry).mockRejectedValueOnce(new Error('synthetic'))
     const from = vi.fn()
