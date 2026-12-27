@@ -17,6 +17,18 @@ export function itemDate(item: CalendarItem) {
   return ('due_at' in item ? getCalendarAssignmentDate(item) : item.test_date) ?? ''
 }
 
+export function calendarMoveChoices(items: CalendarItem[], today = getTodayInToronto()) {
+  const dated = items.map(item => ({ item, date: itemDate(item) })).filter(row => row.date)
+  // Tests have a day but no time. List them before deadlines on the same day.
+  const time = (item: CalendarItem) => 'due_at' in item ? Date.parse(item.due_at) : Number.MIN_SAFE_INTEGER
+  const order = (a: typeof dated[number], b: typeof dated[number]) =>
+    a.date.localeCompare(b.date) || time(a.item) - time(b.item)
+  return {
+    upcoming: dated.filter(row => row.date >= today).sort(order),
+    earlier: dated.filter(row => row.date < today).sort((a, b) => order(b, a)),
+  }
+}
+
 export function moveDeadline(dueAt: string, date: string) {
   if (!postDateSchema.safeParse(date).success) throw new Error('Choose a valid day.')
   const pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS"

@@ -92,7 +92,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       if (owner === 'new') {
         await page.getByRole('button', { name: 'Create announcement', exact: true }).click()
         await page.getByRole('textbox', { name: 'Announcement body', exact: true }).fill('Retained new scheduling draft')
-      } else await page.getByText(announcement.title, { exact: true }).click()
+      } else await page.getByRole('button', { name: `Edit announcement: ${announcement.title}`, exact: true }).click()
       const body = page.getByRole('textbox', { name: owner === 'new' ? 'Announcement body' : 'Edit announcement body', exact: true })
       const draft = await body.inputValue()
       await openSchedule(page)

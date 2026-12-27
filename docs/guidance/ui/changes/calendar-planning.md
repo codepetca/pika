@@ -4,11 +4,15 @@
 
 Agreed 2026-12-26. Find today's lesson, see what comes next and reschedule work where it appears. Desktop Grid keeps the current week in context with readable titles and a tinted Today. List leads on phones, skipping empty weekends while retaining Today and days with activity. Respect an explicit view choice. Surface one Add lesson at the next unplanned class.
 
-In teacher Grid, wrap lesson text and chip titles when the day column has room. Narrow columns show the first lesson line and compact chips. Keep the full lesson available in List and in the editor. This refines the [earlier Grid truncation guidance](./calendar-term-list-grid.md) for teachers.
+On a phone, opening List or tapping Today shows one complete previous day below the month heading when both days fit. Otherwise start at Today. Count the previous visible day, even across a month boundary or an empty weekend. Keep the teacher's scroll position if they start browsing while work loads.
+
+On desktop, give a weekend column enough room to identify work when it contains a lesson or a dated item. Keep an empty weekend column narrow. Widening both weekends must still leave weekday titles readable. In teacher Grid, wrap lesson text and chip titles when the day column has room. Narrow columns show the first lesson line and compact chips. Keep the full lesson available in List and in the editor. This refines the [earlier Grid truncation guidance](./calendar-term-list-grid.md) for teachers.
+
+More → Move date starts with a choice. Show the next five dated assignments and tests from today in Toronto, with full titles and dates. Keep more items and earlier work one tap away. If all work is in the past, start with the most recent. Never preselect an item from this menu. Selecting a row opens its date field. Going back returns to the chosen row. A chip's context menu or Shift+F10 opens that item's date directly.
 
 Open a chip to visit its workspace. Drag an assignment or test to a highlighted date, or use Move date without dragging. Keep other chips stationary. A change edits the original record. Preserve Toronto due time, release, publication and access. Reject deadlines before a scheduled release, even while the assignment is a draft. Confirm shortened published deadlines and changes affecting existing late counts. Show the target day during a drag. Touch dragging stays within visible dates. Use More → Move date for longer jumps or keyboard access. Acknowledge routine saves with Undo when the original date is still eligible. Recheck the original date, student activity and submission count at save time. Explain a restriction or failed save and keep the authoritative date.
 
-**Try without hints** — Find today's plan, fill the next empty class, give students until Friday for a lab and move a closed test to Monday. Check Classwork and Tests, then reverse the last change. Try an earlier deadline that would make a submission late and back out.
+**Try without hints** — Find today's plan, fill the next empty class, give students until Friday for a lab and move a closed test to Monday. Check Classwork and Tests, then reverse the last change. Try an earlier deadline that would make a submission late and back out. Find Saturday's deadline with the sidebar open. On a phone, identify the previous day's work and reschedule a test without dragging when older assignments exist.
 
 ## Student Calendar
 
@@ -25,4 +29,5 @@ Reference the approved December Calendar comparison, Daily Today treatment, Test
 | View choice | SegmentedControl | reuse | Preserve Grid and List |
 | Date context | LessonCalendar and LessonDayCell | extend | Anchor the term and highlight the destination |
 | Date selection and confirmation | DialogPanel, Input and Button | reuse | Match the Tests date editor |
+| Choose work | Move date dialog and Announcements rows | extend | Show full names before entering a new date |
 | Move a chip | Existing assignment and test buttons | extend | Keep direct navigation with optional teacher-only moves |

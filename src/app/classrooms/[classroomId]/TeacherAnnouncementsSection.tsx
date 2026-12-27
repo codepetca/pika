@@ -1,18 +1,18 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useState, useRef, type ComponentProps, type MutableRefObject } from 'react'
-import { Trash2, Plus, Clock, Calendar, FileText, MoreVertical } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useState, useRef, type ComponentProps, type MutableRefObject } from 'react'
+import { Trash2, Plus, ChevronDown, Calendar, MoreVertical } from 'lucide-react'
 import { Button, ConfirmDialog, FormField, Input, PageState, RefreshingIndicator, SplitButton } from '@/ui'
 import { getCalendarAnnouncementDate } from '@/lib/calendar-items'
 import { postDateInputSchema } from '@/lib/validations/post-date'
 import { CLASSROOM_ANNOUNCEMENTS_UPDATED_EVENT } from '@/lib/events'
-import { AnnouncementContent } from '@/components/AnnouncementContent'
+import { groupTeacherAnnouncements } from '@/lib/teacher-announcements'
+import { TeacherAnnouncementRow } from './TeacherAnnouncementRow'
 import { ScheduleDateTimePicker } from '@/components/ScheduleDateTimePicker'
 import { TeacherWorkSurfaceContextBar } from '@/components/teacher-work-surface/TeacherWorkSurfaceContextBar'
 import {
   TeacherWorkSurfaceActionCluster,
   TeacherWorkSurfaceIconMenuButton,
-  type TeacherWorkSurfaceActionItem,
 } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import type { Announcement, Classroom } from '@/types'
 import { fetchCachedJSON, invalidateCachedJSON } from '@/lib/request-cache'
@@ -20,9 +20,7 @@ import { cn } from '@/ui'
 import {
   ANNOUNCEMENT_TITLE_MAX_LENGTH,
   formatAnnouncementTimestamp,
-  getAnnouncementPublicationTimestamp,
   normalizeAnnouncementTitle,
-  sortAnnouncementsNewestFirst,
 } from '@/lib/announcements'
 import {
   combineScheduleDateTimeToIso,
@@ -52,13 +50,6 @@ function autoResizeAnnouncementTextarea(textarea: HTMLTextAreaElement | null) {
     ? measuredHeight
     : ANNOUNCEMENT_TEXTAREA_MIN_HEIGHT_PX
   textarea.style.height = `${nextHeight}px`
-}
-
-// Helper to check if announcement is scheduled (not yet published)
-function isScheduled(announcement: Announcement): boolean {
-  if (announcement.is_draft) return false
-  if (!announcement.scheduled_for) return false
-  return new Date(announcement.scheduled_for) > new Date()
 }
 
 // Helper to get today's date in YYYY-MM-DD format
@@ -198,6 +189,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
   const [loadedClassroomId, setLoadedClassroomId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadErrorClassroomId, setLoadErrorClassroomId] = useState<string | null>(null)
+  const [releaseTick, refreshRelease] = useState(0)
   const [showAll, setShowAll] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
@@ -226,6 +218,9 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
   const [pendingEditScheduleTime, setPendingEditScheduleTime] = useState('')
   const [showScheduleDropdown, setShowScheduleDropdown] = useState(false)
   const [showEditScheduleDropdown, setShowEditScheduleDropdown] = useState(false)
+  const rowFocusTargets = useRef(new Map<string, HTMLButtonElement>())
+  const historyButton = useRef<HTMLButtonElement>(null)
+  const restoreRowFocus = useRef<string | null>(null)
   const editTextareaRef = useRef<HTMLTextAreaElement>(null)
   const newTextareaRef = useRef<HTMLTextAreaElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -354,6 +349,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
     loadRequestIdRef.current += 1
     saveRequestIdRef.current += 1
     deleteRequestIdRef.current += 1
+    restoreRowFocus.current = null
     setShowAll(false)
     setEditingId(null)
     setEditTitle('')
@@ -474,6 +470,18 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
       setEditScheduleDateTime('')
       setOriginalScheduledFor(null)
     }
+  }
+
+  useLayoutEffect(() => {
+    const id = restoreRowFocus.current
+    if (!id || editingId) return
+    restoreRowFocus.current = null
+    if (isActive && !isReadOnly) (rowFocusTargets.current.get(id) ?? historyButton.current)?.focus()
+  }, [editingId, isActive, isReadOnly])
+
+  function dismissEditor() {
+    restoreRowFocus.current = editingId
+    cancelEditing()
   }
 
   function cancelEditing() {
@@ -716,8 +724,6 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
 
     setDeleting(true)
     const target = deleteTarget
-    const prevAnnouncements = announcements
-    setAnnouncements((prev) => prev.filter((a) => a.id !== target.id))
     try {
       const res = await fetch(
         `/api/teacher/classrooms/${classroomId}/announcements/${target.id}`,
@@ -727,11 +733,13 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
       invalidateCachedJSON(`teacher-announcements:${classroomId}`)
       invalidateCachedJSON(`student-announcements:${classroomId}`)
       if (deleteRequestIdRef.current !== requestId || currentClassroomIdRef.current !== classroomId) return
+      if (editingId === target.id) cancelEditing()
+      setAnnouncements((prev) => prev.filter((a) => a.id !== target.id))
       setDeleteTarget(null)
       setDeleteError((error) => error?.id === target.id ? null : error)
+      window.dispatchEvent(new CustomEvent(CLASSROOM_ANNOUNCEMENTS_UPDATED_EVENT, { detail: { classroomId } }))
     } catch (err) {
       if (deleteRequestIdRef.current !== requestId || currentClassroomIdRef.current !== classroomId) return
-      setAnnouncements(prevAnnouncements)
       console.error('Delete error:', err)
       setDeleteError(target)
       setDeleteTarget(null)
@@ -744,7 +752,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
 
   function handleEditKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Escape') {
-      cancelEditing()
+      dismissEditor()
     }
   }
 
@@ -795,13 +803,18 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
   const hasCurrentClassroomData = loadedClassroomId === classroom.id
   const loadError = loadErrorClassroomId === classroom.id
   const isInitialLoading = !hasCurrentClassroomData && !loadError
-  const announcementActionItems: TeacherWorkSurfaceActionItem[] = [
-    {
-      id: 'announcement',
-      label: 'Announcement',
-      onSelect: startCreating,
-    },
-  ]
+  const { pending, posted, nextRelease } = groupTeacherAnnouncements(currentAnnouncements, Date.now())
+  // Keep an open editor mounted if another message goes live while the teacher is writing.
+  const visiblePosted = showAll ? posted : posted.filter((item, index) => index < 5 || item.id === editingId)
+
+  const olderCount = posted.length - visiblePosted.length
+
+  useEffect(() => {
+    if (!isActive || !nextRelease) return
+    const timer = window.setTimeout(() => refreshRelease(value => value + 1),
+      Math.min(Math.max(0, Date.parse(nextRelease) - Date.now()), 2_147_483_647))
+    return () => window.clearTimeout(timer)
+  }, [isActive, nextRelease, releaseTick])
 
   function retryLoadAnnouncements() {
     invalidateCachedJSON(`teacher-announcements:${classroom.id}`)
@@ -836,7 +849,6 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
         <TeacherWorkSurfaceContextBar
           ariaLabel="Announcement controls"
           testId="announcements-actionbar-center"
-          reserveActionSpace
           primary={
             <TeacherWorkSurfaceActionCluster>
               <Button type="button" size="sm" onClick={startCreating} disabled={isCreating || saving} aria-label="Create announcement">
@@ -844,22 +856,6 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
                 Create announcement
               </Button>
             </TeacherWorkSurfaceActionCluster>
-          }
-          actions={
-            <TeacherWorkSurfaceIconMenuButton
-              key={`${classroom.id}:${editingId ?? 'list'}`}
-              interactionActive={isActive}
-              exitMotion="opacity"
-              ariaLabel="More actions"
-              menuAriaLabel="Announcement actions"
-              tooltip="More actions"
-              icon={<MoreVertical className="h-4 w-4" aria-hidden="true" />}
-              items={announcementActionItems}
-              disabled={isCreating || saving}
-              menuPlacement="down"
-              menuAlign="end"
-              menuClassName="w-64"
-            />
           }
         />
       )}
@@ -890,7 +886,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
 
       {/* New announcement form */}
       {isCreating ? (
-        <div className="bg-surface rounded-lg p-4">
+        <div hidden={isReadOnly} className="bg-surface rounded-lg p-4">
           <FormField label="Title" className="mb-3" hideLabel>
             <Input
               value={newTitle}
@@ -925,7 +921,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
               <button
                 type="button"
                 onClick={(event) => openCreateSchedulePicker(event.currentTarget, scheduleDateTime)}
-                className="flex items-center gap-2 text-sm text-amber-600 hover:text-amber-700"
+                className="flex items-center gap-2 text-sm text-warning hover:underline"
               >
                 <Calendar className="h-4 w-4 flex-shrink-0" />
                 <span>Releases {formatAnnouncementTimestamp(scheduleDateTime)}</span>
@@ -1033,36 +1029,51 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
       )}
 
       {/* Announcements list */}
-      {currentAnnouncements.length > 0 && (() => {
-        const sortedAnnouncements = sortAnnouncementsNewestFirst(currentAnnouncements)
-        const displayedAnnouncements = showAll ? sortedAnnouncements : sortedAnnouncements.slice(0, 5)
-
-        return (
-        <div className="space-y-3">
-          {displayedAnnouncements.map((announcement) => {
-            const draft = !!announcement.is_draft
-            const scheduled = isScheduled(announcement)
-            const title = normalizeAnnouncementTitle(announcement.title)
+      {currentAnnouncements.length > 0 && (
+        <div>
+          {[...pending, ...visiblePosted].map((announcement, index) => {
+            const firstPosted = index === pending.length
+            const first = index === 0 || firstPosted
+            const last = index === pending.length - 1 || index === pending.length + visiblePosted.length - 1
 
             return (
-              <div
-                key={announcement.id}
-                className={`bg-surface rounded-lg p-4 ${
-                  scheduled ? 'border border-amber-500/50 bg-amber-500/5' : ''
-                }`}
-              >
-                {editingId === announcement.id ? (
-                  // Editing mode
-                  <div className="space-y-3">
-                    <FormField label="Title" hideLabel>
-                      <Input
-                        value={editTitle}
-                        onChange={(event) => setEditTitle(event.target.value)}
-                        disabled={saving}
-                        maxLength={ANNOUNCEMENT_TITLE_MAX_LENGTH}
-                        placeholder="Title (optional)"
+              <Fragment key={announcement.id}>
+                {firstPosted && (
+                  <h2 className={cn('mb-2 text-sm font-semibold text-text-default', pending.length > 0 && 'mt-5')}>Posted</h2>
+                )}
+                <div className={cn('border-x border-b border-border bg-surface',
+                  first && 'rounded-t-lg border-t', last && 'rounded-b-lg')}>
+                {editingId === announcement.id && (
+                  <div hidden={isReadOnly} className="space-y-3 p-3 sm:p-4">
+                    <div className="flex items-start gap-2">
+                      <FormField label="Title" hideLabel collapseHiddenLabel className="min-w-0 flex-1">
+                        <Input
+                          value={editTitle}
+                          onChange={(event) => setEditTitle(event.target.value)}
+                          disabled={saving}
+                          maxLength={ANNOUNCEMENT_TITLE_MAX_LENGTH}
+                          placeholder="Title (optional)"
+                        />
+                      </FormField>
+                      <TeacherWorkSurfaceIconMenuButton
+                        interactionActive={isActive && !isReadOnly}
+                        exitMotion="opacity"
+                        ariaLabel="More actions"
+                        menuAriaLabel="Announcement actions"
+                        tooltip="More actions"
+                        icon={<MoreVertical className="h-4 w-4" aria-hidden="true" />}
+                        items={[{
+                          id: 'delete',
+                          label: 'Delete announcement',
+                          destructive: true,
+                          icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
+                          onSelect: () => setDeleteTarget(announcement),
+                        }]}
+                        disabled={saving || deleting}
+                        menuAlign="end"
+                        menuClassName="w-56"
                       />
-                    </FormField>
+                    </div>
                     <textarea
                       ref={editTextareaRef}
                       aria-label="Edit announcement body"
@@ -1088,7 +1099,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
                         <button
                           type="button"
                           onClick={(event) => openEditSchedulePicker(event.currentTarget, editScheduleDateTime)}
-                          className="flex items-center gap-2 text-sm text-amber-600 hover:text-amber-700"
+                          className="flex items-center gap-2 text-sm text-warning hover:underline"
                         >
                           <Calendar className="h-4 w-4 flex-shrink-0" />
                           <span>Releases {formatAnnouncementTimestamp(editScheduleDateTime)}</span>
@@ -1107,7 +1118,7 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
                     <div className="flex items-center justify-between">
                       <button
                         type="button"
-                        onClick={cancelEditing}
+                        onClick={dismissEditor}
                         className="text-sm text-text-muted hover:text-text-default"
                       >
                         Cancel
@@ -1199,81 +1210,44 @@ export function TeacherAnnouncementsSection({ classroom, className, isActive = t
                       </div>
                     </div>
                   </div>
-                ) : (
-                  // View mode
-                  <div className="flex items-start justify-between gap-3">
-                    <div
-                      className={`min-w-0 flex-1 ${!isReadOnly ? 'cursor-pointer' : ''}`}
-                      onClick={(event) => {
-                        if ((event.target as HTMLElement).closest('a')) return
-                        startEditing(announcement)
-                      }}
-                    >
-                      {draft ? (
-                        <div className="mb-2 flex items-center gap-2 text-text-muted">
-                          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span className="text-xs font-medium">
-                            Draft · Saved {formatAnnouncementTimestamp(announcement.updated_at)}
-                          </span>
-                        </div>
-                      ) : scheduled ? (
-                        <div className="flex items-center gap-2 mb-2">
-                          <Clock className="h-3.5 w-3.5 text-amber-600" />
-                          <span className="text-xs font-medium text-amber-600">
-                            Scheduled for {formatAnnouncementTimestamp(announcement.scheduled_for!)}
-                          </span>
-                        </div>
-                      ) : (
-                        <p className="text-xs text-text-muted mb-2">
-                          {formatAnnouncementTimestamp(getAnnouncementPublicationTimestamp(announcement))}
-                          {announcement.updated_at !== announcement.created_at && ' (edited)'}
-                        </p>
-                      )}
-                      {title && (
-                        <h3 className="mb-2 truncate text-sm font-semibold text-text-default">
-                          {title}
-                        </h3>
-                      )}
-                      <AnnouncementContent
-                        content={announcement.content}
-                        tone={scheduled || draft ? 'muted' : 'default'}
-                      />
-                    </div>
-                    {!isReadOnly && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setDeleteTarget(announcement)}
-                        aria-label="Delete announcement"
-                        className="flex-shrink-0"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    )}
-                  </div>
                 )}
-              </div>
+                {(isReadOnly || editingId !== announcement.id) && (
+                  <TeacherAnnouncementRow
+                    announcement={announcement}
+                    pending={index < pending.length}
+                    returnFocusRef={(button) => {
+                      if (button) rowFocusTargets.current.set(announcement.id, button)
+                      else rowFocusTargets.current.delete(announcement.id)
+                    }}
+                    onEdit={isReadOnly ? undefined : startEditing}
+                    saving={saving}
+                  />
+                )}
+                </div>
+              </Fragment>
             )
           })}
 
-          {!showAll && sortedAnnouncements.length > 5 && (
+          {!showAll && olderCount > 0 && (
             <Button
-              variant="secondary"
+              variant="ghost"
+              size="sm"
+              ref={historyButton}
               onClick={() => setShowAll(true)}
-              className="w-full"
+              className="mx-auto mt-1 flex text-primary"
             >
-              Show {sortedAnnouncements.length - 5} older announcement{sortedAnnouncements.length - 5 === 1 ? '' : 's'}
+              Show {olderCount} older announcement{olderCount === 1 ? '' : 's'}
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
             </Button>
           )}
         </div>
-        )
-      })()}
+      )}
 
       {/* Delete confirmation dialog */}
       <ConfirmDialog
-        isOpen={!!deleteTarget}
+        isOpen={!!deleteTarget && !isReadOnly}
         title="Delete announcement?"
-        description={`This will permanently remove “${deleteTarget ? normalizeAnnouncementTitle(deleteTarget.title) ?? deleteTarget.content.trim().slice(0, 80) : 'this announcement'}”. Students will no longer be able to see it.`}
+        description={`This will permanently remove “${deleteTarget ? normalizeAnnouncementTitle(deleteTarget.title) ?? deleteTarget.content.trim().slice(0, 80) : 'this announcement'}”.`}
         confirmLabel={deleting ? 'Deleting...' : 'Delete'}
         cancelLabel="Cancel"
         confirmVariant="danger"

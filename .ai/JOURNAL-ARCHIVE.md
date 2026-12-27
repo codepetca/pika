@@ -56236,3 +56236,18 @@ Combined simultaneous shared student schedule and notification misses under one 
 ## 2026-12-19 — Protect assignment autosave during badge delivery
 
 Production review caught a late dashboard update restarting the student assignment read and cancelling a scheduled save. Preserve the current first-view callback without coupling document loading to badge state. Regression checks cover typing before dashboard delivery with both available and blocked browser storage.
+
+<!-- pika-session-log-archive-batch:1653918399396b583560f4b1414c7a32f09982e8ce41146692f6272fbb9ce5ce -->
+## 2026-12-19 Stream room check-in feedback
+
+Validated live room scans stream a non-interactive waiting screen during session lookup. Local progress and playful phrases stop on the result. The existing poster tap, teacher routing, attendance request and expiry rules remain in place. Verified with synthetic delayed responses in both themes. No change to Bara or Daily.
+
+<!-- pika-session-log-archive-batch:36a044a391eb0b8b301a4860e6c4c55d1fe50014ee4872c20d9982007884be95 -->
+## 2026-12-19 — Confirm room attendance with the seasonal Pika mouse
+
+The streamed check-in card uses the shared server-rendered mark for today's Toronto date. A soft highlight crosses the filled arc while the result is pending, even after progress pauses. Reduced motion disables both effects. The confirmed class name and time use larger text. Tap anywhere on a single confirmation to open Today. Multiple results link each confirmed class separately and preserve retry. No prefetch, polling, new attendance requests, auth or schema changes.
+
+<!-- pika-session-log-archive-batch:df07efb937d2b04171dec1ab8d5a073b2fbffdd91923277fc3871590013bdeef -->
+## 2026-12-20 — Review teacher screens and Pattern Lab
+
+Reviewed classroom home and all ten teacher sections with synthetic desktop data at ff61d1ea. Reproduced Pattern Lab losing the Workspaces tab on refresh and Roster enabling student actions for an unchecked highlighted row. Recommended separating current screens from experiments and aligning selection across tables. No product changes or classroom writes. Risk profile none.

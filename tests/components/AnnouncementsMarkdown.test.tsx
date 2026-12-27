@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Suspense, startTransition, useState } from 'react'
+import { TeacherAnnouncementRow } from '@/app/classrooms/[classroomId]/TeacherAnnouncementRow'
 import { TeacherAnnouncementsTab } from '@/app/classrooms/[classroomId]/TeacherAnnouncementsTab'
 import { TeacherAnnouncementsSection } from '@/app/classrooms/[classroomId]/TeacherAnnouncementsSection'
 import { StudentAnnouncementsSection } from '@/app/classrooms/[classroomId]/StudentAnnouncementsSection'
@@ -176,14 +177,24 @@ function capturedMenuClick(node: HTMLElement) {
   return (node as unknown as Record<string, { onClick: (event: { stopPropagation: () => void }) => void }>)[key].onClick
 }
 
+function editAnnouncement(title = 'Unit update') {
+  fireEvent.click(screen.getByRole('button', { name: `Edit announcement: ${title}` }))
+}
+
+function openDeleteAnnouncement(title = 'Unit update') {
+  editAnnouncement(title)
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete announcement' }))
+}
+
 async function openAnnouncementMenu(owner: MenuOwner) {
   await screen.findByText('Unit update')
   if (owner === 'new') {
     fireEvent.click(screen.getByRole('button', { name: 'Create announcement' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Announcement body' }), { target: { value: 'Retained new draft' } })
-  } else if (owner !== 'more') {
-    fireEvent.click(screen.getByText('bring notes'))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Edit announcement body' }), { target: { value: 'Retained edit draft' } })
+  } else {
+    editAnnouncement()
+    if (owner !== 'more') fireEvent.change(screen.getByRole('textbox', { name: 'Edit announcement body' }), { target: { value: 'Retained edit draft' } })
   }
   fireEvent.click(screen.getByRole('button', { name: owner === 'more' ? 'More actions' : 'Choose announcement action' }))
   return screen.getByRole('menu')
@@ -226,7 +237,8 @@ describe('announcement markdown rendering', () => {
       return new Response(JSON.stringify({ announcements: [original] }), { status: 200 })
     }))
     render(teacherAnnouncementsElement(classroom))
-    fireEvent.click(await screen.findByText('bring notes'))
+    await screen.findByText('Unit update')
+    editAnnouncement()
     const field = screen.getByLabelText('Calendar date (Toronto)')
     expect(field).toHaveValue('2026-05-13')
     fireEvent.change(field, { target: { value: '2026-05-12' } })
@@ -238,13 +250,14 @@ describe('announcement markdown rendering', () => {
     fail = false
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
     await waitFor(() => expect(screen.queryByLabelText('Calendar date (Toronto)')).not.toBeInTheDocument())
-    fireEvent.click(screen.getByText('bring notes'))
+    editAnnouncement()
     expect(screen.getByLabelText('Calendar date (Toronto)')).toHaveValue('2026-05-12')
   })
 
   it('disables invalid post-date Save while keeping the future scheduling action available', async () => {
     render(teacherAnnouncementsElement(classroom))
-    fireEvent.click(await screen.findByText('bring notes'))
+    await screen.findByText('Unit update')
+    editAnnouncement()
     fireEvent.change(screen.getByLabelText('Calendar date (Toronto)'), { target: { value: '' } })
     expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
     expect(screen.getByText('Choose a valid date.')).toBeInTheDocument()
@@ -265,7 +278,8 @@ describe('announcement markdown rendering', () => {
       return new Response(JSON.stringify({ announcements: [{ ...markdownAnnouncement, scheduled_for }] }), { status: 200 })
     }))
     render(teacherAnnouncementsElement(classroom))
-    fireEvent.click(await screen.findByText('bring notes'))
+    await screen.findByText('Unit update')
+    editAnnouncement()
     fireEvent.change(screen.getByLabelText('Calendar date (Toronto)'), { target: { value: '2099-01-01' } })
     expect(patches).toEqual([])
     expect(screen.queryByText(/Post makes it available now; Schedule delays release/)).not.toBeInTheDocument()
@@ -285,7 +299,7 @@ describe('announcement markdown rendering', () => {
     try {
       vi.setSystemTime(new Date('2026-10-28T03:59:00Z'))
       render(teacherAnnouncementsElement(classroom))
-      await screen.findByText('bring notes')
+      await screen.findByText('Unit update')
       vi.setSystemTime(new Date('2026-10-28T04:01:00Z'))
       fireEvent.click(screen.getByRole('button', { name: 'Create announcement' }))
       expect(screen.getByLabelText('Calendar date (Toronto)')).toHaveValue('2026-10-28')
@@ -302,7 +316,7 @@ describe('announcement markdown rendering', () => {
       return new Response(JSON.stringify({ announcements: [markdownAnnouncement] }), { status: 200 })
     }))
     render(teacherAnnouncementsElement(classroom))
-    await screen.findByText('bring notes')
+    await screen.findByText('Unit update')
     fireEvent.click(screen.getByRole('button', { name: 'Create announcement' }))
     expect(screen.getByLabelText('Calendar date (Toronto)')).toHaveValue(getTodayInSchedulingTimezone())
     fireEvent.change(screen.getByRole('textbox', { name: 'Announcement body' }), { target: { value: 'Available now on a later day' } })
@@ -352,7 +366,8 @@ describe('announcement markdown rendering', () => {
       published_at: state === 'draft' ? null : '2099-01-01T12:00:00Z',
       scheduled_for: state === 'scheduled' ? '2099-01-01T12:00:00Z' : null }])
     render(teacherAnnouncementsElement(classroom))
-    fireEvent.click(await screen.findByText('bring notes'))
+    await screen.findByText('Unit update')
+    editAnnouncement()
     expect(screen.getByRole('textbox', { name: 'Edit announcement body' })).toBeInTheDocument()
     expect(screen.getByLabelText('Calendar date (Toronto)')).toBeInTheDocument()
     if (state === 'future-publication') expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
@@ -481,7 +496,7 @@ describe('announcement markdown rendering', () => {
     act(() => oldClick({ stopPropagation() {} }))
     expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method)).toBe(false)
     expect(screen.queryByLabelText('Date (Toronto)')).not.toBeInTheDocument()
-    if (owner === 'more') expect(screen.queryByRole('textbox', { name: 'Announcement body' })).not.toBeInTheDocument()
+    if (owner === 'more') expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it.each(['more', 'new', 'draft', 'posted'] as const)('retires live and fading %s menus when its cached teacher tab becomes inactive, retaining drafts', async (owner) => {
@@ -509,43 +524,42 @@ describe('announcement markdown rendering', () => {
   it('keeps committed menu authority when an inactive-tab render suspends', async () => {
     render(<InactiveTransitionHarness />)
     await openAnnouncementMenu('more')
-    const oldClick = capturedMenuClick(screen.getByRole('menuitem', { name: 'Announcement' }))
+    const oldClick = capturedMenuClick(screen.getByRole('menuitem', { name: 'Delete announcement' }))
     fireEvent.click(screen.getByText('Attempt inactive tab'))
     expect(screen.getByRole('menu')).toBeInTheDocument()
     act(() => oldClick({ stopPropagation() {} }))
-    expect(screen.getByRole('textbox', { name: 'Announcement body' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('keeps committed classroom menu authority when a replacement render suspends', async () => {
     render(<TeacherTransitionHarness />)
     await openAnnouncementMenu('more')
-    const oldClick = capturedMenuClick(screen.getByRole('menuitem', { name: 'Announcement' }))
+    const oldClick = capturedMenuClick(screen.getByRole('menuitem', { name: 'Delete announcement' }))
     fireEvent.click(screen.getByText('Attempt classroom switch'))
     act(() => oldClick({ stopPropagation() {} }))
-    expect(screen.getByRole('textbox', { name: 'Announcement body' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('retires the old menu command on a committed classroom replacement', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify({ announcements: String(input).includes(secondClassroom.id) ? [secondClassroomAnnouncement] : [markdownAnnouncement] }), { status: 200 })))
     const view = render(teacherTabElement())
     await openAnnouncementMenu('more')
-    const oldClick = capturedMenuClick(screen.getByRole('menuitem', { name: 'Announcement' }))
+    const oldClick = capturedMenuClick(screen.getByRole('menuitem', { name: 'Delete announcement' }))
     view.rerender(teacherTabElement(true, secondClassroom))
     await screen.findByText('Second classroom update')
     act(() => oldClick({ stopPropagation() {} }))
-    expect(screen.queryByRole('textbox', { name: 'Announcement body' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
-  it('retires More on committed editor replacement without clearing the editor', async () => {
+  it('retires the destructive menu when its editor closes', async () => {
     const view = render(teacherTabElement())
     await openAnnouncementMenu('more')
-    const oldClick = capturedMenuClick(screen.getByRole('menuitem', { name: 'Announcement' }))
-    fireEvent.click(screen.getByText('bring notes'))
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    const oldClick = capturedMenuClick(screen.getByRole('menuitem', { name: 'Delete announcement' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }))
     act(() => oldClick({ stopPropagation() {} }))
-    expect(screen.queryByRole('textbox', { name: 'Announcement body' })).not.toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Edit announcement body' })).toHaveValue(markdownAnnouncement.content)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Edit announcement body' })).not.toBeInTheDocument()
     expect(view.container.querySelector('[data-menu-closing]')).not.toBeInTheDocument()
   })
 
@@ -584,7 +598,7 @@ describe('announcement markdown rendering', () => {
     await user.tab()
     expect(within(picker).getByRole('button', { name: 'Done' })).toHaveFocus()
     await user.tab()
-    expect(owner === 'new' ? screen.getByRole('link', { name: 'course outline' }) : screen.getByRole('button', { name: 'After announcements' })).toHaveFocus()
+    expect(owner === 'new' ? screen.getByRole('button', { name: /Unit update/, expanded: false }) : screen.getByRole('button', { name: 'After announcements' })).toHaveFocus()
     expect(screen.queryByLabelText('Date (Toronto)')).not.toBeInTheDocument()
   })
 
@@ -657,7 +671,8 @@ describe('announcement markdown rendering', () => {
     render(teacherTabElement())
     await openAnnouncementMenu(owner)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Schedule...' }))
-    const link = screen.getAllByRole('link', { name: 'course outline' })[0]
+    fireEvent.click(screen.getByRole('button', { name: /Outside announcement/, expanded: false }))
+    const link = screen.getByRole('link', { name: 'course outline' })
     fireEvent.mouseDown(link)
     act(() => link.focus())
     expect(link).toHaveFocus()
@@ -727,7 +742,7 @@ describe('announcement markdown rendering', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Schedule...' }))
     fireEvent.change(screen.getByLabelText('Date (Toronto)'), { target: { value: '2099-06-15' } })
     const oldDone = capturedMenuClick(screen.getByRole('button', { name: 'Done' }))
-    fireEvent.click(screen.getByText('Other editor'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit announcement: Other editor' }))
     act(() => oldDone({ stopPropagation() {} }))
     expect(screen.queryByLabelText('Date (Toronto)')).not.toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Edit announcement body' })).toHaveValue('Other editor content')
@@ -751,14 +766,11 @@ describe('announcement markdown rendering', () => {
     expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method)).toBe(false)
   })
 
-  it('hands More to the new editor immediately and preserves its existing textarea focus', async () => {
-    motionForAnnouncementMenus()
-    const view = render(teacherTabElement())
+  it('opens deletion from the editor More actions menu', async () => {
+    render(teacherTabElement())
     await openAnnouncementMenu('more')
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Announcement' }))
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-    expect(view.container.querySelector('[data-menu-closing]')).not.toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Announcement body' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete announcement' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Unit update')
   })
 
   it.each(['new', 'draft', 'posted'] as const)('keeps the %s primary save/publication action available while its schedule picker is open', async (owner) => {
@@ -770,7 +782,7 @@ describe('announcement markdown rendering', () => {
     fireEvent.click(screen.getByRole('button', { name: owner === 'posted' ? 'Save' : 'Post' }))
     expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === (owner === 'new' ? 'POST' : 'PATCH'))).toHaveLength(1)
     await act(async () => response.resolve(new Response(JSON.stringify({ announcement: { ...markdownAnnouncement, content: 'Published from picker' } }), { status: 200 })))
-    expect(screen.getByText('Published from picker', { selector: 'p' })).toBeInTheDocument()
+    expect(screen.getByText('Published from picker', { selector: 'button[aria-expanded] span' })).toBeInTheDocument()
   })
 
   it.each(['POST', 'PATCH'] as const)('settles a held %s after unmount without reviving an old editor or menu', async (method) => {
@@ -785,7 +797,7 @@ describe('announcement markdown rendering', () => {
     settled = true
     await act(async () => response.resolve(new Response(JSON.stringify({ announcement: { ...markdownAnnouncement, content: 'Fresh after unmount' } }), { status: 200 })))
     render(teacherTabElement())
-    expect(await screen.findByText('Fresh after unmount', { selector: 'p' })).toBeInTheDocument()
+    expect(await screen.findByText('Fresh after unmount', { selector: 'button[aria-expanded] span' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: /announcement body/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
@@ -802,7 +814,7 @@ describe('announcement markdown rendering', () => {
     await act(async () => response.resolve(new Response(JSON.stringify({ announcement: { ...markdownAnnouncement, id: method === 'POST' ? 'inactive-create' : markdownAnnouncement.id, content: 'Settled while inactive' } }), { status })))
     view.rerender(teacherTabElement())
     if (status === 200) {
-      expect(screen.getByText('Settled while inactive', { selector: 'p' })).toBeInTheDocument()
+      expect(screen.getByText('Settled while inactive', { selector: 'button[aria-expanded] span' })).toBeInTheDocument()
       expect(screen.queryByRole('textbox', { name: /announcement body/i })).not.toBeInTheDocument()
     } else {
       expect(screen.getByRole('alert')).toHaveTextContent('Pika could not confirm')
@@ -845,6 +857,7 @@ describe('announcement markdown rendering', () => {
     } else if (mode === 'publish') {
       fireEvent.click(screen.getByRole('button', { name: 'Post' }))
     }
+    fireEvent.click(screen.getByRole('button', { name: /Unit update/, expanded: false }))
     const listLink = screen.getByRole('link', { name: 'course outline' })
     listLink.focus()
     textarea.setSelectionRange(3, 3)
@@ -868,7 +881,7 @@ describe('announcement markdown rendering', () => {
     }
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(postCount).toBe(2)
-    expect(screen.getByText('Retained body', { selector: 'p' })).toBeInTheDocument()
+    expect(screen.getByText('Retained body', { selector: 'button[aria-expanded] span' })).toBeInTheDocument()
     consoleError.mockRestore()
   })
 
@@ -887,7 +900,7 @@ describe('announcement markdown rendering', () => {
     }))
     render(teacherAnnouncementsElement(classroom))
     await screen.findByText('Unit update')
-    fireEvent.click(screen.getByText('bring notes'))
+    editAnnouncement()
     fireEvent.change(screen.getByPlaceholderText('Title (optional)'), { target: { value: 'Edited title' } })
     const textarea = screen.getByRole('textbox', { name: 'Edit announcement body' })
     fireEvent.change(textarea, { target: { value: 'Edited body' } })
@@ -924,10 +937,19 @@ describe('announcement markdown rendering', () => {
     }))
     render(teacherAnnouncementsElement(classroom))
     await screen.findByText('Unit update')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete announcement' }))
+    editAnnouncement()
+    const body = screen.getByRole('textbox', { name: 'Edit announcement body' })
+    fireEvent.change(body, { target: { value: 'Unsaved changes' } })
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Revised update' } })
+    fireEvent.change(screen.getByLabelText('Calendar date (Toronto)'), { target: { value: '2026-05-19' } })
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete announcement' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Pika could not confirm deleting “Unit update”.')
-    expect(screen.getByText('Unit update')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Edit announcement body' })).toBe(body)
+    expect(body).toHaveValue('Unsaved changes')
+    expect(screen.getByLabelText('Title')).toHaveValue('Revised update')
+    expect(screen.getByLabelText('Calendar date (Toronto)')).toHaveValue('2026-05-19')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(deleteCount).toBe(1)
     fireEvent.click(screen.getByRole('button', { name: 'Create announcement' }))
@@ -959,7 +981,7 @@ describe('announcement markdown rendering', () => {
     }))
     const view = render(teacherAnnouncementsElement(classroom))
     await screen.findByText('Unit update')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete announcement' }))
+    openDeleteAnnouncement()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Unit update')
     view.rerender(teacherAnnouncementsElement(secondClassroom))
@@ -981,7 +1003,7 @@ describe('announcement markdown rendering', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Announcement body' }), { target: { value: 'Pending creation' } })
     fireEvent.click(screen.getByRole('button', { name: 'Post' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Pika could not confirm posting this announcement.')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete announcement' }))
+    openDeleteAnnouncement()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('alert')).toHaveTextContent('Pika could not confirm posting this announcement.')
@@ -991,7 +1013,8 @@ describe('announcement markdown rendering', () => {
   it('renders teacher announcements as markdown without turning link clicks into edit mode', async () => {
     render(teacherAnnouncementsElement(classroom))
 
-    const link = await screen.findByRole('link', { name: 'course outline' })
+    fireEvent.click(await screen.findByRole('button', { name: /Unit update/, expanded: false }))
+    const link = screen.getByRole('link', { name: 'course outline' })
 
     expect(link).toHaveAttribute('href', 'https://example.com/outline')
     expect(screen.getByText('Unit update')).toBeInTheDocument()
@@ -1009,19 +1032,19 @@ describe('announcement markdown rendering', () => {
 
     const firstRender = render(teacherAnnouncementsElement(classroom))
 
-    await screen.findByRole('link', { name: 'course outline' })
+    await screen.findByText('Unit update')
 
     firstRender.unmount()
     render(teacherAnnouncementsElement(classroom))
 
-    await screen.findByRole('link', { name: 'course outline' })
+    await screen.findByText('Unit update')
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('renders a larger, vertically resizable creation textarea', async () => {
     const { container } = render(teacherAnnouncementsElement(classroom))
 
-    await screen.findByRole('link', { name: 'course outline' })
+    await screen.findByText('Unit update')
     fireEvent.click(screen.getByRole('button', { name: 'Create announcement' }))
 
     const titleInput = screen.getByPlaceholderText('Title (optional)')
@@ -1077,7 +1100,8 @@ describe('announcement markdown rendering', () => {
 
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2))
     expect(consoleError).not.toHaveBeenCalled()
-    expect(screen.getByText(/Draft · Saved/)).toBeInTheDocument()
+    expect(screen.getByText('Draft', { exact: true })).toBeInTheDocument()
+    expect(screen.getByText(/^Saved /)).toBeInTheDocument()
     const postCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')
     expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
       content: 'Private draft content',
@@ -1087,32 +1111,21 @@ describe('announcement markdown rendering', () => {
     consoleError.mockRestore()
   })
 
-  it('keeps announcement creation in the shared action surface menu', async () => {
+  it('offers creation directly and keeps destructive actions inside the editor', async () => {
     render(teacherAnnouncementsElement(classroom))
-
-    await screen.findByRole('link', { name: 'course outline' })
-
-    const contextBar = screen.getByRole('region', { name: 'Announcement controls' })
-    expect(contextBar).toHaveClass('grid', 'relative', 'z-floating')
+    await screen.findByText('Unit update')
     expect(screen.getByRole('button', { name: 'Create announcement' })).toBeInTheDocument()
-    const actionsTrigger = screen.getByRole('button', { name: 'More actions' })
-    expect(actionsTrigger.closest('.fixed')).toBeNull()
-    expect(actionsTrigger).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(actionsTrigger)
-
-    const menu = screen.getByRole('menu', { name: 'Announcement actions' })
-    const expandedTrigger = screen.getByRole('button', { name: 'More actions' })
-    expect(menu).toBeInTheDocument()
-    expect(expandedTrigger).toHaveAttribute('aria-expanded', 'true')
-    expect(expandedTrigger).toHaveAttribute('aria-controls', menu.id)
-    expect(screen.getByRole('menuitem', { name: 'Announcement' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    editAnnouncement()
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Delete announcement' })).toBeInTheDocument()
   })
 
   it('labels the edit announcement textarea and keeps its schedule picker above the trigger', async () => {
     render(teacherAnnouncementsElement(classroom))
 
-    await screen.findByRole('link', { name: 'course outline' })
-    fireEvent.click(screen.getByText('bring notes'))
+    await screen.findByText('Unit update')
+    editAnnouncement()
 
     expect(screen.getByRole('textbox', { name: 'Edit announcement body' })).toHaveValue(
       markdownAnnouncement.content,
@@ -1162,6 +1175,99 @@ describe('announcement markdown rendering', () => {
 
     expect(scheduled.compareDocumentPosition(newest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(newest.compareDocumentPosition(middle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('keeps drafts visible after five posted announcements and counts only older posts', async () => {
+    const posts = Array.from({ length: 6 }, (_, i) => ({
+      ...markdownAnnouncement, id: `post-${i}`, title: `Post ${i}`,
+      created_at: `2026-05-${String(20 - i).padStart(2, '0')}T12:00:00Z`,
+      published_at: `2026-05-${String(20 - i).padStart(2, '0')}T12:00:00Z`,
+    }))
+    mockAnnouncementFetch([...posts, { ...markdownAnnouncement, id: 'draft', title: 'Private draft', is_draft: true, published_at: null }])
+    render(teacherAnnouncementsElement(classroom))
+    await screen.findByText('Private draft')
+    expect(screen.getByText('Post 4')).toBeInTheDocument()
+    expect(screen.queryByText('Post 5')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 older announcement' }))
+    expect(screen.getByText('Post 5')).toBeInTheDocument()
+  })
+
+  it('shows the soonest scheduled announcement first', async () => {
+    mockAnnouncementFetch([
+      { ...markdownAnnouncement, id: 'later', title: 'Later schedule', scheduled_for: '2099-06-20T12:00:00Z' },
+      { ...markdownAnnouncement, id: 'sooner', title: 'Sooner schedule', scheduled_for: '2099-06-15T12:00:00Z' },
+    ])
+    render(teacherAnnouncementsElement(classroom))
+    const sooner = await screen.findByText('Sooner schedule')
+    expect(sooner.compareDocumentPosition(screen.getByText('Later schedule')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('moves a scheduled message into Posted on release and keeps an open editor intact', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.setSystemTime(new Date('2026-05-15T11:59:00Z'))
+      const scheduled = { ...markdownAnnouncement, scheduled_for: '2026-05-15T12:00:00Z', published_at: '2026-05-15T12:00:00Z' }
+      mockAnnouncementFetch([scheduled])
+      render(teacherAnnouncementsElement(classroom))
+      await screen.findByText('Scheduled')
+      expect(screen.queryByText('Posted')).not.toBeInTheDocument()
+      editAnnouncement()
+      const body = screen.getByRole('textbox', { name: 'Edit announcement body' })
+      fireEvent.change(body, { target: { value: 'Keep this text' } })
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(screen.getByText('Posted')).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Edit announcement body' })).toBe(body)
+      expect(body).toHaveValue('Keep this text')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the untitled disclosure keyboard accessible and separates links from editing', async () => {
+    const user = userEvent.setup()
+    const item = { ...markdownAnnouncement, title: null }
+    const edit = vi.fn()
+    render(<TeacherAnnouncementRow announcement={item} pending={false} saving={false} onEdit={edit} />)
+    const disclosure = screen.getByRole('button', { name: /Read the course outline and bring notes/, expanded: false })
+    await user.tab()
+    expect(disclosure).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+    expect(disclosure).toHaveAccessibleName(/Read the course outline and bring notes/)
+    await user.tab()
+    expect(screen.getByRole('link', { name: 'course outline' })).toHaveFocus()
+    expect(edit).not.toHaveBeenCalled()
+    await user.tab()
+    await user.keyboard(' ')
+    expect(edit).toHaveBeenCalledWith(item)
+  })
+
+  it.each([null, 'Long reminder'])('bounds the name of a long preview with title %s', (title) => {
+    const item = { ...markdownAnnouncement, title, content: 'Bring notes. '.repeat(300) }
+    render(<TeacherAnnouncementRow announcement={item} pending={false} saving={false} />)
+    const disclosure = screen.getByRole('button', { expanded: false })
+    expect(disclosure).toHaveAccessibleName(title ? /Long reminder/ : /Bring notes/)
+    expect(disclosure).toHaveAccessibleName(/^.{1,120}$/)
+  })
+
+  it.each(['Escape', 'Cancel'])('returns focus to the same pencil on %s', async (action) => {
+    render(teacherAnnouncementsElement(classroom))
+    await screen.findByText('Unit update')
+    editAnnouncement()
+    if (action === 'Cancel') fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    else fireEvent.keyDown(screen.getByLabelText('Edit announcement body'), { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Edit announcement: Unit update' })).toHaveFocus()
+  })
+
+  it('allows an archived classroom to expand and read without edit controls', async () => {
+    render(teacherAnnouncementsElement({ ...classroom, archived_at: '2026-10-21T12:00:00Z' }))
+    const disclosure = await screen.findByRole('button', { name: /Unit update/, expanded: false })
+    expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(disclosure)
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'course outline' })).toHaveAttribute('href', 'https://example.com/outline')
+    expect(screen.queryByRole('button', { name: /Edit announcement:/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Edit announcement body' })).not.toBeInTheDocument()
   })
 
   it('renders student announcements as markdown links', async () => {
@@ -1461,11 +1567,11 @@ describe('announcement markdown rendering', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Post' }))
 
-    expect(await screen.findByText('Pending Classroom A update', { selector: 'p' })).toBeInTheDocument()
+    expect(await screen.findByText('Pending Classroom A update', { selector: 'button[aria-expanded] span' })).toBeInTheDocument()
     view.rerender(teacherAnnouncementsElement(secondClassroom))
     expect(await screen.findByText('Second classroom update')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create announcement' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Delete announcement' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit announcement: Second classroom update' })).toBeEnabled()
 
     await act(async () => {
       createResponse.resolve(
@@ -1480,7 +1586,7 @@ describe('announcement markdown rendering', () => {
     expect(screen.queryByText('Pending Classroom A update')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create announcement' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Delete announcement' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit announcement: Second classroom update' })).toBeEnabled()
     consoleError.mockRestore()
   })
 
@@ -1503,7 +1609,7 @@ describe('announcement markdown rendering', () => {
 
     const view = render(teacherAnnouncementsElement(classroom))
     await screen.findByText('Unit update')
-    fireEvent.click(screen.getByText('bring notes'))
+    editAnnouncement()
     fireEvent.change(screen.getByRole('textbox', { name: 'Edit announcement body' }), {
       target: { value: 'Edited Classroom A update' },
     })
@@ -1512,7 +1618,7 @@ describe('announcement markdown rendering', () => {
     view.rerender(teacherAnnouncementsElement(secondClassroom))
     expect(await screen.findByText('Second classroom update')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create announcement' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Delete announcement' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit announcement: Second classroom update' })).toBeEnabled()
 
     await act(async () => {
       editResponse.resolve(
@@ -1527,7 +1633,7 @@ describe('announcement markdown rendering', () => {
     expect(screen.queryByText('Edited Classroom A update')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create announcement' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Delete announcement' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit announcement: Second classroom update' })).toBeEnabled()
     consoleError.mockRestore()
   })
 
@@ -1549,13 +1655,13 @@ describe('announcement markdown rendering', () => {
 
     const view = render(teacherAnnouncementsElement(classroom))
     await screen.findByText('Unit update')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete announcement' }))
+    openDeleteAnnouncement()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
 
     view.rerender(teacherAnnouncementsElement(secondClassroom))
     expect(await screen.findByText('Second classroom update')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create announcement' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Delete announcement' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit announcement: Second classroom update' })).toBeEnabled()
 
     await act(async () => {
       deleteResponse.resolve(
@@ -1570,7 +1676,7 @@ describe('announcement markdown rendering', () => {
     expect(screen.getByText('Second classroom update')).toBeInTheDocument()
     expect(screen.queryByText('Unit update')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create announcement' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Delete announcement' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit announcement: Second classroom update' })).toBeEnabled()
   })
 
   it.each([200, 500])('finishes a teacher create response with status %s when a suspended classroom switch is abandoned', async (status) => {
@@ -1612,7 +1718,7 @@ describe('announcement markdown rendering', () => {
     })
 
     if (status === 200) {
-      expect(screen.getByText('Created while switch is suspended', { selector: 'p' })).toBeInTheDocument()
+      expect(screen.getByText('Created while switch is suspended', { selector: 'button[aria-expanded] span' })).toBeInTheDocument()
     } else {
       expect(screen.getByRole('alert')).toHaveTextContent('Pika could not confirm posting this announcement.')
       expect(screen.getByRole('textbox', { name: 'Announcement body' })).toHaveValue('Created while switch is suspended')
@@ -1641,7 +1747,7 @@ describe('announcement markdown rendering', () => {
 
     render(<TeacherTransitionHarness />)
     await screen.findByText('Unit update')
-    fireEvent.click(screen.getByText('bring notes'))
+    editAnnouncement()
     fireEvent.change(screen.getByRole('textbox', { name: 'Edit announcement body' }), {
       target: { value: 'Edited while switch is suspended' },
     })
@@ -1663,7 +1769,7 @@ describe('announcement markdown rendering', () => {
     })
 
     if (status === 200) {
-      expect(screen.getByText('Edited while switch is suspended', { selector: 'p' })).toBeInTheDocument()
+      expect(screen.getByText('Edited while switch is suspended', { selector: 'button[aria-expanded] span' })).toBeInTheDocument()
     } else {
       expect(screen.getByRole('alert')).toHaveTextContent('Pika could not confirm saving changes to this announcement.')
       expect(screen.getByRole('textbox', { name: 'Edit announcement body' })).toHaveValue('Edited while switch is suspended')
@@ -1688,7 +1794,7 @@ describe('announcement markdown rendering', () => {
 
     render(<TeacherTransitionHarness />)
     await screen.findByText('Unit update')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete announcement' }))
+    openDeleteAnnouncement()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
     fireEvent.click(screen.getByText('Attempt classroom switch'))
 
@@ -1701,9 +1807,9 @@ describe('announcement markdown rendering', () => {
       )
     })
 
-    expect(screen.getByText('Unit update')).toBeInTheDocument()
+    expect(screen.getByLabelText('Title')).toHaveValue('Unit update')
     expect(screen.getByRole('alert')).toHaveTextContent('Pika could not confirm deleting “Unit update”.')
-    expect(screen.getByRole('button', { name: 'Delete announcement' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeEnabled()
     consoleError.mockRestore()
   })
 
@@ -1744,14 +1850,15 @@ describe('announcement markdown rendering', () => {
     }))
     render(teacherAnnouncementsElement(classroom))
     await screen.findByText('Unit update')
-    fireEvent.click(screen.getByText('bring notes'))
+    editAnnouncement()
     fireEvent.change(screen.getByRole('textbox', { name: 'Edit announcement body' }), { target: { value: 'Cancelled edit body' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
     expect(screen.getByRole('textbox', { name: 'Edit announcement body' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }))
+    expect(screen.getByRole('button', { name: /Unit update/, expanded: false })).toHaveFocus()
     await act(async () => pending.resolve(new Response('{}', { status: 500 })))
     expect(screen.queryByText('Cancelled edit body')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByText('bring notes'))
+    editAnnouncement()
     const fresh = screen.getByRole('textbox', { name: 'Edit announcement body' })
     expect(fresh).toBeEnabled()
     expect(fresh).toHaveValue(markdownAnnouncement.content)

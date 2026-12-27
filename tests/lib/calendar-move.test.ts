@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { canUndoDate, moveDeadline, saveCalendarMove } from '@/lib/calendar-move'
+import { calendarMoveChoices, canUndoDate, moveDeadline, saveCalendarMove } from '@/lib/calendar-move'
 
 const lab = { id: 'lab', title: 'Lab', due_at: '2026-10-30T18:00:00Z', is_draft: false }
 const quiz = { id: 'quiz', title: 'Quiz', status: 'closed' as const, test_date: '2026-10-30' }
@@ -9,6 +9,15 @@ function respond(payload: unknown) {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('Calendar date changes', () => {
+  it('groups by Toronto day, keeping today and ordering earlier work most recent first', () => {
+    const yesterday = { ...lab, due_at: '2026-10-30T03:00:00Z' }
+    const older = { ...quiz, test_date: '2026-10-26' }
+    const next = { ...quiz, test_date: '2026-11-01' }
+    const choices = calendarMoveChoices([older, next, yesterday, lab, quiz, { ...quiz, test_date: null }], '2026-10-30')
+    expect(choices.upcoming.map(row => row.item)).toEqual([quiz, lab, next])
+    expect(choices.earlier.map(row => row.item)).toEqual([yesterday, older])
+  })
+
   it('keeps the Toronto clock across DST including seconds and rejects missing local times', () => {
     expect(moveDeadline('2026-10-30T18:00:05.125Z', '2026-11-02')).toBe('2026-11-02T19:00:05.125Z')
     expect(moveDeadline('2026-03-06T20:00:00Z', '2026-03-09')).toBe('2026-03-09T19:00:00.000Z')

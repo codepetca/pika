@@ -15,7 +15,12 @@ async function verifyNarrowTeacherCreationTargets(page: Page) {
     await expect(create).toBeEnabled()
     const more = page.getByRole('button', { name: 'More actions', exact: true })
     const primary = (await create.boundingBox())!
-    expect(primary.x + primary.width).toBeLessThanOrEqual((await more.boundingBox())!.x)
+    if (tab === 'announcements') {
+      await expect(more).toHaveCount(0)
+      await expect(create).toBeInViewport({ ratio: 1 })
+    } else {
+      expect(primary.x + primary.width).toBeLessThanOrEqual((await more.boundingBox())!.x)
+    }
     await create.click({ position: { x: primary.width - 2, y: primary.height / 2 }, trial: true })
     if (tab === 'assignments') {
       await create.click()
@@ -2202,7 +2207,7 @@ test('changes a published announcement post date on explicit Save', async ({ pag
   })
   await mockAnnouncementPatch()
   await page.goto('/e2e-fixtures/teacher-student-tables?role=teacher&tab=announcements')
-  await page.getByText(announcement.title, { exact: true }).click()
+  await page.getByRole('button', { name: `Edit announcement: ${announcement.title}`, exact: true }).click()
   const date = page.getByLabel('Calendar date (Toronto)', { exact: true })
   await expect(date).toHaveValue('2026-01-22')
   await date.fill('2026-01-21')
@@ -2234,7 +2239,7 @@ test('changes a published announcement post date on explicit Save', async ({ pag
   await page.route('**/api/teacher/classrooms/*/announcements', route => route.fulfill({ json: { announcements: [announcement] } }))
   await mockAnnouncementPatch()
   await page.goto('/e2e-fixtures/teacher-student-tables?role=teacher&tab=announcements')
-  await page.getByText(announcement.title, { exact: true }).click()
+  await page.getByRole('button', { name: `Edit announcement: ${announcement.title}`, exact: true }).click()
   await date.fill('2099-01-01')
   await date.focus()
   await expect(page.getByText(/Post makes it available now; Schedule delays release/)).toHaveCount(0)
@@ -2265,7 +2270,7 @@ test('changes a published announcement post date on explicit Save', async ({ pag
       published_at: state === 'draft' ? null : '2099-07-10T11:00:00Z',
       scheduled_for: state === 'draft' ? null : '2099-07-10T11:00:00Z' }
     await page.reload()
-    await page.getByText(announcement.title, { exact: true }).click()
+    await page.getByRole('button', { name: `Edit announcement: ${announcement.title}`, exact: true }).click()
     await expect(page.getByLabel('Calendar date (Toronto)')).toHaveValue('2099-01-01')
     if (state === 'scheduled') await expect(page.getByRole('button', { name: /Releases/ })).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath(`announcement-${state}-calendar-date.png`), animations: 'disabled' })

@@ -1,11 +1,13 @@
 'use client'
 
-import { createContext, forwardRef, useCallback, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { createContext, forwardRef, useCallback, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { formatInTimeZone } from 'date-fns-tz'
-import { Button, ConfirmDialog, DialogPanel, FormField, Input, Select } from '@/ui'
-import { canUndoDate, itemDate, refreshCalendarItem, saveCalendarMove, type CalendarItem, type CalendarMove } from '@/lib/calendar-move'
+import { Button, ConfirmDialog, DialogPanel, FormField, Input } from '@/ui'
+import { calendarMoveChoices, canUndoDate, itemDate, refreshCalendarItem, saveCalendarMove, type CalendarItem, type CalendarMove } from '@/lib/calendar-move'
+import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { CLASSROOM_CALENDAR_TIMEZONE } from '@/lib/calendar-items'
 import type { Classroom } from '@/types'
 
@@ -60,12 +62,11 @@ type Request = { item: CalendarItem; date: string; restore?: CalendarItem }
 type Feedback = { text: string; error?: boolean; undo?: Request }
 
 export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function CalendarMoves({ classroom, items, children }, ref) {
-  const title = useId()
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 7 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 350, tolerance: 8 } }))
   const [drag, setDrag] = useState<{ item: CalendarItem; touch: boolean } | null>(null)
   const [target, setTarget] = useState('')
-  const [picker, setPicker] = useState<Request | null>(null)
+  const [picker, setPicker] = useState<{ item?: CalendarItem } | null>(null)
   const [confirmation, setConfirmation] = useState<{ request: Request; move: CalendarMove } | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [busy, setBusy] = useState(false)
@@ -74,7 +75,6 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
   const enabled = !classroom.archived_at
   const start = classroom.start_date ?? undefined
   const end = classroom.end_date ?? undefined
-  const choices = picker ? items.filter(item => itemDate(item)).sort((a, b) => itemDate(a).localeCompare(itemDate(b))) : []
 
   useLayoutEffect(() => () => { pending.current?.abort() }, [enabled])
   useEffect(() => {
@@ -83,15 +83,12 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
     return () => window.clearTimeout(timer)
   }, [feedback])
 
-  const open = useCallback((item: CalendarItem) => {
-    if (!enabled || pending.current || !item) return
+  const open = useCallback((item?: CalendarItem) => {
+    if (!enabled || pending.current) return
     setFeedback(null)
-    setPicker({ item, date: itemDate(item) })
+    setPicker({ item })
   }, [enabled])
-  useImperativeHandle(ref, () => ({ open: () => {
-    const first = items.find(item => itemDate(item))
-    if (first) open(first)
-  } }))
+  useImperativeHandle(ref, () => ({ open: () => open() }), [open])
 
   async function submit(request: Request, approved?: CalendarMove) {
     const { item, date, restore } = request
@@ -164,27 +161,8 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
         </DragOverlay>
       </DndContext>
       {picker && (
-        <DialogPanel isOpen onClose={() => setPicker(null)} ariaLabelledBy={title} maxWidth="max-w-sm">
-          <h2 id={title} className="mb-4 text-base font-semibold">Move date</h2>
-          <form className="space-y-4" onSubmit={event => { event.preventDefault(); void submit(picker) }}>
-            <FormField label="Assignment or test">
-              <Select value={keyOf(picker.item)} options={choices.map(item => ({
-                value: keyOf(item), label: `${'due_at' in item ? 'Due' : 'Test'} · ${item.title} · ${dayLabel(itemDate(item))}`,
-              }))} onChange={event => {
-                const item = choices.find(row => keyOf(row) === event.target.value)
-                if (item) open(item)
-              }} />
-            </FormField>
-            <FormField label={'due_at' in picker.item ? 'Due date' : 'Test date'} hint={`Currently ${dateLabel(picker.item)}`}>
-              <Input required type="date" min={start} max={end} value={picker.date}
-                onChange={event => setPicker({ ...picker, date: event.target.value })} />
-            </FormField>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setPicker(null)}>Cancel</Button>
-              <Button type="submit" disabled={!picker.date || picker.date === itemDate(picker.item)}>Move</Button>
-            </div>
-          </form>
-        </DialogPanel>
+        <MovePicker items={items} initialItem={picker.item} start={start} end={end}
+          onClose={() => setPicker(null)} onMove={request => void submit(request)} />
       )}
       {confirmation && <ConfirmDialog isOpen title={`Move ${confirmation.move.item.title}?`}
         description={`${dayLabel(itemDate(confirmation.move.item))} → ${dateLabel(confirmation.move.next)}\n${confirmation.move.warning}`} confirmLabel="Move" onCancel={() => setConfirmation(null)}
@@ -199,3 +177,118 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
     </Picker.Provider>
   )
 })
+
+const previewCount = 5
+
+function MovePicker({ items, initialItem, start, end, onClose, onMove }: {
+  items: CalendarItem[]
+  initialItem?: CalendarItem
+  start?: string
+  end?: string
+  onClose: () => void
+  onMove: (request: Request) => void
+}) {
+  const title = useId()
+  const today = useTorontoToday()
+  const { upcoming, earlier } = useMemo(() => calendarMoveChoices(items, today), [items, today])
+  // An empty Upcoming group may just mean the other source is still loading.
+  const [past, setPast] = useState(() =>
+    !!initialItem && earlier.some(row => keyOf(row.item) === keyOf(initialItem)))
+  const [expanded, setExpanded] = useState(() => !!initialItem &&
+    (past ? earlier : upcoming).findIndex(row => keyOf(row.item) === keyOf(initialItem)) >= previewCount)
+  const [item, setItem] = useState(initialItem)
+  const [date, setDate] = useState(initialItem ? itemDate(initialItem) : '')
+  const showEarlier = earlier.length > 0 && (past || !upcoming.length)
+  const choices = showEarlier ? earlier : upcoming
+  const visible = expanded ? choices : choices.slice(0, previewCount)
+  const rows = useRef<HTMLUListElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const focusRow = useRef<string | null>(null)
+
+  useLayoutEffect(() => {
+    if (!focusRow.current) return
+    if (item) {
+      input.current?.focus()
+    } else {
+      const buttons = Array.from(rows.current?.querySelectorAll('button') ?? [])
+      const target = buttons.find(button => button.dataset.choice === focusRow.current) ?? buttons[0]
+      target?.focus()
+      focusRow.current = null
+    }
+  }, [item, expanded, showEarlier])
+
+  return (
+    <DialogPanel isOpen onClose={onClose} ariaLabelledBy={title} maxWidth="max-w-sm">
+      <h2 id={title} className="mb-3 text-base font-semibold">Move date</h2>
+      {item ? (
+        <form className="min-h-0 space-y-4 overflow-y-auto p-1"
+          onSubmit={event => { event.preventDefault(); onMove({ item, date }) }}>
+          <Button type="button" variant="ghost" size="sm" fullWidth
+            className="justify-start px-0 text-left text-text-default"
+            aria-label={`Choose another assignment or test, currently ${item.title}`}
+            onClick={() => {
+              focusRow.current = keyOf(item)
+              setItem(undefined)
+            }}>
+            <ChevronLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 break-words">{item.title}</span>
+          </Button>
+          <FormField label={'due_at' in item ? 'Due date' : 'Test date'} hint={`Currently ${dateLabel(item)}`}>
+            <Input ref={input} required type="date" min={start} max={end} value={date}
+              onChange={event => setDate(event.target.value)} />
+          </FormField>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={!date || date === itemDate(item)}>Move</Button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <div><h3 className="mb-1 text-xs font-semibold text-text-muted">{showEarlier ? 'Earlier' : 'Upcoming'}</h3></div>
+          <ul ref={rows} className="min-h-0 divide-y divide-border overflow-y-auto border-b border-border p-1">
+            {visible.map(row => (
+              <li key={keyOf(row.item)}>
+                <Button data-choice={keyOf(row.item)} variant="ghost" size="sm" fullWidth
+                  className="gap-3 px-0 py-3 text-left font-normal text-text-default"
+                  onClick={() => {
+                    focusRow.current = keyOf(row.item)
+                    setPast(showEarlier)
+                    setItem(row.item)
+                    setDate(row.date)
+                  }}>
+                  <span className="min-w-0 flex-1 break-words">
+                    <strong className="font-semibold">{'due_at' in row.item ? 'Due' : 'Test'}</strong> · {row.item.title}
+                  </span>
+                  <time dateTime={row.date} className="shrink-0 text-xs text-text-muted">{dayLabel(row.date)}</time>
+                  <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                </Button>
+              </li>
+            ))}
+            {!choices.length && <li className="text-sm text-text-muted">No dated assignments or tests.</li>}
+          </ul>
+          <div className="mt-2 flex shrink-0 flex-wrap justify-between gap-1">
+            {earlier.length > 0 && upcoming.length > 0 && (
+              <Button variant="ghost" size="sm" className="px-0 text-primary" onClick={() => {
+                focusRow.current = keyOf((showEarlier ? upcoming : earlier)[0].item)
+                setPast(!showEarlier)
+                setExpanded(false)
+              }}>
+                {showEarlier ? 'Upcoming' : 'Earlier'} ({showEarlier ? upcoming.length : earlier.length})
+              </Button>
+            )}
+            {choices.length > previewCount && (
+              <Button variant="ghost" size="sm" className="ml-auto px-0 text-primary" aria-expanded={expanded}
+                onClick={() => {
+                  focusRow.current = keyOf(choices[expanded ? 0 : previewCount].item)
+                  setPast(showEarlier)
+                  setExpanded(!expanded)
+                }}>
+                {expanded ? 'Show less' : `Show ${choices.length - previewCount} more`}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+    </DialogPanel>
+  )
+}
