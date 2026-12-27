@@ -192,6 +192,6 @@ The [preview](https://github.com/codepetca/pika/actions/runs/52018929054) identi
 
 [Calendar intent](../docs/guidance/ui/changes/calendar-planning.md#teacher-calendar) now records the Upcoming and Earlier choice before editing a date, readable populated weekends and a complete previous day on phone List when space allows. Keep direct chip moves, Toronto deadlines and the student read-only view. Local checks cover sample schedules, keyboard focus, touch, confirmation, Undo and rejected writes.
 
-## 2026-12-27 — Reduce calendar bundle overhead
+## 2026-12-27 — Reduce calendar bundle overhead and group related releases
 
-Separated the unused Ontario holiday helper from active calendar imports, preserving its calculations and weekday generation. Local production builds reported teacher Calendar first-load JS 433 kB → 215 kB; 61 calendar and class-day API tests passed. Runtime-platform risk; focused checks and independent review remain for the coordinator.
+Separated Ontario holidays from routine calendar imports and shared UTC helpers. Local production builds estimated 433 kB → 215 kB of first-load JS on teacher Calendar. Preserve Toronto dates and all class-day rules. The promotion workflow groups compatible, authorized work already underway and keeps urgent, security and migration releases separate.

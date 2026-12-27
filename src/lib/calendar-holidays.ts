@@ -1,8 +1,8 @@
 import { formatInTimeZone, toZonedTime } from 'date-fns-tz'
 import Holidays from 'date-holidays'
+import { addDaysUtc, NOON_UTC_HOUR, toUtcNoon } from '@/lib/calendar-utc'
 
 const TIMEZONE = 'America/Toronto'
-const NOON_UTC_HOUR = 12
 const ontarioHolidayCalendar = new Holidays('CA', 'ON')
 ontarioHolidayCalendar.setTimezone(TIMEZONE)
 const publicHolidayCache = new Map<number, string[]>()
@@ -81,14 +81,6 @@ export function getOntarioHolidays(startDate: Date, endDate: Date): string[] {
   }
 
   return [...new Set(holidays)]
-}
-
-function toUtcNoon(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), NOON_UTC_HOUR))
-}
-
-function addDaysUtc(date: Date, days: number): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days, NOON_UTC_HOUR))
 }
 
 function getPublicOntarioHolidaysForYear(year: number): string[] {

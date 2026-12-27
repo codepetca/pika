@@ -1,9 +1,9 @@
 import { parse, isWeekend } from 'date-fns'
 import { formatInTimeZone, toZonedTime } from 'date-fns-tz'
 import type { Semester, SemesterRange } from '@/types'
+import { addDaysUtc, NOON_UTC_HOUR, toUtcNoon } from '@/lib/calendar-utc'
 
 const TIMEZONE = 'America/Toronto'
-const NOON_UTC_HOUR = 12
 
 // Semester date ranges
 export const SEMESTER_RANGES: Record<Semester, SemesterRange> = {
@@ -128,14 +128,6 @@ export function getCurrentSemester(): { semester: Semester; year: number } | nul
   }
 
   return null
-}
-
-function toUtcNoon(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), NOON_UTC_HOUR))
-}
-
-function addDaysUtc(date: Date, days: number): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days, NOON_UTC_HOUR))
 }
 
 function getUtcNoonRange(startDate: Date, endDate: Date): Date[] {
