@@ -671,6 +671,30 @@ describe('teacher calendar responsive context', () => {
     expect(onDateChange).toHaveBeenCalledWith(new Date('2026-03-30T00:00:00'))
   })
 
+  it.each([false, true])('preserves month navigation when sources settle in the same render: %s', sameRender => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-16T16:00:00Z'))
+    const onDateChange = vi.fn()
+    const props = { classroom: mockClassroom, lessonPlans: [], viewMode: 'list' as const,
+      currentDate: new Date('2026-03-16'), editable: false, teacherPlanning: true,
+      onDateChange, onViewModeChange: vi.fn() }
+    const { rerender } = render(<LessonCalendar {...props} initialSourcesLoading />, { wrapper: Wrapper })
+    const scroller = screen.getByRole('region', { name: 'Calendar dates' })
+    const april = scroller.querySelector<HTMLElement>('[data-calendar-date="2026-04-01"]')!
+    const today = scroller.querySelector<HTMLElement>('[data-calendar-date="2026-03-16"]')!
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100))
+    vi.spyOn(april, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 350, 100, 50))
+    vi.spyOn(today.closest<HTMLElement>('[data-calendar-month]')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 280))
+    Object.defineProperty(april.closest('[data-calendar-month]')!.firstElementChild, 'offsetHeight', { value: 30 })
+    scroller.scrollTop = 0
+    const request = { date: new Date(2026, 3, 1), id: 1 }
+    rerender(<LessonCalendar {...props} initialSourcesLoading={!sameRender} monthRequest={request} />)
+    if (!sameRender) rerender(<LessonCalendar {...props} initialSourcesLoading={false} monthRequest={request} />)
+    expect(scroller.scrollTop).toBe(220)
+    fireEvent.scroll(scroller)
+    expect(onDateChange).not.toHaveBeenCalled()
+  })
+
   it('uses touch-sized equal teacher grid columns on narrow screens and honors weekend visibility', () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
       matches: false, media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
