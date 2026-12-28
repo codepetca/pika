@@ -169,3 +169,10 @@
   .teacher-calendar-day-parts .calendar-lesson-preview span:not(:first-child) { display: none; }
   .teacher-calendar-day-parts .teacher-calendar-add { font-size: 0; }
 }
+
+/* The teacher toolbar stays usable at the narrowest phone width. */
+.teacher-calendar-today-icon { display: none; }
+@media (max-width: 359px) {
+  .teacher-calendar-today-icon { display: block; }
+  .teacher-calendar-today-text { display: none; }
+}
