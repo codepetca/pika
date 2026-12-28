@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { formatInTimeZone } from 'date-fns-tz'
 import { Button, ConfirmDialog, DialogPanel, FormField, Input } from '@/ui'
-import { calendarMoveChoices, canUndoDate, itemDate, refreshCalendarItem, saveCalendarMove, type CalendarItem, type CalendarMove } from '@/lib/calendar-move'
+import { calendarMoveChoices, canUndoDate, itemDate, refreshCalendarItem, sameDeadline, saveCalendarMove, type CalendarItem, type CalendarMove } from '@/lib/calendar-move'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { CLASSROOM_CALENDAR_TIMEZONE } from '@/lib/calendar-items'
 import type { Classroom } from '@/types'
@@ -113,9 +113,13 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
     const matches = room?.items.filter(row => keyOf(row) === keyOf(item)) ?? []
     const current = matches.length === 1 ? matches[0] : undefined
     const same = (a: CalendarItem, b: CalendarItem) => keyOf(a) === keyOf(b) &&
-      ('due_at' in a && 'due_at' in b ? a.due_at === b.due_at && a.is_draft === b.is_draft :
+      ('due_at' in a && 'due_at' in b ? sameDeadline(a.due_at, b.due_at) && a.is_draft === b.is_draft :
         'status' in a && 'status' in b && a.test_date === b.test_date && a.status === b.status)
-    if (!room || !current || (!same(current, item) && !(restore && request.previousItems === room.items && same(current, restore)))) {
+    // Only the current Undo may fall back to the server's expected-value guard
+    // when the moved item has left the loaded range. Never follow it to another room.
+    const unloadedUndo = !!restore && feedback?.undo === request && matches.length === 0 &&
+      !allRooms.some(row => row.id !== room?.id && row.items.some(candidate => keyOf(candidate) === keyOf(item)))
+    if (!room || (!unloadedUndo && (!current || (!same(current, item) && !(restore && request.previousItems === room.items && same(current, restore)))))) {
       setPicker(null)
       setConfirmation(null)
       setFeedback({ error: true, text: 'This item changed. Refresh the calendar and try again.' })

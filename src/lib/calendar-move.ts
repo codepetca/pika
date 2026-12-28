@@ -69,7 +69,7 @@ function valueOf(item: CalendarItem) {
 }
 
 // Date.parse normalizes offsets but discards the last three PostgreSQL digits.
-function sameDeadline(a: string, b: string) {
+export function sameDeadline(a: string, b: string) {
   const fraction = (value: string) => (value.match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0')
   return Date.parse(a) === Date.parse(b) && fraction(a) === fraction(b)
 }
