@@ -2,6 +2,7 @@
 
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Square } from 'lucide-react'
 import { addMonths, addWeeks, endOfMonth, format, parseISO, startOfMonth, subMonths, subWeeks } from 'date-fns'
 import { CalendarMoves, type CalendarMoveHandle } from '@/components/CalendarMoves'
 import { CalendarActionBar } from '@/components/CalendarActionBar'
@@ -1117,7 +1118,11 @@ export function TeacherLessonCalendarTab({
   const handlePreviousDate = useCallback(() => navigateMonth(-1), [navigateMonth])
   const handleNextDate = useCallback(() => navigateMonth(1), [navigateMonth])
   const handleToday = useCallback(() => {
-    if (!classroom.start_date || !classroom.end_date) setCurrentDate(nowInToronto())
+    const now = nowInToronto()
+    const start = classroom.start_date ? parseISO(classroom.start_date) : now
+    const end = classroom.end_date ? parseISO(classroom.end_date) : now
+    setCurrentDate(classroom.start_date && classroom.end_date ? (now < start ? start : now > end ? end : now) : now)
+    setMonthRequest(null)
     setTodayRequest(value => value + 1)
   }, [classroom.start_date, classroom.end_date])
 
@@ -1291,7 +1296,7 @@ export function TeacherLessonCalendarTab({
         onViewModeChange={handleViewModeChange}
         context={saving ? <span className="hidden text-sm text-text-muted sm:inline">Saving...</span> : null}
         moreActions={[
-          { id: 'show-empty-weekends', label: 'Show empty weekends', checked: showWeekends, checkedRole: 'menuitemcheckbox' as const, onSelect: toggleWeekends },
+          { id: 'show-empty-weekends', label: 'Show empty weekends', checked: showWeekends, icon: <Square aria-hidden="true" className="h-4 w-4 text-text-muted" />, checkedRole: 'menuitemcheckbox' as const, onSelect: toggleWeekends },
           ...(!classroom.archived_at && [...visibleAssignments, ...visibleTests].some(item => 'due_at' in item ? item.due_at : item.test_date) ? [{
             id: 'move-calendar-date', label: 'Move date', onSelect: () => moveRef.current?.open(),
           }] : []),
@@ -1300,6 +1305,7 @@ export function TeacherLessonCalendarTab({
               id: 'edit-calendar-markdown',
               label: 'Edit calendar in Markdown',
               checked: isSidebarOpen,
+              icon: <Square aria-hidden="true" className="h-4 w-4 text-text-muted" />,
               checkedRole: 'menuitemcheckbox' as const,
               dividerBefore: true,
               disabled: Boolean(classroom.archived_at),

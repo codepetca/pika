@@ -50,6 +50,7 @@ interface LessonDayCellProps {
   isClassDay?: boolean // undefined means class days not initialized
   editable: boolean
   teacherPlanning?: boolean
+  showMonth?: boolean
   showAddLesson?: boolean
   plainTextOnly?: boolean
   layout?: 'grid' | 'agenda'
@@ -75,6 +76,7 @@ export const LessonDayCell = memo(function LessonDayCell({
   isClassDay,
   editable,
   teacherPlanning = false,
+  showMonth = false,
   showAddLesson = false,
   plainTextOnly = false,
   layout = 'grid',
@@ -346,7 +348,8 @@ export const LessonDayCell = memo(function LessonDayCell({
       <div ref={canEdit ? outerRef : undefined} className="relative shrink-0 transition-[height] duration-standard ease-standard motion-reduce:transition-none">
         <div ref={canEdit ? innerRef : undefined} className={teacherPlanning ? 'teacher-calendar-day-parts' : undefined}>
           {/* Date header */}
-          <div className={`${teacherPlanning ? 'teacher-calendar-date' : ''} ${isWeekend ? 'px-0.5 py-0 text-center' : 'px-1 py-0 text-right'}`}>
+          <div className={`${teacherPlanning ? `teacher-calendar-date ${isWeekend ? 'teacher-calendar-date-weekend' : ''}` : ''} ${isWeekend ? 'px-0.5 py-0 text-center' : 'px-1 py-0 text-right'}`}>
+            {teacherPlanning && showMonth && <span className="text-xs font-semibold text-text-muted">{format(day, 'MMM')}</span>}
             {teacherPlanning && isToday && <span className="teacher-calendar-today-label">Today</span>}
             <span
               aria-current={teacherPlanning && isToday ? 'date' : undefined}

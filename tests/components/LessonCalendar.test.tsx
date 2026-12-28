@@ -611,7 +611,7 @@ describe('teacher calendar responsive context', () => {
     expect(container.querySelector('[data-calendar-date="2026-03-28"]')).toBeNull()
     rerender(<LessonCalendar {...props} showEmptyWeekends />)
     expect(container.querySelector('[data-calendar-date="2026-03-28"]')).not.toBeNull()
-    expect(screen.getByText(/Week · Mar 23 – Mar 29, 2026/)).toBeInTheDocument()
+    expect(screen.getByText('Mar 23 – Mar 29')).toBeInTheDocument()
   })
 
   it('scrolls to a requested month in the continuous teacher term', () => {
@@ -622,9 +622,12 @@ describe('teacher calendar responsive context', () => {
     const april = scroller.querySelector('[data-calendar-date="2026-04-01"]')!
     vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue({ top: 100 } as DOMRect)
     vi.spyOn(april, 'getBoundingClientRect').mockReturnValue({ top: 350 } as DOMRect)
+    Object.defineProperty(april.closest('[data-calendar-month]')!.firstElementChild, 'offsetHeight', { value: 30 })
     scroller.scrollTop = 0
     rerender(<LessonCalendar {...props} monthRequest={{ date: new Date(2026, 3, 1), id: 1 }} />)
-    expect(scroller.scrollTop).toBe(250)
+    expect(scroller.scrollTop).toBe(220)
+    rerender(<LessonCalendar {...props} monthRequest={{ date: new Date(2026, 3, 1), id: 1 }} />)
+    expect(scroller.scrollTop).toBe(220)
   })
 
   it('widens only populated weekend columns on desktop and leaves student columns unchanged', () => {
@@ -641,41 +644,29 @@ describe('teacher calendar responsive context', () => {
     const grid = () => container.querySelector<HTMLElement>('.grid[style*="grid-template-rows"]')!
     expect(grid().style.gridTemplateColumns).toContain('clamp(118px, 10vw, 150px)')
     expect(screen.getByText('Sat')).toBeInTheDocument()
-    expect(screen.getByText('S')).toBeInTheDocument()
+    expect(screen.getByText('Sun')).toBeInTheDocument()
     rerender(calendar(false, [saturday]))
     expect(grid().style.gridTemplateColumns).not.toContain('clamp')
     rerender(calendar(true, []))
     expect(grid().style.gridTemplateColumns).not.toContain('clamp')
   })
 
-  it.each([
-    { previousTop: 200, todayHeight: 80, interacted: false, expected: 288 },
-    { previousTop: 60, todayHeight: 100, interacted: false, expected: 368 },
-    { previousTop: 200, todayHeight: 80, interacted: true, expected: 120 },
-  ])('positions phone list with complete prior rendered day when it fits', ({ previousTop, todayHeight, interacted, expected }) => {
+  it.each([false, true])('anchors the current week after loading, preserving user scrolling: %s', interacted => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-03-16T16:00:00Z'))
-    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
-      matches: query === '(max-width: 767px)', media: query, onchange: null,
-      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(),
-      removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
-    }))
     const date = new Date('2026-03-16')
     const calendar = (loading: boolean) => <LessonCalendar classroom={mockClassroom} lessonPlans={[]} teacherPlanning
       viewMode="list" currentDate={date} editable={false} initialSourcesLoading={loading}
       onDateChange={vi.fn()} onViewModeChange={vi.fn()} />
     const { rerender } = render(calendar(true), { wrapper: Wrapper })
     const scroller = screen.getByRole('region', { name: 'Calendar dates' })
-    scroller.style.scrollPaddingTop = '32px'
     scroller.scrollTop = 120
-    Object.defineProperty(scroller, 'clientHeight', { value: 300 })
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100))
     const today = scroller.querySelector<HTMLElement>('[data-calendar-date="2026-03-16"]')!
-    const previous = scroller.querySelector<HTMLElement>('[data-calendar-date="2026-03-13"]')!
-    Object.defineProperty(today, 'offsetHeight', { value: todayHeight })
-    vi.spyOn(today, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 280))
-    vi.spyOn(previous, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, previousTop))
+    const week = today.closest<HTMLElement>('[data-calendar-month]')!
+    vi.spyOn(week, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 280))
     if (interacted) fireEvent.wheel(scroller)
     rerender(calendar(false))
-    expect(scroller.scrollTop).toBe(expected)
+    expect(scroller.scrollTop).toBe(interacted ? 120 : 300)
   })
 })

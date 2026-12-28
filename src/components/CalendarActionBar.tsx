@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, MoreVertical } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, MoreVertical } from 'lucide-react'
 import { format } from 'date-fns'
 import { Button, IconButton, SegmentedControl, cn } from '@/ui'
 import { PageActionBar } from '@/components/PageLayout'
@@ -35,7 +35,7 @@ export function CalendarActionBar({ teacher = false, viewMode, currentDate, rang
       <IconButton variant="ghost" size="sm" icon={ChevronLeft} label="Previous month" onClick={onPrev} />
       <span aria-hidden="true" className="whitespace-nowrap text-sm font-semibold md:hidden">{format(currentDate, 'MMM yyyy')}</span>
       <IconButton variant="ghost" size="sm" icon={ChevronRight} label="Next month" onClick={onNext} />
-      <Button variant="ghost" size="sm" className="px-1" onClick={onToday}>Today</Button>
+      <Button variant="ghost" size="sm" aria-label="Today" title="Today" className="min-w-control px-1" onClick={onToday}><CalendarDays aria-hidden="true" className="hidden h-4 w-4 max-[359px]:block" /><span className="max-[359px]:hidden">Today</span></Button>
       {context}
     </div>
     <SegmentedControl<CalendarViewMode> ariaLabel="Calendar view" value={viewMode} onChange={onViewModeChange}
