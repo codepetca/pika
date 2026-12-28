@@ -48,13 +48,17 @@ Within a period, show preparation and existing actions for each authorized targe
 
 **Acceptance — Accurate period context.** Tests cover split periods, unrelated sections with matching times, schedule exceptions, unavailable attendance and a denied or failed target. A teacher can reach existing actions without confusing rosters.
 
-### 3. Delivery history and plan adjustment
+### 3. Teacher Week planning
 
-Propose additive private, per-section dated segments. Each records planned minutes and separately confirmed delivery, a revision, and a stable reusable lesson identity and source version when known. Support several lessons on one date and a lesson spanning dates. Never mark delivery complete automatically. Existing unlinked classes and missing history remain unknown, with a read-only fallback until safely linked.
+Propose a teacher-only Week view behind the Today flag, independent of live-period and timetable flags. Day remains the default. Navigate by week across a two-week calendar grouped by period, retaining a separate row per classroom. Lead with dates on phones. Reuse Calendar, Today, `@/ui` controls, Lucide and semantic theme tokens. Support keyboard operation and 44px targets.
 
-Choose one authoritative write model for Calendar and Daily. Update both in one transaction or use a recoverable projection from that source, with no double publishing. Design date exceptions, revision fences and idempotency for retries. Define archive and purge behavior with existing retention rules before writing. Preview section changes, check current authorization and revision at commit, preserve confirmed history, and provide undo where safe.
+More → Show empty weekends uses teacher-scoped localStorage with desktop on and phone off as defaults when no preference exists. Never hide today or weekends with classes or work. Shade empty weekends and keep them narrow on desktop and compact on mobile when shown. Handle unavailable storage without blocking planning.
 
-**Acceptance — Trustworthy section history.** Tests cover multiple segments, spanning dates, exceptions, stale revisions, retries, archive and purge, unknown lineage, projection recovery and consistent Calendar and Daily views. A failed update cannot leave conflicting published plans.
+Use authenticated `GET /api/teacher/today/week` for authorized bounded reads and `PUT /api/teacher/today/week/lesson` for direct lesson creation or edits on an in-term class day. Require explicit Save and guard the write with the exact revision `362_teacher_week_lesson.sql`. Recheck authorization and revision on save and preserve the draft on failure or conflict. No migration execution is authorized by this plan.
+
+Move assignments and tests within their own classroom using drag or the chip date picker. Reuse Calendar safeguards for authorization, Toronto due times, release, publication, access, confirmation, conflicts and safe undo. Show draft chips. Do not add carryover, propagation, completion tracking, AI prompts, separate maintenance or student changes in this slice.
+
+**Acceptance — Planning with control.** Synthetic checks cover authorized and denied reads and writes, in-term class days, stale revisions, failed saves, draft preservation, cross-class rejection, due times and existing move safeguards. Check two-week navigation, separate classroom rows, desktop and phone defaults, stored preferences, unavailable storage and weekends with today, classes or work. Exercise keyboard alternatives, focus return and empty, loading, partial, success, conflict and failure states. An unaided teacher finds a date, saves one lesson and moves work without changing another classroom.
 
 ### 4. Shared curriculum and selective changes
 
