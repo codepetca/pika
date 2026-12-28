@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, MoreVertical } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, MoreVertical } from 'lucide-react'
 import { Button, PageContent, PageLayout, SegmentedControl } from '@/ui'
 import { useTeacherWeekends } from '@/hooks/useTeacherWeekends'
 import { TEACHER_ASSIGNMENTS_UPDATED_EVENT, TEACHER_TESTS_UPDATED_EVENT } from '@/lib/events'
 import { teacherWeekStart, type TeacherWeek, type TeacherWeekDay, type TeacherWeekRoom } from '@/lib/teacher-week'
+import { TeacherWorkSurfaceIconMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { TeacherWeekSchedule } from './TeacherWeekSchedule'
 import { TeacherWeekLesson } from './TeacherWeekLesson'
 
@@ -29,6 +30,7 @@ export function TeacherTodayWeek({ userId, today, initialDate = today, account, 
   const [data, setData] = useState<{ userId: string; week: TeacherWeek } | null>(null)
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [scrollRequest, setScrollRequest] = useState(0)
   const [revision, setRevision] = useState(0)
   const [lesson, setLesson] = useState<{ room: TeacherWeekRoom; day: TeacherWeekDay } | null>(null)
   const { showWeekends, toggleWeekends } = useTeacherWeekends(userId)
@@ -75,19 +77,17 @@ export function TeacherTodayWeek({ userId, today, initialDate = today, account, 
   const current = data?.userId === userId && data.week.start === start ? data.week : null
   return <PageLayout density="teacher" width="full" className="mx-auto max-w-[1324px]">
     <PageContent className="min-w-0">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-1 gap-y-1">
+      <div className="mb-3 flex min-w-0 items-center justify-between gap-0">
         <div className="flex min-w-0 items-center">
+          <h1 className="hidden whitespace-nowrap text-xl font-semibold text-text-default sm:block">{new Date(`${start}T12:00:00Z`).toLocaleString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</h1>
           <button type="button" aria-label="Previous week" disabled={!!lesson} onClick={() => setStart(value => shiftWeek(value, -1))} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-default hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"><ChevronLeft className="h-4 w-4" /></button>
-          <h1 className="whitespace-nowrap text-sm font-semibold text-text-default sm:text-xl"><span className="sm:hidden">{weekLabel(start)}</span><span className="hidden sm:inline">{new Date(`${start}T12:00:00Z`).toLocaleString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</span></h1>
+          <span className="whitespace-nowrap text-[11px] font-semibold text-text-default sm:hidden">{weekLabel(start)}</span>
           <button type="button" aria-label="Next week" disabled={!!lesson} onClick={() => setStart(value => shiftWeek(value, 1))} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-default hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"><ChevronRight className="h-4 w-4" /></button>
-          <Button variant="ghost" size="sm" className="min-h-11 px-1 sm:px-3" disabled={!!lesson} onClick={() => setStart(teacherWeekStart(today))}>Today</Button>
+          <Button variant="ghost" size="sm" className="min-h-11 px-1 sm:px-3" disabled={!!lesson} aria-label="Today" onClick={() => { setStart(teacherWeekStart(today)); setScrollRequest(value => value + 1) }}><CalendarDays className="h-4 w-4 min-[360px]:hidden" aria-hidden="true" /><span className="hidden min-[360px]:inline">Today</span></Button>
         </div>
         <div className="flex items-center">
-          <SegmentedControl ariaLabel="Today view" value="week" onChange={value => { if (value === 'day' && !lesson) onDay() }} options={[{ value: 'day', label: 'Day', disabled: !!lesson }, { value: 'week', label: 'Week' }]} />
-          <details className="relative">
-            <summary aria-label="More" className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-md text-text-default hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><MoreVertical className="h-4 w-4" aria-hidden="true" /></summary>
-            <div className="absolute right-0 z-10 w-56 rounded-card border border-border bg-surface p-2 shadow-elevated"><label className="flex min-h-11 cursor-pointer items-center gap-2 px-2 text-sm text-text-default"><input type="checkbox" checked={showWeekends} onChange={toggleWeekends} />Show empty weekends</label></div>
-          </details>
+          <SegmentedControl ariaLabel="Today view" value="week" onChange={value => { if (value === 'day' && !lesson) onDay() }} options={[{ value: 'day', label: 'Day', disabled: !!lesson, className: 'px-1.5 sm:px-3' }, { value: 'week', label: 'Week', className: 'px-1.5 sm:px-3' }]} />
+          <TeacherWorkSurfaceIconMenuButton ariaLabel="More" tooltip="More" icon={<MoreVertical className="h-4 w-4" aria-hidden="true" />} menuAlign="end" items={[{ id: 'weekends', label: 'Show empty weekends', checked: showWeekends, checkedRole: 'menuitemcheckbox', onSelect: toggleWeekends }]} />
         </div>
       </div>
       {loading && !current && <p role="status" className="text-sm text-text-muted">Loading week…</p>}
@@ -95,7 +95,7 @@ export function TeacherTodayWeek({ userId, today, initialDate = today, account, 
       {current && <>
         {(current.partial || current.limited || current.rooms.some(room => room.partial)) && <p role="status" className="mb-3 text-sm text-text-muted">Some classrooms or items may be missing. Open a classroom for details.</p>}
         {!current.rooms.length && !current.partial && !current.limited && <p className="text-sm text-text-muted">No classrooms yet.</p>}
-        <TeacherWeekSchedule data={current} userId={userId} today={today} showWeekends={showWeekends} account={account} periodsEnabled={periodsEnabled} onLesson={(room, day) => setLesson({ room, day })} />
+        <TeacherWeekSchedule scrollRequest={scrollRequest} data={current} userId={userId} today={today} showWeekends={showWeekends} account={account} periodsEnabled={periodsEnabled} onLesson={(room, day) => setLesson({ room, day })} />
       </>}
       {lesson && <TeacherWeekLesson key={`${userId}:${lesson.room.id}:${lesson.day.date}`} userId={userId} room={lesson.room} day={lesson.day} onClose={saved => { setLesson(null); if (saved) refresh() }} />}
     </PageContent>

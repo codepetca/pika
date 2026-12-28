@@ -122,8 +122,8 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
 
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-xl font-semibold text-text-default">{new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))}</h1>
-      <div className="flex flex-wrap items-center gap-2">{rooms.length > 0 && <Button variant="ghost" size="sm" className="min-h-11" onClick={open} disabled={!loaded || saving || roomsChanged || actionOpen}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}{viewControl}</div>
+      <h1 className="text-base font-semibold text-text-default sm:text-xl">{new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))}</h1>
+      <div className="flex flex-wrap items-center gap-1">{rooms.length > 0 && <Button variant="ghost" size="sm" className="min-h-11" onClick={open} disabled={!loaded || saving || roomsChanged || actionOpen}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}{viewControl}</div>
     </div>
     {roomsChanged && dialog === null && refreshToday}
     {account && !roomsChanged && (accountError === 'unavailable' || accountError === 'conflict') && dialog === null && <div role="alert" className="mb-3 text-sm text-danger">{accountError === 'conflict' ? 'Schedule changed on another device.' : 'Timetable unavailable.'} <Button variant="ghost" size="sm" className="min-h-11" disabled={recoveryBlocked} onClick={() => { if (!recoveryBlocked) void reload(true) }}>{accountError === 'conflict' ? 'Reload latest' : 'Retry'}</Button></div>}

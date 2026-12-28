@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeacherWeekSchedule } from '@/app/classrooms/TeacherWeekSchedule'
 import type { TeacherWeek, TeacherWeekDay } from '@/lib/teacher-week'
 
-const { open, captured } = vi.hoisted(() => ({ open: vi.fn(), captured: vi.fn() }))
-vi.mock('@/hooks/use-teacher-timetable', () => ({ useTeacherTimetable: () => ({ config: null }) }))
+const { open, captured, timetable } = vi.hoisted(() => ({ open: vi.fn(), captured: vi.fn(), timetable: { config: null as any } }))
+vi.mock('@/hooks/use-teacher-timetable', () => ({ useTeacherTimetable: () => timetable }))
 vi.mock('@/components/CalendarMoves', () => ({
   CalendarMoves: forwardRef(function MockMoves({ children, rooms }: { children: ReactNode; rooms: unknown }, ref) {
     captured(rooms)
@@ -27,6 +27,7 @@ const props = { data, userId: 'teacher', today: '2026-12-28', showWeekends: fals
 
 beforeEach(() => {
   vi.clearAllMocks()
+  timetable.config = null
   window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })
 })
 
@@ -45,6 +46,20 @@ describe('TeacherWeekSchedule', () => {
     expect(captured.mock.lastCall?.[0][0].items[0]).toBe(item)
     expect(within(firstWeek).getByText('Sat')).toBeInTheDocument()
     expect(within(firstWeek).queryByText('Sun')).not.toBeInTheDocument()
+  })
+  it('uses relative labels only for the actual weeks and regular hours in the future', () => {
+    timetable.config = { periods: [{ name: 'Period 3', roomIds: ['one'], regular: { start: '09:00', end: '10:00' }, short: { start: '09:00', end: '09:30' } }], override: { date: '2026-12-28', schedule: 'short' } }
+    render(<TeacherWeekSchedule {...props} periodsEnabled data={{ ...data, rooms: [{ ...data.rooms[0], title: 'Period 3 Course A' }] }} />)
+    const current = screen.getByRole('region', { name: 'This week' })
+    const next = screen.getByRole('region', { name: 'Next week' })
+    expect(within(current).getByText('Period 3 Course A')).toBeInTheDocument()
+    expect(within(current).getByText(/9:00.*9:30/)).toBeInTheDocument()
+    expect(within(next).getByText(/9:00.*10:00/)).toBeInTheDocument()
+  })
+  it('labels an unrelated selected week with dates', () => {
+    render(<TeacherWeekSchedule {...props} data={{ ...data, start: '2027-01-10' }} />)
+    expect(screen.queryByRole('region', { name: 'This week' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Next week' })).not.toBeInTheDocument()
   })
   it('renders one mobile agenda and prevents edits for partial data', () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })

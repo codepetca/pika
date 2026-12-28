@@ -25,12 +25,13 @@ describe('Teacher Today week', () => {
   it.each([false, true])('switches from Day and refreshes on return (periods %s)', async periodsEnabled => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response('2026-02-08')))
     router.refresh.mockClear()
-    render(<TooltipProvider><TeacherToday data={{ date: '2026-02-10', rooms: [], partial: false, limited: false, unavailable: false }} userId="teacher" periodsEnabled={periodsEnabled} /></TooltipProvider>)
+    render(<TooltipProvider><TeacherToday data={{ date: '2026-02-10', rooms: [{ id: 'room', title: 'Synthetic classroom', theme: 'blue', tabs: ['daily', 'calendar'], classDay: true, lesson: 'Synthetic lesson', assignments: [], tests: [], partial: false, limited: false, unavailable: [] }], partial: false, limited: false, unavailable: false }} userId="teacher" periodsEnabled={periodsEnabled} /></TooltipProvider>)
     if (periodsEnabled) {
       fireEvent.click(screen.getByText('Open period draft'))
       expect(screen.getByRole('button', { name: 'Week' })).toBeDisabled()
       fireEvent.click(screen.getByText('Close period draft'))
     }
+    if (!periodsEnabled) expect(screen.getByText('Synthetic lesson')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Week' }))
     await screen.findByText('Schedule 2026-02-08 weekdays')
     fireEvent.click(screen.getByRole('button', { name: 'Day' }))
@@ -42,7 +43,11 @@ describe('Teacher Today week', () => {
     show()
     expect(await screen.findByText('Schedule 2026-02-08 weekdays')).toBeInTheDocument()
     expect(fetcher).toHaveBeenCalledWith('/api/teacher/today/week?start=2026-02-08', expect.objectContaining({ headers: { 'x-pika-teacher': 'teacher' }, cache: 'no-store' }))
-    fireEvent.click(screen.getByLabelText('Show empty weekends'))
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.keyDown(screen.getByRole('menuitemcheckbox', { name: 'Show empty weekends' }), { key: 'Escape' })
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Show empty weekends' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Show empty weekends' }))
     expect(screen.getByText('Schedule 2026-02-08 weekends')).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Next week'))
     expect(await screen.findByText('Schedule 2026-02-15 weekends')).toBeInTheDocument()
