@@ -55462,3 +55462,8 @@ Restored the approved two-column test layout in the local teacher app and Patter
 Made Add question a full-width tinted button below the question list and gave the phone plus the same outline and fill. Publish retains primary emphasis.
 
 Reconciled #2000 with #2001. The two branches archived identical session text under different batch markers. Kept the marker on main and both authoring notes.
+
+<!-- pika-session-log-archive-batch:3afff99493c3906722c0e820d5432b03c9bc480569d7e2a4670d004d2fc475c9 -->
+## 2026-12-23 — Teacher assignment drafts and preview
+
+Classwork uses one column for new and reopened unscheduled drafts. Requirements and Publish stay in the footer. Preview shows the current title, Toronto deadline, formatted instructions and a read-only Turn in list when requested. Scheduled and posted controls stay separate. Matched the test reference removal icon to Requirements. Updated teacher intent, Pattern Lab and draft interaction tests. No persistence changes.
