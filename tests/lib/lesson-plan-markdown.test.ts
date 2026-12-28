@@ -29,14 +29,54 @@ const mockClassroom: Classroom = {
 describe('lessonPlansToMarkdown', () => {
   it('should generate markdown with date headers only', () => {
     const plans: LessonPlan[] = []
-    // Use dates that won't shift due to timezone - Jan 8 is Wed UTC, stays Wed in EST
     const result = lessonPlansToMarkdown(mockClassroom, plans, '2025-01-08', '2025-01-10')
 
     // Should not have title/term header
     expect(result).not.toContain('# Lesson Plans:')
     expect(result).not.toContain('Term:')
     // Should have date headers
-    expect(result).toContain('## 2025-01-08')
+    expect(result.match(/^## .+$/gm)).toEqual(['## 2025-01-08', '## 2025-01-09', '## 2025-01-10'])
+  })
+
+  it.each([
+    ['2026-03-06', '2026-03-10', ['2026-03-06', '2026-03-09', '2026-03-10']],
+    ['2026-10-30', '2026-11-03', ['2026-10-30', '2026-11-02', '2026-11-03']],
+  ])('includes exact weekdays across DST from %s to %s', (start, end, dates) => {
+    const result = lessonPlansToMarkdown(mockClassroom, [], start, end)
+    expect(result.match(/^## (.+)$/gm)).toEqual(dates.map((date) => `## ${date}`))
+  })
+
+  it('exports and imports both boundaries and cleared weekdays over the full range', () => {
+    const classroom = { ...mockClassroom, start_date: '2026-11-27', end_date: '2027-01-26' }
+    const makePlan = (date: string, content: string): LessonPlan => ({
+      id: date, classroom_id: classroom.id, date,
+      content: textToTiptapContent(content), content_markdown: content,
+      created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+    })
+    const dates = `2026-11-27
+2026-11-30 2026-12-01 2026-12-02 2026-12-03 2026-12-04
+2026-12-07 2026-12-08 2026-12-09 2026-12-10 2026-12-11
+2026-12-14 2026-12-15 2026-12-16 2026-12-17 2026-12-18
+2026-12-21 2026-12-22 2026-12-23 2026-12-24 2026-12-25
+2026-12-28 2026-12-29 2026-12-30 2026-12-31 2027-01-01
+2027-01-04 2027-01-05 2027-01-06 2027-01-07 2027-01-08
+2027-01-11 2027-01-12 2027-01-13 2027-01-14 2027-01-15
+2027-01-18 2027-01-19 2027-01-20 2027-01-21 2027-01-22
+2027-01-25 2027-01-26`.split(/\s+/)
+    const markdown = lessonPlansToMarkdown(classroom, [
+      makePlan(dates[0], 'First lesson'), makePlan(dates[dates.length - 1], 'Last lesson'),
+    ], dates[0], dates[dates.length - 1])
+    expect(markdown.match(/^## (.+)$/gm)).toEqual(dates.map((date) => `## ${date}`))
+    const imported = markdownToLessonPlans(markdown, classroom)
+    expect(imported.errors).toEqual([])
+    expect(imported.plans.map(({ date, content_markdown }) => [date, content_markdown])).toEqual([
+      [dates[0], 'First lesson'], [dates[dates.length - 1], 'Last lesson'],
+    ])
+    expect(imported.clearedDates).toEqual(dates.slice(1, -1))
+  })
+
+  it.each(['2025-01-11', '2025-01-12'])('exports no heading for a single weekend day %s', (date) => {
+    expect(lessonPlansToMarkdown(mockClassroom, [], date, date)).toBe('')
   })
 
   it('should skip weekends', () => {
@@ -53,17 +93,11 @@ describe('lessonPlansToMarkdown', () => {
   })
 
   it('should include lesson plan content', () => {
-    // The function uses new Date() which has timezone issues
-    // Use format() to get the date string that matches what the function generates
-    const { format } = require('date-fns')
-    const testDate = new Date('2025-01-09')
-    const formattedDate = format(testDate, 'yyyy-MM-dd')
-
     const plans: LessonPlan[] = [
       {
         id: 'lp-1',
         classroom_id: 'c-1',
-        date: formattedDate, // Use the formatted date for consistency
+        date: '2025-01-09',
         content: {
           type: 'doc',
           content: [
@@ -88,7 +122,7 @@ describe('lessonPlansToMarkdown', () => {
     const result = lessonPlansToMarkdown(mockClassroom, plans, '2025-01-09', '2025-01-09')
 
     // Should have a date header but no (empty) marker
-    expect(result).toMatch(/## \d{4}-\d{2}-\d{2}/)
+    expect(result).toBe('## 2025-01-09\n')
     expect(result).not.toContain('(empty)')
   })
 
@@ -106,7 +140,7 @@ describe('lessonPlansToMarkdown', () => {
     const result = lessonPlansToMarkdown(mockClassroom, plans, '2025-01-09', '2025-01-09')
 
     // Should have a date header but no (empty) marker
-    expect(result).toMatch(/## \d{4}-\d{2}-\d{2}/)
+    expect(result).toBe('## 2025-01-09\n')
     expect(result).not.toContain('(empty)')
   })
 })
