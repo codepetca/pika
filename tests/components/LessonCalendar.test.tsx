@@ -651,6 +651,21 @@ describe('teacher calendar responsive context', () => {
     expect(onDateChange).toHaveBeenCalledWith(new Date('2026-03-30T00:00:00'))
   })
 
+  it('uses touch-sized equal teacher grid columns on narrow screens and honors weekend visibility', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+      matches: false, media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }))
+    const calendar = (showEmptyWeekends: boolean) => <LessonCalendar classroom={mockClassroom}
+      lessonPlans={[]} viewMode="grid" currentDate={new Date('2026-03-16')} editable={false}
+      teacherPlanning showEmptyWeekends={showEmptyWeekends} onDateChange={vi.fn()} onViewModeChange={vi.fn()} />
+    const { container, rerender } = render(calendar(true), { wrapper: Wrapper })
+    const columns = () => container.querySelector<HTMLElement>('.grid[style*="grid-template-rows"]')!.style.gridTemplateColumns
+    expect(columns()).toBe(Array(7).fill('minmax(var(--size-control-min), 1fr)').join(' '))
+    rerender(calendar(false))
+    expect(columns()).toBe(Array(5).fill('minmax(var(--size-control-min), 1fr)').join(' '))
+  })
+
   it('widens only populated weekend columns on desktop and leaves student columns unchanged', () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
       matches: query === '(min-width: 768px)', media: query, onchange: null,
