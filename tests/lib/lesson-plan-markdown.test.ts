@@ -2,6 +2,7 @@
  * Unit tests for lesson-plan-markdown.ts
  */
 
+import { execFileSync } from 'node:child_process'
 import { describe, it, expect } from 'vitest'
 import {
   applyPendingLessonPlanChanges,
@@ -44,6 +45,20 @@ describe('lessonPlansToMarkdown', () => {
   ])('includes exact weekdays across DST from %s to %s', (start, end, dates) => {
     const result = lessonPlansToMarkdown(mockClassroom, [], start, end)
     expect(result.match(/^## (.+)$/gm)).toEqual(dates.map((date) => `## ${date}`))
+  })
+
+  it('exports Friday and Monday across fall DST in Toronto', () => {
+    const result = execFileSync(process.execPath, [
+      '--import', 'tsx', '-e',
+      `const { lessonPlansToMarkdown } = require('./src/lib/lesson-plan-markdown.ts')
+       process.stdout.write(lessonPlansToMarkdown({}, [], '2026-10-30', '2026-11-02'))`,
+    ], {
+      encoding: 'utf8',
+      env: { ...process.env, TZ: 'America/Toronto' },
+      timeout: 10000,
+    })
+
+    expect(result).toBe('## 2026-10-30\n\n## 2026-11-02\n')
   })
 
   it('exports and imports both boundaries and cleared weekdays over the full range', () => {
