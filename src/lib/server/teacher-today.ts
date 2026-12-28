@@ -40,11 +40,9 @@ export function isTeacherTodayEnabled(user: Pick<AuthenticatedUser, 'id' | 'role
   return process.env.PIKA_TEACHER_TODAY_ENABLED === 'true' && user?.role === 'teacher' && uuid.safeParse(user.id).success
 }
 
-export async function loadTeacherToday({ user, supabase, now }: { user: AuthenticatedUser; supabase: Client; now: Date }): Promise<TeacherToday> {
+export async function loadAuthorizedTodayRooms({ user, supabase }: { user: AuthenticatedUser; supabase: Client }) {
   if (!isTeacherTodayEnabled(user)) throw new ApiError(404, 'Not found')
   const identity = uuid.parse(user.id)
-  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw unavailable()
-  const window = teacherTodayWindow(now)
   try { await classroomPageAdmission(user); await resolveClassroomExperienceAdmission(user) } catch { throw unavailable() }
   let result: { data: unknown; error: unknown }
   try {
@@ -60,6 +58,15 @@ export async function loadTeacherToday({ user, supabase, now }: { user: Authenti
     const context = await resolveClassroomAccessFromRecord(identity, room.id, room, { supabase }).catch(() => { throw unavailable() })
     if (!canAccessClassroom(context, 'manage')) throw unavailable()
   }
+  return { rooms, limited }
+}
+
+export async function loadTeacherToday({ user, supabase, now }: { user: AuthenticatedUser; supabase: Client; now: Date }): Promise<TeacherToday> {
+  if (!isTeacherTodayEnabled(user)) throw new ApiError(404, 'Not found')
+  const identity = uuid.parse(user.id)
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw unavailable()
+  const window = teacherTodayWindow(now)
+  const { rooms, limited } = await loadAuthorizedTodayRooms({ user, supabase })
   const output: TeacherTodayRoom[] = rooms.map(room => ({
     id: room.id, title: room.title, theme: normalizeClassroomThemeColor(room.theme_color),
     tabs: getAvailableClassroomTabs('teacher', normalizeClassroomFeatureVisibility(room.feature_visibility), false),

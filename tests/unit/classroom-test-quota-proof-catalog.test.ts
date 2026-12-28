@@ -40,7 +40,7 @@ describe('externally sealed Test quota proof table addition', () => {
     expect(disposableClassroomTestQuotaProofCatalog(canonical, current.slice(0, 303))).toEqual(at301)
     expect(disposableClassroomTestQuotaProofCatalog(canonical, current.slice(0, 307))).toEqual([...at301, 'private.billing_scheduled_plan_changes'].sort())
     expect(() => classroomTestQuotaProofCatalog(canonical, current)).toThrow()
-    expect(actual).toHaveLength(359)
+    expect(actual).toHaveLength(360)
     const at354 = disposableClassroomTestQuotaProofCatalog(canonical, actual.slice(0, 354))
     expect(at354).toEqual([...disposableClassroomTestQuotaProofCatalog(canonical, current), 'private.paper_test_forms', 'private.paper_scan_batches', 'private.test_paper_submissions', 'private.paper_test_review_settings', 'private.paper_writing_drafts'].sort())
     const introduced = [...actual[354].sql.matchAll(/^create table ((?:public|private)\.[a-z_]+)/gm)].map(match => match[1])
@@ -49,12 +49,16 @@ describe('externally sealed Test quota proof table addition', () => {
     expect(at355).toEqual([...at354, ...introduced].sort())
     const classwork = [...actual[355].sql.matchAll(/^create table ((?:public|private)\.[a-z_]+)/gm)].map(match => match[1])
     expect(classwork).toEqual(['private.classwork_authoring_drafts'])
-    expect(disposableClassroomTestQuotaProofCatalog(canonical, actual)).toEqual([...at355, ...classwork].sort())
+    const at359 = [...at355, ...classwork].sort()
+    for (const count of [356, 357, 358, 359]) {
+      expect(disposableClassroomTestQuotaProofCatalog(canonical, actual.slice(0, count))).toEqual(at359)
+    }
+    expect(disposableClassroomTestQuotaProofCatalog(canonical, actual)).toEqual([...at359, 'public.teacher_today_timetables'].sort())
     expect(() => classroomTestQuotaProofCatalog(canonical, actual)).toThrow()
     const changed = current.map(row => ({ ...row }))
     changed[301].sql += '\n'
     changed[301].sha256 = createHash('sha256').update(changed[301].sql).digest('hex')
-    const future = { name: '360_unknown.sql', sql: 'select 1;', sha256: createHash('sha256').update('select 1;').digest('hex') }
+    const future = { name: '361_unknown.sql', sql: 'select 1;', sha256: createHash('sha256').update('select 1;').digest('hex') }
     for (const inventory of [current.slice(0, 302), current.slice(0, 305), current.slice(0, 306), current.slice(0, 308), current.slice(0, 309), changed, [...actual, future]]) {
       expect(() => disposableClassroomTestQuotaProofCatalog(canonical, inventory)).toThrow()
     }

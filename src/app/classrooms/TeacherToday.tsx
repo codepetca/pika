@@ -25,9 +25,10 @@ function roomRank(room: TeacherTodayRoom) {
   return room.lesson || room.assignments.length || room.tests.length ? 1 : 2
 }
 
-export function TeacherToday({ data, userId, periodsEnabled = false }: { data: TodayData; userId: string; periodsEnabled?: boolean }) {
+export function TeacherToday({ data, userId, periodsEnabled = false, accountTimetable = false }: { data: TodayData; userId: string; periodsEnabled?: boolean; accountTimetable?: boolean }) {
   const router = useRouter()
   const today = useTorontoToday()
+  const [periodDialogOpen, setPeriodDialogOpen] = useState(false)
   const [savedTabs, setSavedTabs] = useState<Record<string, string>>({})
   useEffect(() => {
     const tabs: Record<string, string> = {}
@@ -37,7 +38,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false }: { data: T
     setSavedTabs(tabs)
   }, [data.rooms, userId])
   useEffect(() => {
-    if (today === data.date) return
+    if (today === data.date || periodDialogOpen) return
     router.refresh()
     let retries = 0
     const timer = window.setInterval(() => {
@@ -45,7 +46,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false }: { data: T
       router.refresh()
     }, 30_000)
     return () => window.clearInterval(timer)
-  }, [today, data.date, router])
+  }, [today, data.date, router, periodDialogOpen])
 
   const rooms = [...data.rooms].sort((a, b) => roomRank(a) - roomRank(b))
 
@@ -133,7 +134,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false }: { data: T
         {rooms.some(room => room.classDay === 'unknown') && (
           <p className="mb-3 text-sm text-text-muted">Some class days are unavailable.</p>
         )}
-        {periodsEnabled ? <TeacherTodayPeriods userId={userId} date={data.date} rooms={rooms} renderRoom={renderRoom} /> : null}
+        {periodsEnabled ? <TeacherTodayPeriods key={`${userId}:${data.date}:${accountTimetable}`} account={accountTimetable} onDialogChange={setPeriodDialogOpen} userId={userId} date={data.date} rooms={rooms} renderRoom={renderRoom} /> : null}
         {!rooms.length ? (
           data.partial || data.limited ? null : <PageState kind="empty" title="No classrooms yet" description="Your classrooms will appear here." />
         ) : !periodsEnabled ? (
