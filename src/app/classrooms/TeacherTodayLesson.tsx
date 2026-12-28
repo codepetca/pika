@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatInTimeZone } from 'date-fns-tz'
 import { Pencil } from 'lucide-react'
-import { Button, IconButton } from '@/ui'
+import { Button, FormField, IconButton } from '@/ui'
+import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
 import { LessonConflict, readTodayLesson, saveTodayLesson } from '@/lib/teacher-today-lesson'
 
 type Props = { roomId: string; title: string; date: string; editing: boolean; disabled: boolean; onEditingChange: (editing: boolean) => void; children: ReactNode }
@@ -28,7 +29,7 @@ export function TeacherTodayLesson({ roomId, title, date, editing, disabled, onE
       setBusy(true)
       readTodayLesson(roomId, date).then(plan => {
         if (generation.current === current) { setSource(plan); setSourceKey(`${roomId}:${date}`); setDraft(plan.markdown) }
-      }).catch(() => { if (generation.current === current) setError('Could not load the lesson. Try again.') })
+      }).catch(err => { if (generation.current === current) setError(err instanceof Error ? err.message : 'Could not load the lesson. Try again.') })
         .finally(() => { if (generation.current === current) setBusy(false) })
     }
     return () => { if (generation.current === current) generation.current = current + 1 }
@@ -40,7 +41,7 @@ export function TeacherTodayLesson({ roomId, title, date, editing, disabled, onE
     try {
       const plan = await readTodayLesson(roomId, date)
       if (generation.current === current) { setSource(plan); setSourceKey(`${roomId}:${date}`); setDraft(plan.markdown); setConflict(false) }
-    } catch { if (generation.current === current) setError('Could not load the lesson. Try again.') }
+    } catch (err) { if (generation.current === current) setError(err instanceof Error ? err.message : 'Could not load the lesson. Try again.') }
     finally { if (generation.current === current) setBusy(false) }
   }
 
@@ -67,7 +68,7 @@ export function TeacherTodayLesson({ roomId, title, date, editing, disabled, onE
   if (!editing) return <div className="flex items-center">{children}<IconButton label={`Edit lesson for ${title}`} icon={Pencil} variant="ghost" disabled={disabled} onClick={() => onEditingChange(true)} /></div>
   return <div className="space-y-2 px-2 py-1">
     {busy && !source && <p role="status" className="text-sm text-text-muted">Loading lesson…</p>}
-    {source && <textarea aria-label={`Lesson for ${title}`} rows={4} value={draft} disabled={busy || disabled} onChange={event => setDraft(event.target.value)} className="w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-sm text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" />}
+    {source && <FormField label={`Lesson for ${title}`} hideLabel collapseHiddenLabel><AutoGrowingTextarea autoFocus rows={4} value={draft} disabled={busy || disabled} onChange={event => setDraft(event.target.value)} className="max-h-64 min-h-11 w-full overflow-y-auto rounded-control border border-border-strong bg-surface px-3 py-2 text-sm leading-relaxed text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" /></FormField>}
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     <div className="flex flex-wrap items-center justify-end gap-2">
       <a className="mr-auto inline-flex min-h-11 items-center px-2 text-sm text-primary underline" href={`/classrooms/${encodeURIComponent(roomId)}?tab=calendar`}>Calendar</a>

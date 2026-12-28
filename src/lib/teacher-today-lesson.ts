@@ -1,3 +1,4 @@
+import { formatInTimeZone } from 'date-fns-tz'
 import { getLessonPlanMarkdown } from '@/lib/lesson-plan-content'
 import { allocateTeacherLessonPlanMutationVersion, enqueueTeacherLessonPlanMutation } from '@/lib/teacher-lesson-plan-mutation-queue'
 import { invalidateTeacherLessonPlansForClassroom } from '@/lib/teacher-lesson-plans-client'
@@ -10,8 +11,15 @@ function parsePlan(value: unknown, roomId: string, date: string): Source {
   const plan = value as Record<string, unknown>
   if (typeof plan.id !== 'string' || !plan.id || plan.classroom_id !== roomId || plan.date !== date ||
       !(typeof plan.content_markdown === 'string' || plan.content_markdown === null)) throw new Error('Invalid lesson response')
+  const content = plan.content
+  if (!content || typeof content !== 'object' || Array.isArray(content) ||
+      (content as Record<string, unknown>).type !== 'doc' || !Array.isArray((content as Record<string, unknown>).content)) {
+    throw new Error('Open Calendar to edit this lesson safely')
+  }
+  // GET normalizes content_markdown, so inspect the original rich content separately.
+  const legacy = getLessonPlanMarkdown({ content_markdown: null, content: content as LessonPlan['content'] })
   const result = getLessonPlanMarkdown(plan as unknown as LessonPlan)
-  if (result.hasLossyConversion) throw new Error('Open Calendar to edit this lesson safely')
+  if (legacy.hasLossyConversion || result.hasLossyConversion || !result.markdown.trim()) throw new Error('Open Calendar to edit this lesson safely')
   return { id: plan.id, markdown: result.markdown }
 }
 
@@ -29,8 +37,10 @@ export async function saveTodayLesson(roomId: string, date: string, source: Sour
   if (!draft.trim()) throw new Error('A lesson cannot be empty. Use Calendar to remove it.')
   const mutation = allocateTeacherLessonPlanMutationVersion()
   return enqueueTeacherLessonPlanMutation(roomId, async () => {
+    if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') !== date) throw new Error('The day has changed. Close the editor to refresh.')
     const fresh = await readTodayLesson(roomId, date)
     if (fresh.id !== source.id || fresh.markdown !== source.markdown) throw new LessonConflict('Lesson changed elsewhere. Reload to continue.')
+    if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') !== date) throw new Error('The day has changed. Close the editor to refresh.')
     const response = await fetch(`/api/teacher/classrooms/${encodeURIComponent(roomId)}/lesson-plans/${encodeURIComponent(date)}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content_markdown: draft, mutation }),
