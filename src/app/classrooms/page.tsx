@@ -37,7 +37,7 @@ const TODAY_HREF = '/classrooms?view=today'
 async function TodayContent({ user, supabase }: { user: NonNullable<Awaited<ReturnType<typeof getClassroomRenderUser>>>; supabase: ReturnType<typeof getServiceRoleClient> }) {
   try {
     const data = await loadTeacherToday({ user, supabase, now: new Date() })
-    return <TeacherToday key={`${user.id}:${data.date}`} data={data} userId={user.id} accountTimetable={process.env.PIKA_TEACHER_TODAY_ENABLED === 'true' && process.env.PIKA_TEACHER_TIMETABLE_ENABLED === 'true'} periodsEnabled={(process.env.PIKA_TEACHER_TODAY_ENABLED === 'true' && process.env.PIKA_TEACHER_TIMETABLE_ENABLED === 'true') || (process.env.NODE_ENV === 'development' && process.env.PIKA_TODAY_PERIODS_PREVIEW === 'true')} />
+    return <TeacherToday key={`${user.id}:${data.date}`} data={data} userId={user.id} liveEnabled={process.env.PIKA_TEACHER_LIVE_PERIOD_ENABLED === 'true'} accountTimetable={process.env.PIKA_TEACHER_TODAY_ENABLED === 'true' && process.env.PIKA_TEACHER_TIMETABLE_ENABLED === 'true'} periodsEnabled={(process.env.PIKA_TEACHER_TODAY_ENABLED === 'true' && process.env.PIKA_TEACHER_TIMETABLE_ENABLED === 'true') || (process.env.NODE_ENV === 'development' && process.env.PIKA_TODAY_PERIODS_PREVIEW === 'true')} />
   } catch {
     return <PageState kind="error" title="Could not load today" description="Please try again." action={<a className="text-primary underline" href={TODAY_HREF}>Try again</a>} />
   }

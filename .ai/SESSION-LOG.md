@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-23 — Teacher assignment drafts and preview
-
-Classwork uses one column for new and reopened unscheduled drafts. Requirements and Publish stay in the footer. Preview shows the current title, Toronto deadline, formatted instructions and a read-only Turn in list when requested. Scheduled and posted controls stay separate. Matched the test reference removal icon to Requirements. Updated teacher intent, Pattern Lab and draft interaction tests. No persistence changes.
-
 ## 2026-12-23 Student assignment workspace comparison
 
 Local design exploration from 059cd5fb3 in codex/student-assignment-workspace. Added draft student screen intent for inline instructions, grouped uploads and on-demand history. Captured the actual classroom with a sample student and simulated assignment reads, no submission or persistence testing. Playwright passed at 1152, 390 and 320 in both themes, including keyboard toggles and preservation of typed work. UI and design policies passed. Evidence in the calibration folder under authoring-comparison/student-workspace/compare.html. Awaiting design feedback before implementation review.
@@ -189,3 +185,7 @@ Added a [development-only preview](../docs/guidance/ui/changes/teacher-today.md)
 ## 2026-12-27 — Cross-device teacher timetable
 
 Added account schedules behind both teacher Today and PIKA_TEACHER_TIMETABLE_ENABLED with [intent and recovery behavior](../docs/guidance/ui/changes/teacher-today.md). Apply migration 360 before enabling. The device preview stays separate. Tested a local 001–360 replay, independent desktop and phone sessions, stale saves, unavailable storage, access denials, and retaining a cleared revision. No attendance changes or hosted migrations. The PR builds on the Today preview in #2044.
+
+## 2026-12-28 — Teacher Today live period
+
+Added gated, current-period attendance and inline existing-lesson editing to the account timetable. [Intent](../docs/guidance/ui/changes/teacher-today.md) and [plan](../docs/plans/teacher-today.md) cover the separate room saves, confirmation and rollout. Checked a synthetic split group in local desktop and phone browsers with manual attendance and simulated Bara responses. Review added migration 361 for a conditional update using Calendar’s owner transaction. Require 360 and 361 before enabling the live flag. No deployment.

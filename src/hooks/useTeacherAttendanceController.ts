@@ -168,7 +168,7 @@ function confirmationOutcome(
 }
 
 interface UseTeacherAttendanceControllerOptions {
-  classroom: Classroom
+  classroom: Pick<Classroom, 'id' | 'archived_at'>
   selectedDate: string
   enabled: boolean
   isActive: boolean
@@ -864,6 +864,7 @@ export function useTeacherAttendanceController({
     sessionAction,
     windowLabel,
     hasUnconfirmedView,
+    hasUnconfirmedMarks,
     sessionContextLabel,
     pendingStudentIds,
     failedStudentCount,
