@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-23 — Authoring layout principle
-
-Recorded the agreed one-column assignment and two-column test direction. Indexed the teacher test task and distinguished due dates from publication. The merged test editor now provides the reference for the assignment proposal.
-
 ## 2026-12-23 — Simplify teacher test actions
 
 Removed Settings from the split test editor and its Pattern Lab example. Draft Preview and Publish share a row. Delete Test stays in workspace actions. Return explains visibility and flags selected students with ungraded responses. No change to student access or saved Markdown. Added teacher intent notes and regression coverage.
@@ -195,3 +191,7 @@ Implemented an optional read-only teacher home behind PIKA_TEACHER_TODAY_ENABLED
 ## 2026-12-27 — Calendar Markdown term boundaries
 
 Fixed a one-day shift during weekday export by using date-only arithmetic throughout. Verified the [Calendar task](../docs/guidance/ui/changes/calendar-planning.md) against local Supabase in a Toronto browser. The first and last lessons, a weekday edit and an existing weekend lesson survived save and reload. Tested spring and autumn transitions. No change to the import rules or stored dates. Teacher Today phase 1 merged in #2042 and remains gated.
+
+## 2026-12-27 — Teacher Today period preview
+
+Added a [development-only preview](../docs/guidance/ui/changes/teacher-today.md) behind PIKA_TODAY_PERIODS_PREVIEW and the teacher Today flag. A teacher can group authorized classrooms and choose short hours for the Toronto day. Settings stay in this browser. Desktop and phone checks with local synthetic data covered split periods, equal times, navigation, exceptions, malformed preferences and no API writes. Keep attendance separate. Cross-device persistence and shared operations remain future decisions.
