@@ -55446,3 +55446,8 @@ Linked the UI brief to teacher goals and unprompted review tasks for assignment 
 ## 2026-12-22 — Screen intent in the UI workflow
 
 Added a role and task index, required intent lookup during planning, and linked local task verification to the PR handoff. Keep accurate notes unchanged.
+
+<!-- pika-session-log-archive-batch:e695dea4d3e8b8177d7bd2b38d14fd7a1b1e3b36bd4d4d89c0e8a16f243ed4b2 -->
+## 2026-12-23 — Authoring layout principle
+
+Recorded the agreed one-column assignment and two-column test direction. Indexed the teacher test task and distinguished due dates from publication. The merged test editor now provides the reference for the assignment proposal.
