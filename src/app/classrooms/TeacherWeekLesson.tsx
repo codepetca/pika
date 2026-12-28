@@ -15,6 +15,7 @@ export function TeacherWeekLesson({ userId, room, day, onClose }: { userId: stri
   const [loaded, setLoaded] = useState(false)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const generation = useRef(0)
@@ -50,17 +51,17 @@ export function TeacherWeekLesson({ userId, room, day, onClose }: { userId: stri
   async function save() {
     if (pending.current || !loaded || conflict || !draft.trim()) return
     const current = generation.current
-    pending.current = true; setBusy(true); setError('')
+    pending.current = true; setBusy(true); setSaving(true); setError('')
     try {
       await saveWeekLesson(room.id, day.date, source, draft, userId)
       if (generation.current === current && currentIdentity.current === identity) onClose(true)
     } catch (err) {
       if (generation.current === current && currentIdentity.current === identity) { setError(err instanceof Error ? err.message : 'Could not save the lesson'); if (err instanceof LessonConflict) setConflict(true) }
-    } finally { if (generation.current === current && currentIdentity.current === identity) { pending.current = false; setBusy(false) } }
+    } finally { if (generation.current === current && currentIdentity.current === identity) { pending.current = false; setBusy(false); setSaving(false) } }
   }
 
   const dateLabel = new Intl.DateTimeFormat('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day.date}T00:00:00Z`))
-  return <DialogPanel isOpen onClose={() => onClose(false)} closeDisabled={busy} maxWidth="max-w-lg" ariaLabelledBy={titleId}>
+  return <DialogPanel isOpen onClose={() => onClose(false)} closeDisabled={saving} maxWidth="max-w-lg" ariaLabelledBy={titleId}>
     <h2 id={titleId} className="text-lg font-semibold text-text-default">{room.title} — {dateLabel}</h2>
     <div className="min-h-0 overflow-y-auto space-y-3 py-3">
       {busy && !loaded && <p role="status" className="text-sm text-text-muted">Loading lesson…</p>}
@@ -68,8 +69,8 @@ export function TeacherWeekLesson({ userId, room, day, onClose }: { userId: stri
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </div>
     <div className="flex flex-wrap justify-end gap-2">
-      <Button type="button" size="sm" className="min-h-11" variant="ghost" disabled={busy} onClick={() => onClose(false)}>Cancel</Button>
-      {(!loaded || conflict) && <Button type="button" size="sm" className="min-h-11" variant="secondary" disabled={busy} onClick={reload}>{conflict ? 'Reload lesson' : 'Retry'}</Button>}
+      <Button type="button" size="sm" className="min-h-11" variant="ghost" disabled={saving} onClick={() => onClose(false)}>Cancel</Button>
+      {!busy && (!loaded || conflict) && <Button type="button" size="sm" className="min-h-11" variant="secondary" disabled={busy} onClick={reload}>{conflict ? 'Reload lesson' : 'Retry'}</Button>}
       <Button type="button" size="sm" className="min-h-11" disabled={busy || !loaded || conflict || !draft.trim()} onClick={save}>Save</Button>
     </div>
   </DialogPanel>

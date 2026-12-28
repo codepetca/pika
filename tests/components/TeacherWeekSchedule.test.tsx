@@ -56,6 +56,20 @@ describe('TeacherWeekSchedule', () => {
     expect(within(current).getByText(/9:00.*9:30/)).toBeInTheDocument()
     expect(within(next).getByText(/9:00.*10:00/)).toBeInTheDocument()
   })
+  it('avoids repeating a numbered period already abbreviated in the classroom title', () => {
+    timetable.config = { periods: [{ name: 'Period 3', roomIds: ['one'], regular: { start: '09:00', end: '10:00' } }] }
+    render(<TeacherWeekSchedule {...props} periodsEnabled data={{ ...data, rooms: [{ ...data.rooms[0], title: 'P3 Course' }] }} />)
+    const current = screen.getByRole('region', { name: 'This week' })
+    expect(within(current).getByText('P3 Course')).toBeInTheDocument()
+    expect(within(current).getByText(/9:00.*10:00/)).toBeInTheDocument()
+    expect(within(current).queryByText('Period 3 P3 Course')).not.toBeInTheDocument()
+  })
+  it('combines empty mobile weekend dates into one compact heading', () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    render(<TeacherWeekSchedule {...props} showWeekends data={{ ...data, rooms: [] }} />)
+    expect(screen.getByText('Sat 2 | Sun 3')).toBeInTheDocument()
+    expect(screen.queryByText('Sat | Sun')).not.toBeInTheDocument()
+  })
   it('labels an unrelated selected week with dates', () => {
     render(<TeacherWeekSchedule {...props} data={{ ...data, start: '2027-01-10' }} />)
     expect(screen.queryByRole('region', { name: 'This week' })).not.toBeInTheDocument()

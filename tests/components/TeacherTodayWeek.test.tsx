@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('@/hooks/use-toronto-today', () => ({ useTorontoToday: () => '2026-02-10' }))
 vi.mock('@/app/classrooms/TeacherTodayPeriods', () => ({ TeacherTodayPeriods: ({ viewControl, onDialogChange }: any) => <div>{viewControl}<button onClick={() => onDialogChange(true)}>Open period draft</button><button onClick={() => onDialogChange(false)}>Close period draft</button></div> }))
 
-const week = (start: string) => ({ start, rooms: [{ id: 'room', partial: false }], partial: false, limited: false })
+const week = (start: string) => ({ start, rooms: [{ id: 'room', partial: false, days: [] }], partial: false, limited: false })
 const response = (start: string) => ({ ok: true, json: async () => week(start) })
 const show = () => render(<TooltipProvider><TeacherTodayWeek userId="teacher" today="2026-02-10" account={false} periodsEnabled={false} onDay={vi.fn()} /></TooltipProvider>)
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
