@@ -175,6 +175,27 @@ describe('Teacher Today attendance', () => {
     expect(mocks.submit).toHaveBeenCalledTimes(1)
   })
 
+  it('waits for the refreshed roster before reporting the final manual mark complete', async () => {
+    let finish!: () => void
+    let releaseRoster!: (value: any) => void
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => roster } as Response)
+      .mockImplementationOnce(() => new Promise(resolve => { releaseRoster = resolve }))
+    mocks.submit.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+    const base = { view: { classroomId: roomId, classDate: '2026-12-28' }, settings: { sourceMode: 'log' }, overridesByStudentId: new Map(), pendingStudentIds: new Set<string>(), canMark: true, loadView: vi.fn(), submitMarks: mocks.submit }
+    mocks.manual.mockReturnValue(base)
+    const onState = vi.fn()
+    renderAttendance(true, onState)
+    fireEvent.click(await screen.findByText('Mark Alex A present'))
+    expect(mocks.submit).toHaveBeenCalledTimes(1)
+    mocks.manual.mockReturnValue({ ...base, overridesByStudentId: new Map([[studentId, 'present']]) })
+    await act(async () => { finish() })
+    await waitFor(() => expect(releaseRoster).toBeDefined())
+    expect(onState.mock.calls.some(([, state]) => state.complete)).toBe(false)
+    await act(async () => { releaseRoster({ ok: true, json: async () => roster }) })
+    await waitFor(() => expect(onState).toHaveBeenLastCalledWith(roomId, { complete: true, pending: false }))
+    expect(mocks.submit).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps a denied roster hidden when a second write triggers a background retry', async () => {
     let finishA!: () => void
     let finishB!: () => void
