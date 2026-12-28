@@ -62,7 +62,8 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
 
   const availableRooms = new Set(rooms.map(room => room.id.toLowerCase()))
   const roomsChanged = account && !!config?.periods.some(period => period.roomIds.some(id => !availableRooms.has(id.toLowerCase())))
-  const refreshToday = <div role="alert" className="mb-3 text-sm text-danger">Classrooms changed. <Button variant="ghost" size="sm" className="min-h-11" onClick={() => window.location.reload()}>Refresh Today</Button></div>
+  const recoveryBlocked = actionOpen || saving
+  const refreshToday = <div role="alert" className="mb-3 text-sm text-danger">Classrooms changed. <Button variant="ghost" size="sm" className="min-h-11" disabled={recoveryBlocked} onClick={() => { if (!recoveryBlocked) window.location.reload() }}>Refresh Today</Button></div>
 
   const edit = () => {
     if (roomsChanged) return
@@ -111,8 +112,13 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
   }
   const update = (index: number, patch: Partial<PeriodDraft>) => setDraft(items => items.map((item, i) => i === index ? { ...item, ...patch } : item))
   const currentDay = formatInTimeZone(clock, 'America/Toronto', 'yyyy-MM-dd') === date
-  const groups = config ? periodGroups(config, rooms, date, now) : []
+  const currentGroups = config ? periodGroups(config, rooms, date, now) : []
+  const heldGroups = useRef(currentGroups)
+  if (!actionOpen) heldGroups.current = currentGroups
+  const groups = actionOpen ? heldGroups.current : currentGroups
   const grouped = new Set(groups.flatMap(group => group.rooms.map(room => room.id)))
+  const entryBlocked = saving || dialog !== null || roomsChanged || !loaded
+  const canStartAction = () => !entryBlocked && canOpen()
 
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -120,12 +126,12 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
       {rooms.length > 0 && <Button variant="ghost" size="sm" className="min-h-11" onClick={open} disabled={!loaded || saving || roomsChanged || actionOpen}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}
     </div>
     {roomsChanged && dialog === null && refreshToday}
-    {account && !roomsChanged && (accountError === 'unavailable' || accountError === 'conflict') && dialog === null && <div role="alert" className="mb-3 text-sm text-danger">{accountError === 'conflict' ? 'Schedule changed on another device.' : 'Timetable unavailable.'} <Button variant="ghost" size="sm" className="min-h-11" disabled={saving} onClick={() => void reload(true)}>{accountError === 'conflict' ? 'Reload latest' : 'Retry'}</Button></div>}
+    {account && !roomsChanged && (accountError === 'unavailable' || accountError === 'conflict') && dialog === null && <div role="alert" className="mb-3 text-sm text-danger">{accountError === 'conflict' ? 'Schedule changed on another device.' : 'Timetable unavailable.'} <Button variant="ghost" size="sm" className="min-h-11" disabled={recoveryBlocked} onClick={() => { if (!recoveryBlocked) void reload(true) }}>{accountError === 'conflict' ? 'Reload latest' : 'Retry'}</Button></div>}
     {error && dialog === null && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
     <div className="space-y-3">
       {groups.map(group => {
-        const live = liveEnabled && account && group.indicator === 'Now'
-        const hasLive = liveEnabled && account && groups.some(item => item.indicator === 'Now')
+        const live = liveEnabled && account && (!roomsChanged || actionOpen) && group.indicator === 'Now'
+        const hasLive = liveEnabled && account && (!roomsChanged || actionOpen) && groups.some(item => item.indicator === 'Now')
         const complete = group.rooms.length > 0 && group.rooms.every(room => attendanceStates[room.id]?.complete)
         const pending = group.rooms.some(room => attendanceStates[room.id]?.pending)
         const cards = live ? group.rooms.map(room => (
@@ -136,9 +142,9 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
             date={date}
             userId={userId}
             open={attendanceOpen}
-            disabled={editingRoom !== null || (!currentDay && !attendanceOpen && !pending)}
+            disabled={editingRoom !== null || (!attendanceOpen && !pending && (entryBlocked || !currentDay))}
             onOpen={() => {
-              if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date) setAttendanceOpen(true)
+              if (canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date) setAttendanceOpen(true)
             }}
             onState={onAttendanceState}
           >
@@ -153,8 +159,8 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
                     title={room.title}
                     date={date}
                     editing={editingRoom === room.id}
-                    disabled={attendanceOpen || pending || (!currentDay && editingRoom !== room.id) || (editingRoom !== null && editingRoom !== room.id)}
-                    onEditingChange={editing => setEditingRoom(editing ? room.id : null)}
+                    disabled={attendanceOpen || pending || (editingRoom !== room.id && (entryBlocked || !currentDay || editingRoom !== null))}
+                    onEditingChange={editing => { if (!editing || canStartAction()) setEditingRoom(editing ? room.id : null) }}
                   >
                     {link}
                   </TeacherTodayLesson>
@@ -190,8 +196,8 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
               variant={complete && !attendanceOpen ? 'secondary' : 'primary'}
               size="sm"
               className="min-h-11 shrink-0"
-              disabled={editingRoom !== null || (pending && !attendanceOpen) || (!currentDay && !attendanceOpen)}
-              onClick={() => setAttendanceOpen(value => value ? false : formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date)}
+              disabled={editingRoom !== null || (pending && !attendanceOpen) || (!attendanceOpen && (entryBlocked || !currentDay))}
+              onClick={() => setAttendanceOpen(value => value ? false : canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date)}
             >
               {attendanceOpen || complete ? <Check className="h-4 w-4" aria-hidden="true" /> : <ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
               {attendanceOpen ? 'Done' : 'Attendance'}
@@ -245,7 +251,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
       </fieldset>
       </div>
       {roomsChanged && refreshToday}
-      {account && !roomsChanged && accountError === 'conflict' && <div role="alert" className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-danger"><span>Schedule changed on another device.</span><Button variant="ghost" size="sm" className="min-h-11" disabled={saving} onClick={async () => { if (await reload(true)) { setDraft([]); setError(''); setDialog(null) } }}>Reload latest</Button></div>}
+      {account && !roomsChanged && accountError === 'conflict' && <div role="alert" className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-danger"><span>Schedule changed on another device.</span><Button variant="ghost" size="sm" className="min-h-11" disabled={recoveryBlocked} onClick={async () => { if (!recoveryBlocked && await reload(true)) { setDraft([]); setError(''); setDialog(null) } }}>Reload latest</Button></div>}
       <div className="flex flex-wrap justify-end gap-2 pt-2">
         {account && !roomsChanged && accountError === 'save' && <p role="alert" className="self-center text-sm text-danger">Could not save. Try again.</p>}
         {accountError !== 'conflict' && dialog === 'edit' && config && <Button variant="secondary" size="sm" className="min-h-11" disabled={saving} onClick={() => { setDialog('choose'); setError(''); clearSaveError(); setFocusBack(true) }}>Back</Button>}
