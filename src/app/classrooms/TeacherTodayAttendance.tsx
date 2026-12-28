@@ -76,7 +76,7 @@ export function TeacherTodayAttendance(props: Props) {
     && new Set(ids).size === ids.length && baraIds.every(id => ids.includes(id)))
   const uncertain = Boolean(!membershipMatches || (roster && !scopedView && !controller.loading) || controller.hasUnconfirmedMarks || rows.some(row => row.blocked || row.failed || !row.status)
     || (isBara && (!bara.attendanceReady || bara.hasUnconfirmedView || bara.view?.sync.state !== 'current')))
-  const valid = current && !opening && !deferredRefresh && !pairedRefresh && scopedView && !controller.refreshing && !controller.loading && !controller.error && !error && !uncertain
+  const valid = current && !wasPending.current && !opening && !deferredRefresh && !pairedRefresh && scopedView && !controller.refreshing && !controller.loading && !controller.error && !error && !uncertain
   const safeToMark = authorized && !opening && !deferredRefresh && !pairedRefresh && membershipMatches && scopedView && !props.disabled && !(controller.refreshing && !localRefresh.current) && !error && !controller.loading && !controller.error
     && (!isBara || (bara.attendanceReady && !bara.hasUnconfirmedView && bara.view?.sync.state === 'current'
       && (!bara.hasUnconfirmedMarks || localWrites > 0) && rows.every(row => Boolean(row.status))))
