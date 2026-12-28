@@ -25,8 +25,9 @@ export function useTeacherTodayAttendance(roomId: string, date: string, userId: 
       const parsed = parseTodayRoster(await response.json(), roomId, date, userId)
       if (!parsed) throw new Error('Invalid roster')
       if (!abort.signal.aborted) { setRoster(parsed); setAuthorizedVersion(version); setLoading(false) }
-    }).catch(() => { if (!abort.signal.aborted) { setError(true); setLoading(false) } })
+    }).catch(() => { if (!abort.signal.aborted) { setAuthorizedVersion(-1); setError(true); setLoading(false) } })
     return () => abort.abort()
   }, [roomId, date, userId, disabled, version])
-  return { roster: roster?.classroomId === roomId && roster.date === date && roster.teacherId === userId && !disabled ? roster : null, error, loading, authorized: authorizedVersion >= requiredVersion && !disabled, retry }
+  const scopedRoster = roster?.classroomId === roomId && roster.date === date && roster.teacherId === userId && !disabled ? roster : null
+  return { roster: scopedRoster, error, loading, authorized: Boolean(scopedRoster) && authorizedVersion >= requiredVersion, current: Boolean(scopedRoster) && !loading && !error && authorizedVersion === version, retry }
 }

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeacherTodayAttendance } from '@/app/classrooms/TeacherTodayAttendance'
 
@@ -173,6 +173,40 @@ describe('Teacher Today attendance', () => {
     result.rerender(<TeacherTodayAttendance roomId={roomId} title="Room" date="2026-12-28" userId={userId} open disabled={false} onOpen={vi.fn()} onState={vi.fn()}>{(s, p) => <>{s}{p}</>}</TeacherTodayAttendance>)
     fireEvent.click(await screen.findByText('Retry'))
     expect(mocks.submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a denied roster hidden when a second write triggers a background retry', async () => {
+    let finishA!: () => void
+    let finishB!: () => void
+    let deny!: (value: any) => void
+    let approve!: (value: any) => void
+    const bothUnmarked = { ...roster, students: roster.students.map(student => ({ ...student, hasLog: false })) }
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => bothUnmarked } as Response)
+      .mockImplementationOnce(() => new Promise(resolve => { deny = resolve }))
+      .mockImplementationOnce(() => new Promise(resolve => { approve = resolve }))
+    mocks.submit.mockImplementationOnce(() => new Promise<void>(resolve => { finishA = resolve }))
+      .mockImplementationOnce(() => new Promise<void>(resolve => { finishB = resolve }))
+    const onState = vi.fn()
+    const result = renderAttendance(true, onState)
+    fireEvent.click(await screen.findByText('Mark Alex A present'))
+    await act(async () => { finishA() })
+    await waitFor(() => expect(deny).toBeDefined())
+    expect(onState).toHaveBeenLastCalledWith(roomId, { complete: false, pending: false })
+    // A verified roster still permits a second mark during a background refresh.
+    fireEvent.click(screen.getByText('Mark Blair B present'))
+    expect(mocks.submit).toHaveBeenCalledTimes(2)
+    await act(async () => { deny({ ok: false }) })
+    expect(screen.queryByText('Alex A')).toBeNull()
+    mocks.manual.mockReturnValue({ view: { classroomId: roomId, classDate: '2026-12-28' }, settings: { sourceMode: 'log' }, overridesByStudentId: new Map(roster.students.map(student => [student.id, 'present'])), pendingStudentIds: new Set(), canMark: true, submitMarks: mocks.submit })
+    await act(async () => { finishB() })
+    await waitFor(() => expect(approve).toBeDefined())
+    expect(screen.queryByText('Alex A')).toBeNull()
+    expect(screen.queryByText('Blair B')).toBeNull()
+    expect(screen.queryByText('All marked')).toBeNull()
+    expect(onState).toHaveBeenLastCalledWith(roomId, { complete: false, pending: false })
+    await act(async () => { approve({ ok: true, json: async () => bothUnmarked }) })
+    await waitFor(() => expect(onState).toHaveBeenLastCalledWith(roomId, { complete: true, pending: false }))
+    result.unmount()
   })
 
   it('rejects a mark immediately after Toronto midnight', async () => {
