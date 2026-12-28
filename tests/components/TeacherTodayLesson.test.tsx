@@ -2,11 +2,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { TooltipProvider } from '@/ui'
+import { buildLessonPlanContentFields } from '@/lib/lesson-plan-content'
 import { TeacherTodayLesson } from '@/app/classrooms/TeacherTodayLesson'
 
 const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
-const plan = (content_markdown: string) => ({ id: 'plan-1', classroom_id: 'room-1', date: '2026-05-01', updated_at: '2026-05-01T12:00:00.123456Z', content_markdown, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: content_markdown }] }] } })
+const plan = (content_markdown: string) => ({ id: 'plan-1', classroom_id: 'room-1', date: '2026-05-01', updated_at: '2026-05-01T12:00:00.123456Z', ...buildLessonPlanContentFields(content_markdown) })
 const read = (text: string) => ({ ok: true, json: async () => ({ lesson_plans: [plan(text)] }) })
 const saved = (text: string) => ({ ok: true, json: async () => ({ applied: true, lesson_plan: plan(text) }) })
 function Example() {
@@ -102,6 +103,52 @@ describe('Teacher Today lesson', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Open Calendar to edit this lesson safely')
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
     expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+  it('refuses checked tasks before opening even when conversion reports no loss', async () => {
+    const unsafe = { ...plan('- [x] Complete activity'), content: { type: 'doc', content: [{ type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: true }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Complete activity' }] }] }] }] } }
+    const fetcher = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ lesson_plans: [unsafe] }) })
+    vi.stubGlobal('fetch', fetcher)
+    render(<Example />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit lesson for Synthetic class' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Open Calendar')
+    expect(screen.queryByRole('textbox', { name: 'Lesson for Synthetic class' })).not.toBeInTheDocument()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+  it('accepts structurally identical content with reordered object keys', async () => {
+    const original = plan('First line\nSecond line')
+    const reorder = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(reorder)
+      if (!value || typeof value !== 'object') return value
+      return Object.fromEntries(Object.entries(value).reverse().map(([key, entry]) => [key, reorder(entry)]))
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ lesson_plans: [{ ...original, content: reorder(original.content) }] }) }))
+    render(<Example />)
+    expect(await open()).toHaveValue('First line\nSecond line')
+  })
+  it('keeps the draft if checked tasks appear in the save precheck', async () => {
+    const unsafe = { ...plan('Original'), content: { type: 'doc', content: [{ type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: true }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Original' }] }] }] }] } }
+    const fetcher = vi.fn().mockResolvedValueOnce(read('Original')).mockResolvedValueOnce({ ok: true, json: async () => ({ lesson_plans: [unsafe] }) })
+    vi.stubGlobal('fetch', fetcher)
+    render(<Example />)
+    const editor = await open()
+    fireEvent.change(editor, { target: { value: 'My draft' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Open Calendar')
+    expect(editor).toHaveValue('My draft')
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+  it('treats a deleted lesson as a conflict during save and keeps the draft', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(read('Original')).mockResolvedValueOnce({ ok: true, json: async () => ({ lesson_plans: [] }) })
+    vi.stubGlobal('fetch', fetcher)
+    render(<Example />)
+    const editor = await open()
+    fireEvent.change(editor, { target: { value: 'My draft' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('changed elsewhere')
+    expect(editor).toHaveValue('My draft')
+    expect(screen.getByRole('button', { name: 'Reload lesson' })).toBeInTheDocument()
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fetcher.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false)
   })
   it('requires a valid revision before opening the editor', async () => {
     const { updated_at: _revision, ...withoutRevision } = plan('Original')
