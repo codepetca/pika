@@ -1,0 +1,46 @@
+import { getLessonPlanMarkdown } from '@/lib/lesson-plan-content'
+import { allocateTeacherLessonPlanMutationVersion, enqueueTeacherLessonPlanMutation } from '@/lib/teacher-lesson-plan-mutation-queue'
+import { invalidateTeacherLessonPlansForClassroom } from '@/lib/teacher-lesson-plans-client'
+import type { LessonPlan } from '@/types'
+
+type Source = { id: string; markdown: string }
+
+function parsePlan(value: unknown, roomId: string, date: string): Source {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid lesson response')
+  const plan = value as Record<string, unknown>
+  if (typeof plan.id !== 'string' || !plan.id || plan.classroom_id !== roomId || plan.date !== date ||
+      !(typeof plan.content_markdown === 'string' || plan.content_markdown === null)) throw new Error('Invalid lesson response')
+  const result = getLessonPlanMarkdown(plan as unknown as LessonPlan)
+  if (result.hasLossyConversion) throw new Error('Open Calendar to edit this lesson safely')
+  return { id: plan.id, markdown: result.markdown }
+}
+
+export async function readTodayLesson(roomId: string, date: string): Promise<Source> {
+  const response = await fetch(`/api/teacher/classrooms/${encodeURIComponent(roomId)}/lesson-plans?start=${encodeURIComponent(date)}&end=${encodeURIComponent(date)}`, { cache: 'no-store' })
+  if (!response.ok) throw new Error('Could not load the lesson')
+  const data: unknown = await response.json()
+  if (!data || typeof data !== 'object' || !('lesson_plans' in data) || !Array.isArray(data.lesson_plans) || data.lesson_plans.length !== 1) throw new Error('Lesson unavailable or changed')
+  return parsePlan(data.lesson_plans[0], roomId, date)
+}
+
+export class LessonConflict extends Error {}
+
+export async function saveTodayLesson(roomId: string, date: string, source: Source, draft: string): Promise<void> {
+  if (!draft.trim()) throw new Error('A lesson cannot be empty. Use Calendar to remove it.')
+  const mutation = allocateTeacherLessonPlanMutationVersion()
+  return enqueueTeacherLessonPlanMutation(roomId, async () => {
+    const fresh = await readTodayLesson(roomId, date)
+    if (fresh.id !== source.id || fresh.markdown !== source.markdown) throw new LessonConflict('Lesson changed elsewhere. Reload to continue.')
+    const response = await fetch(`/api/teacher/classrooms/${encodeURIComponent(roomId)}/lesson-plans/${encodeURIComponent(date)}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content_markdown: draft, mutation }),
+    })
+    if (!response.ok) throw new Error('Could not save the lesson')
+    const data: unknown = await response.json()
+    invalidateTeacherLessonPlansForClassroom(roomId)
+    if (data && typeof data === 'object' && 'applied' in data && data.applied === false) throw new LessonConflict('Lesson changed elsewhere. Reload to continue.')
+    if (!data || typeof data !== 'object' || !('applied' in data) || data.applied !== true || !('lesson_plan' in data)) throw new Error('Save could not be confirmed. Reload the lesson before trying again.')
+    const saved = parsePlan(data.lesson_plan, roomId, date)
+    if (saved.id !== source.id || saved.markdown !== draft.replace(/\r\n?/g, '\n')) throw new Error('Save could not be confirmed. Reload the lesson before trying again.')
+  })
+}
