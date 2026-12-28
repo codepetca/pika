@@ -32,13 +32,16 @@
   order: -2;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
+  gap: var(--space-control);
   min-height: var(--space-section);
 }
 .teacher-calendar-day-parts .teacher-calendar-date:has(.teacher-calendar-today-label) {
   justify-content: space-between;
   color: var(--color-primary);
 }
+.teacher-calendar-day-parts .teacher-calendar-date-weekend { justify-content: center; }
+.teacher-calendar-agenda [data-calendar-date] :focus { scroll-margin-top: var(--size-control-min); }
 .teacher-calendar-today-label { font-size: 12px; font-weight: 600; }
 .teacher-calendar-date:has(.teacher-calendar-today-label) > span:last-child {
   min-width: var(--space-section);

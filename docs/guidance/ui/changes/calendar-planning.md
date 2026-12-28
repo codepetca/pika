@@ -16,6 +16,14 @@ Open a chip to visit its workspace. Drag an assignment or test to a highlighted 
 
 **Try without hints** — Find today's plan, fill the next empty class, give students until Friday for a lab and move a closed test to Monday. Check Classwork and Tests, then reverse the last change. Try an earlier deadline that would make a submission late and back out. Find Saturday's deadline with the sidebar open. On a phone, identify the previous day's work and reschedule a test without dragging when older assignments exist.
 
+### Month navigation and weekly phone agenda
+
+**Role and goal** — Teacher, Calendar. Navigate between months and find the current week or a dated lesson and work item without losing context. This is proposed planning intent.
+
+**Decisions** — Provide previous and next month, Today, Grid, List and More. Today anchors the current week in the grid. The phone agenda presents a week at a time in date order. Show assignment and test chips including drafts and preserve due times in America/Toronto. More → Show empty weekends is stored in teacher-scoped localStorage, defaulting on for desktop and off for phone when no preference exists. Never hide today or a weekend with classes or work. Shade empty weekends and keep them narrow on desktop and compact on mobile when shown.
+
+**Try without hints** — From a different month, find the current week and a draft due on a weekend, then move it within its own classroom without changing its due time or publication. Repeat on a phone using the date picker and keyboard. Check empty, populated, loading, failure, confirmation and undo states, focus return and blocked storage.
+
 ## Student Calendar
 
 Agreed 2026-12-26. See the same dates for visible work. Planning is read-only. A test date may be visible before the test appears in Tests and never grants access.
@@ -33,3 +41,7 @@ Reference the approved December Calendar comparison, Daily Today treatment, Test
 | Date selection and confirmation | DialogPanel, Input and Button | reuse | Match the Tests date editor |
 | Choose work | Move date dialog and Announcements rows | extend | Show full names before entering a new date |
 | Move a chip | Existing assignment and test buttons | extend | Keep direct navigation with optional teacher-only moves |
+
+| Navigation and weekly agenda | Calendar, Today, `@/ui` controls and Lucide | extend | Keep familiar navigation and accessible date-first planning |
+
+Use semantic theme tokens, keyboard access and 44px targets for the proposed controls.

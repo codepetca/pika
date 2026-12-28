@@ -92,8 +92,6 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
       </a>
     )),
   ]
-  const viewControl = <SegmentedControl ariaLabel="Today view" value={view} onChange={next => { if (!periodDialogOpen) setView(next) }} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week', disabled: periodDialogOpen }]} />
-  if (view === 'week') return <TeacherTodayWeek key={userId} userId={userId} today={today} initialDate={data.date} account={accountTimetable} periodsEnabled={periodsEnabled} onDay={() => { setView('day'); router.refresh() }} />
 
   return (
     <section key={room.id} className="classroom-theme classroom-theme-card rounded-card bg-surface px-3 py-2 shadow-elevated sm:px-4" data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)}>
@@ -130,6 +128,10 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
     </section>
   )
   }
+
+  const viewControl = <SegmentedControl ariaLabel="Today view" value={view} onChange={next => { if (!periodDialogOpen) setView(next) }} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week', disabled: periodDialogOpen }]} />
+  if (view === 'week') return <TeacherTodayWeek key={userId} userId={userId} today={today} initialDate={data.date} account={accountTimetable} periodsEnabled={periodsEnabled} onDay={() => { setView('day'); router.refresh() }} />
+
 
   return (
     <PageLayout density="teacher" width="reading">
