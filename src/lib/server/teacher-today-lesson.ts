@@ -23,7 +23,7 @@ type SaveInput = z.infer<typeof teacherTodayLessonSaveSchema>
 export function checkTeacherTodayLessonAccess(user: AuthenticatedUser, header: string | null, date: string) {
   if (!isTeacherTodayEnabled(user) || process.env.PIKA_TEACHER_TIMETABLE_ENABLED !== 'true'
     || process.env.PIKA_TEACHER_LIVE_PERIOD_ENABLED !== 'true') throw new ApiError(404, 'Not found')
-  if (header !== null && (!uuid.safeParse(header).success || header.toLowerCase() !== user.id.toLowerCase())) throw new ApiError(403, 'Account changed')
+  if (!header || !uuid.safeParse(header).success || header.toLowerCase() !== user.id.toLowerCase()) throw new ApiError(403, 'Account changed')
   if (date !== teacherTodayWindow(new Date()).date) throw new ApiError(412, 'Day changed')
 }
 
@@ -31,10 +31,8 @@ export async function saveTeacherTodayLesson(actorId: string, input: SaveInput) 
   const fields = buildLessonPlanContentFields(input.content_markdown)
   let response: unknown
   try {
-    // The RPC and its generated types are supplied by the coordinated database slice.
     const client = getServiceRoleClient()
-    const rpc = client.rpc.bind(client) as unknown as (name: string, args: Record<string, unknown>) => PromiseLike<unknown>
-    response = await rpc('save_today_lesson_for_owner_v1', {
+    response = await client.rpc('save_today_lesson_for_owner_v1', {
       p_actor_id: actorId, p_classroom_id: input.classroom_id, p_date: input.date,
       p_content_markdown: fields.content_markdown, p_content: fields.content as unknown as Json,
       p_client_id: input.mutation.client_id, p_sequence: input.mutation.sequence,

@@ -35,7 +35,7 @@ export async function readTodayLesson(roomId: string, date: string): Promise<Sou
 
 export class LessonConflict extends Error {}
 
-export async function saveTodayLesson(roomId: string, date: string, source: Source, draft: string): Promise<void> {
+export async function saveTodayLesson(roomId: string, date: string, source: Source, draft: string, userId: string): Promise<void> {
   if (!draft.trim()) throw new Error('A lesson cannot be empty. Use Calendar to remove it.')
   const mutation = allocateTeacherLessonPlanMutationVersion()
   return enqueueTeacherLessonPlanMutation(roomId, async () => {
@@ -44,7 +44,7 @@ export async function saveTodayLesson(roomId: string, date: string, source: Sour
     if (fresh.id !== source.id || fresh.updatedAt !== source.updatedAt || fresh.markdown !== source.markdown) throw new LessonConflict('Lesson changed elsewhere. Reload to continue.')
     if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') !== date) throw new Error('The day has changed. Close the editor to refresh.')
     const response = await fetch('/api/teacher/today/lesson', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Pika-Teacher': userId },
       body: JSON.stringify({ classroom_id: roomId, date, expected_id: source.id, expected_updated_at: source.updatedAt, content_markdown: draft, mutation }),
     })
     if (response.status === 409) throw new LessonConflict('Lesson changed elsewhere. Reload to continue.')

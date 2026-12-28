@@ -132,7 +132,8 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
       {groups.map(group => {
         const live = liveEnabled && account && (!roomsChanged || actionOpen) && group.indicator === 'Now'
         const hasLive = liveEnabled && account && (!roomsChanged || actionOpen) && groups.some(item => item.indicator === 'Now')
-        const complete = group.rooms.length > 0 && group.rooms.every(room => attendanceStates[room.id]?.complete)
+        const unknownClassDay = config?.periods[group.index]?.roomIds.some(id => rooms.some(room => room.id.toLowerCase() === id.toLowerCase() && room.classDay === 'unknown')) ?? false
+        const complete = !unknownClassDay && group.rooms.length > 0 && group.rooms.every(room => attendanceStates[room.id]?.complete)
         const pending = group.rooms.some(room => attendanceStates[room.id]?.pending)
         const cards = live ? group.rooms.map(room => (
           <TeacherTodayAttendance
@@ -142,9 +143,9 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
             date={date}
             userId={userId}
             open={attendanceOpen}
-            disabled={editingRoom !== null || (!attendanceOpen && !pending && (entryBlocked || !currentDay))}
+            disabled={editingRoom !== null || (!attendanceOpen && !pending && (entryBlocked || !currentDay || unknownClassDay))}
             onOpen={() => {
-              if (canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date) setAttendanceOpen(true)
+              if (!unknownClassDay && canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date) setAttendanceOpen(true)
             }}
             onState={onAttendanceState}
           >
@@ -155,12 +156,13 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
               lesson: room.lesson && room.tabs.includes('calendar') && !room.unavailable.includes('plans')
                 ? link => (
                   <TeacherTodayLesson
+                    userId={userId}
                     roomId={room.id}
                     title={room.title}
                     date={date}
                     editing={editingRoom === room.id}
-                    disabled={attendanceOpen || pending || (editingRoom !== room.id && (entryBlocked || !currentDay || editingRoom !== null))}
-                    onEditingChange={editing => { if (!editing || canStartAction()) setEditingRoom(editing ? room.id : null) }}
+                    disabled={attendanceOpen || pending || (editingRoom !== room.id && (entryBlocked || !currentDay || unknownClassDay || editingRoom !== null))}
+                    onEditingChange={editing => { if (!editing || (!unknownClassDay && canStartAction())) setEditingRoom(editing ? room.id : null) }}
                   >
                     {link}
                   </TeacherTodayLesson>
@@ -196,8 +198,8 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
               variant={complete && !attendanceOpen ? 'secondary' : 'primary'}
               size="sm"
               className="min-h-11 shrink-0"
-              disabled={editingRoom !== null || (pending && !attendanceOpen) || (!attendanceOpen && (entryBlocked || !currentDay))}
-              onClick={() => setAttendanceOpen(value => value ? false : canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date)}
+              disabled={editingRoom !== null || (pending && !attendanceOpen) || (!attendanceOpen && (entryBlocked || !currentDay || unknownClassDay))}
+              onClick={() => setAttendanceOpen(value => value ? false : !unknownClassDay && canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date)}
             >
               {attendanceOpen || complete ? <Check className="h-4 w-4" aria-hidden="true" /> : <ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
               {attendanceOpen ? 'Done' : 'Attendance'}

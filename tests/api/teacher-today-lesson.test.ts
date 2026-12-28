@@ -18,7 +18,7 @@ const date = '2026-12-28'
 const revision = '2026-12-28T12:00:00.123456Z'
 const input = { classroom_id: room, date, expected_id: id, expected_updated_at: revision, content_markdown: 'Synthetic lesson', mutation: { client_id: actor, sequence: 1 } }
 const row = { id, classroom_id: room, date, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Synthetic lesson' }] }] }, content_markdown: 'Synthetic lesson', artifact_id: actor, source_artifact_id: null, source_blueprint_version_id: null, blueprint_archived_at: null, created_at: revision, updated_at: revision }
-async function request(body: unknown = input, header?: string) {
+async function request(body: unknown = input, header: string | null = actor) {
   return PUT(new NextRequest('http://localhost/api/teacher/today/lesson', { method: 'PUT', headers: { 'Content-Type': 'application/json', ...(header ? { 'X-Pika-Teacher': header } : {}) }, body: JSON.stringify(body) }), { params: Promise.resolve({}) })
 }
 describe('conditional Today lesson save', () => {
@@ -49,6 +49,8 @@ describe('conditional Today lesson save', () => {
   })
   it('enforces gates, ownership, strict input and nonblank content before RPC', async () => {
     state.enabled = false; expect((await request()).status).toBe(404); state.enabled = true
+    expect((await request(input, null)).status).toBe(403)
+    expect((await request(input, 'invalid')).status).toBe(403)
     expect((await request(input, room)).status).toBe(403)
     expect((await request({ ...input, content_markdown: '  ' })).status).toBe(400)
     expect((await request({ ...input, expected_updated_at: 'bad' })).status).toBe(400)
