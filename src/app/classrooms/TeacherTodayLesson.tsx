@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
+import { formatInTimeZone } from 'date-fns-tz'
 import { Pencil } from 'lucide-react'
 import { Button, IconButton } from '@/ui'
 import { LessonConflict, readTodayLesson, saveTodayLesson } from '@/lib/teacher-today-lesson'
@@ -45,6 +46,10 @@ export function TeacherTodayLesson({ roomId, title, date, editing, disabled, onE
 
   async function save() {
     if (!source || sourceKey !== `${roomId}:${date}` || busy || disabled || conflict) return
+    if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') !== date) {
+      setError('The day has changed. Close the editor to refresh.')
+      return
+    }
     const current = generation.current
     const key = `${roomId}:${date}`
     setBusy(true); setError('')
@@ -62,10 +67,10 @@ export function TeacherTodayLesson({ roomId, title, date, editing, disabled, onE
   if (!editing) return <div className="flex items-center">{children}<IconButton label={`Edit lesson for ${title}`} icon={Pencil} variant="ghost" disabled={disabled} onClick={() => onEditingChange(true)} /></div>
   return <div className="space-y-2 px-2 py-1">
     {busy && !source && <p role="status" className="text-sm text-text-muted">Loading lesson…</p>}
-    {source && <textarea aria-label={`Lesson for ${title}`} rows={4} value={draft} disabled={busy || disabled} onChange={event => setDraft(event.target.value)} className="w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" />}
+    {source && <textarea aria-label={`Lesson for ${title}`} rows={4} value={draft} disabled={busy || disabled} onChange={event => setDraft(event.target.value)} className="w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-sm text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" />}
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    <div className="flex flex-wrap items-center gap-2">
-      <a className="inline-flex min-h-11 items-center px-2 text-sm text-primary underline" href={`/classrooms/${encodeURIComponent(roomId)}?tab=calendar`}>Calendar</a>
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <a className="mr-auto inline-flex min-h-11 items-center px-2 text-sm text-primary underline" href={`/classrooms/${encodeURIComponent(roomId)}?tab=calendar`}>Calendar</a>
       <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => onEditingChange(false)}>Cancel</Button>
       {(!source || conflict) ? <Button type="button" size="sm" variant="secondary" disabled={busy || disabled} onClick={reload}>{conflict ? 'Reload lesson' : 'Retry'}</Button> : <Button type="button" size="sm" disabled={busy || disabled || !draft.trim()} onClick={save}>{error ? 'Retry' : 'Save'}</Button>}
     </div>

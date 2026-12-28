@@ -32,7 +32,7 @@ describe('Teacher Today live period', () => {
   })
   it('opens separate rosters, retains Daily links, and collapses future work', () => {
     show()
-    const future = screen.getByText('Period 5').closest('details')!
+    const future = screen.getByText('Science', { selector: 'summary span.font-semibold' }).closest('details')!
     expect(future).not.toHaveAttribute('open')
     fireEvent.click(screen.getByRole('button', { name: 'Attendance' }))
     expect(screen.getByText('Roster Algebra')).toBeInTheDocument()
@@ -40,10 +40,16 @@ describe('Teacher Today live period', () => {
     expect(screen.getByRole('link', { name: 'Daily for Algebra' })).toBeInTheDocument()
     expect(screen.queryByText('Lesson Algebra')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Regular/ })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Check Done' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.getByText('Lesson Algebra')).toBeInTheDocument()
-    fireEvent.click(within(future).getByText('Period 5'))
+    fireEvent.click(within(future).getByText('Science', { selector: 'summary span.font-semibold' }))
     expect(future).toHaveAttribute('open')
+  })
+  it('offers lesson editing only for an available existing Calendar lesson', () => {
+    const noLesson = { ...room('a', 'Algebra'), lesson: null }
+    const noCalendar = { ...room('b', 'Geometry'), tabs: ['daily'] }
+    render(<TooltipProvider><TeacherToday data={{ ...data, rooms: [noLesson, noCalendar, data.rooms[2]] }} userId="teacher" periodsEnabled accountTimetable liveEnabled /></TooltipProvider>)
+    expect(screen.queryByRole('button', { name: /Edit lesson for/ })).not.toBeInTheDocument()
   })
   it('holds the schedule switch while a lesson editor is open', () => {
     show()

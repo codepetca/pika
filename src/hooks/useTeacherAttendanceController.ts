@@ -864,6 +864,7 @@ export function useTeacherAttendanceController({
     sessionAction,
     windowLabel,
     hasUnconfirmedView,
+    hasUnconfirmedMarks,
     sessionContextLabel,
     pendingStudentIds,
     failedStudentCount,

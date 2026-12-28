@@ -11,7 +11,6 @@ export function useTeacherTodayAttendance(roomId: string, date: string, userId: 
   useEffect(() => {
     if (disabled) { setRoster(null); return }
     const abort = new AbortController()
-    setRoster(null)
     setError(false)
     const params = new URLSearchParams({ classroom_id: roomId, date })
     void fetch(`/api/teacher/today/roster?${params}`, {
