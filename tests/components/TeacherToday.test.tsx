@@ -192,7 +192,7 @@ describe('device periods preview', () => {
     expect(localStorage.getItem(`pika:teacher-periods:${userId}`)).toBeNull()
   })
 
-  it('falls back from an ineligible saved short day and clears it when editing', () => {
+  it('falls back from an ineligible saved short day and preserves it when editing', () => {
     const otherId = '33333333-3333-4333-8333-333333333333'
     const saved = { periods: [
       { name: 'Off', roomIds: [roomId], regular: { start: '09:00', end: '10:00' }, short: { start: '09:00', end: '09:30' } },
@@ -208,7 +208,43 @@ describe('device periods preview', () => {
     expect(screen.getByRole('button', { name: 'Apply for today' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Edit periods' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    expect(JSON.parse(localStorage.getItem(`pika:teacher-periods:${userId}`)!).override).toEqual(saved.override)
+  })
+
+  it.each(['missing', 'unknown'] as const)('preserves short day through %s room data, a rename, and recovery', state => {
+    const otherId = '33333333-3333-4333-8333-333333333333'
+    const saved = { periods: [
+      { name: 'Short', roomIds: [roomId], regular: { start: '09:00', end: '10:00' }, short: { start: '09:00', end: '09:30' } },
+      { name: 'Other', roomIds: [otherId], regular: { start: '10:00', end: '11:00' }, short: null },
+    ], override: { date: '2026-12-27', schedule: 'short' } }
+    localStorage.setItem(`pika:teacher-periods:${userId}`, JSON.stringify(saved))
+    const other = room({ id: otherId, title: 'Geometry' })
+    const rooms = state === 'missing' ? [other] : [room({ classDay: 'unknown' }), other]
+    const view = render(<TooltipProvider><TeacherToday data={data(rooms, { partial: true })} userId={userId} periodsEnabled /></TooltipProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Regular' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit periods' }))
+    fireEvent.click(screen.getByRole('button', { name: /Other/ }))
+    fireEvent.change(screen.getByLabelText('Period name'), { target: { value: 'Renamed' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    expect(JSON.parse(localStorage.getItem(`pika:teacher-periods:${userId}`)!).override).toEqual(saved.override)
+    expect(screen.getByRole('button', { name: 'Regular' })).toBeInTheDocument()
+    view.rerender(<TooltipProvider><TeacherToday data={data([room(), other])} userId={userId} periodsEnabled /></TooltipProvider>)
+    expect(screen.getByRole('button', { name: 'Short day' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Short/ })).toHaveTextContent('9:00 – 9:30 AM')
+  })
+
+  it('clears a saved short day when all short hours are removed', () => {
+    const saved = { periods: [
+      { name: 'First', roomIds: [roomId], regular: { start: '09:00', end: '10:00' }, short: { start: '09:00', end: '09:30' } },
+    ], override: { date: '2026-12-27', schedule: 'short' } }
+    localStorage.setItem(`pika:teacher-periods:${userId}`, JSON.stringify(saved))
+    render(<TooltipProvider><TeacherToday data={data([room()])} userId={userId} periodsEnabled /></TooltipProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Short day' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit periods' }))
+    fireEvent.click(screen.getByLabelText('Set short day hours'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
     expect(JSON.parse(localStorage.getItem(`pika:teacher-periods:${userId}`)!).override).toBeNull()
+    expect(screen.getByRole('button', { name: 'Regular' })).toBeInTheDocument()
   })
 
   it('moves focus through editing, back, and escape', () => {

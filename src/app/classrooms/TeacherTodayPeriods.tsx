@@ -84,7 +84,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom }: { userI
       setError(saved ? '' : 'Storage is unavailable. Changes last only until this page closes.')
       return
     }
-    const override = config?.override?.schedule === 'short' && !hasEligiblePeriods(draft, rooms, 'short') ? null : config?.override ?? null
+    const override = config?.override?.schedule === 'short' && !draft.some(period => period.short !== null) ? null : config?.override ?? null
     const parsed = validatePeriods({ periods: draft, override })
     if (!parsed.success) {
       setError('Give each period a short name, valid start and end times, and at least one classroom. Assign each classroom only once.')
