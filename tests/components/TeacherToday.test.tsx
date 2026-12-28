@@ -354,6 +354,52 @@ describe('account periods', () => {
     expect(screen.getByRole('button', { name: 'Apply for today' })).toBeDisabled()
   })
 
+  it('retries a full edit after a 412 with the same revision and a fresh Toronto date', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config: schedule('Original') }))
+      .mockResolvedValueOnce(response({}, 412)).mockResolvedValueOnce(response({}, 412))
+      .mockResolvedValueOnce(response({ revision: newerRevision, config: schedule('Edited') }))
+    vi.stubGlobal('fetch', fetcher)
+    render(<TooltipProvider><TeacherTodayPeriods userId={userId} date="2026-12-27" rooms={[room()]} account renderRoom={item => <span key={item.id}>{item.title}</span>} /></TooltipProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Regular' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply for today' }))
+    await screen.findByText('The day has changed. Close to refresh.')
+    expect(screen.getByRole('button', { name: 'Apply for today' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit periods' }))
+    fireEvent.change(screen.getByLabelText('Period name'), { target: { value: 'Edited' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    await screen.findByText('Could not save. Try again.')
+    expect(screen.getByLabelText('Period name')).toHaveValue('Edited')
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('button', { name: 'Apply for today' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit periods' }))
+    fireEvent.change(screen.getByLabelText('Period name'), { target: { value: 'Edited' } })
+    vi.setSystemTime(new Date('2026-12-28T05:01:00Z'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({ revision, config: schedule('Edited'), date: '2026-12-27' })
+    expect(JSON.parse(fetcher.mock.calls[3][1].body)).toEqual({ revision, config: schedule('Edited'), date: '2026-12-28' })
+  })
+
+  it('blocks writes when foreground data includes a room absent from page props', async () => {
+    const missingId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const updated = { ...schedule('Original'), periods: [{ ...schedule('Original').periods[0], roomIds: [roomId, missingId] }] }
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config: schedule('Original') }))
+      .mockResolvedValueOnce(response({ revision: newerRevision, config: updated }))
+    vi.stubGlobal('fetch', fetcher)
+    const renderPeriods = (rooms: TeacherTodayRoom[]) => <TooltipProvider><TeacherTodayPeriods userId={userId} date="2026-12-27" rooms={rooms} account renderRoom={item => <span key={item.id}>{item.title}</span>} /></TooltipProvider>
+    const view = render(renderPeriods([room()]))
+    await screen.findByRole('button', { name: 'Regular' })
+    fireEvent(document, new Event('visibilitychange'))
+    expect(await screen.findByText('Classrooms changed.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Regular' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Refresh Today' })).toBeEnabled()
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    view.rerender(renderPeriods([room(), room({ id: missingId.toUpperCase(), title: 'Geometry' })]))
+    expect(screen.queryByText('Classrooms changed.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Regular' })).toBeEnabled()
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps an editor through midnight, saves hours for the new day and then refreshes', async () => {
     const initial = { ...schedule('Original'), override: { date: '2026-12-27', schedule: 'regular' } }
     const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config: initial }))

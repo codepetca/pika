@@ -24,18 +24,20 @@ function currentError(state: { scope: string; error: string | null }, scope: str
   return state.scope === scope && state.error === 'conflict'
 }
 
-export function useTeacherTimetable(userId: string, date: string, account: boolean, dialogOpen: boolean) {
-  const [state, setState] = useState<{ scope: string; config: PeriodConfig | null; revision: string | null; loaded: boolean; error: 'unavailable' | 'save' | 'conflict' | 'stale-day' | null; saving: boolean }>({ scope: '', config: null, revision: null, loaded: false, error: null, saving: false })
+export function useTeacherTimetable(userId: string, date: string, account: boolean, dialogOpen: boolean, roomIds: string[]) {
+  const [state, setState] = useState<{ scope: string; config: PeriodConfig | null; revision: string | null; loaded: boolean; error: 'unavailable' | 'save' | 'conflict' | 'stale-day' | null; saving: boolean; staleApply?: boolean }>({ scope: '', config: null, revision: null, loaded: false, error: null, saving: false })
   const scope = `${userId}:${date}:${account}`
   const key = `teacher-timetable:${userId}:${date}`
   const generation = useRef(0)
   const busy = useRef(false)
+  const roomIdsRef = useRef(roomIds)
+  roomIdsRef.current = roomIds
   const dialogRef = useRef(dialogOpen)
   dialogRef.current = dialogOpen
   const pendingRefresh = useRef(false)
   const conflictRef = useRef(false)
   conflictRef.current = currentError(state, scope)
-  const current = state.scope === scope ? state : { scope, config: null, revision: null, loaded: false, error: null, saving: false }
+  const current = state.scope === scope ? state : { scope, config: null, revision: null, loaded: false, error: null, saving: false, staleApply: false }
 
   const reload = useCallback(async (explicit = false) => {
     if (!explicit && conflictRef.current) return false
@@ -53,7 +55,8 @@ export function useTeacherTimetable(userId: string, date: string, account: boole
       if (dialogRef.current && !explicit) { pendingRefresh.current = true; setState(previous => ({ ...previous, saving: false })); return false }
       conflictRef.current = false
       setState({ scope, ...result, loaded: true, error: null, saving: false })
-      return true
+      const available = new Set(roomIdsRef.current.map(id => id.toLowerCase()))
+      return !result.config?.periods.some(period => period.roomIds.some(id => !available.has(id.toLowerCase())))
     } catch {
       if (generation.current === request) setState(previous => ({ ...(previous.scope === scope ? previous : { scope, config: null, revision: null, loaded: false }), saving: false, error: conflictRef.current ? 'conflict' : 'unavailable' }))
       return false
@@ -88,10 +91,10 @@ export function useTeacherTimetable(userId: string, date: string, account: boole
   useEffect(() => { if (!dialogOpen && pendingRefresh.current && !busy.current) void reload() }, [dialogOpen, reload, current.saving])
 
   const save = (config: PeriodConfig | null, schedule?: 'regular' | 'short'): boolean | Promise<boolean> => {
-    if (busy.current || !current.loaded || (current.error === 'conflict' || current.error === 'stale-day')) return false
+    if (busy.current || !current.loaded || (current.error === 'conflict' || (schedule && current.staleApply))) return false
     const writeDate = formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd')
     if (schedule && writeDate !== date) {
-      setState(previous => ({ ...previous, error: 'stale-day' }))
+      setState(previous => ({ ...previous, error: 'stale-day', staleApply: true }))
       return false
     }
     if (schedule && (!config || (account && !current.revision))) return false
@@ -116,7 +119,7 @@ export function useTeacherTimetable(userId: string, date: string, account: boole
       if (generation.current === request) {
         const conflict = error instanceof ApiError && error.statusCode === 409
         conflictRef.current = conflict
-        setState(previous => ({ ...previous, saving: false, error: conflict ? 'conflict' : error instanceof ApiError && error.statusCode === 412 ? 'stale-day' : 'save' }))
+        setState(previous => ({ ...previous, saving: false, staleApply: previous.staleApply || !!(schedule && error instanceof ApiError && error.statusCode === 412), error: conflict ? 'conflict' : schedule && error instanceof ApiError && error.statusCode === 412 ? 'stale-day' : 'save' }))
       }
       return false
     } finally {
