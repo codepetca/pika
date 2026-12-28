@@ -98,7 +98,7 @@ export const LessonDayCell = memo(function LessonDayCell({
   const agendaHeadingId = useId()
   const editActionRef = useRef<HTMLButtonElement | null>(null)
   const agendaDateRef = useRef<HTMLButtonElement | null>(null)
-  const renderPlainText = teacherPlanning || plainTextOnly || !showMarkdown
+  const renderPlainText = plainTextOnly || !showMarkdown
   const isEarlier = teacherPlanning && date < getTodayInToronto()
 
   useEffect(() => {
