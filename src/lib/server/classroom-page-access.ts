@@ -41,6 +41,25 @@ export async function resolveClassroomPagePilotAccess(
   classroomId: string,
   options: { supabase?: SupabaseClient } = {},
 ): Promise<ClassroomPagePilotAccess> {
+  const decision = await classroomPageAdmission(user)
+  const requestedId = canonicalUuid.safeParse(classroomId)
+  if (decision.mode === 'legacy') return { mode: 'legacy' }
+  if (!requestedId.success) throw new ApiError(400, 'Invalid classroom identifier')
+  if (!decision.all && !decision.pairs.some(pair => pair.classroomId === requestedId.data)) return { mode: 'legacy' }
+
+  const context = await resolveClassroomAccess(decision.userId, requestedId.data, {
+    supabase: options.supabase ?? getServiceRoleClient(),
+  })
+  if (context === null) throw new ApiError(404, 'Classroom not found')
+  if (!canAccessClassroom(context, 'read')) throw new ApiError(403, 'Forbidden')
+  return { mode: 'contextual', context }
+}
+
+/** Resolve configuration once; this decision never proves a classroom relationship. */
+export async function classroomPageAdmission(user: AuthenticatedUser): Promise<
+  | { mode: 'legacy' }
+  | { mode: 'configured'; userId: string; all: boolean; pairs: { classroomId: string }[] }
+> {
   // The complete live-home cohort must open new classrooms whose IDs did not
   // exist when configuration was written. Admission selects the resolver, never
   // a relationship: the same trusted ownership/membership proof still follows.
@@ -56,18 +75,5 @@ export async function resolveClassroomPagePilotAccess(
     throw new ApiError(503, 'Classroom page access configuration is unavailable')
   }
 
-  const requestedId = canonicalUuid.safeParse(classroomId)
-  if (!requestedId.success) throw new ApiError(400, 'Invalid classroom identifier')
-  if (!liveHome && !pairs.some((pair) => (
-    pair.userId === identity.data && pair.classroomId === requestedId.data
-  ))) {
-    return { mode: 'legacy' }
-  }
-
-  const context = await resolveClassroomAccess(identity.data, requestedId.data, {
-    supabase: options.supabase ?? getServiceRoleClient(),
-  })
-  if (context === null) throw new ApiError(404, 'Classroom not found')
-  if (!canAccessClassroom(context, 'read')) throw new ApiError(403, 'Forbidden')
-  return { mode: 'contextual', context }
+  return { mode: 'configured', userId: identity.data, all: liveHome, pairs: pairs.filter(pair => pair.userId === identity.data) }
 }

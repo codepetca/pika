@@ -1,3 +1,5 @@
+import { attendanceMembershipVersion } from '@/lib/server/attendance-membership-version'
+import { z } from 'zod'
 import {
   DEFAULT_MANUAL_ATTENDANCE_SETTINGS,
   type ManualAttendanceSettings,
@@ -73,14 +75,16 @@ export async function loadManualAttendanceView(input: {
       .single(),
     input.supabase
       .from('classroom_enrollments')
-      .select('student_id, manual_attendance_marks')
+      .select('id, student_id, manual_attendance_marks')
       .eq('classroom_id', input.classroomId),
   ])
 
   if (settingsResult.error) mapStoreError(settingsResult.error)
   if (marksResult.error) mapStoreError(marksResult.error)
 
-  const overrides = (marksResult.data ?? []).flatMap((row: any) => {
+  const rows = z.array(z.object({ id: z.string().uuid(), student_id: z.string().uuid(), manual_attendance_marks: z.unknown() })).safeParse(marksResult.data)
+  if (!rows.success) throw new ManualAttendanceStoreError('unavailable')
+  const overrides = rows.data.flatMap(row => {
     const status = markForDate(row.manual_attendance_marks, input.classDate)
     return typeof row.student_id === 'string' && status
       ? [{ studentId: row.student_id, status }]
@@ -92,6 +96,7 @@ export async function loadManualAttendanceView(input: {
     classDate: input.classDate,
     settings: parseSettings(settingsResult.data),
     overrides,
+    membershipVersion: attendanceMembershipVersion(rows.data),
   }
 }
 

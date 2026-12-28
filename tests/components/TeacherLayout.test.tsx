@@ -44,7 +44,7 @@ describe('TeacherLayout', () => {
     vi.restoreAllMocks()
     expect(screen.getByTestId('session-role')).toHaveTextContent('teacher')
     expect(screen.getByRole('navigation', { name: 'Teacher tools' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Classrooms' })).toHaveAttribute('href', '/classrooms')
+    expect(screen.getByRole('link', { name: 'Classrooms' })).toHaveAttribute('href', '/classrooms?view=classrooms')
     expect(screen.getByRole('link', { name: 'Blueprints' })).toHaveAttribute('href', '/teacher/blueprints')
     expect(screen.getByRole('link', { name: 'Calendar' })).toHaveAttribute('href', '/teacher/calendar')
     expect(screen.getByRole('link', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')

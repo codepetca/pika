@@ -1267,7 +1267,7 @@ export default function TeacherBlueprintsPage() {
             label: 'Classrooms',
             disabled: editorWriteLocked,
             onSelect: () => requestDiscardingAction(
-              () => router.push('/classrooms'),
+              () => router.push('/classrooms?view=classrooms'),
               'Leave Course Blueprints?',
               'Discard and leave',
             ),

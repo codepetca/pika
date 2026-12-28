@@ -56261,3 +56261,44 @@ Teacher screens now follow classroom navigation with 14 reproducible synthetic c
 ## 2026-12-21 — Follow up on teacher toolbar and Pattern Lab review
 
 Reserved trailing action space at 320px for creation and Daily, allowed attendance controls to wrap, and kept the highlighted Roster student's name in the menu. Wired the sample Gradebook picker and email previews and retained the screen and subview when visiting examples. Checked the two original hit targets with synthetic classroom data and added browser and component regression coverage. Workspace-state review. No classroom writes or schema changes.
+
+<!-- pika-session-log-archive-batch:aadeeeac7d6dd2b61ec3057199e83fda6c5b583a9c563252ffdafb99d2d9f46a -->
+## 2026-12-21 — Student workflows and screen guide
+
+Added nine student screen references and aligned Pattern Lab with classroom navigation. Made both mobile Daily history controls explicit, kept full classroom, classwork, announcement and grade titles readable, and distinguished feedback links from standalone marks. Workspace-state review with synthetic data. No changes to submission, grade disclosure, autosave or schema. See docs/guidance/ui/changes/student-screen-guide.md.
+
+<!-- pika-session-log-archive-batch:63ce520e58c2c4e6a84c3d97fe75e84db94a7b7074d624eca33a355cff34c81a -->
+## 2026-12-22 — Teacher screen intent
+
+Linked the UI brief to teacher goals and unprompted review tasks for assignment Markdown paste and single-day attendance changes. Layout choices remain open.
+
+<!-- pika-session-log-archive-batch:15e2bf4a064a335b043d4ebb072d4f6f854ab4415eaf08faabb085fece16ed7e -->
+## 2026-12-22 — Screen intent in the UI workflow
+
+Added a role and task index, required intent lookup during planning, and linked local task verification to the PR handoff. Keep accurate notes unchanged.
+
+<!-- pika-session-log-archive-batch:9b222e707cefbb5cef2ee4285f492b4e02e33c29076c52446d3e4e8256b26716 -->
+## 2026-12-23 — Authoring layout principle
+
+Recorded the agreed one-column assignment and two-column test direction. Indexed the teacher test task and distinguished due dates from publication. The merged test editor now provides the reference for the assignment proposal.
+
+<!-- pika-session-log-archive-batch:783360ce48bda4a3759e91aab7577d221dc1dfa28cf86296030379f2576b4fe6 -->
+## 2026-12-23 — Simplify teacher test actions
+
+Removed Settings from the split test editor and its Pattern Lab example. Draft Preview and Publish share a row. Delete Test stays in workspace actions. Return explains visibility and flags selected students with ungraded responses. No change to student access or saved Markdown. Added teacher intent notes and regression coverage.
+
+Restored the approved two-column test layout in the local teacher app and Pattern Lab. Write derives the list from question prompts, with a phone picker and a separate Add question menu. Markdown uses the whole width. References open above the footer with search for longer lists. Save feedback, Preview and publication stay in the footer. Kept named phone icons, T for Format, the circled-star maximum and the attached shaded question count with no slash. Empty sample solutions expand on request. Shared survey header unchanged. See docs/guidance/ui/changes/teacher-screen-intent.md#test-actions.
+
+Made Add question a full-width tinted button below the question list and gave the phone plus the same outline and fill. Publish retains primary emphasis.
+
+Reconciled #2000 with #2001. The two branches archived identical session text under different batch markers. Kept the marker on main and both authoring notes.
+
+<!-- pika-session-log-archive-batch:3afff99493c3906722c0e820d5432b03c9bc480569d7e2a4670d004d2fc475c9 -->
+## 2026-12-23 — Teacher assignment drafts and preview
+
+Classwork uses one column for new and reopened unscheduled drafts. Requirements and Publish stay in the footer. Preview shows the current title, Toronto deadline, formatted instructions and a read-only Turn in list when requested. Scheduled and posted controls stay separate. Matched the test reference removal icon to Requirements. Updated teacher intent, Pattern Lab and draft interaction tests. No persistence changes.
+
+<!-- pika-session-log-archive-batch:fb594906c1e4580009618d9e0ab176d37da6dfe86f4604789789db345d74b240 -->
+## 2026-12-23 Student assignment workspace comparison
+
+Local design exploration from 059cd5fb3 in codex/student-assignment-workspace. Added draft student screen intent for inline instructions, grouped uploads and on-demand history. Captured the actual classroom with a sample student and simulated assignment reads, no submission or persistence testing. Playwright passed at 1152, 390 and 320 in both themes, including keyboard toggles and preservation of typed work. UI and design policies passed. Evidence in the calibration folder under authoring-comparison/student-workspace/compare.html. Awaiting design feedback before implementation review.

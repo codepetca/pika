@@ -1,0 +1,109 @@
+import { forwardRef, useImperativeHandle, type ReactNode } from 'react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TeacherWeekSchedule } from '@/app/classrooms/TeacherWeekSchedule'
+import type { TeacherWeek, TeacherWeekDay } from '@/lib/teacher-week'
+
+const { open, captured, timetable } = vi.hoisted(() => ({ open: vi.fn(), captured: vi.fn(), timetable: { config: null as any } }))
+vi.mock('@/hooks/use-teacher-timetable', () => ({ useTeacherTimetable: () => timetable }))
+vi.mock('@/components/CalendarMoves', () => ({
+  CalendarMoves: forwardRef(function MockMoves({ children, rooms }: { children: ReactNode; rooms: unknown }, ref) {
+    captured(rooms)
+    useImperativeHandle(ref, () => ({ open }))
+    return <div>{children}</div>
+  }),
+  CalendarDayTarget: ({ children, ...props }: React.ComponentProps<'div'>) => <div {...props}>{children}</div>,
+}))
+vi.mock('@/components/TeacherCalendarChip', () => ({ TeacherCalendarChip: ({ item, onClick }: { item: { title: string }; onClick: () => void }) => <button onClick={onClick}>{item.title}</button> }))
+
+const day = (date: string, extra: Partial<TeacherWeekDay> = {}): TeacherWeekDay => ({ date, classDay: true, lesson: null, assignments: [], tests: [], ...extra })
+const item = { id: 'test', title: 'Synthetic test', status: 'draft' as const, test_date: '2026-12-28' }
+const data: TeacherWeek = { start: '2026-12-27', partial: false, limited: false, rooms: [
+  { id: 'one', title: 'Course A', theme: 'blue', tabs: ['calendar'], start_date: '2026-12-01', end_date: '2027-01-31', partial: false, days: [day('2026-12-28', { lesson: 'First line\nSecond line', tests: [item] }), day('2026-12-29'), day('2027-01-02', { classDay: false, tests: [item] })] },
+  { id: 'two', title: 'Course B', theme: 'rose', tabs: ['calendar'], start_date: null, end_date: null, partial: true, days: [day('2026-12-28')] },
+] }
+const props = { data, userId: 'teacher', today: '2026-12-28', showWeekends: false, account: false, periodsEnabled: false, onLesson: vi.fn() }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  timetable.config = null
+  window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+})
+
+describe('TeacherWeekSchedule', () => {
+  it('keeps classroom rows distinct, guards partial lessons and preserves item identity', async () => {
+    render(<TeacherWeekSchedule {...props} />)
+    const firstWeek = screen.getByRole('region', { name: 'This week' })
+    expect(within(firstWeek).getByText('Course A')).toBeInTheDocument()
+    expect(within(firstWeek).getByText('Course B')).toBeInTheDocument()
+    expect(screen.queryByText('Second line')).not.toBeInTheDocument()
+    await userEvent.click(within(firstWeek).getByRole('button', { name: 'First line' }))
+    expect(props.onLesson).toHaveBeenCalledWith(data.rooms[0], data.rooms[0].days[0])
+    expect(within(firstWeek).getAllByRole('button', { name: '+ Add lesson' })).toHaveLength(1)
+    await userEvent.click(within(firstWeek).getAllByRole('button', { name: 'Synthetic test' })[0])
+    expect(open).toHaveBeenCalledWith(item)
+    expect(captured.mock.lastCall?.[0][0].items[0]).toBe(item)
+    expect(within(firstWeek).getByText('Sat')).toBeInTheDocument()
+    expect(within(firstWeek).queryByText('Sun')).not.toBeInTheDocument()
+  })
+  it('uses relative labels only for the actual weeks and regular hours in the future', () => {
+    timetable.config = { periods: [{ name: 'Period 3', roomIds: ['one'], regular: { start: '09:00', end: '10:00' }, short: { start: '09:00', end: '09:30' } }], override: { date: '2026-12-28', schedule: 'short' } }
+    render(<TeacherWeekSchedule {...props} periodsEnabled data={{ ...data, rooms: [{ ...data.rooms[0], title: 'Period 3 Course A' }] }} />)
+    const current = screen.getByRole('region', { name: 'This week' })
+    const next = screen.getByRole('region', { name: 'Next week' })
+    expect(within(current).getByText('Period 3 Course A')).toBeInTheDocument()
+    expect(within(current).getByText(/9:00.*10:00/)).toBeInTheDocument()
+    expect(within(next).getByText(/9:00.*10:00/)).toBeInTheDocument()
+  })
+  it('avoids repeating a numbered period already abbreviated in the classroom title', () => {
+    timetable.config = { periods: [{ name: 'Period 3', roomIds: ['one'], regular: { start: '09:00', end: '10:00' } }] }
+    render(<TeacherWeekSchedule {...props} periodsEnabled data={{ ...data, rooms: [{ ...data.rooms[0], title: 'P3 Course' }] }} />)
+    const current = screen.getByRole('region', { name: 'This week' })
+    expect(within(current).getByText('P3 Course')).toBeInTheDocument()
+    expect(within(current).getByText(/9:00.*10:00/)).toBeInTheDocument()
+    expect(within(current).queryByText('Period 3 P3 Course')).not.toBeInTheDocument()
+  })
+  it('keeps equal-start period groups together on desktop and mobile and labels mobile rooms', () => {
+    timetable.config = { periods: [
+      { name: 'Period 3', roomIds: ['one', 'three'], regular: { start: '09:00', end: '10:00' } },
+      { name: 'Period 4', roomIds: ['two'], regular: { start: '09:00', end: '10:00' } },
+    ] }
+    const grouped = { ...data, rooms: [data.rooms[0], data.rooms[1], { ...data.rooms[0], id: 'three', title: 'P3 Sample' }, { ...data.rooms[0], id: 'four', title: 'Unassigned' }] }
+    const { unmount } = render(<TeacherWeekSchedule {...props} periodsEnabled data={grouped} />)
+    const current = screen.getByRole('region', { name: 'This week' })
+    expect(within(current).getAllByRole('link').map(link => link.textContent)).toEqual(['Period 3 Course A', 'P3 Sample', 'Period 4 Course B', 'Unassigned'])
+    unmount()
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    render(<TeacherWeekSchedule {...props} periodsEnabled data={grouped} />)
+    const today = screen.getByRole('region', { name: 'Mon Dec 28' })
+    expect(within(today).getAllByRole('link').map(link => link.textContent)).toEqual(['Period 3 Course A', 'P3 Sample', 'Period 4 Course B', 'Unassigned'])
+  })
+  it('combines empty mobile weekend dates into one compact heading', () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    render(<TeacherWeekSchedule {...props} showWeekends data={{ ...data, rooms: [] }} />)
+    expect(screen.getByText('Sat 2 | Sun 3')).toBeInTheDocument()
+    expect(screen.queryByText('Sat | Sun')).not.toBeInTheDocument()
+  })
+  it('labels an unrelated selected week with dates', () => {
+    render(<TeacherWeekSchedule {...props} data={{ ...data, start: '2027-01-10' }} />)
+    expect(screen.queryByRole('region', { name: 'This week' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Next week' })).not.toBeInTheDocument()
+  })
+  it('uses real next-day arithmetic and full weekday names outside the current window', () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    const { rerender } = render(<TeacherWeekSchedule {...props} showWeekends data={{ ...data, start: '2027-01-10', rooms: [] }} />)
+    expect(screen.queryByText('Tomorrow')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Monday').length).toBeGreaterThan(0)
+    rerender(<TeacherWeekSchedule {...props} today="2026-12-26" showWeekends data={{ ...data, rooms: [] }} />)
+    expect(screen.getByText('Tomorrow')).toBeInTheDocument()
+  })
+  it('renders one mobile agenda and prevents edits for partial data', () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    render(<TeacherWeekSchedule {...props} data={{ ...data, partial: true }} />)
+    expect(screen.getByText('Today')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'First line' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Add lesson' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'This week' })).not.toBeInTheDocument()
+  })
+})

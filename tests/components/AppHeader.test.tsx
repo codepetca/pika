@@ -324,3 +324,36 @@ describe('AppHeader date and time visibility', () => {
 
 
 })
+
+describe('teacher Today navigation', () => {
+  const teacher = { id: 'teacher-id', email: 'teacher@example.test', role: 'teacher' as const }
+  it.each([true, false])('leaves navigation to the callback when it returns %s', result => {
+    const callback = vi.fn(() => result)
+    render(<AppHeader initialNow={0} user={teacher} teacherTodayShortcut onNavigateHome={callback} />, { wrapper: Wrapper })
+    const today = screen.getByRole('link', { name: 'Today' })
+    expect(today).toHaveAttribute('href', '/classrooms?view=today')
+    expect(fireEvent.click(today)).toBe(false)
+    expect(callback).toHaveBeenLastCalledWith('/classrooms?view=today')
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Home' }))).toBe(false)
+    expect(callback).toHaveBeenLastCalledWith('/classrooms')
+    expect(callback).toHaveBeenCalledTimes(2)
+  })
+
+  it('preserves modified clicks without calling the navigation callback', () => {
+    const callback = vi.fn(() => true)
+    render(<AppHeader initialNow={0} user={teacher} teacherTodayShortcut onNavigateHome={callback} />, { wrapper: Wrapper })
+    const today = screen.getByRole('link', { name: 'Today' })
+    const home = screen.getByRole('link', { name: 'Home' })
+    today.addEventListener('click', event => event.preventDefault())
+    home.addEventListener('click', event => event.preventDefault())
+    fireEvent.click(today, { ctrlKey: true })
+    fireEvent.click(home, { metaKey: true })
+    expect(callback).not.toHaveBeenCalled()
+  })
+
+  it.each(['student', 'exam'] as const)('excludes the shortcut for %s', context => {
+    render(<AppHeader initialNow={0} user={context === 'student' ? { ...teacher, role: 'student' } : teacher}
+      teacherTodayShortcut examModeHeader={context === 'exam' ? { testTitle: 'Test', exitsCount: 0, awayTotalSeconds: 0 } : null} />, { wrapper: Wrapper })
+    expect(screen.queryByRole('link', { name: 'Today' })).not.toBeInTheDocument()
+  })
+})

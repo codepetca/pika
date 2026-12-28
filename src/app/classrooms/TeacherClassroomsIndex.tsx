@@ -1,5 +1,8 @@
 'use client'
 
+import { readTeacherClassroomTab } from '@/lib/teacher-today'
+import { getAvailableClassroomTabs, normalizeClassroomFeatureVisibility } from '@/lib/classroom-feature-visibility'
+
 import { useCallback, useMemo, useState, useEffect, useRef } from 'react'
 import {
   DndContext,
@@ -69,6 +72,7 @@ import { JoinedHomeClassrooms } from './JoinedHomeClassrooms'
 import type { AttendanceScannerPilot } from './StudentAttendanceScanner'
 
 interface Props {
+  teacherHomeUserId?: string
   initialClassrooms: Classroom[]
   initialReadError?: boolean
   contextualHome?: ClassroomHomePresentation
@@ -109,7 +113,7 @@ function hotArchiveRecoveryActionLabel(
   return 'Create recovery copy'
 }
 
-export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = false, contextualHome, attendanceScannerPilot }: Props) {
+export function TeacherClassroomsIndex({ teacherHomeUserId, initialClassrooms, initialReadError = false, contextualHome, attendanceScannerPilot }: Props) {
   const router = useRouter()
   const pathname = usePathname()
   const lastPathRef = useRef(pathname)
@@ -710,10 +714,14 @@ export function TeacherClassroomsIndex({ initialClassrooms, initialReadError = f
 
   const openClassroom = useCallback((classroom: Classroom, options?: { reviewClassDays?: boolean }) => {
     setOpeningClassroomId(classroom.id)
-    const params = new URLSearchParams({ tab: 'daily' })
+    let tab = 'daily'
+    if (teacherHomeUserId && !options?.reviewClassDays) {
+      try { tab = readTeacherClassroomTab(window.localStorage, teacherHomeUserId, classroom.id, getAvailableClassroomTabs('teacher', normalizeClassroomFeatureVisibility(classroom.feature_visibility), false)) } catch { /* Storage is optional. */ }
+    }
+    const params = new URLSearchParams({ tab })
     if (options?.reviewClassDays) params.set('reviewClassDays', '1')
     router.push(`/classrooms/${classroom.id}?${params.toString()}`)
-  }, [router])
+  }, [router, teacherHomeUserId])
 
   if (!hasSuccessfulRead) {
     return <PageLayout density="teacher" width="reading"><div ref={classroomsRef} role="region" aria-label="Classrooms" tabIndex={-1}><PageContent><ClassroomsReadError onRetry={() => classroomsRef.current?.focus()} /></PageContent></div></PageLayout>

@@ -34,6 +34,9 @@ for (const role of ['teacher', 'student'] as const) {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 600 })
       await page.getByRole('button', { name: 'List', exact: true }).click()
+      if (role === 'teacher') {
+        await expect(workspace.locator('[data-calendar-date="2026-10-11"]')).toHaveCount(width === 1440 ? 1 : 0)
+      }
       const target = page.getByRole('button', { name: 'Open Tuesday, October 6, 2026' })
       const scroller = page.getByRole('region', { name: 'Calendar dates' })
       await target.evaluate(element => {
@@ -47,7 +50,9 @@ for (const role of ['teacher', 'student'] as const) {
       }, '2026-10-06')
       await page.keyboard.press('Tab')
       await expect(target).toBeFocused()
-      const header = workspace.locator('[data-calendar-month="October 2026"] > div').first()
+      const header = role === 'teacher'
+        ? workspace.locator('[data-calendar-date="2026-10-06"]').locator('xpath=ancestor::section[1]/div[1]')
+        : workspace.locator('[data-calendar-month="October 2026"] > div').first()
       await expect.poll(async () => {
         const focused = await target.boundingBox()
         const sticky = await header.boundingBox()
@@ -86,7 +91,9 @@ for (const role of ['teacher', 'student'] as const) {
       await page.screenshot({ path: testInfo.outputPath(`${role}-${mode.toLowerCase()}.png`) })
       if (mode === 'List') {
         await page.locator('[data-calendar-date="2027-01-15"]').scrollIntoViewIfNeeded()
-        const monthHeader = workspace.locator('[data-calendar-month="January 2027"] > div').first()
+        const monthHeader = role === 'teacher'
+          ? workspace.locator('[data-calendar-date="2027-01-15"]').locator('xpath=ancestor::section[1]/div[1]')
+          : workspace.locator('[data-calendar-month="January 2027"] > div').first()
         await expect.poll(() => monthHeader.evaluate(element => {
           let scroller = element.parentElement
           while (scroller && !['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
@@ -95,8 +102,11 @@ for (const role of ['teacher', 'student'] as const) {
           const surface = scroller.getBoundingClientRect()
           return Math.abs(header.top - surface.top) <= 2 && header.bottom > surface.top
         })).toBe(true)
-        const actionBar = page.getByRole('group', { name: 'Calendar view' }).locator('xpath=ancestor::div[contains(@class,"sticky")][1]')
-        await expect(actionBar).not.toContainText('January 2027')
+        const actionBar = role === 'teacher'
+          ? page.getByRole('group', { name: 'Calendar view' }).locator('..')
+          : page.getByRole('group', { name: 'Calendar view' }).locator('xpath=ancestor::div[contains(@class,"sticky")][1]')
+        if (role === 'teacher') await expect(actionBar).toContainText('January 2027')
+        else await expect(actionBar).not.toContainText('January 2027')
         const weekdayRow = workspace.locator('[data-calendar-date="2026-10-05"]')
         const weekdayArticle = weekdayRow.locator('article')
         await weekdayArticle.scrollIntoViewIfNeeded()
@@ -124,8 +134,28 @@ for (const role of ['teacher', 'student'] as const) {
         await expect(weekdayDialog).toBeHidden()
         await expect(weekdayRow.getByRole('button', { name: 'Open Monday, October 5, 2026' })).toBeFocused()
 
-        // Keep weekends with activity, hiding only empty teacher agenda rows.
-        await expect(workspace.locator('[data-calendar-date="2026-10-11"]')).toHaveCount(role === 'teacher' ? 0 : 1)
+        // Explicit weekend preference survives viewport changes and keeps populated days.
+        const emptyWeekend = workspace.locator('[data-calendar-date="2026-10-11"]')
+        if (role === 'teacher') {
+          const more = page.getByRole('button', { name: 'More actions' })
+          const showWeekends = page.getByRole('menuitemcheckbox', { name: 'Show empty weekends' })
+          const setWeekends = async (checked: boolean) => {
+            await more.click()
+            await expect(showWeekends).toHaveAttribute('aria-checked', String(!checked))
+            await showWeekends.click()
+            await expect(emptyWeekend).toHaveCount(checked ? 1 : 0)
+            await expect(workspace.locator('[data-calendar-date="2026-10-10"]')).toHaveCount(1)
+          }
+          await expect(emptyWeekend).toHaveCount(1)
+          await setWeekends(false)
+          await page.setViewportSize({ width: 390, height: 600 })
+          await expect(emptyWeekend).toHaveCount(0)
+          await setWeekends(true)
+          await page.setViewportSize({ width: 1440, height: 600 })
+          await expect(emptyWeekend).toHaveCount(1)
+          await setWeekends(false)
+          await setWeekends(true)
+        } else await expect(emptyWeekend).toHaveCount(1)
         const weekendRow = workspace.locator('[data-calendar-date="2026-10-10"] article')
         await weekendRow.scrollIntoViewIfNeeded()
         const weekdayDateRight = await weekdayRow.locator('time').evaluate(element => element.getBoundingClientRect().right)
@@ -166,8 +196,10 @@ for (const role of ['teacher', 'student'] as const) {
     await expect(page.getByRole('button', { name: 'Grid', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await page.setViewportSize({ width: 390, height: 600 })
     const mobileDates = page.getByRole('region', { name: 'Calendar dates' })
-    const mobileActionBar = page.getByRole('group', { name: 'Calendar view' }).locator('xpath=ancestor::div[contains(@class,"sticky")][1]')
-    const weekdays = mobileDates.locator('.grid > .sticky').filter({ hasText: /^(S|Mon|Tue|Wed|Thu|Fri)$/ })
+    const mobileActionBar = role === 'teacher'
+      ? page.getByRole('group', { name: 'Calendar view' }).locator('..')
+      : page.getByRole('group', { name: 'Calendar view' }).locator('xpath=ancestor::div[contains(@class,"sticky")][1]')
+    const weekdays = mobileDates.locator('.grid > .sticky').filter({ hasText: /^(S|Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/ })
     await expect(weekdays).toHaveCount(7)
     for (const position of ['top', 'middle'] as const) {
       await mobileDates.evaluate((element, value) => { element.scrollTop = value === 'top' ? 0 : element.scrollHeight / 2 }, position)
@@ -267,9 +299,9 @@ for (const touch of [false, true]) {
       if (!touch) {
         const dates = page.getByRole('region', { name: 'Calendar dates' })
         await dates.evaluate(el => { el.style.maxWidth = '720px' })
-        for (const date of ['2026-10-17', '2026-10-18', '2026-10-30']) {
+        for (const [date, title] of [['2026-10-17', 'Weekend write-up 17'], ['2026-10-18', 'Weekend write-up 18'], ['2026-10-30', 'Field notes']]) {
           const cell = day(date)
-          await expect(cell.locator('[data-calendar-chip] .truncate').first()).toHaveCSS('white-space', 'normal')
+          await expect(cell.locator('[data-calendar-chip]').getByText(title, { exact: true })).toHaveCSS('white-space', 'normal')
           expect(await cell.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(88)
         }
         await expect(day('2026-10-29').getByText('Today', { exact: true })).toBeVisible()
@@ -287,7 +319,8 @@ for (const touch of [false, true]) {
       await picker.getByRole('button', { name: 'Cancel' }).click()
       await expect(more).toBeFocused()
       expect(writes).toEqual([])
-      const source = day('2026-10-30').getByText('Test: Field safety')
+      const source = day('2026-10-30').getByRole('button', { name: /Test: Field safety/ })
+      await expect(source.getByText('Field safety', { exact: true })).toBeVisible()
       const destination = day('2026-11-02')
       await expect(source).toBeInViewport()
       await expect(destination).toBeInViewport()
@@ -308,7 +341,7 @@ for (const touch of [false, true]) {
         await expect(destination).toHaveAttribute('data-drop-target', 'true')
         await page.mouse.up()
       }
-      await expect(destination.getByText('Test: Field safety')).toBeVisible()
+      await expect(destination.getByRole('button', { name: /Test: Field safety/ })).toBeVisible()
       const undo = page.getByRole('button', { name: 'Undo', exact: true })
       await undo.focus()
       await page.keyboard.press('Enter')
@@ -318,9 +351,9 @@ for (const touch of [false, true]) {
         { ...common, expected: '2026-10-30', next: '2026-11-02' },
         { ...common, expected: '2026-11-02', next: '2026-10-30' },
       ])
-      await expect(day('2026-10-30').getByRole('button', { name: 'Test: Field safety' })).toBeFocused()
+      await expect(day('2026-10-30').getByRole('button', { name: /Test: Field safety/ })).toBeFocused()
 
-      const lab = day('2026-10-30').getByRole('button', { name: /Field notes/ })
+      const lab = day('2026-10-30').getByRole('button', { name: /Due: Field notes/ })
       await lab.press('Shift+F10')
       const modal = page.getByRole('dialog')
       await modal.locator('input[type=date]').fill('2026-10-28')

@@ -2,7 +2,8 @@
 
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { addMonths, addWeeks, endOfMonth, format, startOfMonth, subMonths, subWeeks } from 'date-fns'
+import { Square } from 'lucide-react'
+import { addMonths, addWeeks, endOfMonth, format, parseISO, startOfMonth, subMonths, subWeeks } from 'date-fns'
 import { CalendarMoves, type CalendarMoveHandle } from '@/components/CalendarMoves'
 import { CalendarActionBar } from '@/components/CalendarActionBar'
 import { CalendarSourceErrors, type CalendarSourceFailure } from '@/components/CalendarSourceErrors'
@@ -10,6 +11,7 @@ import { LessonCalendar, CalendarViewMode } from '@/components/LessonCalendar'
 import { PageContent, PageLayout } from '@/components/PageLayout'
 import { useRightSidebar } from '@/components/layout'
 import { applyPendingLessonPlanChanges, lessonPlansToMarkdown, markdownToLessonPlans } from '@/lib/lesson-plan-markdown'
+import { useTeacherWeekends } from '@/hooks/useTeacherWeekends'
 import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
 import { useClassDaysContext } from '@/hooks/useClassDays'
 import { useMarkdownPreference } from '@/contexts/MarkdownPreferenceContext'
@@ -50,6 +52,14 @@ const AUTOSAVE_DEBOUNCE_MS = 3000
 const AUTOSAVE_MIN_INTERVAL_MS = 10000
 const AUTOSAVE_MAX_RETRIES = 3
 const MARKDOWN_SYNC_DEBOUNCE_MS = 300
+
+function dateWithinTerm(startDate: string | null | undefined, endDate: string | null | undefined): Date {
+  const now = nowInToronto()
+  if (!startDate || !endDate) return now
+  const start = parseISO(startDate)
+  const end = parseISO(endDate)
+  return now < start ? start : now > end ? end : now
+}
 
 type PendingLessonSave = {
   classroomId: string
@@ -185,8 +195,14 @@ export function TeacherLessonCalendarTab({
     setViewMode(mode)
     writeCookie(`calendarViewMode:${classroom.id}`, mode)
   }, [classroom.id])
-  const [currentDate, setCurrentDate] = useState(nowInToronto)
+  const [currentDate, setCurrentDate] = useState(() => dateWithinTerm(classroom.start_date, classroom.end_date))
   const [todayRequest, setTodayRequest] = useState(0)
+  const [monthRequest, setMonthRequest] = useState<{ date: Date; id: number } | null>(null)
+  useLayoutEffect(() => {
+    setCurrentDate(dateWithinTerm(classroom.start_date, classroom.end_date))
+    setMonthRequest(null)
+  }, [classroom.id, classroom.start_date, classroom.end_date])
+  const { showWeekends, toggleWeekends } = useTeacherWeekends(classroom.teacher_id)
   const [markdownContent, setMarkdownContent] = useState('')
   const [markdownContentClassroomId, setMarkdownContentClassroomId] = useState('')
   const visibleMarkdownContent = markdownContentClassroomId === classroom.id ? markdownContent : ''
@@ -809,7 +825,11 @@ export function TeacherLessonCalendarTab({
 
   // Flush on unmount and handle page close
   useEffect(() => {
-    const handleBeforeUnload = () => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (markdownDraftsRef.current.size > 0) {
+        event.preventDefault()
+        event.returnValue = ''
+      }
       const unloadSaves = new Map<string, PendingLessonSave>(unsettledSavesRef.current)
       for (const save of pendingSavesRef.current.values()) {
         unloadSaves.set(lessonSaveMutationKey(save), save)
@@ -1097,10 +1117,21 @@ export function TeacherLessonCalendarTab({
     onNavigateToAnnouncements()
   }, [onNavigateToAnnouncements])
 
-  const handlePreviousDate = useCallback(() => setCurrentDate(date => subMonths(date, 1)), [])
-  const handleNextDate = useCallback(() => setCurrentDate(date => addMonths(date, 1)), [])
+  const navigateMonth = useCallback((direction: number) => {
+    const desired = addMonths(currentDate, direction)
+    const start = classroom.start_date ? parseISO(classroom.start_date) : desired
+    const end = classroom.end_date ? parseISO(classroom.end_date) : desired
+    const bounded = Boolean(classroom.start_date && classroom.end_date)
+    const monthStart = startOfMonth(desired)
+    const target = bounded ? (monthStart < start ? start : monthStart > end ? end : monthStart) : desired
+    setCurrentDate(target)
+    setMonthRequest(previous => ({ date: target, id: (previous?.id ?? 0) + 1 }))
+  }, [currentDate, classroom.start_date, classroom.end_date])
+  const handlePreviousDate = useCallback(() => navigateMonth(-1), [navigateMonth])
+  const handleNextDate = useCallback(() => navigateMonth(1), [navigateMonth])
   const handleToday = useCallback(() => {
-    if (!classroom.start_date || !classroom.end_date) setCurrentDate(nowInToronto())
+    setCurrentDate(dateWithinTerm(classroom.start_date, classroom.end_date))
+    setMonthRequest(null)
     setTodayRequest(value => value + 1)
   }, [classroom.start_date, classroom.end_date])
 
@@ -1262,6 +1293,7 @@ export function TeacherLessonCalendarTab({
   return (
     <PageLayout bleedX={false} className="min-h-0 flex-1">
       <CalendarActionBar
+        teacher
         className={`sticky top-0 z-sticky-table bg-page calendar-short:top-12 ${viewMode === 'list' ? 'mx-auto w-full max-w-standard' : ''}`}
         viewMode={viewMode}
         currentDate={currentDate}
@@ -1273,6 +1305,7 @@ export function TeacherLessonCalendarTab({
         onViewModeChange={handleViewModeChange}
         context={saving ? <span className="hidden text-sm text-text-muted sm:inline">Saving...</span> : null}
         moreActions={[
+          { id: 'show-empty-weekends', label: 'Show empty weekends', checked: showWeekends, icon: <Square aria-hidden="true" className="h-4 w-4 text-text-muted" />, checkedRole: 'menuitemcheckbox' as const, onSelect: toggleWeekends },
           ...(!classroom.archived_at && [...visibleAssignments, ...visibleTests].some(item => 'due_at' in item ? item.due_at : item.test_date) ? [{
             id: 'move-calendar-date', label: 'Move date', onSelect: () => moveRef.current?.open(),
           }] : []),
@@ -1281,6 +1314,7 @@ export function TeacherLessonCalendarTab({
               id: 'edit-calendar-markdown',
               label: 'Edit calendar in Markdown',
               checked: isSidebarOpen,
+              icon: <Square aria-hidden="true" className="h-4 w-4 text-text-muted" />,
               checkedRole: 'menuitemcheckbox' as const,
               dividerBefore: true,
               disabled: Boolean(classroom.archived_at),
@@ -1301,6 +1335,8 @@ export function TeacherLessonCalendarTab({
             <CalendarMoves key={classroom.id} ref={moveRef} classroom={classroom} items={[...visibleAssignments, ...visibleTests]}>
               <LessonCalendar
                 teacherPlanning
+                showEmptyWeekends={showWeekends}
+                monthRequest={monthRequest}
                 classroom={classroom}
                 lessonPlans={visibleLessonPlans}
                 tests={visibleTests}

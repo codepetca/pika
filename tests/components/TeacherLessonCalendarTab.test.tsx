@@ -198,12 +198,61 @@ describe('TeacherLessonCalendarTab', () => {
     expect(reads).toBe(2)
   })
 
+  it('clamps month navigation to a bounded term', async () => {
+    vi.spyOn(timezone, 'nowInToronto').mockReturnValue(new Date(2025, 0, 15, 12))
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ lesson_plans: [], assignments: [], announcements: [] }) })
+    render(<TeacherLessonCalendarTab showTests={false} classroom={classroom} />, { wrapper: Wrapper })
+    await screen.findByTestId('lesson-calendar')
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }))
+    expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-current-date', '2025-01-01')
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
+    expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-current-date', '2025-02-01')
+  })
+
+  it.each([
+    ['past', '2024-09-01', '2025-06-30', 'June 2025', '2025-06-30'],
+    ['future', '2027-09-01', '2028-06-30', 'September 2027', '2027-09-01'],
+  ])('opens a %s term at its boundary in the toolbar', async (_label, start_date, end_date, month, date) => {
+    vi.spyOn(timezone, 'nowInToronto').mockReturnValue(new Date(2026, 11, 15, 12))
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ lesson_plans: [], assignments: [], announcements: [] }) })
+    render(<TeacherLessonCalendarTab showTests={false} classroom={{ ...classroom, start_date, end_date }} />, { wrapper: Wrapper })
+    expect(await screen.findByTestId('lesson-calendar')).toHaveAttribute('data-current-date', date)
+    expect(screen.getByRole('button', { name: 'Previous month' }).closest('.sticky')?.querySelector('[role="status"]')).toHaveTextContent(month)
+  })
+
+  it('resets for a new room or term but preserves explicit navigation on rerender', async () => {
+    vi.spyOn(timezone, 'nowInToronto').mockReturnValue(new Date(2025, 2, 15, 12))
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ lesson_plans: [], assignments: [], announcements: [] }) })
+    const view = render(<TeacherLessonCalendarTab showTests={false} classroom={classroom} />, { wrapper: Wrapper })
+    await screen.findByTestId('lesson-calendar')
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
+    view.rerender(<TeacherLessonCalendarTab showTests={false} classroom={{ ...classroom }} />)
+    expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-current-date', '2025-04-01')
+    view.rerender(<TeacherLessonCalendarTab showTests={false} classroom={{ ...classroom, start_date: '2026-09-01', end_date: '2027-06-30' }} />)
+    expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-current-date', '2026-09-01')
+    view.rerender(<TeacherLessonCalendarTab showTests={false} classroom={{ ...classroom, id: 'another-room' }} />)
+    expect(await screen.findByTestId('lesson-calendar')).toHaveAttribute('data-current-date', '2025-03-15')
+  })
+
+  it('toggles the shared empty weekend preference in More', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ lesson_plans: [], assignments: [], announcements: [] }) })
+    render(<TeacherLessonCalendarTab showTests={false} classroom={classroom} />, { wrapper: Wrapper })
+    await screen.findByTestId('lesson-calendar')
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    const toggle = screen.getByRole('menuitemcheckbox', { name: 'Show empty weekends' })
+    const before = toggle.getAttribute('aria-checked')
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Show empty weekends' })).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true')
+  })
+
   it('preserves teacher view selection and the existing Markdown sidebar action', async () => {
+    vi.spyOn(timezone, 'nowInToronto').mockReturnValue(new Date(2025, 2, 15, 12))
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ lesson_plans: [], assignments: [], announcements: [] }) })
     render(<TeacherLessonCalendarTab showTests={false} classroom={classroom} />, { wrapper: Wrapper })
     await screen.findByTestId('lesson-calendar')
     const list = screen.getByRole('button', { name: 'List', exact: true })
-    expect(list.closest('.sticky')?.querySelector('[aria-live]')).toBeNull()
+    expect(list.closest('.sticky')?.querySelector('[aria-live]')).toHaveTextContent('March 2025')
     expect(list).toHaveAttribute('aria-pressed', 'true')
     const readCount = fetchMock.mock.calls.length
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -919,7 +968,13 @@ describe('TeacherLessonCalendarTab', () => {
     )
     const view = render(renderTab(), { wrapper: Wrapper })
     await waitFor(() => expect(latestSidebarState?.markdownContent).toContain('Original lesson'))
+    const cleanUnload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(cleanUnload)
+    expect(cleanUnload.defaultPrevented).toBe(false)
     act(() => latestSidebarState?.onMarkdownChange('## 2025-01-06\nSaved draft'))
+    const dirtyUnload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(dirtyUnload)
+    expect(dirtyUnload.defaultPrevented).toBe(true)
     let savePromise!: Promise<void>
     act(() => { savePromise = latestSidebarState!.onSave() })
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/lesson-plans/bulk'))).toBe(true))
@@ -932,6 +987,9 @@ describe('TeacherLessonCalendarTab', () => {
 
     bulkSave.resolve({ ok: true, json: async () => ({ lesson_plans: [] }) })
     await act(async () => savePromise)
+    const savedUnload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(savedUnload)
+    expect(savedUnload.defaultPrevented).toBe(false)
 
     expect(sidebarState.setOpen).not.toHaveBeenCalledWith(false)
     expect(latestSidebarState?.markdownError).toBeNull()

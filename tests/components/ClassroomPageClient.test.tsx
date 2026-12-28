@@ -5,6 +5,13 @@ import { describe, expect, it } from 'vitest'
 // Viewport containment is exercised through the real ClassroomPageClient by the
 // Daily and Teacher student-table scroll containment cases in e2e/experience-matrix.spec.ts.
 describe('ClassroomPageClient titlebar navigation', () => {
+  it('routes the teacher Today mobile shortcut to the explicit classroom list while preserving student navigation', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/app/classrooms/[classroomId]/ClassroomPageClient.tsx'), 'utf8')
+    expect(source).toContain("mobileHomeHref={teacherTodayEnabled && user.role === 'teacher' ? '/classrooms?view=classrooms' : '/classrooms'}")
+    expect(source).toContain("nativeMobileHomeLink={teacherTodayEnabled && isTeacher && user.role === 'teacher'}")
+    expect(source).toContain("onNavigateHome={teacherTodayEnabled && isTeacher && user.role === 'teacher' ? undefined : handleHomeNavigationAttempt}")
+  })
+
   it('renders assignment sidebar instructions through the shared Markdown image reader', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/app/classrooms/[classroomId]/ClassroomPageClient.tsx'), 'utf8')
     expect(source).toContain('<LimitedMarkdown content={selectedAssignment.instructions} />')

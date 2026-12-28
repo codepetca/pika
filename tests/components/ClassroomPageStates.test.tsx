@@ -26,7 +26,7 @@ describe('classroom route page states', () => {
     expect(screen.getByText('It may not exist, or you may not have access.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to classrooms' })).toHaveAttribute(
       'href',
-      '/classrooms',
+      '/classrooms?view=classrooms',
     )
   })
 
@@ -35,6 +35,7 @@ describe('classroom route page states', () => {
     render(<TooltipProvider><ClassroomError error={new Error('database unavailable')} reset={reset} /></TooltipProvider>)
 
     expect(screen.queryByText('database unavailable')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to classrooms' })).toHaveAttribute('href', '/classrooms?view=classrooms')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(reset).toHaveBeenCalledOnce()
   })

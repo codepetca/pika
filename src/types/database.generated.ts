@@ -8599,6 +8599,32 @@ export type Database = {
           },
         ]
       }
+      teacher_today_timetables: {
+        Row: {
+          config: Json | null
+          revision: string
+          teacher_id: string
+        }
+        Insert: {
+          config?: Json | null
+          revision: string
+          teacher_id: string
+        }
+        Update: {
+          config?: Json | null
+          revision?: string
+          teacher_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_today_timetables_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       test_ai_grading_run_items: {
         Row: {
           attempt_count: number
@@ -14957,6 +14983,34 @@ export type Database = {
           p_rows: Json
           p_teacher_id: string
           p_test_id: string
+        }
+        Returns: Json
+      }
+      save_today_lesson_for_owner_v1: {
+        Args: {
+          p_actor_id: string
+          p_classroom_id: string
+          p_client_id: string
+          p_content: Json
+          p_content_markdown: string
+          p_date: string
+          p_expected_id: string
+          p_expected_updated_at: string
+          p_sequence: number
+        }
+        Returns: Json
+      }
+      save_week_lesson_for_owner_v1: {
+        Args: {
+          p_actor_id: string
+          p_classroom_id: string
+          p_client_id: string
+          p_content: Json
+          p_content_markdown: string
+          p_date: string
+          p_expected_id?: string
+          p_expected_updated_at?: string
+          p_sequence: number
         }
         Returns: Json
       }

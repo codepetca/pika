@@ -2,9 +2,11 @@
 
 ## Teacher Calendar
 
+Bulk Markdown uses inclusive calendar dates independent of time zone, and weekday lessons and blank days round-trip on their original dates.
+
 Agreed 2026-12-26. Find today's lesson, see what comes next and reschedule work where it appears. Desktop Grid keeps the current week in context with readable titles and a tinted Today. List leads on phones, skipping empty weekends while retaining Today and days with activity. Respect an explicit view choice. Surface one Add lesson at the next unplanned class.
 
-On a phone, opening List or tapping Today shows one complete previous day below the month heading when both days fit. Otherwise start at Today. Count the previous visible day, even across a month boundary or an empty weekend. Keep the teacher's scroll position if they start browsing while work loads.
+On entry to teacher List or tapping Today, anchor the current week at the top of the agenda. Keep the teacher's scroll position if they start browsing while work loads.
 
 On desktop, give a weekend column enough room to identify work when it contains a lesson or a dated item. Keep an empty weekend column narrow. Widening both weekends must still leave weekday titles readable. In teacher Grid, wrap lesson text and chip titles when the day column has room. Narrow columns show the first lesson line and compact chips. Keep the full lesson available in List and in the editor. This refines the [earlier Grid truncation guidance](./calendar-term-list-grid.md) for teachers.
 
@@ -12,7 +14,15 @@ More → Move date starts with a choice. Show the next five dated assignments an
 
 Open a chip to visit its workspace. Drag an assignment or test to a highlighted date, or use Move date without dragging. Keep other chips stationary. A change edits the original record. Preserve Toronto due time, release, publication and access. Reject deadlines before a scheduled release, even while the assignment is a draft. Confirm shortened published deadlines and changes affecting existing late counts. Show the target day during a drag. Touch dragging stays within visible dates. Use More → Move date for longer jumps or keyboard access. Acknowledge routine saves with Undo when the original date is still eligible. Recheck the original date, student activity and submission count at save time. Explain a restriction or failed save and keep the authoritative date.
 
-**Try without hints** — Find today's plan, fill the next empty class, give students until Friday for a lab and move a closed test to Monday. Check Classwork and Tests, then reverse the last change. Try an earlier deadline that would make a submission late and back out. Find Saturday's deadline with the sidebar open. On a phone, identify the previous day's work and reschedule a test without dragging when older assignments exist.
+**Try without hints** — Find today's plan, fill the next empty class, give students until Friday for a lab and move a closed test to Monday. Check Classwork and Tests, then reverse the last change. Try an earlier deadline that would make a submission late and back out. Find Saturday's deadline with the sidebar open. On a phone, find the current week and reschedule a test without dragging when older assignments exist.
+
+### Month navigation and weekly phone agenda
+
+**Role and goal** — Teacher, Calendar. Navigate between months and find the current week or a dated lesson and work item without losing context. This is proposed planning intent.
+
+**Decisions** — Provide previous and next month, Today, Grid, List and More. Today anchors the current week in the grid. The teacher agenda presents a week at a time in date order, anchored to the current week on entry and Today. Show assignment and test chips including drafts and full due times in America/Toronto. In a narrow teacher Grid, use a compact icon with an accessible title that includes the item title, time and draft status. More → Show empty weekends is stored in teacher-scoped localStorage, defaulting on for desktop and off for phone when no preference exists. An explicit preference overrides those defaults. Never hide today or a weekend with classes or work. Shade empty weekends and keep them narrow on desktop and compact on mobile when shown. Teacher Grid uses inline month cues, sticky weekday headings and month navigation.
+
+**Try without hints** — From a different month, find the current week and a draft due on a weekend, then move it within its own classroom without changing its due time or publication. Repeat on a phone using the date picker and keyboard. Check empty, populated, loading, failure, confirmation and undo states, focus return and blocked storage.
 
 ## Student Calendar
 
@@ -31,3 +41,6 @@ Reference the approved December Calendar comparison, Daily Today treatment, Test
 | Date selection and confirmation | DialogPanel, Input and Button | reuse | Match the Tests date editor |
 | Choose work | Move date dialog and Announcements rows | extend | Show full names before entering a new date |
 | Move a chip | Existing assignment and test buttons | extend | Keep direct navigation with optional teacher-only moves |
+| Navigation and weekly agenda | Calendar, Today, `@/ui` controls and Lucide | extend | Keep familiar navigation and accessible date-first planning |
+
+Use semantic theme tokens, keyboard access and 44px targets for the proposed controls.

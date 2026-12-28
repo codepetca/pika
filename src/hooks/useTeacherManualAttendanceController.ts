@@ -286,6 +286,7 @@ export function useTeacherManualAttendanceController(input: {
     error,
     activeCommand,
     pendingStudentIds,
+    hasUnconfirmedMarks: markQueue.hasUnconfirmedMarks,
     canMark: input.enabled && !input.archived && !loading && !error,
     loadView,
     submitMarks,

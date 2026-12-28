@@ -144,6 +144,22 @@
       ]
     },
     {
+      "file": "src/app/classrooms/TeacherTodayPeriods.tsx",
+      "reviewBy": "phase-3-dashboard-roster",
+      "controls": [
+        {
+          "kind": "button",
+          "count": 1,
+          "reason": "icon-or-inline-action"
+        },
+        {
+          "kind": "input:checkbox",
+          "count": 2,
+          "reason": "native-input-capability"
+        }
+      ]
+    },
+    {
       "file": "src/app/login/LoginClient.tsx",
       "reviewBy": "phase-6-auth-verification",
       "controls": [

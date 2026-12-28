@@ -15,6 +15,7 @@ export interface LeftSidebarProps {
   exitMotion?: ModalLayerProps['exitMotion']
   className?: string
   mobileHomeHref?: string
+  nativeMobileHomeLink?: boolean
   onNavigateHome?: (href: string) => boolean
 }
 
@@ -29,11 +30,13 @@ export function LeftSidebar({
   exitMotion = 'none',
   className,
   mobileHomeHref,
+  nativeMobileHomeLink = false,
   onNavigateHome,
 }: LeftSidebarProps) {
   const { isExpanded, toggle } = useLeftSidebar()
   const { isLeftOpen, close } = useMobileDrawer()
   const firstFocusableRef = useRef<HTMLButtonElement | null>(null)
+  const HomeLink = nativeMobileHomeLink ? 'a' : Link
 
   return (
     <>
@@ -128,7 +131,7 @@ export function LeftSidebar({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
           {mobileHomeHref && (
             <div className="mb-3 pb-3">
-              <Link
+              <HomeLink
                 href={mobileHomeHref}
                 onClick={(event) => {
                   const allow = onNavigateHome?.(mobileHomeHref)
@@ -143,7 +146,7 @@ export function LeftSidebar({
               >
                 <PikaLogo className="h-8 w-8 flex-shrink-0" />
                 <span className="min-w-0 flex-1 truncate text-left">Classrooms</span>
-              </Link>
+              </HomeLink>
             </div>
           )}
           {mobileChildren ?? children}
