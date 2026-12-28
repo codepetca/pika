@@ -299,9 +299,9 @@ for (const touch of [false, true]) {
       if (!touch) {
         const dates = page.getByRole('region', { name: 'Calendar dates' })
         await dates.evaluate(el => { el.style.maxWidth = '720px' })
-        for (const date of ['2026-10-17', '2026-10-18', '2026-10-30']) {
+        for (const [date, title] of [['2026-10-17', 'Weekend write-up 17'], ['2026-10-18', 'Weekend write-up 18'], ['2026-10-30', 'Field notes']]) {
           const cell = day(date)
-          await expect(cell.locator('[data-calendar-chip] .truncate').first()).toHaveCSS('white-space', 'normal')
+          await expect(cell.locator('[data-calendar-chip]').getByText(title, { exact: true })).toHaveCSS('white-space', 'normal')
           expect(await cell.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(88)
         }
         await expect(day('2026-10-29').getByText('Today', { exact: true })).toBeVisible()

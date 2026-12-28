@@ -247,7 +247,7 @@ export function LessonCalendar({
   const scrollRef = useRef<HTMLDivElement>(null)
   const gridHeadingRef = useRef<HTMLDivElement>(null)
   const [localTodayRequest, setLocalTodayRequest] = useState(0)
-  const programmaticScroll = useRef(false)
+  const intentionalScrollTop = useRef<number | null>(null)
   const handledMonthRequest = useRef<number | null>(null)
   const positionToday = useCallback((selectedDate: Date = today) => {
     const scroller = scrollRef.current
@@ -262,11 +262,11 @@ export function LessonCalendar({
       element = visible.find(row => (row.dataset.calendarDate || '') >= key) || visible.at(-1) || null
     }
     if (!element) return
-    programmaticScroll.current = true
     if (teacherPlanning && viewMode === 'list') {
       const section = element.closest('[data-calendar-month]') as HTMLElement | null
       if (section) {
         scroller.scrollTop += section.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+        intentionalScrollTop.current = scroller.scrollTop
         return
       }
     }
@@ -292,6 +292,7 @@ export function LessonCalendar({
       top = Math.max(scrollPadding, (scroller.clientHeight - element.offsetHeight) / 2)
     }
     scroller.scrollTop += targetTop - scroller.getBoundingClientRect().top - top
+    intentionalScrollTop.current = scroller.scrollTop
   }, [termStart, termEnd, today, viewMode, teacherPlanning, teacherDesktop])
   const positionTodayRef = useRef(positionToday)
   positionTodayRef.current = positionToday
@@ -317,7 +318,6 @@ export function LessonCalendar({
     if (!monthRequest) { handledMonthRequest.current = null; return }
     if (!scrollRef.current || handledMonthRequest.current === monthRequest.id) return
     handledMonthRequest.current = monthRequest.id
-    programmaticScroll.current = true
     const scroller = scrollRef.current
     const key = format(monthRequest.date, 'yyyy-MM-dd')
     const visible = Array.from(scroller.querySelectorAll<HTMLElement>('[data-calendar-date]'))
@@ -325,11 +325,14 @@ export function LessonCalendar({
     if (!target) return
     const heading = viewMode === 'grid' ? gridHeadingRef.current?.offsetHeight || 0 : (target.closest('[data-calendar-month]')?.firstElementChild as HTMLElement | null)?.offsetHeight || 0
     scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - heading
+    intentionalScrollTop.current = scroller.scrollTop
   }, [monthRequest, viewMode])
 
   const handleCalendarScroll = useCallback(() => {
-    if (!teacherPlanning || !scrollRef.current || programmaticScroll.current) return
+    if (!teacherPlanning || !scrollRef.current) return
     const scroller = scrollRef.current
+    if (intentionalScrollTop.current === scroller.scrollTop) return
+    intentionalScrollTop.current = null
     const top = scroller.getBoundingClientRect().top + (viewMode === 'grid' ? gridHeadingRef.current?.offsetHeight || 0 : 0)
     const rows = Array.from(scroller.querySelectorAll<HTMLElement>('[data-calendar-date]'))
     const first = rows.find(row => row.getBoundingClientRect().bottom > top)
@@ -350,7 +353,7 @@ export function LessonCalendar({
     initialLoad.current.complete = true
     if (!initialLoad.current.interacted) positionToday()
   }, [initialSourcesLoading, positionToday, classroom.id])
-  const markUserInteraction = () => { initialLoad.current.interacted = true; programmaticScroll.current = false }
+  const markUserInteraction = () => { initialLoad.current.interacted = true; intentionalScrollTop.current = null }
 
   // Group days into weeks for rendering
   const weeks = useMemo(() => {

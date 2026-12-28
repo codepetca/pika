@@ -630,6 +630,27 @@ describe('teacher calendar responsive context', () => {
     expect(scroller.scrollTop).toBe(220)
   })
 
+  it('keeps the requested month at its landing position and tracks later scrolling', () => {
+    const onDateChange = vi.fn()
+    const props = { classroom: mockClassroom, lessonPlans: [], viewMode: 'list' as const,
+      currentDate: new Date('2026-04-01T12:00:00'), editable: false, teacherPlanning: true,
+      onDateChange, onViewModeChange: vi.fn() }
+    const { rerender } = render(<LessonCalendar {...props} />, { wrapper: Wrapper })
+    const scroller = screen.getByRole('region', { name: 'Calendar dates' })
+    const april = scroller.querySelector<HTMLElement>('[data-calendar-date="2026-04-01"]')!
+    const march = scroller.querySelector<HTMLElement>('[data-calendar-date="2026-03-30"]')!
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100))
+    vi.spyOn(april, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 350, 100, 50))
+    vi.spyOn(march, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 100, 50))
+    Object.defineProperty(april.closest('[data-calendar-month]')!.firstElementChild, 'offsetHeight', { value: 30 })
+    rerender(<LessonCalendar {...props} monthRequest={{ date: new Date(2026, 3, 1), id: 1 }} />)
+    fireEvent.scroll(scroller)
+    expect(onDateChange).not.toHaveBeenCalled()
+    scroller.scrollTop += 40
+    fireEvent.scroll(scroller)
+    expect(onDateChange).toHaveBeenCalledWith(new Date('2026-03-30T00:00:00'))
+  })
+
   it('widens only populated weekend columns on desktop and leaves student columns unchanged', () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
       matches: query === '(min-width: 768px)', media: query, onchange: null,

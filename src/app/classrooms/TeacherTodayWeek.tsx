@@ -5,10 +5,11 @@ import { CalendarDays, ChevronLeft, ChevronRight, MoreVertical } from 'lucide-re
 import { Button, PageContent, PageLayout, SegmentedControl } from '@/ui'
 import { useTeacherWeekends } from '@/hooks/useTeacherWeekends'
 import { TEACHER_ASSIGNMENTS_UPDATED_EVENT, TEACHER_TESTS_UPDATED_EVENT } from '@/lib/events'
-import { teacherWeekStart, type TeacherWeek, type TeacherWeekDay, type TeacherWeekRoom } from '@/lib/teacher-week'
+import { includeWeekend, teacherWeekDates, teacherWeekStart, type TeacherWeek, type TeacherWeekDay, type TeacherWeekRoom } from '@/lib/teacher-week'
 import { TeacherWorkSurfaceIconMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { TeacherWeekSchedule } from './TeacherWeekSchedule'
 import { TeacherWeekLesson } from './TeacherWeekLesson'
+import './TeacherWeek.css'
 
 function shiftWeek(start: string, weeks: number) {
   const date = new Date(`${start}T00:00:00Z`)
@@ -16,13 +17,11 @@ function shiftWeek(start: string, weeks: number) {
   return date.toISOString().slice(0, 10)
 }
 
-function weekLabel(start: string) {
-  const monday = new Date(`${start}T00:00:00Z`)
-  monday.setUTCDate(monday.getUTCDate() + 1)
-  const friday = new Date(monday)
-  friday.setUTCDate(friday.getUTCDate() + 4)
+function weekLabel(first: string, last: string) {
+  const from = new Date(`${first}T00:00:00Z`)
+  const to = new Date(`${last}T00:00:00Z`)
   const month = (date: Date) => date.toLocaleString('en-CA', { month: 'short', timeZone: 'UTC' })
-  return `${month(monday)} ${monday.getUTCDate()}–${monday.getUTCMonth() === friday.getUTCMonth() ? '' : `${month(friday)} `}${friday.getUTCDate()}`
+  return `${month(from)} ${from.getUTCDate()}–${from.getUTCMonth() === to.getUTCMonth() ? '' : `${month(to)} `}${to.getUTCDate()}`
 }
 
 export function TeacherTodayWeek({ userId, today, initialDate = today, account, periodsEnabled, onDay }: { userId: string; today: string; initialDate?: string; account: boolean; periodsEnabled: boolean; onDay: () => void }) {
@@ -75,15 +74,21 @@ export function TeacherTodayWeek({ userId, today, initialDate = today, account, 
   }, [refresh])
 
   const current = data?.userId === userId && data.week.start === start ? data.week : null
-  return <PageLayout density="teacher" width="full" className="mx-auto max-w-[1324px]">
-    <PageContent className="min-w-0">
-      <div className="mb-3 flex min-w-0 items-center justify-between gap-0">
+  const dates = teacherWeekDates(start).slice(0, 7).filter(date => {
+    const active = current?.rooms.some(room => room.days.some(day => day.date === date && (day.classDay === true || !!day.lesson || day.assignments.length > 0 || day.tests.length > 0))) ?? false
+    return includeWeekend(showWeekends, today, date, active)
+  })
+  const firstDate = dates[0] ?? start
+  const lastDate = dates[dates.length - 1] ?? start
+  return <PageLayout density="teacher" width="full" className="teacher-week mx-auto max-w-[1324px]">
+    <PageContent className="teacher-week-content min-w-0">
+      <div className="teacher-week-toolbar bg-surface mb-3 flex min-w-0 items-center justify-between gap-0">
         <div className="flex min-w-0 items-center">
-          <h1 className="hidden whitespace-nowrap text-xl font-semibold text-text-default sm:block">{new Date(`${start}T12:00:00Z`).toLocaleString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</h1>
+          <h1 className="hidden whitespace-nowrap text-xl font-semibold text-text-default sm:block">{weekLabel(firstDate, lastDate)}</h1>
           <button type="button" aria-label="Previous week" disabled={!!lesson} onClick={() => setStart(value => shiftWeek(value, -1))} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-default hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"><ChevronLeft className="h-4 w-4" /></button>
-          <span className="whitespace-nowrap text-[11px] font-semibold text-text-default sm:hidden">{weekLabel(start)}</span>
+          <span className="teacher-week-date whitespace-nowrap text-[11px] font-semibold text-text-default sm:hidden"><span className="teacher-week-date-full">{weekLabel(firstDate, lastDate)}</span><span className="teacher-week-date-short">{new Date(`${firstDate}T12:00:00Z`).toLocaleString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span></span>
           <button type="button" aria-label="Next week" disabled={!!lesson} onClick={() => setStart(value => shiftWeek(value, 1))} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-default hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"><ChevronRight className="h-4 w-4" /></button>
-          <Button variant="ghost" size="sm" className="min-h-11 px-1 sm:px-3" disabled={!!lesson} aria-label="Today" onClick={() => { setStart(teacherWeekStart(today)); setScrollRequest(value => value + 1) }}><CalendarDays className="h-4 w-4 min-[360px]:hidden" aria-hidden="true" /><span className="hidden min-[360px]:inline">Today</span></Button>
+          <Button variant="ghost" size="sm" className="teacher-week-today min-h-11 px-1 sm:px-3" disabled={!!lesson} aria-label="Today" title="Today" onClick={() => { setStart(teacherWeekStart(today)); setScrollRequest(value => value + 1) }}><CalendarDays className="teacher-week-today-icon h-4 w-4" aria-hidden="true" /><span className="teacher-week-today-label">Today</span></Button>
         </div>
         <div className="flex items-center">
           <SegmentedControl ariaLabel="Today view" value="week" onChange={value => { if (value === 'day' && !lesson) onDay() }} options={[{ value: 'day', label: 'Day', disabled: !!lesson, className: 'px-1.5 sm:px-3' }, { value: 'week', label: 'Week', className: 'px-1.5 sm:px-3' }]} />
