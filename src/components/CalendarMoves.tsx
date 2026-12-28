@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, forwardRef, useCallback, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { createContext, forwardRef, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
@@ -12,13 +12,14 @@ import { CLASSROOM_CALENDAR_TIMEZONE } from '@/lib/calendar-items'
 import type { Classroom } from '@/types'
 
 const Picker = createContext<((item: CalendarItem) => void) | null>(null)
+const DragRoom = createContext<{ roomId?: string; multi: boolean }>({ multi: false })
 const keyOf = (item: CalendarItem) => ('due_at' in item ? 'assignment:' : 'test:') + item.id
 const dayLabel = (date: string) => format(parseISO(date), 'EEE MMM d')
 const dateLabel = (item: CalendarItem) => 'due_at' in item
   ? formatInTimeZone(item.due_at, CLASSROOM_CALENDAR_TIMEZONE, 'EEE MMM d, h:mm a')
   : dayLabel(itemDate(item))
 
-type CellProps = ComponentProps<'div'> & { 'data-calendar-date'?: string }
+type CellProps = ComponentProps<'div'> & { 'data-calendar-date'?: string; 'data-calendar-room'?: string }
 export function CalendarDayTarget(props: CellProps) {
   const enabled = useContext(Picker)
   const date = props['data-calendar-date']
@@ -26,8 +27,12 @@ export function CalendarDayTarget(props: CellProps) {
 }
 
 function DropDay({ date, ...props }: CellProps & { date: string }) {
-  const { setNodeRef, isOver } = useDroppable({ id: date })
-  return <div {...props} ref={setNodeRef} data-drop-target={isOver || undefined} />
+  const id = useId()
+  const drag = useContext(DragRoom)
+  const roomId = props['data-calendar-room']
+  const allowed = drag.multi ? !!roomId && roomId === drag.roomId : !roomId || roomId === drag.roomId
+  const { setNodeRef, isOver } = useDroppable({ id, data: { date, roomId }, disabled: !allowed })
+  return <div {...props} ref={setNodeRef} data-drop-target={(allowed && isOver) || undefined} />
 }
 
 type ChipProps = { item: CalendarItem; children: ReactNode }
@@ -37,7 +42,8 @@ export function CalendarChip({ item, children }: ChipProps) {
 }
 
 function DragChip({ item, children, open }: ChipProps & { open: (item: CalendarItem) => void }) {
-  const { listeners, setNodeRef, isDragging } = useDraggable({ id: keyOf(item), data: { item } })
+  const id = useId()
+  const { listeners, setNodeRef, isDragging } = useDraggable({ id, data: { item } })
   return (
     <div ref={setNodeRef} {...listeners} data-calendar-chip={keyOf(item)}
       className={`min-w-0 max-w-full select-none [&_button]:cursor-grab ${isDragging ? 'opacity-50' : ''}`}
@@ -56,25 +62,33 @@ function DragChip({ item, children, open }: ChipProps & { open: (item: CalendarI
   )
 }
 
-type Props = { classroom: Classroom; items: CalendarItem[]; children: ReactNode }
-export type CalendarMoveHandle = { open: () => void }
-type Request = { item: CalendarItem; date: string; restore?: CalendarItem }
+export type CalendarMoveRoom = Pick<Classroom, 'id' | 'start_date' | 'end_date' | 'title'> & { items: CalendarItem[] }
+type Props = ({ classroom: Classroom; items: CalendarItem[]; rooms?: never } | { rooms: CalendarMoveRoom[]; classroom?: never; items?: never }) & { children: ReactNode }
+export type CalendarMoveHandle = { open: (item?: CalendarItem) => void }
+type Request = { item: CalendarItem; date: string; roomId?: string; restore?: CalendarItem; previousItems?: CalendarItem[] }
 type Feedback = { text: string; error?: boolean; undo?: Request }
 
-export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function CalendarMoves({ classroom, items, children }, ref) {
+export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function CalendarMoves({ classroom, items, rooms, children }, ref) {
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 7 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 350, tolerance: 8 } }))
-  const [drag, setDrag] = useState<{ item: CalendarItem; touch: boolean } | null>(null)
+  const [drag, setDrag] = useState<{ item: CalendarItem; roomId: string; touch: boolean } | null>(null)
   const [target, setTarget] = useState('')
-  const [picker, setPicker] = useState<{ item?: CalendarItem } | null>(null)
+  const [picker, setPicker] = useState<{ item?: CalendarItem; roomId?: string } | null>(null)
   const [confirmation, setConfirmation] = useState<{ request: Request; move: CalendarMove } | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [busy, setBusy] = useState(false)
   const pending = useRef<AbortController | null>(null)
   const region = useRef<HTMLDivElement>(null)
-  const enabled = !classroom.archived_at
-  const start = classroom.start_date ?? undefined
-  const end = classroom.end_date ?? undefined
+  const enabled = rooms ? true : !classroom?.archived_at
+  const allRooms: CalendarMoveRoom[] = rooms ?? (classroom ? [{ ...classroom, items: items ?? [] }] : [])
+  const findRoom = (item: CalendarItem) => {
+    const exact = allRooms.filter(room => room.items.includes(item))
+    if (exact.length === 1) return exact[0]
+    if (rooms) return undefined
+    const matching = allRooms.filter(room => room.items.some(row => keyOf(row) === keyOf(item)))
+    return matching.length === 1 ? matching[0] : undefined
+  }
+  const pickerRoom = picker?.roomId ? allRooms.find(room => room.id === picker.roomId) : allRooms[0]
 
   useLayoutEffect(() => () => { pending.current?.abort() }, [enabled])
   useEffect(() => {
@@ -83,16 +97,32 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
     return () => window.clearTimeout(timer)
   }, [feedback])
 
-  const open = useCallback((item?: CalendarItem) => {
+  function open(item?: CalendarItem) {
     if (!enabled || pending.current) return
+    const room = item ? findRoom(item) : rooms ? undefined : allRooms[0]
+    if (!room) return
     setFeedback(null)
-    setPicker({ item })
-  }, [enabled])
-  useImperativeHandle(ref, () => ({ open: () => open() }), [open])
+    setPicker({ item, roomId: room.id })
+  }
+  useImperativeHandle(ref, () => ({ open }))
 
   async function submit(request: Request, approved?: CalendarMove) {
     const { item, date, restore } = request
     if (pending.current || !enabled || date === itemDate(item)) return
+    const room = allRooms.find(row => row.id === request.roomId)
+    const matches = room?.items.filter(row => keyOf(row) === keyOf(item)) ?? []
+    const current = matches.length === 1 ? matches[0] : undefined
+    const same = (a: CalendarItem, b: CalendarItem) => keyOf(a) === keyOf(b) &&
+      ('due_at' in a && 'due_at' in b ? a.due_at === b.due_at && a.is_draft === b.is_draft :
+        'status' in a && 'status' in b && a.test_date === b.test_date && a.status === b.status)
+    if (!room || !current || (!same(current, item) && !(restore && request.previousItems === room.items && same(current, restore)))) {
+      setPicker(null)
+      setConfirmation(null)
+      setFeedback({ error: true, text: 'This item changed. Refresh the calendar and try again.' })
+      return
+    }
+    const start = room.start_date ?? undefined
+    const end = room.end_date ?? undefined
     const owner = new AbortController()
     pending.current = owner
     const returnFocus = document.activeElement?.matches(':focus-visible') || !!picker || !!confirmation
@@ -102,17 +132,17 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
     setConfirmation(null)
     try {
       if ((start && date < start) || (end && date > end)) throw new Error('Choose a day in this term.')
-      const move = await saveCalendarMove(classroom.id, item, date, approved?.affected, restore)
+      const move = await saveCalendarMove(room.id, item, date, approved?.affected, restore)
       if (move.warning) {
         if (!owner.signal.aborted) setConfirmation({ request, move })
         return
       }
-      refreshCalendarItem(classroom.id, move.next, true)
+      refreshCalendarItem(room.id, move.next, true)
       if (!owner.signal.aborted) {
         setFeedback({
           text: `${item.title} moved to ${dayLabel(date)}`,
           undo: !restore && move.canUndo && canUndoDate(item, start, end)
-            ? { item: move.next, date: itemDate(item), restore: item } : undefined,
+            ? { item: move.next, date: itemDate(item), roomId: room.id, restore: item, previousItems: room.items } : undefined,
         })
         if (returnFocus) requestAnimationFrame(() => {
           const root = region.current
@@ -125,7 +155,7 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
         })
       }
     } catch (error) {
-      refreshCalendarItem(classroom.id, item)
+      refreshCalendarItem(room.id, item)
       if (owner.signal.aborted) return
       setFeedback({ error: true, text: error instanceof Error ? error.message : 'Could not move this item.' })
     } finally {
@@ -137,19 +167,25 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
   if (!enabled) return <>{children}</>
   return (
     <Picker.Provider value={open}>
+      <DragRoom.Provider value={{ roomId: drag?.roomId, multi: !!rooms }}>
       <DndContext sensors={sensors} collisionDetection={pointerWithin}
         autoScroll={drag?.touch ? false : { threshold: { x: 0.04, y: 0.045 }, acceleration: 5 }}
         onDragStart={({ active, activatorEvent }) => {
           setTarget('')
-          setDrag({ item: active.data.current?.item, touch: activatorEvent.type === 'touchstart' })
+          const item: CalendarItem | undefined = active.data.current?.item
+          const room = item && findRoom(item)
+          if (item && room) setDrag({ item, roomId: room.id, touch: activatorEvent.type === 'touchstart' })
         }}
-        onDragOver={({ over }) => setTarget(over ? String(over.id) : '')}
+        onDragOver={({ over }) => setTarget(over?.data.current?.date ?? '')}
         onDragCancel={() => setDrag(null)}
         onDragEnd={({ active, over, activatorEvent }) => {
           setDrag(null)
           const item: CalendarItem = active.data.current?.item
-          if (!over || !item) return
-          if (over.id !== itemDate(item)) void submit({ item, date: String(over.id) })
+          const room = drag && allRooms.find(row => row.id === drag.roomId)
+          const date = over?.data.current?.date as string | undefined
+          const targetRoom = over?.data.current?.roomId as string | undefined
+          if (!room || !date || (rooms && targetRoom !== room.id) || (targetRoom && targetRoom !== room.id)) return
+          if (date !== itemDate(item)) void submit({ item, date, roomId: room.id })
           else if (activatorEvent.type === 'touchstart') open(item)
         }}>
         <div ref={region} className="contents">{children}</div>
@@ -160,9 +196,11 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
           </div>}
         </DragOverlay>
       </DndContext>
-      {picker && (
-        <MovePicker items={items} initialItem={picker.item} start={start} end={end}
-          onClose={() => setPicker(null)} onMove={request => void submit(request)} />
+      </DragRoom.Provider>
+      {picker && pickerRoom && (
+        <MovePicker items={pickerRoom.items} initialItem={picker.item} start={pickerRoom.start_date ?? undefined} end={pickerRoom.end_date ?? undefined}
+          roomTitle={rooms ? pickerRoom.title : undefined}
+          onClose={() => setPicker(null)} onMove={request => void submit({ ...request, roomId: pickerRoom.id })} />
       )}
       {confirmation && <ConfirmDialog isOpen title={`Move ${confirmation.move.item.title}?`}
         description={`${dayLabel(itemDate(confirmation.move.item))} → ${dateLabel(confirmation.move.next)}\n${confirmation.move.warning}`} confirmLabel="Move" onCancel={() => setConfirmation(null)}
@@ -180,9 +218,10 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
 
 const previewCount = 5
 
-function MovePicker({ items, initialItem, start, end, onClose, onMove }: {
+function MovePicker({ items, initialItem, start, end, roomTitle, onClose, onMove }: {
   items: CalendarItem[]
   initialItem?: CalendarItem
+  roomTitle?: string
   start?: string
   end?: string
   onClose: () => void
@@ -220,6 +259,7 @@ function MovePicker({ items, initialItem, start, end, onClose, onMove }: {
   return (
     <DialogPanel isOpen onClose={onClose} ariaLabelledBy={title} maxWidth="max-w-sm">
       <h2 id={title} className="mb-3 text-base font-semibold">Move date</h2>
+      {roomTitle && <p className="mb-3 text-sm text-text-muted">{roomTitle}</p>}
       {item ? (
         <form className="min-h-0 space-y-4 overflow-y-auto p-1"
           onSubmit={event => { event.preventDefault(); onMove({ item, date }) }}>
