@@ -10,6 +10,7 @@ import { includeWeekend, teacherWeekDates, teacherWeekStart, type TeacherWeek, t
 
 const dateFormat = (date: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-CA', { ...options, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
 const dayName = (date: string) => dateFormat(date, { weekday: 'short' })
+const fullDayName = (date: string) => dateFormat(date, { weekday: 'long' })
 const dateLabel = (date: string) => dateFormat(date, { month: 'short', day: 'numeric' })
 const dayNumber = (date: string) => String(Number(date.slice(-2)))
 const hasActivity = (day?: TeacherWeekDay) => !!day && (day.classDay === true || !!day.lesson || day.assignments.length > 0 || day.tests.length > 0)
@@ -51,6 +52,9 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
     }).sort((a, b) => (a.times?.start ?? '99:99').localeCompare(b.times?.start ?? '99:99') || a.index - b.index)
   }, [data.rooms, config, periodsEnabled])
   const dates = teacherWeekDates(data.start)
+  const tomorrowDate = new Date(`${today}T00:00:00Z`)
+  tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1)
+  const tomorrow = tomorrowDate.toISOString().slice(0, 10)
   const active = (date: string) => data.rooms.some(room => hasActivity(room.days.find(day => day.date === date)))
   const visible = (date: string) => includeWeekend(showWeekends, today, date, active(date))
   const roomTitle = (room: TeacherWeekRoom, period?: { name: string }) => {
@@ -100,9 +104,8 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
         const pairedPrevious = emptyWeekend && weekday === 0 && previous && new Date(`${previous}T00:00:00Z`).getUTCDay() === 6 && !active(previous) && previous !== today
         if (pairedPrevious) return null
         const pairedNext = emptyWeekend && weekday === 6 && next && new Date(`${next}T00:00:00Z`).getUTCDay() === 0 && !active(next) && next !== today
-        const tomorrow = dates[dates.indexOf(today) + 1] === date
         return <section key={date} ref={date === today ? todayRef : undefined} aria-label={pairedNext ? `${dayName(date)} ${dateLabel(date)} and ${dayName(next)} ${dateLabel(next)}` : `${dayName(date)} ${dateLabel(date)}`} className="min-w-0 scroll-mt-24 overflow-hidden rounded-card border border-border bg-surface">
-          <div className={`flex min-h-11 items-center justify-between gap-2 px-3 text-sm font-semibold ${date === today ? 'bg-info-bg text-primary' : 'bg-surface-hover text-text-muted'}`}><span>{pairedNext ? `Sat ${dayNumber(date)} | Sun ${dayNumber(next)}` : date === today ? 'Today' : tomorrow ? 'Tomorrow' : dayName(date)}</span>{!pairedNext && <time dateTime={date}>{dateLabel(date)}</time>}</div>
+          <div className={`flex min-h-11 items-center justify-between gap-2 px-3 text-sm font-semibold ${date === today ? 'bg-info-bg text-primary' : 'bg-surface-hover text-text-muted'}`}><span>{pairedNext ? `Sat ${dayNumber(date)} | Sun ${dayNumber(next)}` : date === today ? 'Today' : date === tomorrow ? 'Tomorrow' : fullDayName(date)}</span>{!pairedNext && <time dateTime={date}>{dateLabel(date)}</time>}</div>
           {!emptyWeekend && ordered.map(({ room }) => <CalendarDayTarget key={room.id} data-calendar-date={inTerm(room, date) ? date : undefined} data-calendar-room={room.id} className="flex min-w-0 items-start gap-2 border-t border-border px-3 py-1">
             <a href={`/classrooms/${encodeURIComponent(room.id)}?tab=calendar`} data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)} className="classroom-theme inline-flex min-h-11 w-[85px] shrink-0 items-center rounded-control bg-[var(--classroom-accent-soft)] px-2 text-xs font-semibold text-[var(--classroom-accent-text)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{room.title}</a>
             <div className="min-w-0 flex-1 space-y-1">{cell(room, date)}</div>

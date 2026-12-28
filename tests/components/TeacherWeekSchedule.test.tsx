@@ -75,6 +75,14 @@ describe('TeacherWeekSchedule', () => {
     expect(screen.queryByRole('region', { name: 'This week' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Next week' })).not.toBeInTheDocument()
   })
+  it('uses real next-day arithmetic and full weekday names outside the current window', () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    const { rerender } = render(<TeacherWeekSchedule {...props} showWeekends data={{ ...data, start: '2027-01-10', rooms: [] }} />)
+    expect(screen.queryByText('Tomorrow')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Monday').length).toBeGreaterThan(0)
+    rerender(<TeacherWeekSchedule {...props} today="2026-12-26" showWeekends data={{ ...data, rooms: [] }} />)
+    expect(screen.getByText('Tomorrow')).toBeInTheDocument()
+  })
   it('renders one mobile agenda and prevents edits for partial data', () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
     render(<TeacherWeekSchedule {...props} data={{ ...data, partial: true }} />)

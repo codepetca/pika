@@ -4,6 +4,11 @@
 }
 
 @media (max-width: 767px) {
+  .teacher-week {
+    margin-left: -1rem;
+    margin-right: -1rem;
+  }
+
   .teacher-week-content {
     padding-left: 12px;
     padding-right: 12px;
@@ -17,6 +22,20 @@
 
   .teacher-week-toolbar [role="group"] {
     gap: 0;
+  }
+}
+
+@media (max-width: 409px) {
+  .teacher-week-today-label {
+    display: none;
+  }
+
+  .teacher-week-today-icon {
+    display: inline;
+  }
+
+  .teacher-week-today {
+    min-width: 44px;
   }
 }
 
@@ -34,17 +53,12 @@
     margin-left: auto;
   }
 
-  .teacher-week-date-full,
-  .teacher-week-today-label {
+  .teacher-week-date-full {
     display: none;
   }
 
-  .teacher-week-date-short,
-  .teacher-week-today-icon {
+  .teacher-week-date-short {
     display: inline;
   }
 
-  .teacher-week-today {
-    min-width: 44px;
-  }
 }

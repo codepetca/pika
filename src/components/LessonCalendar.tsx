@@ -229,11 +229,12 @@ export function LessonCalendar({
   ), [teacherPlanning, showEmptyWeekends, populatedWeekends])
   const gridColumns = useMemo(() => {
     if (!teacherPlanning) return GRID_COLUMNS_8
+    if (!teacherDesktop) return visibleWeekdays.map(() => `minmax(${GRID_DAY_MIN_WIDTH}, 1fr)`).join(' ')
     return visibleWeekdays.map(index => {
       if (index !== 0 && index !== 6) return 'minmax(5.75rem, 2fr)'
       return populatedWeekends[index === 0 ? 0 : 1] ? 'clamp(118px, 10vw, 150px)' : `minmax(${GRID_DAY_MIN_WIDTH}, 0.5fr)`
     }).join(' ')
-  }, [teacherPlanning, visibleWeekdays, populatedWeekends])
+  }, [teacherPlanning, teacherDesktop, visibleWeekdays, populatedWeekends])
   const nextEmptyClassDate = useMemo(() => {
     if (!teacherPlanning || !editable) return null
     const next = days.find(day => {
@@ -477,7 +478,7 @@ export function LessonCalendar({
               </CalendarDayTarget>
             }
             return <section key={format(weekStart, 'yyyy-MM-dd')} data-calendar-month={format(inTerm[0], 'MMMM yyyy')}>
-              <div className="sticky top-0 z-sticky-table flex justify-between gap-2 border-y border-border bg-surface-3 px-4 py-1 text-sm font-semibold text-text-default"><span>{label}</span><span className="text-text-muted">{format(inTerm[0], 'MMM d')} – {format(inTerm[inTerm.length - 1], 'MMM d')}</span></div>
+              <div className="sticky top-0 z-sticky-table flex justify-between gap-2 border-y border-border bg-surface-3 px-4 py-1 text-sm font-semibold text-text-default"><span>{label}</span>{!(compactWeekend && inTerm.length === 2) && <span className="text-text-muted">{format(inTerm[0], 'MMM d')} – {format(inTerm[inTerm.length - 1], 'MMM d')}</span>}</div>
               {inTerm.filter(day => !compactWeekend || !isWeekend(day)).map(renderDay)}
               {compactWeekend && <div className="grid grid-cols-2 bg-surface-3">{weekendDays.map(day => {
                 const dateString = format(day, 'yyyy-MM-dd')
