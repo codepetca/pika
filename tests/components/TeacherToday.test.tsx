@@ -301,3 +301,22 @@ describe('device periods preview', () => {
   })
 
 })
+
+describe('account periods', () => {
+  it('keeps an unavailable agenda usable and retries without touching device periods', async () => {
+    const key = `pika:teacher-periods:${userId}`
+    localStorage.setItem(key, 'device only')
+    const fetcher = vi.fn().mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) }).mockResolvedValueOnce({ ok: true, json: async () => ({ revision: null, config: null }) })
+    vi.stubGlobal('fetch', fetcher)
+    const view = render(<TooltipProvider><TeacherToday data={data([room()])} userId={userId} periodsEnabled accountTimetable /></TooltipProvider>)
+    expect(await screen.findByText('Timetable unavailable.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Algebra' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('button', { name: 'Set periods' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Set periods' }))
+    expect(screen.queryByText('On this device')).not.toBeInTheDocument()
+    expect(localStorage.getItem(key)).toBe('device only')
+    view.unmount()
+    vi.unstubAllGlobals()
+  })
+})
