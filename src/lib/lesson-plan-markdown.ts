@@ -1,4 +1,4 @@
-import { format, isWeekend, parse } from 'date-fns'
+import { isWeekend, parse } from 'date-fns'
 import { getLessonPlanMarkdown, normalizeLessonPlanMarkdown, buildLessonPlanContentFields } from '@/lib/lesson-plan-content'
 import { limitedMarkdownToPlainText, markdownToTiptapContent, tiptapToMarkdown } from '@/lib/limited-markdown'
 import type { Classroom, LessonPlan, TiptapContent } from '@/types'
@@ -25,8 +25,9 @@ export function lessonPlansToMarkdown(
 
   while (current <= end) {
     // Skip weekends
-    if (!isWeekend(current)) {
-      const dateStr = format(current, 'yyyy-MM-dd')
+    const weekday = current.getUTCDay()
+    if (weekday !== 0 && weekday !== 6) {
+      const dateStr = current.toISOString().slice(0, 10)
       lines.push(`## ${dateStr}`)
 
       const plan = planMap.get(dateStr)
@@ -36,7 +37,7 @@ export function lessonPlansToMarkdown(
       }
       lines.push('')
     }
-    current.setDate(current.getDate() + 1)
+    current.setUTCDate(current.getUTCDate() + 1)
   }
 
   return lines.join('\n')
