@@ -53,7 +53,7 @@ describe('TeacherWeekSchedule', () => {
     const current = screen.getByRole('region', { name: 'This week' })
     const next = screen.getByRole('region', { name: 'Next week' })
     expect(within(current).getByText('Period 3 Course A')).toBeInTheDocument()
-    expect(within(current).getByText(/9:00.*9:30/)).toBeInTheDocument()
+    expect(within(current).getByText(/9:00.*10:00/)).toBeInTheDocument()
     expect(within(next).getByText(/9:00.*10:00/)).toBeInTheDocument()
   })
   it('avoids repeating a numbered period already abbreviated in the classroom title', () => {
@@ -63,6 +63,21 @@ describe('TeacherWeekSchedule', () => {
     expect(within(current).getByText('P3 Course')).toBeInTheDocument()
     expect(within(current).getByText(/9:00.*10:00/)).toBeInTheDocument()
     expect(within(current).queryByText('Period 3 P3 Course')).not.toBeInTheDocument()
+  })
+  it('keeps equal-start period groups together on desktop and mobile and labels mobile rooms', () => {
+    timetable.config = { periods: [
+      { name: 'Period 3', roomIds: ['one', 'three'], regular: { start: '09:00', end: '10:00' } },
+      { name: 'Period 4', roomIds: ['two'], regular: { start: '09:00', end: '10:00' } },
+    ] }
+    const grouped = { ...data, rooms: [data.rooms[0], data.rooms[1], { ...data.rooms[0], id: 'three', title: 'P3 Sample' }, { ...data.rooms[0], id: 'four', title: 'Unassigned' }] }
+    const { unmount } = render(<TeacherWeekSchedule {...props} periodsEnabled data={grouped} />)
+    const current = screen.getByRole('region', { name: 'This week' })
+    expect(within(current).getAllByRole('link').map(link => link.textContent)).toEqual(['Period 3 Course A', 'P3 Sample', 'Period 4 Course B', 'Unassigned'])
+    unmount()
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    render(<TeacherWeekSchedule {...props} periodsEnabled data={grouped} />)
+    const today = screen.getByRole('region', { name: 'Mon Dec 28' })
+    expect(within(today).getAllByRole('link').map(link => link.textContent)).toEqual(['Period 3 Course A', 'P3 Sample', 'Period 4 Course B', 'Unassigned'])
   })
   it('combines empty mobile weekend dates into one compact heading', () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })

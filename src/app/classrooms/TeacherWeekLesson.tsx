@@ -41,7 +41,7 @@ export function TeacherWeekLesson({ userId, room, day, onClose }: { userId: stri
     const current = generation.current
     pending.current = true; setBusy(true); setError('')
     try {
-      const plan = await readWeekLesson(room.id, day.date, day.lesson !== null || source !== null)
+      const plan = await readWeekLesson(room.id, day.date, !conflict && (day.lesson !== null || source !== null))
       if (generation.current === current && currentIdentity.current === identity) { setSource(plan); setDraft(plan?.markdown ?? ''); setLoaded(true); setConflict(false) }
     } catch (err) {
       if (generation.current === current && currentIdentity.current === identity) { setError(err instanceof Error ? err.message : 'Could not load the lesson'); if (err instanceof LessonConflict) setConflict(true) }
