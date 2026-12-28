@@ -2,6 +2,8 @@
 
 ## Teacher Calendar
 
+Bulk Markdown uses inclusive calendar dates independent of time zone, and weekday lessons and blank days round-trip on their original dates.
+
 Agreed 2026-12-26. Find today's lesson, see what comes next and reschedule work where it appears. Desktop Grid keeps the current week in context with readable titles and a tinted Today. List leads on phones, skipping empty weekends while retaining Today and days with activity. Respect an explicit view choice. Surface one Add lesson at the next unplanned class.
 
 On a phone, opening List or tapping Today shows one complete previous day below the month heading when both days fit. Otherwise start at Today. Count the previous visible day, even across a month boundary or an empty weekend. Keep the teacher's scroll position if they start browsing while work loads.
