@@ -22,7 +22,9 @@ const unavailable = () => new ApiError(503, 'Unable to verify roster')
 
 type Client = ReturnType<typeof getServiceRoleClient>
 export function checkTeacherTodayRosterAccess(user: AuthenticatedUser, header: string | null) {
-  if (!isTeacherTodayEnabled(user) || process.env.PIKA_TEACHER_LIVE_PERIOD_ENABLED !== 'true') throw new ApiError(404, 'Not found')
+  if (!isTeacherTodayEnabled(user)
+    || process.env.PIKA_TEACHER_TIMETABLE_ENABLED !== 'true'
+    || process.env.PIKA_TEACHER_LIVE_PERIOD_ENABLED !== 'true') throw new ApiError(404, 'Not found')
   const parsed = uuid.safeParse(header)
   if (!parsed.success || parsed.data !== user.id.toLowerCase()) throw new ApiError(403, 'Account changed')
 }
@@ -45,8 +47,13 @@ export async function readTeacherTodayRoster(user: AuthenticatedUser, supabase: 
   if (!days.data.length || !days.data[0].is_class_day) throw new ApiError(404, 'Not a class day')
   let mode: 'bara' | 'manual'
   try {
-    const access = await getBaraAttendanceClassroomAccess({ supabase, teacherId, classroomId, now })
-    mode = normalizeClassroomFeatureVisibility(room.feature_visibility).attendance && access.state === 'ready' ? 'bara' : 'manual'
+    if (!normalizeClassroomFeatureVisibility(room.feature_visibility).attendance) {
+      mode = 'manual'
+    } else {
+      const access = await getBaraAttendanceClassroomAccess({ supabase, teacherId, classroomId, now })
+      if (access.state === 'not_configured') throw unavailable()
+      mode = access.state === 'ready' ? 'bara' : 'manual'
+    }
   } catch { throw unavailable() }
   const students: Array<{ id: string; firstName: string; lastName: string; hasLog: boolean; username: string }> = []
   const seen = new Set<string>()
@@ -63,7 +70,12 @@ export async function readTeacherTodayRoster(user: AuthenticatedUser, supabase: 
     const page = z.array(enrollmentSchema).max(1000).safeParse(result.data)
     if (result.error || !page.success) throw unavailable()
     for (const row of page.data) {
-      if (row.classroom_id !== classroomId || row.classroom.id !== classroomId || row.classroom.teacher_id !== teacherId || row.learner.id !== row.student_id || (row.learner.profile && row.learner.profile.user_id !== row.student_id) || seen.has(row.student_id) || (lastId && row.id <= lastId) || row.learner.selected.some(entry => entry.classroom_id !== classroomId || entry.student_id !== row.student_id || entry.date !== date)) throw unavailable()
+      if (row.classroom_id !== classroomId || row.classroom.id !== classroomId
+        || row.classroom.teacher_id !== teacherId || row.learner.id !== row.student_id
+        || (row.learner.profile && row.learner.profile.user_id !== row.student_id)
+        || seen.has(row.student_id) || (lastId && row.id <= lastId)
+        || row.learner.selected.some(entry => entry.classroom_id !== classroomId
+          || entry.student_id !== row.student_id || entry.date !== date)) throw unavailable()
       seen.add(row.student_id); lastId = row.id
       const username = row.learner.email.split('@')[0]
       const firstName = row.learner.profile?.first_name ?? ''
