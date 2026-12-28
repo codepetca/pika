@@ -17,10 +17,11 @@ const dayNumber = (date: string) => String(Number(date.slice(-2)))
 const hasActivity = (day?: TeacherWeekDay) => !!day && (day.classDay === true || !!day.lesson || day.assignments.length > 0 || day.tests.length > 0)
 const inTerm = (room: TeacherWeekRoom, date: string) => (!room.start_date || date >= room.start_date) && (!room.end_date || date <= room.end_date)
 
-export function TeacherWeekSchedule({ data, userId, today, showWeekends, account, periodsEnabled, onLesson, scrollRequest = 0 }: {
+export function TeacherWeekSchedule({ data, userId, today, showWeekends, account, periodsEnabled, onLesson, onMoveBusyChange, scrollRequest = 0 }: {
   data: TeacherWeek; userId: string; today: string; showWeekends: boolean; account: boolean; periodsEnabled: boolean
   scrollRequest?: number
   onLesson: (room: TeacherWeekRoom, day: TeacherWeekDay) => void
+  onMoveBusyChange?: (busy: boolean) => void
 }) {
   const moves = useRef<CalendarMoveHandle>(null)
   const todayRef = useRef<HTMLElement>(null)
@@ -78,7 +79,7 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
     </>
   }
   const targetClass = (date: string) => date === today ? 'bg-info-bg' : [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay()) ? 'bg-surface-hover' : 'bg-surface'
-  return <CalendarMoves rooms={rooms} ref={moves}>
+  return <CalendarMoves rooms={rooms} ref={moves} onBusyChange={onMoveBusyChange}>
     {desktop === true && <div className="space-y-6">
       {[0, 1].map(week => {
         const weekDates = dates.slice(week * 7, week * 7 + 7).filter(visible)
