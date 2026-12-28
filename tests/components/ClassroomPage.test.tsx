@@ -76,9 +76,9 @@ vi.mock('@/lib/supabase', () => ({
 }))
 
 vi.mock('@/app/classrooms/[classroomId]/ClassroomPageClient', () => ({
-  ClassroomPageClient: ({ initialNow, classroom: classroomRecord, user, classroomRole, initialTab, classroomQrAvailable, testExperienceMode, palEnabled }: { initialNow: number; classroom: unknown; user: { role: string }; classroomRole?: string; initialTab?: string; classroomQrAvailable?: boolean; testExperienceMode?: string; palEnabled?: boolean }) => {
+  ClassroomPageClient: ({ initialNow, classroom: classroomRecord, user, classroomRole, initialTab, classroomQrAvailable, testExperienceMode, palEnabled, teacherTodayEnabled }: { initialNow: number; classroom: unknown; user: { role: string }; classroomRole?: string; initialTab?: string; classroomQrAvailable?: boolean; testExperienceMode?: string; palEnabled?: boolean; teacherTodayEnabled?: boolean }) => {
     mocks.clientProps(classroomRecord)
-    return <div data-test-experience={testExperienceMode} data-initial-now={initialNow} data-testid="classroom-page" data-role={user.role} data-classroom-role={classroomRole || user.role} data-tab={initialTab || ''} data-classroom-qr={String(classroomQrAvailable === true)} data-pal={String(palEnabled === true)} />
+    return <div data-teacher-today={String(teacherTodayEnabled === true)} data-test-experience={testExperienceMode} data-initial-now={initialNow} data-testid="classroom-page" data-role={user.role} data-classroom-role={classroomRole || user.role} data-tab={initialTab || ''} data-classroom-qr={String(classroomQrAvailable === true)} data-pal={String(palEnabled === true)} />
   },
 }))
 
@@ -418,6 +418,7 @@ describe('ClassroomPage feature visibility redirects', () => {
   })
 
   it('renders a teacher-valued member with the student classroom experience only', async () => {
+    vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'true')
     const memberId = '22222222-2222-4222-8222-222222222222'
     const ownerId = '33333333-3333-4333-8333-333333333333'
     const classroomId = '11111111-1111-4111-8111-111111111111'
@@ -445,5 +446,6 @@ describe('ClassroomPage feature visibility redirects', () => {
 
     expect(screen.getByTestId('classroom-page')).toHaveAttribute('data-role', 'teacher')
     expect(screen.getByTestId('classroom-page')).toHaveAttribute('data-classroom-role', 'student')
+    expect(screen.getByTestId('classroom-page')).toHaveAttribute('data-teacher-today', 'true')
   })
 })

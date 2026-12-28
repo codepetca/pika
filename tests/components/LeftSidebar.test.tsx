@@ -2,6 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { LeftSidebar } from '@/components/layout/LeftSidebar'
 import { TooltipProvider } from '@/ui'
+import type { AnchorHTMLAttributes } from 'react'
+
+const nextLinkRender = vi.hoisted(() => vi.fn())
+
+vi.mock('next/link', () => ({
+  default: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => {
+    nextLinkRender()
+    return <a {...props} />
+  },
+}))
 
 const close = vi.fn()
 const onNavigateHome = vi.fn(() => true)
@@ -15,6 +25,7 @@ vi.mock('@/components/layout/ThreePanelProvider', () => ({
 describe('LeftSidebar mobile drawer', () => {
   beforeEach(() => {
     close.mockReset()
+    nextLinkRender.mockClear()
     onNavigateHome.mockClear()
     isLeftOpen = true
   })
@@ -68,6 +79,33 @@ describe('LeftSidebar mobile drawer', () => {
 
     expect(onNavigateHome).toHaveBeenCalledWith('/classrooms')
     expect(close).toHaveBeenCalledOnce()
+  })
+
+  it('uses one native navigation for the teacher Today shortcut, including modified clicks', () => {
+    render(
+      <TooltipProvider>
+        <LeftSidebar mobileHomeHref="/classrooms?view=classrooms" nativeMobileHomeLink>
+          <a href="/attendance">Attendance</a>
+        </LeftSidebar>
+      </TooltipProvider>,
+    )
+
+    const homeLink = screen.getByRole('link', { name: 'Classrooms' })
+    expect(homeLink).toHaveAttribute('href', '/classrooms?view=classrooms')
+    expect(nextLinkRender).not.toHaveBeenCalled()
+
+    const defaultPrevented: boolean[] = []
+    const observeClick = (event: MouseEvent) => {
+      defaultPrevented.push(event.defaultPrevented)
+      event.preventDefault() // Keep jsdom from navigating.
+    }
+    document.addEventListener('click', observeClick)
+    fireEvent.click(homeLink)
+    fireEvent.click(homeLink, { ctrlKey: true })
+    document.removeEventListener('click', observeClick)
+    expect(defaultPrevented).toEqual([false, false])
+    expect(close).toHaveBeenCalledTimes(2)
+    expect(onNavigateHome).not.toHaveBeenCalled()
   })
 
   it('keeps the drawer open when home navigation is blocked', () => {

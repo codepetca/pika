@@ -55436,3 +55436,8 @@ Reserved trailing action space at 320px for creation and Daily, allowed attendan
 ## 2026-12-21 — Student workflows and screen guide
 
 Added nine student screen references and aligned Pattern Lab with classroom navigation. Made both mobile Daily history controls explicit, kept full classroom, classwork, announcement and grade titles readable, and distinguished feedback links from standalone marks. Workspace-state review with synthetic data. No changes to submission, grade disclosure, autosave or schema. See docs/guidance/ui/changes/student-screen-guide.md.
+
+<!-- pika-session-log-archive-batch:63ce520e58c2c4e6a84c3d97fe75e84db94a7b7074d624eca33a355cff34c81a -->
+## 2026-12-22 — Teacher screen intent
+
+Linked the UI brief to teacher goals and unprompted review tasks for assignment Markdown paste and single-day attendance changes. Layout choices remain open.

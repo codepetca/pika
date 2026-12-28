@@ -1,0 +1,138 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TeacherToday } from '@/app/classrooms/TeacherToday'
+import { TeacherHomeSwitcher } from '@/app/classrooms/TeacherHomeSwitcher'
+import { TooltipProvider } from '@/ui'
+import type { TeacherToday as TodayData, TeacherTodayRoom } from '@/lib/server/teacher-today'
+
+const router = vi.hoisted(() => ({ refresh: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
+vi.mock('@/hooks/use-toronto-today', () => ({ useTorontoToday: () => '2026-12-27' }))
+
+const userId = '11111111-1111-4111-8111-111111111111'
+const roomId = '22222222-2222-4222-8222-222222222222'
+const room = (overrides: Partial<TeacherTodayRoom> = {}): TeacherTodayRoom => ({
+  id: roomId, title: 'Algebra', theme: 'blue', tabs: ['daily', 'assignments', 'tests', 'calendar'],
+  classDay: true, lesson: 'Synthetic lesson', assignments: [], tests: [], partial: false, limited: false, unavailable: [], ...overrides,
+})
+const data = (rooms: TeacherTodayRoom[], extra: Partial<TodayData> = {}): TodayData => ({ date: '2026-12-27', rooms, partial: false, limited: false, unavailable: false, ...extra })
+const show = (value: TodayData) => render(<TooltipProvider><TeacherToday data={value} userId={userId} /></TooltipProvider>)
+
+afterEach(() => {
+  localStorage.clear()
+  document.cookie = `pika-teacher-home-${userId}=; Path=/; Max-Age=0`
+  document.cookie = 'pika-teacher-home-other=; Path=/; Max-Age=0'
+  window.history.replaceState({}, '', '/')
+})
+
+describe('Teacher Today', () => {
+  it('orders class days first, links to exact items, and discloses remaining items', () => {
+    show(data([
+      room({ id: '33333333-3333-4333-8333-333333333333', title: 'Quiet', classDay: false, lesson: null }),
+      room({ assignments: [{ id: 'a/b', title: 'Assignment', due_at: '2026-12-27T17:00:00Z', draft: true }, { id: 'second', title: 'Second', due_at: '2026-12-27T18:00:00Z', draft: false }], tests: [{ id: 'test id', title: 'Test', status: 'open' }] }),
+    ]))
+    const sections = document.querySelectorAll('section')
+    expect(within(sections[0]).getByRole('link', { name: 'Algebra' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Assignment Due 12:00 PM Draft/ })).toHaveAttribute('href', `/classrooms/${roomId}?tab=assignments&assignmentId=a%2Fb`)
+    expect(screen.getByRole('link', { name: 'Daily for Algebra' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+    const disclosure = screen.getByText('More (1)').closest('details')!
+    expect(disclosure).not.toHaveAttribute('open')
+    fireEvent.click(within(disclosure).getByText('More (1)'))
+    expect(disclosure).toHaveAttribute('open')
+    expect(within(disclosure).getByRole('link', { name: 'Test Open' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=tests&testId=test%20id`)
+  })
+
+  it('opens a named lesson in Calendar and offers a Daily shortcut', () => {
+    show(data([room()]))
+    expect(screen.getByRole('link', { name: 'Synthetic lesson' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=calendar`)
+    expect(screen.getByRole('link', { name: 'Daily for Algebra' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+    expect(screen.queryByRole('link', { name: 'Calendar for Algebra' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the Daily row and Calendar shortcut when there is no lesson', () => {
+    show(data([room({ lesson: null })]))
+    expect(screen.getByRole('link', { name: 'Daily · No lesson planned' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+    expect(screen.getByRole('link', { name: 'Calendar for Algebra' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=calendar`)
+  })
+
+  it('opens Daily when Calendar is unavailable', () => {
+    show(data([room({ tabs: ['daily', 'assignments', 'tests'] })]))
+    expect(screen.getByRole('link', { name: 'Daily · Synthetic lesson' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+    expect(screen.queryByRole('link', { name: 'Calendar for Algebra' })).not.toBeInTheDocument()
+    expect(document.querySelector('a[href$="?tab=calendar"]')).not.toBeInTheDocument()
+  })
+
+  it('keeps full long labels accessible while limiting their visible lines', () => {
+    const title = 'LongTitle'.repeat(30)
+    const lesson = 'LongLesson'.repeat(30)
+    const assignment = 'LongAssignment'.repeat(30)
+    show(data([room({ title, lesson, assignments: [{ id: 'a', title: assignment, due_at: '2026-12-27T17:00:00Z', draft: true }] })]))
+    for (const text of [title, lesson, assignment]) {
+      expect(screen.getByText(text)).toHaveClass('line-clamp-2', 'break-words')
+      expect(screen.getByText(text).closest('a')).toHaveAccessibleName(expect.stringContaining(text))
+    }
+  })
+
+  it('resumes only an available saved tab and falls back to daily', () => {
+    localStorage.setItem(`pika:teacher-tab:${userId}:${roomId}`, 'tests')
+    show(data([room()]))
+    const link = screen.getByRole('link', { name: 'Algebra' })
+    expect(link).toHaveAttribute('href', `/classrooms/${roomId}?tab=tests`)
+    localStorage.setItem(`pika:teacher-tab:${userId}:${roomId}`, 'settings')
+    fireEvent.mouseDown(link)
+    expect(link).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+  })
+
+  it('shows the dated snapshot during clock skew and retries refresh only a bounded number of times', () => {
+    vi.useFakeTimers()
+    router.refresh.mockClear()
+    const view = show(data([room()], { date: '2026-12-26' }))
+    expect(screen.getByRole('link', { name: 'Algebra' })).toBeInTheDocument()
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+    act(() => vi.advanceTimersByTime(180_000))
+    expect(router.refresh).toHaveBeenCalledTimes(4)
+    view.unmount()
+    vi.useRealTimers()
+  })
+
+  it('distinguishes empty from incomplete data and preserves long accessible names', () => {
+    const { rerender } = show(data([]))
+    expect(screen.getByText('No classrooms yet')).toBeInTheDocument()
+    rerender(<TooltipProvider><TeacherToday data={data([], { limited: true })} userId={userId} /></TooltipProvider>)
+    expect(screen.queryByText('No classrooms yet')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('classrooms or items may be missing')
+    const long = 'Synthetic'.repeat(40)
+    rerender(<TooltipProvider><TeacherToday data={data([room({ title: long, lesson: long, partial: true, unavailable: ['plans'] })], { partial: true })} userId={userId} /></TooltipProvider>)
+    expect(screen.getByRole('link', { name: long })).toHaveTextContent(long)
+    expect(screen.getByText('Daily · Lesson unavailable')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+  })
+})
+
+describe('Teacher home switcher', () => {
+  it('labels the selected control and saves only an explicit view for that user', () => {
+    document.cookie = 'pika-teacher-home-other=classrooms; Path=/'
+    window.history.replaceState({}, '', '/classrooms?view=today')
+    render(<TeacherHomeSwitcher userId={userId} view="today" />)
+    expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Classrooms' })).toHaveAttribute('aria-pressed', 'false')
+    expect(document.cookie).not.toContain(`pika-teacher-home-${userId}=`)
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+    expect(document.cookie).toContain(`pika-teacher-home-${userId}=today`)
+    expect(document.cookie).toContain('pika-teacher-home-other=classrooms')
+  })
+
+  it('saves a changed selection when activated', () => {
+    render(<TeacherHomeSwitcher userId={userId} view="today" />)
+    const navigationWarning = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Classrooms' }))
+    expect(document.cookie).toContain(`pika-teacher-home-${userId}=classrooms`)
+    navigationWarning.mockRestore()
+  })
+
+  it.each(['/classrooms?view=today&tab=daily', '/classrooms?view=today&view=today', '/classrooms?tab=daily'])('ignores ordinary or ambiguous query %s', url => {
+    window.history.replaceState({}, '', url)
+    render(<TeacherHomeSwitcher userId={userId} view="today" />)
+    expect(document.cookie).not.toContain(`pika-teacher-home-${userId}=`)
+  })
+})

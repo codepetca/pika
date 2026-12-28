@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ClassroomsIndexPage from '@/app/classrooms/page'
 import { TeacherClassroomsIndex } from '@/app/classrooms/TeacherClassroomsIndex'
 import { StudentClassroomsIndex } from '@/app/classrooms/StudentClassroomsIndex'
@@ -10,12 +10,14 @@ const mocks = vi.hoisted(() => ({
   user: vi.fn(), teacher: vi.fn(), from: vi.fn(), redirect: vi.fn(), display: vi.fn(),
   homeAdmission: vi.fn(), experienceAdmission: vi.fn(), home: vi.fn(), visibility: vi.fn(), creation: vi.fn(),
   autoEnabled: vi.fn(), registryConfigured: vi.fn(), eligibility: vi.fn(), billingAvailable: vi.fn(),
+  cookies: vi.fn(), cookieGet: vi.fn(),
 }))
 vi.mock('@/lib/auth', () => ({ getCurrentUser: mocks.user }))
 vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ from: mocks.from }) }))
 vi.mock('@/lib/server/classroom-order', () => ({ listActiveTeacherClassrooms: mocks.teacher }))
 vi.mock('@/lib/user-profile', () => ({ getUserDisplayInfo: mocks.display }))
 vi.mock('@/lib/server/auth-redirect', () => ({ getServerLoginRedirectPath: async () => '/login' }))
+vi.mock('next/headers', () => ({ cookies: mocks.cookies }))
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }))
 vi.mock('@/integrations/pal', () => ({ StudentPalAmbientSurfaces: () => null }))
 vi.mock('@/lib/server/pal-config', () => ({ getPalApiUrl: () => undefined }))
@@ -43,7 +45,7 @@ function query(result: unknown) {
   return chain
 }
 async function indexProps() {
-  const shell = await ClassroomsIndexPage() as ReactElement<{ children: ReactElement | ReactElement[] }>
+  const shell = await ClassroomsIndexPage({}) as ReactElement<{ children: ReactElement | ReactElement[] }>
   const children = Array.isArray(shell.props.children) ? shell.props.children : [shell.props.children]
   return children.find(child => child?.type === TeacherClassroomsIndex || child?.type === StudentClassroomsIndex)!.props as { initialReadError?: boolean; initialClassrooms: unknown[]; studentId?: string }
 }
@@ -62,6 +64,66 @@ describe('classroom index required server reads', () => {
     mocks.eligibility.mockResolvedValue(false)
   })
 
+  describe('teacher home selection', () => {
+    const teacherId = '123e4567-e89b-42d3-a456-426614174000'
+
+    beforeEach(() => {
+      vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'true')
+      mocks.user.mockResolvedValue({ id: teacherId, role: 'teacher', email: 'teacher@example.test' })
+      mocks.teacher.mockResolvedValue(success([]))
+      mocks.cookies.mockResolvedValue({ get: mocks.cookieGet })
+      mocks.cookieGet.mockReturnValue(undefined)
+    })
+
+    afterEach(() => vi.unstubAllEnvs())
+
+    it('defaults an enabled teacher to Classrooms', async () => {
+      const shell = await ClassroomsIndexPage({}) as ReactElement<{ teacherHomeView?: string }>
+      expect(shell.props.teacherHomeView).toBe('classrooms')
+      expect(mocks.cookieGet).toHaveBeenCalledWith(`pika-teacher-home-${teacherId}`)
+    })
+
+    it.each([
+      ['today', 'classrooms'],
+      ['classrooms', 'today'],
+    ])('uses explicit %s over the saved %s view', async (view, saved) => {
+      mocks.cookieGet.mockReturnValue({ value: saved })
+      const shell = await ClassroomsIndexPage({ searchParams: Promise.resolve({ view }) }) as ReactElement<{ teacherHomeView?: string }>
+      expect(shell.props.teacherHomeView).toBe(view)
+      expect(mocks.cookies).not.toHaveBeenCalled()
+    })
+
+    it('uses the saved preference on a bare request', async () => {
+      mocks.cookieGet.mockReturnValue({ value: 'today' })
+      const shell = await ClassroomsIndexPage({}) as ReactElement<{ teacherHomeView?: string }>
+      expect(shell.props.teacherHomeView).toBe('today')
+    })
+
+    it('ignores the saved preference for a billing query', async () => {
+      mocks.cookieGet.mockReturnValue({ value: 'today' })
+      const shell = await ClassroomsIndexPage({ searchParams: Promise.resolve({ billing: 'success' }) }) as ReactElement<{ teacherHomeView?: string }>
+      expect(shell.props.teacherHomeView).toBe('classrooms')
+      expect(mocks.cookies).not.toHaveBeenCalled()
+    })
+
+    it('does not select Today when the flag is disabled', async () => {
+      vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'false')
+      const shell = await ClassroomsIndexPage({ searchParams: Promise.resolve({ view: 'today' }) }) as ReactElement<{ teacherHomeView?: string }>
+      expect(shell.props.teacherHomeView).toBeUndefined()
+      expect(mocks.cookies).not.toHaveBeenCalled()
+      expect(mocks.teacher).toHaveBeenCalledOnce()
+    })
+
+    it('does not let a student select Today', async () => {
+      mocks.user.mockResolvedValue({ id: teacherId, role: 'student' })
+      mocks.from.mockReturnValue(query(success([])))
+      const shell = await ClassroomsIndexPage({ searchParams: Promise.resolve({ view: 'today' }) }) as ReactElement<{ teacherHomeView?: string; children: ReactElement[] }>
+      expect(shell.props.teacherHomeView).toBeUndefined()
+      expect(shell.props.children.some(child => child?.type === StudentClassroomsIndex)).toBe(true)
+      expect(mocks.cookies).not.toHaveBeenCalled()
+    })
+  })
+
   it('passes a generic failure status for a failed teacher list', async () => {
     mocks.user.mockResolvedValue({ id: 'owner-id', role: 'teacher' })
     mocks.teacher.mockResolvedValue(failure)
@@ -74,7 +136,7 @@ describe('classroom index required server reads', () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(serverNow)
     try {
       mocks.from.mockReturnValue(query(failure))
-      const shell = await ClassroomsIndexPage() as ReactElement<{ initialNow: number }>
+      const shell = await ClassroomsIndexPage({}) as ReactElement<{ initialNow: number }>
       expect(shell.props.initialNow).toBe(serverNow)
     } finally {
       now.mockRestore()
@@ -127,7 +189,7 @@ describe('classroom index required server reads', () => {
       mocks.autoEnabled.mockReturnValue(true)
       mocks.eligibility.mockResolvedValue(true)
       mocks.from.mockReturnValue(query(success([])))
-      const shell = await ClassroomsIndexPage() as ReactElement<{ children: ReactElement[] }>
+      const shell = await ClassroomsIndexPage({}) as ReactElement<{ children: ReactElement[] }>
       expect(shell.props.children.some(child => child?.type === ClassroomAdmissionOffer)).toBe(true)
       expect(shell.props.children.some(child => child?.type === StudentClassroomsIndex)).toBe(true)
       expect(mocks.eligibility).toHaveBeenCalledExactlyOnceWith('owner-id')
@@ -140,7 +202,7 @@ describe('classroom index required server reads', () => {
       mocks.autoEnabled.mockReturnValue(true)
       mocks.eligibility.mockResolvedValue(false)
       mocks.from.mockReturnValue(query(success([])))
-      const shell = await ClassroomsIndexPage() as ReactElement<{ children: ReactElement[] }>
+      const shell = await ClassroomsIndexPage({}) as ReactElement<{ children: ReactElement[] }>
       expect(shell.props.children.some(child => child?.type === ClassroomAdmissionOffer)).toBe(false)
       expect(shell.props.children.some(child => child?.type === ClassroomAdmissionOfferUnavailable)).toBe(false)
     } finally { vi.unstubAllEnvs() }
@@ -152,7 +214,7 @@ describe('classroom index required server reads', () => {
       mocks.autoEnabled.mockReturnValue(true)
       mocks.eligibility.mockRejectedValue(new Error('private detail'))
       mocks.from.mockReturnValue(query(success([])))
-      const shell = await ClassroomsIndexPage() as ReactElement<{ children: ReactElement[] }>
+      const shell = await ClassroomsIndexPage({}) as ReactElement<{ children: ReactElement[] }>
       expect(shell.props.children.some(child => child?.type === ClassroomAdmissionOffer)).toBe(false)
       expect(shell.props.children.some(child => child?.type === ClassroomAdmissionOfferUnavailable)).toBe(true)
     } finally { vi.unstubAllEnvs() }
@@ -160,7 +222,7 @@ describe('classroom index required server reads', () => {
 
   it('keeps the unauthenticated redirect ahead of classroom reads', async () => {
     mocks.user.mockResolvedValue(null)
-    await expect(ClassroomsIndexPage()).rejects.toThrow('REDIRECT')
+    await expect(ClassroomsIndexPage({})).rejects.toThrow('REDIRECT')
     expect(mocks.redirect).toHaveBeenCalledWith('/login')
     expect(mocks.from).not.toHaveBeenCalled()
     expect(mocks.teacher).not.toHaveBeenCalled()
@@ -177,7 +239,7 @@ describe('classroom index required server reads', () => {
     mocks.visibility.mockResolvedValue({ actor_id: 'actor', hidden_enrollment_ids: ['membership-b'] })
     mocks.creation.mockResolvedValue({ canCreate: true })
     mocks.billingAvailable.mockReturnValue(true)
-    const shell = await ClassroomsIndexPage() as ReactElement<{ user: { id: string; role: string }; children: (ReactElement | null)[] }>
+    const shell = await ClassroomsIndexPage({}) as ReactElement<{ user: { id: string; role: string }; children: (ReactElement | null)[] }>
     expect(shell.props.user).toMatchObject({ id: 'actor', role })
     expect(shell.props.children.some(child => child?.type === ClassroomBillingNotice)).toBe(role === 'teacher')
     const home = shell.props.children.find(child => child?.type === TeacherClassroomsIndex)

@@ -919,7 +919,13 @@ describe('TeacherLessonCalendarTab', () => {
     )
     const view = render(renderTab(), { wrapper: Wrapper })
     await waitFor(() => expect(latestSidebarState?.markdownContent).toContain('Original lesson'))
+    const cleanUnload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(cleanUnload)
+    expect(cleanUnload.defaultPrevented).toBe(false)
     act(() => latestSidebarState?.onMarkdownChange('## 2025-01-06\nSaved draft'))
+    const dirtyUnload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(dirtyUnload)
+    expect(dirtyUnload.defaultPrevented).toBe(true)
     let savePromise!: Promise<void>
     act(() => { savePromise = latestSidebarState!.onSave() })
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/lesson-plans/bulk'))).toBe(true))
@@ -932,6 +938,9 @@ describe('TeacherLessonCalendarTab', () => {
 
     bulkSave.resolve({ ok: true, json: async () => ({ lesson_plans: [] }) })
     await act(async () => savePromise)
+    const savedUnload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(savedUnload)
+    expect(savedUnload.defaultPrevented).toBe(false)
 
     expect(sidebarState.setOpen).not.toHaveBeenCalledWith(false)
     expect(latestSidebarState?.markdownError).toBeNull()

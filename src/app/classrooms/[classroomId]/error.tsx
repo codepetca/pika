@@ -24,7 +24,7 @@ export default function ClassroomError({ reset }: { error: Error; reset: () => v
             action={
               <div className="flex flex-wrap justify-center gap-3">
                 <IconButton icon={RotateCw} label="Try again" onClick={reset} />
-                <Link href="/classrooms" className={ACTIONBAR_BUTTON_SECONDARY_CLASSNAME}>
+                <Link href="/classrooms?view=classrooms" className={ACTIONBAR_BUTTON_SECONDARY_CLASSNAME}>
                   Back to classrooms
                 </Link>
               </div>
