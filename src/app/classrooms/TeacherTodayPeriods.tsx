@@ -12,7 +12,7 @@ const blank = (): PeriodDraft => ({ name: '', roomIds: [], regular: { start: '',
 export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false }: { userId: string; date: string; account?: boolean; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom) => ReactNode }) {
   const [now, setNow] = useState(() => new Date())
   const [dialog, setDialog] = useState<'choose' | 'edit' | null>(null)
-  const { config, loaded, error: accountError, saving, save: persist, reload } = useTeacherTimetable(userId, date, account, dialog !== null)
+  const { config, loaded, error: accountError, saving, save: persist, reload, clearSaveError } = useTeacherTimetable(userId, date, account, dialog !== null)
   const [draft, setDraft] = useState<PeriodDraft[]>([])
   const [active, setActive] = useState(0)
   const [choice, setChoice] = useState<'regular' | 'short'>('regular')
@@ -93,9 +93,9 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
       <h1 className="text-xl font-semibold text-text-default">{new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))}</h1>
-      {rooms.length > 0 && <Button variant="ghost" size="sm" onClick={open} disabled={!loaded}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}
+      {rooms.length > 0 && <Button variant="ghost" size="sm" className="min-h-11" onClick={open} disabled={!loaded}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}
     </div>
-    {account && accountError && dialog === null && <div role="alert" className="mb-3 text-sm text-danger">Timetable unavailable. <Button variant="ghost" size="sm" onClick={() => void reload(true)}>Retry</Button></div>}
+    {account && (accountError === 'unavailable' || accountError === 'conflict') && dialog === null && <div role="alert" className="mb-3 text-sm text-danger">{accountError === 'conflict' ? 'Schedule changed on another device.' : 'Timetable unavailable.'} <Button variant="ghost" size="sm" className="min-h-11" disabled={saving} onClick={() => void reload(true)}>{accountError === 'conflict' ? 'Reload latest' : 'Retry'}</Button></div>}
     {error && dialog === null && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
     <div className="space-y-3">
       {groups.map(group => <section key={group.index} aria-label={group.name} className="space-y-2 rounded-card bg-surface-2 p-2 sm:p-3">
@@ -104,9 +104,10 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
       </section>)}
       {rooms.filter(room => !grouped.has(room.id)).map(renderRoom)}
     </div>
-    <DialogPanel isOpen={dialog !== null} onClose={() => { if (!saving) { setDialog(null); setError('') } }} maxWidth="max-w-lg" ariaLabelledBy="today-periods-title">
+    <DialogPanel isOpen={dialog !== null} onClose={() => { if (!saving) { setDialog(null); setError(''); clearSaveError() } }} maxWidth="max-w-lg" ariaLabelledBy="today-periods-title">
       <h2 id="today-periods-title" className="text-lg font-semibold text-text-default">{dialog === 'edit' ? 'Edit periods' : 'Schedule for today'}</h2>
-      <fieldset disabled={saving} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto py-3">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto py-3">
+      <fieldset disabled={saving} className="min-w-0 space-y-3">
         {dialog === 'choose' && config && <>
           <SegmentedControl ariaLabel="Schedule" value={choice} onChange={setChoice} options={[
             { value: 'regular', label: 'Regular' },
@@ -119,7 +120,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
             const hours = item[choice]
             return <li key={i} className="min-w-0"><div className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-words font-medium text-text-default">{item.name}</span><span className="text-text-muted">{hours ? formatPeriodRange(hours.start, hours.end) : 'Hours not set'}</span></div><p className="break-words text-text-muted">{titles.join(', ')}</p></li>
           })}</ul>
-          <Button ref={editRef} variant="ghost" size="sm" onClick={edit}>Edit periods</Button>
+          <Button ref={editRef} variant="ghost" size="sm" className="min-h-11" onClick={edit}>Edit periods</Button>
         </>}
         {dialog === 'edit' && <>
           {!account && <p className="text-sm text-text-muted">On this device</p>}
@@ -136,17 +137,19 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
                 <FormField label="Short day start"><Input className="min-w-0 max-w-full" type="time" value={item.short.start} onChange={event => update(i, { short: { ...item.short!, start: event.target.value } })} /></FormField>
                 <FormField label="Short day end"><Input className="min-w-0 max-w-full" type="time" value={item.short.end} onChange={event => update(i, { short: { ...item.short!, end: event.target.value } })} /></FormField>
               </div>}
-              <Button variant="ghost" size="sm" onClick={() => { setDraft(items => items.filter((_, j) => i !== j)); setActive(Math.max(0, i - 1)); focusEditor() }}>Remove period</Button>
+              <Button variant="ghost" size="sm" className="min-h-11" onClick={() => { setDraft(items => items.filter((_, j) => i !== j)); setActive(Math.max(0, i - 1)); focusEditor() }}>Remove period</Button>
             </div>}
           </div>)}
-          <Button ref={addRef} variant="secondary" size="sm" onClick={() => { setActive(draft.length); setDraft(items => [...items, blank()]); focusEditor() }}>Add period</Button>
+          <Button ref={addRef} variant="secondary" size="sm" className="min-h-11" onClick={() => { setActive(draft.length); setDraft(items => [...items, blank()]); focusEditor() }}>Add period</Button>
         </>}
-        {account && accountError && <div role="alert" className="text-sm text-danger">{accountError === 'conflict' ? 'The timetable changed. Reload the latest before saving.' : 'Could not save or load the timetable. Your draft is kept.'} <Button variant="ghost" size="sm" onClick={() => void reload(true)}>{accountError === 'conflict' ? 'Reload latest' : 'Retry loading'}</Button></div>}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       </fieldset>
+      </div>
+      {account && accountError === 'conflict' && <div role="alert" className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-danger"><span>Schedule changed on another device.</span><Button variant="ghost" size="sm" className="min-h-11" disabled={saving} onClick={async () => { if (await reload(true)) { setDraft([]); setError(''); setDialog(null) } }}>Reload latest</Button></div>}
       <div className="flex flex-wrap justify-end gap-2 pt-2">
-        {dialog === 'edit' && config && <Button variant="secondary" size="sm" disabled={saving} onClick={() => { setDialog('choose'); setError(''); setFocusBack(true) }}>Back</Button>}
-        <Button size="sm" disabled={saving || accountError === 'conflict' || (dialog === 'choose' && !canApply)} onClick={dialog === 'edit' ? save : apply}>{dialog === 'edit' ? 'Save periods' : 'Apply for today'}</Button>
+        {account && accountError === 'save' && <p role="alert" className="self-center text-sm text-danger">Could not save. Try again.</p>}
+        {accountError !== 'conflict' && dialog === 'edit' && config && <Button variant="secondary" size="sm" className="min-h-11" disabled={saving} onClick={() => { setDialog('choose'); setError(''); clearSaveError(); setFocusBack(true) }}>Back</Button>}
+        {accountError !== 'conflict' && <Button size="sm" className="min-h-11" disabled={saving || (dialog === 'choose' && !canApply)} onClick={dialog === 'edit' ? save : apply}>{dialog === 'edit' ? 'Save periods' : 'Apply for today'}</Button>}
       </div>
     </DialogPanel>
   </>

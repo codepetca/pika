@@ -38,7 +38,7 @@ describe('account timetable', () => {
     expect(result.current.save(null)).toBe(false)
     await act(async () => { await result.current.reload(true) })
     await act(async () => { expect(await result.current.save(config)).toBe(false) })
-    expect(result.current.error).toBe('unavailable')
+    expect(result.current.error).toBe('save')
     await act(async () => { expect(await result.current.save(config)).toBe(true) })
   })
   it('refreshes on return, defers while editing, and normalizes old overrides', async () => {
@@ -54,6 +54,23 @@ describe('account timetable', () => {
     rerender({ open: false })
     await waitFor(() => expect(result.current.config?.override).toEqual(config.override))
     expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+  it('keeps a conflict after a failed reload and prevents duplicate reloads', async () => {
+    let finishReload!: (value: Response) => void
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config })).mockResolvedValueOnce(response({}, 409))
+      .mockImplementationOnce(() => new Promise(resolve => { finishReload = resolve }))
+    vi.stubGlobal('fetch', fetcher)
+    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false))
+    await waitFor(() => expect(result.current.loaded).toBe(true))
+    await act(async () => { await result.current.save(config) })
+    let first!: Promise<boolean>
+    await act(async () => { first = result.current.reload(true) })
+    expect(result.current.saving).toBe(true)
+    await act(async () => { expect(await result.current.reload(true)).toBe(false) })
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    await act(async () => { finishReload(response({}, 503)); expect(await first).toBe(false) })
+    expect(result.current.error).toBe('conflict')
+    expect(result.current.save(config)).toBe(false)
   })
   it('ignores a previous account response and refuses malformed responses', async () => {
     let resolveFirst!: (value: Response) => void

@@ -24,7 +24,7 @@ function currentError(state: { scope: string; error: string | null }, scope: str
 }
 
 export function useTeacherTimetable(userId: string, date: string, account: boolean, dialogOpen: boolean) {
-  const [state, setState] = useState<{ scope: string; config: PeriodConfig | null; revision: string | null; loaded: boolean; error: 'unavailable' | 'conflict' | null; saving: boolean }>({ scope: '', config: null, revision: null, loaded: false, error: null, saving: false })
+  const [state, setState] = useState<{ scope: string; config: PeriodConfig | null; revision: string | null; loaded: boolean; error: 'unavailable' | 'save' | 'conflict' | null; saving: boolean }>({ scope: '', config: null, revision: null, loaded: false, error: null, saving: false })
   const scope = `${userId}:${date}:${account}`
   const key = `teacher-timetable:${userId}:${date}`
   const generation = useRef(0)
@@ -38,21 +38,26 @@ export function useTeacherTimetable(userId: string, date: string, account: boole
 
   const reload = useCallback(async (explicit = false) => {
     if (!explicit && conflictRef.current) return false
-    if (!account || busy.current) { if (account) pendingRefresh.current = true; return false }
+    if (!account || busy.current) { if (account && !explicit) pendingRefresh.current = true; return false }
     if (dialogRef.current && !explicit) { pendingRefresh.current = true; return false }
     pendingRefresh.current = false
+    busy.current = true
     const request = ++generation.current
+    setState(previous => ({ ...(previous.scope === scope ? previous : { scope, config: null, revision: null, loaded: false, error: null }), saving: true }))
     invalidateCachedJSON(key)
     try {
       const value = await fetchJSONWithCache(key, () => fetchJSON<unknown>('/api/teacher/today/timetable', { init: { headers: { 'X-Pika-Teacher': userId }, cache: 'no-store' } }), 0)
       const result = snapshot(value, date)
       if (generation.current !== request) return false
-      if (dialogRef.current && !explicit) { pendingRefresh.current = true; return false }
+      if (dialogRef.current && !explicit) { pendingRefresh.current = true; setState(previous => ({ ...previous, saving: false })); return false }
+      conflictRef.current = false
       setState({ scope, ...result, loaded: true, error: null, saving: false })
       return true
     } catch {
-      if (generation.current === request) setState(previous => ({ ...(previous.scope === scope ? previous : { scope, config: null, revision: null, loaded: false, saving: false }), error: 'unavailable' }))
+      if (generation.current === request) setState(previous => ({ ...(previous.scope === scope ? previous : { scope, config: null, revision: null, loaded: false }), saving: false, error: conflictRef.current ? 'conflict' : 'unavailable' }))
       return false
+    } finally {
+      if (generation.current === request) busy.current = false
     }
   }, [account, date, key, scope, userId])
 
@@ -100,12 +105,17 @@ export function useTeacherTimetable(userId: string, date: string, account: boole
       setState({ scope, ...result, loaded: true, error: null, saving: false })
       return true
     } catch (error) {
-      if (generation.current === request) setState(previous => ({ ...previous, saving: false, error: error instanceof ApiError && error.statusCode === 409 ? 'conflict' : 'unavailable' }))
+      if (generation.current === request) {
+        const conflict = error instanceof ApiError && error.statusCode === 409
+        conflictRef.current = conflict
+        setState(previous => ({ ...previous, saving: false, error: conflict ? 'conflict' : 'save' }))
+      }
       return false
     } finally {
       if (generation.current === request) busy.current = false
     }
     })()
   }
-  return { ...current, save, reload }
+  const clearSaveError = () => setState(previous => previous.scope === scope && previous.error === 'save' ? { ...previous, error: null } : previous)
+  return { ...current, save, reload, clearSaveError }
 }

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TeacherToday } from '@/app/classrooms/TeacherToday'
 import { TeacherTodayPeriods } from '@/app/classrooms/TeacherTodayPeriods'
@@ -303,6 +303,70 @@ describe('device periods preview', () => {
 })
 
 describe('account periods', () => {
+  const revision = '33333333-3333-4333-8333-333333333333'
+  const newerRevision = '44444444-4444-4444-8444-444444444444'
+  const schedule = (name: string) => ({ periods: [{ name, roomIds: [roomId], regular: { start: '09:00', end: '10:00' }, short: null }], override: null })
+  const response = (value: unknown, status = 200) => ({ ok: status === 200, status, json: async () => value })
+  const openEditor = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Regular' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit periods' }))
+  }
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+  it.each([schedule('Other device'), null])('discards a conflicted draft only after successful reload (%s)', async latest => {
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config: schedule('Original') }))
+      .mockResolvedValueOnce(response({}, 409)).mockResolvedValueOnce(response({}, 503))
+      .mockResolvedValueOnce(response({ revision: newerRevision, config: latest }))
+    vi.stubGlobal('fetch', fetcher)
+    render(<TooltipProvider><TeacherTodayPeriods userId={userId} date="2026-12-27" rooms={[room()]} account renderRoom={item => <span key={item.id}>{item.title}</span>} /></TooltipProvider>)
+    await openEditor()
+    fireEvent.change(screen.getByLabelText('Period name'), { target: { value: 'Stale draft' } })
+    fireEvent(document, new Event('visibilitychange'))
+    expect(screen.getByLabelText('Period name')).toHaveValue('Stale draft')
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    expect(await screen.findByText('Schedule changed on another device.')).toBeInTheDocument()
+    expect(JSON.parse(fetcher.mock.calls[1][1].body).revision).toBe(revision)
+    expect(screen.queryByRole('button', { name: 'Save periods' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reload latest' }))
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reload latest' })).toBeEnabled())
+    expect(screen.getByLabelText('Period name')).toHaveValue('Stale draft')
+    expect(screen.queryByRole('button', { name: 'Save periods' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reload latest' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    if (latest) {
+      await openEditor()
+      expect(screen.getByLabelText('Period name')).toHaveValue('Other device')
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Set periods' }))
+      expect(screen.getByLabelText('Period name')).toHaveValue('')
+    }
+    expect(fetcher).toHaveBeenCalledTimes(4)
+  })
+
+  it('retries an offline save with the same revision and clears its error on cancel', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config: schedule('Original') }))
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(response({ revision: newerRevision, config: schedule('Edited') }))
+      .mockRejectedValueOnce(new Error('offline'))
+    vi.stubGlobal('fetch', fetcher)
+    render(<TooltipProvider><TeacherTodayPeriods userId={userId} date="2026-12-27" rooms={[room()]} account renderRoom={item => <span key={item.id}>{item.title}</span>} /></TooltipProvider>)
+    await openEditor()
+    fireEvent.change(screen.getByLabelText('Period name'), { target: { value: 'Edited' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    expect(await screen.findByText('Could not save. Try again.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Period name')).toHaveValue('Edited')
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(JSON.parse(fetcher.mock.calls[1][1].body).revision).toBe(revision)
+    expect(JSON.parse(fetcher.mock.calls[2][1].body).revision).toBe(revision)
+    await openEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    await screen.findByText('Could not save. Try again.')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByText('Timetable unavailable.')).not.toBeInTheDocument()
+  })
   it('keeps an unavailable agenda usable and retries without touching device periods', async () => {
     const key = `pika:teacher-periods:${userId}`
     localStorage.setItem(key, 'device only')
