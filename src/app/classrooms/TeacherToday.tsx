@@ -67,7 +67,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
       </span>
     </a>
   const items = [
-    slots?.lesson ? slots.lesson(lessonLink) : lessonLink,
+    slots?.lesson ? <div key="lesson">{slots.lesson(lessonLink)}</div> : lessonLink,
     ...room.assignments.map(item => (
       <a key={`assignment-${item.id}`} className={rowClass} href={`${base}?tab=assignments&assignmentId=${encodeURIComponent(item.id)}`}>
         <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -93,11 +93,12 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
           <span className="line-clamp-2 min-w-0 break-words">{room.title}</span>
           <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
         </a>
-        {slots?.summary ?? (lessonOpensCalendar ? (
+        {slots?.summary ?? (slots?.open || lessonOpensCalendar ? (
           <Tooltip content="Daily">
             <a href={`${base}?tab=daily`} aria-label={`Daily for ${room.title}`} className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-sm text-text-muted hover:bg-surface-hover hover:text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
               <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
               <span>Daily</span>
+              {slots?.open && <ChevronRight className="h-4 w-4" aria-hidden="true" />}
             </a>
           </Tooltip>
         ) : room.tabs.includes('calendar') && (
