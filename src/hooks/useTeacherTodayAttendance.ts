@@ -6,12 +6,14 @@ import { parseTodayRoster, type TodayRoster } from '@/lib/teacher-today-attendan
 export function useTeacherTodayAttendance(roomId: string, date: string, userId: string, disabled: boolean) {
   const [roster, setRoster] = useState<TodayRoster | null>(null)
   const [error, setError] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [version, setVersion] = useState(0)
   const retry = useCallback(() => setVersion(value => value + 1), [])
   useEffect(() => {
     if (disabled) { setRoster(null); return }
     const abort = new AbortController()
     setError(false)
+    setLoading(true)
     const params = new URLSearchParams({ classroom_id: roomId, date })
     void fetch(`/api/teacher/today/roster?${params}`, {
       cache: 'no-store', headers: { 'X-Pika-Teacher': userId }, signal: abort.signal,
@@ -19,9 +21,9 @@ export function useTeacherTodayAttendance(roomId: string, date: string, userId: 
       if (!response.ok) throw new Error('Roster unavailable')
       const parsed = parseTodayRoster(await response.json(), roomId, date, userId)
       if (!parsed) throw new Error('Invalid roster')
-      if (!abort.signal.aborted) setRoster(parsed)
-    }).catch(() => { if (!abort.signal.aborted) setError(true) })
+      if (!abort.signal.aborted) { setRoster(parsed); setLoading(false) }
+    }).catch(() => { if (!abort.signal.aborted) { setError(true); setLoading(false) } })
     return () => abort.abort()
   }, [roomId, date, userId, disabled, version])
-  return { roster: roster?.classroomId === roomId && roster.date === date && roster.teacherId === userId && !disabled ? roster : null, error, retry }
+  return { roster: roster?.classroomId === roomId && roster.date === date && roster.teacherId === userId && !disabled ? roster : null, error, loading, retry }
 }

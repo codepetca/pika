@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { formatInTimeZone } from 'date-fns-tz'
 import { Check, RotateCcw } from 'lucide-react'
 import { AttendanceMarkButton, SORTABLE_ATTENDANCE_STATUSES } from '@/app/classrooms/[classroomId]/TeacherAttendanceControls'
 import { useDailyStudentSort } from '@/hooks/useDailyStudentSort'
@@ -24,7 +25,7 @@ type Props = {
 }
 
 export function TeacherTodayAttendance(props: Props) {
-  const { roster, error, retry } = useTeacherTodayAttendance(props.roomId, props.date, props.userId, props.disabled)
+  const { roster, error, loading: rosterLoading, retry } = useTeacherTodayAttendance(props.roomId, props.date, props.userId, props.disabled)
   const ids = useMemo(() => roster?.students.map(student => student.id) ?? [], [roster])
   const bara = useTeacherAttendanceController({
     classroom: { id: props.roomId, archived_at: null }, selectedDate: props.date,
@@ -35,6 +36,8 @@ export function TeacherTodayAttendance(props: Props) {
     enabled: !props.disabled && roster?.mode === 'manual', isActive: true, archived: false, visibleStudentIds: ids,
   })
   const { nameColumn } = useDailyStudentSort(props.userId)
+  const [localWrites, setLocalWrites] = useState(0)
+  const refreshRequested = useRef(false)
   const [kept, setKept] = useState<Set<string>>(new Set())
   const stateRef = useRef(props.onState)
   stateRef.current = props.onState
@@ -46,7 +49,8 @@ export function TeacherTodayAttendance(props: Props) {
   const view = controller.view
   const scopedView = Boolean(roster && view && view.classroomId === props.roomId && view.classDate === props.date)
   const rows = (roster?.students ?? []).map(student => {
-    const b = bara.studentsById.get(student.id)
+    const candidate = bara.studentsById.get(student.id)
+    const b = candidate && candidate.studentId === student.id ? candidate : undefined
     const override = manual.overridesByStudentId.get(student.id)
     return {
       ...student,
@@ -59,47 +63,68 @@ export function TeacherTodayAttendance(props: Props) {
     }
   }).sort((a, b) => compareByNameFields(a, b, nameColumn, 'asc'))
   const pendingIds = controller.pendingStudentIds
-  const pending = pendingIds.size > 0 || Boolean(controller.activeCommand)
-  const uncertain = Boolean(rows.length === 0 || (roster && !scopedView && !controller.loading) || controller.hasUnconfirmedMarks || rows.some(row => row.blocked || row.failed || !row.status)
+  const pending = localWrites > 0 || Boolean(controller.activeCommand) || (!isBara && pendingIds.size > 0)
+  const remotePending = isBara && pendingIds.size > 0
+  const uncertain = Boolean((roster && !scopedView && !controller.loading) || controller.hasUnconfirmedMarks || rows.some(row => row.blocked || row.failed || !row.status)
     || (isBara && (!bara.attendanceReady || bara.hasUnconfirmedView || bara.view?.sync.state !== 'current')))
-  const valid = scopedView && !controller.loading && !controller.error && !error && !uncertain
+  const valid = scopedView && !controller.loading && !controller.error && !error && !rosterLoading && !uncertain
+  const safeToMark = scopedView && !props.disabled && !rosterLoading && !error && !controller.loading && !controller.error
+    && (!isBara || (bara.attendanceReady && !bara.hasUnconfirmedView && bara.view?.sync.state === 'current'
+      && (!bara.hasUnconfirmedMarks || localWrites > 0) && rows.every(row => Boolean(row.status))))
   const unmarked = rows.filter(row => row.status === 'unmarked').length
   const complete = Boolean(!props.disabled && valid && rows.length && unmarked === 0 && !pending)
   useEffect(() => { stateRef.current(props.roomId, { complete, pending }) }, [props.roomId, complete, pending])
-  useEffect(() => {
-    const refresh = () => { if (document.visibilityState === 'visible' && !pending) retry() }
-    document.addEventListener('visibilitychange', refresh)
-    return () => document.removeEventListener('visibilitychange', refresh)
-  }, [retry, pending])
-
-  const retryAll = () => {
+  const refresh = () => {
+    if (pending) { refreshRequested.current = true; return }
+    refreshRequested.current = false
     retry()
-    if (roster && !pending) void controller.loadView(true)
+    if (roster) void controller.loadView(true)
   }
+  const refreshRef = useRef(refresh)
+  refreshRef.current = refresh
+  useEffect(() => {
+    const foreground = () => { if (document.visibilityState === 'visible') refreshRef.current() }
+    document.addEventListener('visibilitychange', foreground)
+    return () => document.removeEventListener('visibilitychange', foreground)
+  }, [])
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (props.open && !wasOpen.current && roster) refreshRef.current()
+    wasOpen.current = props.open
+  }, [props.open, roster])
+  useEffect(() => {
+    if (!pending && refreshRequested.current) refreshRef.current()
+  }, [pending])
+
   const mark = (id: string, status: TeacherAttendanceMark | 'automatic') => {
+    if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') !== props.date
+      || !safeToMark || !controller.canMark || pendingIds.has(id)) return
+    const row = rows.find(item => item.id === id)
+    if (!row || row.blocked || row.failed || !row.status) return
     setKept(current => new Set(current).add(id))
-    void controller.submitMarks([id], status)
+    setLocalWrites(value => value + 1)
+    void Promise.resolve(controller.submitMarks([id], status)).finally(() => setLocalWrites(value => value - 1))
   }
   const summary = !props.open && !props.disabled ? (
     <Button type="button" variant="ghost" className="min-h-11" onClick={props.onOpen}
-      aria-label={`${props.title}: ${valid && !pending ? (complete ? 'All marked' : `${unmarked} unmarked`) : 'Attendance pending'}`}>
-      {valid && !pending ? (complete
+      aria-label={`${props.title}: ${valid && !pending ? (rows.length === 0 ? 'No students' : complete ? 'All marked' : `${unmarked} unmarked`) : 'Attendance pending'}`}>
+      {valid && !pending ? (rows.length === 0 ? <span className="text-text-muted">No students</span> : complete
         ? <span className="inline-flex items-center gap-1 text-text-muted"><Check size={16} /> All marked</span>
         : <span className="text-primary">{unmarked} unmarked</span>)
-        : <span className="text-text-muted">Attendance pending</span>}
+        : <span className="text-text-muted">Pending</span>}
     </Button>
   ) : null
   const counts = SORTABLE_ATTENDANCE_STATUSES.map(status => rows.filter(row => row.status === status).length)
-  const showRows = scopedView && rows.length > 0
-  const needsAttention = Boolean(error || controller.error || (roster && !controller.loading && uncertain))
+  const showRows = scopedView && !error && !controller.error && rows.length > 0
+  const needsAttention = Boolean(error || controller.error || (roster && scopedView && !rosterLoading && !controller.loading && !pending && !remotePending && uncertain && !controller.hasUnconfirmedMarks))
   const panel = props.open ? (
     <div className="rounded-lg border border-border bg-surface p-3">
       {needsAttention && (
         <div role="status" className="flex items-center gap-1 text-sm text-text-muted">
-          Attendance pending. <Button type="button" variant="ghost" className="min-h-11" onClick={retryAll} disabled={pending}>Retry refresh</Button>
+          Attendance unavailable. <Button type="button" variant="ghost" className="min-h-11" onClick={refresh} disabled={pending}>Retry</Button>
         </div>
       )}
-      {!showRows && !needsAttention && <p className="text-sm text-text-muted">{props.disabled ? 'Attendance unavailable' : 'Loading attendance…'}</p>}
+      {!showRows && !needsAttention && <p className="text-sm text-text-muted">{props.disabled ? 'Attendance unavailable' : valid && rows.length === 0 ? 'No students' : 'Loading attendance…'}</p>}
       {showRows && (
         <>
           <div className="flex items-center justify-between gap-1">
@@ -116,7 +141,7 @@ export function TeacherTodayAttendance(props: Props) {
           </div>
           {rows.filter(row => row.status === 'unmarked' || kept.has(row.id)).map(row => {
             const name = `${row.firstName} ${row.lastName}`.trim()
-            const editable = !props.disabled && controller.canMark && !controller.activeCommand && !row.blocked && !pendingIds.has(row.id)
+            const editable = safeToMark && controller.canMark && !controller.activeCommand && !row.blocked && !row.failed && Boolean(row.status) && !pendingIds.has(row.id)
             return (
               <div key={row.id} className="flex items-center justify-between gap-1 border-t border-border">
                 <div className="flex min-w-0 items-center">
