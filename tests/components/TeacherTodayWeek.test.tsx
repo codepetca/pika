@@ -9,7 +9,7 @@ vi.mock('@/hooks/useTeacherWeekends', async () => {
   const React = await import('react')
   return { useTeacherWeekends: () => { const [showWeekends, set] = React.useState(false); return { showWeekends, toggleWeekends: () => set(!showWeekends) } } }
 })
-vi.mock('@/app/classrooms/TeacherWeekSchedule', () => ({ TeacherWeekSchedule: ({ data, showWeekends, onLesson }: any) => <div><span>Schedule {data.start} {showWeekends ? 'weekends' : 'weekdays'}</span><button onClick={() => onLesson({ id: 'room' }, { date: data.start })}>Edit lesson</button></div> }))
+vi.mock('@/app/classrooms/TeacherWeekSchedule', () => ({ TeacherWeekSchedule: ({ data, showWeekends, onLesson, onMoveBusyChange }: any) => <div><span>Schedule {data.start} {showWeekends ? 'weekends' : 'weekdays'}</span><button onClick={() => onLesson({ id: 'room' }, { date: data.start })}>Edit lesson</button><button onClick={() => onMoveBusyChange(true)}>Start move</button><button onClick={() => onMoveBusyChange(false)}>Finish move</button></div> }))
 vi.mock('@/app/classrooms/TeacherWeekLesson', () => ({ TeacherWeekLesson: ({ onClose }: any) => <button onClick={() => onClose(true)}>Save lesson</button> }))
 const router = vi.hoisted(() => ({ refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
@@ -22,6 +22,21 @@ const show = () => render(<TooltipProvider><TeacherTodayWeek userId="teacher" to
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('Teacher Today week', () => {
+  it('prevents navigation during a move and restores it afterwards', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response('2026-02-08')))
+    const onDay = vi.fn()
+    render(<TooltipProvider><TeacherTodayWeek userId="teacher" today="2026-02-10" account={false} periodsEnabled={false} onDay={onDay} /></TooltipProvider>)
+    await screen.findByText('Schedule 2026-02-08 weekdays')
+    const buttons = ['Day', 'Today', 'Previous week', 'Next week'].map(name => screen.getByRole('button', { name, exact: true }))
+    fireEvent.click(screen.getByText('Start move'))
+    buttons.forEach(button => { expect(button).toBeDisabled(); fireEvent.click(button) })
+    expect(onDay).not.toHaveBeenCalled()
+    expect(screen.getByText('Schedule 2026-02-08 weekdays')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Finish move'))
+    buttons.forEach(button => expect(button).toBeEnabled())
+    fireEvent.click(buttons[0])
+    expect(onDay).toHaveBeenCalledOnce()
+  })
   it.each([false, true])('switches from Day and refreshes on return (periods %s)', async periodsEnabled => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response('2026-02-08')))
     router.refresh.mockClear()

@@ -66,12 +66,12 @@ function DragChip({ item, children, open }: ChipProps & { open: (item: CalendarI
 }
 
 export type CalendarMoveRoom = Pick<Classroom, 'id' | 'start_date' | 'end_date' | 'title'> & { items: CalendarItem[] }
-type Props = ({ classroom: Classroom; items: CalendarItem[]; rooms?: never } | { rooms: CalendarMoveRoom[]; classroom?: never; items?: never }) & { children: ReactNode }
+type Props = ({ classroom: Classroom; items: CalendarItem[]; rooms?: never } | { rooms: CalendarMoveRoom[]; classroom?: never; items?: never }) & { children: ReactNode; onBusyChange?: (busy: boolean) => void }
 export type CalendarMoveHandle = { open: (item?: CalendarItem) => void }
 type Request = { item: CalendarItem; date: string; roomId?: string; restore?: CalendarItem; previousItems?: CalendarItem[] }
 type Feedback = { text: string; error?: boolean; undo?: Request }
 
-export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function CalendarMoves({ classroom, items, rooms, children }, ref) {
+export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function CalendarMoves({ classroom, items, rooms, children, onBusyChange }, ref) {
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 7 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 350, tolerance: 8 } }))
   const [drag, setDrag] = useState<{ item: CalendarItem; roomId: string; touch: boolean } | null>(null)
@@ -95,7 +95,15 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
   }
   const pickerRoom = picker?.roomId ? allRooms.find(room => room.id === picker.roomId) : allRooms[0]
 
-  useLayoutEffect(() => () => { pending.current?.abort() }, [enabled])
+  const busyCallback = useRef(onBusyChange)
+  busyCallback.current = onBusyChange
+  useLayoutEffect(() => () => {
+    if (pending.current) {
+      pending.current.abort()
+      pending.current = null
+      busyCallback.current?.(false)
+    }
+  }, [enabled])
   useEffect(() => {
     if (!feedback || feedback.error) return
     const timer = window.setTimeout(() => setFeedback(null), 10000)
@@ -148,6 +156,7 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
     const end = room.end_date ?? undefined
     const owner = new AbortController()
     pending.current = owner
+    busyCallback.current?.(true)
     const returnFocus = document.activeElement?.matches(':focus-visible') || !!picker || !!confirmation
     setFeedback(null)
     setBusy(true)
@@ -174,8 +183,11 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
       if (owner.signal.aborted) return
       setFeedback({ error: true, text: error instanceof Error ? error.message : 'Could not move this item.' })
     } finally {
-      pending.current = null
-      if (!owner.signal.aborted) setBusy(false)
+      if (!owner.signal.aborted) {
+        pending.current = null
+        setBusy(false)
+        busyCallback.current?.(false)
+      }
     }
   }
 

@@ -250,6 +250,10 @@ export function LessonCalendar({
   const [localTodayRequest, setLocalTodayRequest] = useState(0)
   const intentionalScrollTop = useRef<number | null>(null)
   const handledMonthRequest = useRef<number | null>(null)
+  const initialLoad = useRef({ classroomId: classroom.id, complete: false, interacted: false })
+  if (initialLoad.current.classroomId !== classroom.id) {
+    initialLoad.current = { classroomId: classroom.id, complete: false, interacted: false }
+  }
   const positionToday = useCallback((selectedDate: Date = today) => {
     const scroller = scrollRef.current
     if (!scroller) return
@@ -324,6 +328,7 @@ export function LessonCalendar({
     const visible = Array.from(scroller.querySelectorAll<HTMLElement>('[data-calendar-date]'))
     const target = visible.find(row => (row.dataset.calendarDate || '') >= key) || visible.at(-1)
     if (!target) return
+    initialLoad.current.interacted = true
     const heading = viewMode === 'grid' ? gridHeadingRef.current?.offsetHeight || 0 : (target.closest('[data-calendar-month]')?.firstElementChild as HTMLElement | null)?.offsetHeight || 0
     scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - heading
     intentionalScrollTop.current = scroller.scrollTop
@@ -345,10 +350,6 @@ export function LessonCalendar({
 
   // Source snapshots may arrive after the first render and change row heights.
   // Reposition once after the initial load, unless the user has taken control.
-  const initialLoad = useRef({ classroomId: classroom.id, complete: false, interacted: false })
-  if (initialLoad.current.classroomId !== classroom.id) {
-    initialLoad.current = { classroomId: classroom.id, complete: false, interacted: false }
-  }
   useLayoutEffect(() => {
     if (initialSourcesLoading || initialLoad.current.complete) return
     initialLoad.current.complete = true

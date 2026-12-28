@@ -86,6 +86,30 @@ describe('CalendarMoves', () => {
 describe('teacher-wide CalendarMoves', () => {
   afterEach(() => vi.restoreAllMocks())
 
+  it.each(['success', 'warning', 'error'] as const)('reports a delayed move until %s settles', async result => {
+    const user = userEvent.setup()
+    const ref = createRef<CalendarMoveHandle>()
+    const onBusyChange = vi.fn()
+    let resolve!: (value: Awaited<ReturnType<typeof moves.saveCalendarMove>>) => void
+    let reject!: (error: Error) => void
+    vi.spyOn(moves, 'saveCalendarMove').mockImplementation(() => new Promise((yes, no) => { resolve = yes; reject = no }))
+    vi.spyOn(moves, 'refreshCalendarItem').mockImplementation(() => {})
+    render(<CalendarMoves ref={ref} onBusyChange={onBusyChange} rooms={[{ id: 'a', title: 'Section A', start_date: null, end_date: null, items: [past] }]}><button onClick={() => ref.current?.open(past)}>Edit lab</button></CalendarMoves>)
+    await user.click(screen.getByRole('button', { name: 'Edit lab' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Move date' }))
+    await user.clear(dialog.getByLabelText('Due date'))
+    await user.type(dialog.getByLabelText('Due date'), '2026-10-19')
+    await user.click(dialog.getByRole('button', { name: 'Move' }))
+    expect(onBusyChange.mock.calls).toEqual([[true]])
+    await act(async () => {
+      if (result === 'error') reject(new Error('Move failed'))
+      else resolve({ item: past, date: '2026-10-19', warning: result === 'warning' ? 'Earlier deadline' : '', affected: 0, canUndo: true, next: { ...past, due_at: '2026-10-20T03:59:00Z' } })
+    })
+    expect(onBusyChange.mock.calls).toEqual([[true], [false]])
+    if (result === 'warning') expect(screen.getByRole('dialog', { name: 'Move First lab?' })).toBeInTheDocument()
+    if (result === 'error') expect(screen.getByRole('alert')).toHaveTextContent('Move failed')
+  })
+
   it('confirms the exact unloaded undo even when the warning affects zero submissions', async () => {
     const user = userEvent.setup()
     const ref = createRef<CalendarMoveHandle>()
