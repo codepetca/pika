@@ -1,3 +1,4 @@
+import { attendanceMembershipVersion } from '@/lib/server/attendance-membership-version'
 import { describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_MANUAL_ATTENDANCE_SETTINGS,
@@ -107,6 +108,7 @@ describe('manual attendance store', () => {
     const enrollmentResult = {
       data: [
         {
+          id: '40000000-0000-4000-8000-000000000004',
           student_id: '30000000-0000-4000-8000-000000000003',
           manual_attendance_marks: {
             '2026-05-06': 'late',
@@ -130,22 +132,30 @@ describe('manual attendance store', () => {
           }),
     }
 
-    await expect(loadManualAttendanceView({
+    const input = {
       supabase,
       classroomId: '20000000-0000-4000-8000-000000000002',
       classDate: '2026-05-06',
-    })).resolves.toMatchObject({
+    }
+    await expect(loadManualAttendanceView(input)).resolves.toMatchObject({
       settings: {
         sourceMode: 'log',
         sessionStartsLocal: '09:00',
         sessionEndsLocal: '10:00',
         revision: 4,
       },
+      membershipVersion: attendanceMembershipVersion(enrollmentResult.data),
       overrides: [{
         studentId: '30000000-0000-4000-8000-000000000003',
         status: 'late',
       }],
     })
+    const before = await loadManualAttendanceView(input)
+    enrollmentResult.data[0].id = '50000000-0000-4000-8000-000000000005'
+    const after = await loadManualAttendanceView(input)
+    expect(after.membershipVersion).not.toBe(before.membershipVersion)
+    expect(after.overrides).toEqual(before.overrides)
+    expect(JSON.stringify(after)).not.toContain(enrollmentResult.data[0].id)
   })
 
   it('uses expected-revision settings writes and maps stale conflicts', async () => {

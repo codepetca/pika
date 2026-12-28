@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { attendanceMembershipVersion } from '@/lib/server/attendance-membership-version'
 import { ApiError } from '@/lib/api-error'
 import { entryHasContent } from '@/lib/attendance'
 import { normalizeClassroomFeatureVisibility } from '@/lib/classroom-feature-visibility'
@@ -55,7 +56,7 @@ export async function readTeacherTodayRoster(user: AuthenticatedUser, supabase: 
       mode = access.state === 'ready' ? 'bara' : 'manual'
     }
   } catch { throw unavailable() }
-  const students: Array<{ id: string; firstName: string; lastName: string; hasLog: boolean; username: string }> = []
+  const students: Array<{ id: string; firstName: string; lastName: string; hasLog: boolean; username: string; enrollmentId: string }> = []
   const seen = new Set<string>()
   let lastId: string | undefined
   for (;;) {
@@ -80,11 +81,12 @@ export async function readTeacherTodayRoster(user: AuthenticatedUser, supabase: 
       const username = row.learner.email.split('@')[0]
       const firstName = row.learner.profile?.first_name ?? ''
       const lastName = row.learner.profile?.last_name ?? ''
-      students.push({ id: row.student_id, firstName, lastName, username, hasLog: Boolean(row.learner.selected[0] && entryHasContent(row.learner.selected[0])) })
+      students.push({ id: row.student_id, enrollmentId: row.id, firstName, lastName, username, hasLog: Boolean(row.learner.selected[0] && entryHasContent(row.learner.selected[0])) })
     }
     if (page.data.length < 1000) break
     if (!lastId) throw unavailable()
   }
   students.sort((a, b) => compareByNameFields({ ...a, id: a.username }, { ...b, id: b.username }, 'last_name', 'asc') || a.id.localeCompare(b.id))
-  return { classroomId, date, teacherId, mode, students: students.map(({ username, ...student }) => ({ ...student, firstName: student.firstName || student.lastName ? student.firstName : username })) }
+  const membershipVersion = attendanceMembershipVersion(students.map(student => ({ student_id: student.id, id: student.enrollmentId })))
+  return { classroomId, date, teacherId, mode, ...(mode === 'manual' ? { membershipVersion } : {}), students: students.map(({ username, enrollmentId, ...student }) => ({ ...student, ...(mode === 'bara' ? { enrollmentId } : {}), firstName: student.firstName || student.lastName ? student.firstName : username })) }
 }

@@ -21,6 +21,7 @@ export interface ManualAttendanceView {
   classDate: string
   settings: ManualAttendanceSettings
   overrides: ManualAttendanceOverride[]
+  membershipVersion?: string
 }
 
 export const DEFAULT_MANUAL_ATTENDANCE_SETTINGS: ManualAttendanceSettings = {

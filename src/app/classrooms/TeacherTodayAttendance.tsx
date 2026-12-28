@@ -9,6 +9,7 @@ import { useTeacherAttendanceController, type TeacherAttendanceMark } from '@/ho
 import { useTeacherManualAttendanceController } from '@/hooks/useTeacherManualAttendanceController'
 import { useTeacherTodayAttendance } from '@/hooks/useTeacherTodayAttendance'
 import { deriveManualAttendanceStatus } from '@/lib/manual-attendance'
+import { todayMembershipMatches } from '@/lib/teacher-today-attendance'
 import { compareByNameFields } from '@/lib/table-sort'
 import { Button, IconButton } from '@/ui'
 
@@ -71,9 +72,7 @@ export function TeacherTodayAttendance(props: Props) {
   const pendingIds = controller.pendingStudentIds
   const pending = localWrites > 0 || Boolean(controller.activeCommand) || (!isBara && pendingIds.size > 0)
   const remotePending = isBara && pendingIds.size > 0
-  const baraIds = isBara ? (bara.view?.students ?? []).map(student => student.studentId) : []
-  const membershipMatches = !isBara || (baraIds.length === ids.length && new Set(baraIds).size === baraIds.length
-    && new Set(ids).size === ids.length && baraIds.every(id => ids.includes(id)))
+  const membershipMatches = Boolean(roster && view && todayMembershipMatches(roster, view))
   const uncertain = Boolean(!membershipMatches || (roster && !scopedView && !controller.loading) || controller.hasUnconfirmedMarks || rows.some(row => row.blocked || row.failed || !row.status)
     || (isBara && (!bara.attendanceReady || bara.hasUnconfirmedView || bara.view?.sync.state !== 'current')))
   const valid = current && !wasPending.current && !opening && !deferredRefresh && !pairedRefresh && scopedView && !controller.refreshing && !controller.loading && !controller.error && !error && !uncertain
@@ -139,7 +138,7 @@ export function TeacherTodayAttendance(props: Props) {
     </Button>
   ) : null
   const counts = SORTABLE_ATTENDANCE_STATUSES.map(status => rows.filter(row => row.status === status).length)
-  const showRows = authorized && !opening && !deferredRefresh && scopedView && !error && !controller.error && rows.length > 0
+  const showRows = authorized && !opening && !deferredRefresh && scopedView && membershipMatches && !error && !controller.error && rows.length > 0
   const needsAttention = Boolean(error || controller.error || (roster && scopedView && !rosterLoading && !controller.loading && !pending && !remotePending && uncertain))
   const panel = props.open ? (
     <div className="rounded-lg border border-border bg-surface p-3">

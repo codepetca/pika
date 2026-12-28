@@ -23,6 +23,7 @@ vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ from: (table: 
   }
   return query
 } }) }))
+import { attendanceMembershipVersion } from '@/lib/server/attendance-membership-version'
 import { GET } from '@/app/api/teacher/today/roster/route'
 
 const date = '2026-12-28'
@@ -48,7 +49,15 @@ describe('today roster', () => {
     const response = await request()
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toContain('no-store')
-    expect(await response.json()).toEqual({ classroomId, date, teacherId, mode: ready ? 'bara' : 'manual', students: [{ id: studentId, firstName: 'A', lastName: 'Student', hasLog: true }] })
+    expect(await response.json()).toEqual({ classroomId, date, teacherId, mode: ready ? 'bara' : 'manual', ...(ready ? {} : { membershipVersion: attendanceMembershipVersion([{ student_id: studentId, id: enrollmentId }]) }), students: [{ id: studentId, ...(ready ? { enrollmentId } : {}), firstName: 'A', lastName: 'Student', hasLog: true }] })
+  })
+  it('changes the opaque manual binding after the same student reenrolls', async () => {
+    const before = await (await request()).json()
+    state.enrollments[0].id = '00000000-0000-4000-8000-000000000007'
+    const after = await (await request()).json()
+    expect(after.membershipVersion).not.toBe(before.membershipVersion)
+    expect(after.students).toEqual(before.students)
+    expect(JSON.stringify(after)).not.toContain(state.enrollments[0].id)
   })
   it('uses manual mode when attendance is hidden', async () => {
     state.access = 'not_configured'; state.rooms[0].feature_visibility = { attendance: false }
