@@ -4,14 +4,15 @@ import { allocateTeacherLessonPlanMutationVersion, enqueueTeacherLessonPlanMutat
 import { invalidateTeacherLessonPlansForClassroom } from '@/lib/teacher-lesson-plans-client'
 import type { LessonPlan } from '@/types'
 
-type Source = { id: string; markdown: string }
+type Source = { id: string; markdown: string; updatedAt: string }
 
 function parsePlan(value: unknown, roomId: string, date: string): Source {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid lesson response')
   const plan = value as Record<string, unknown>
   if (plan.blueprint_archived_at != null) throw new Error('This lesson is archived. Open Calendar to review it.')
   if (typeof plan.id !== 'string' || !plan.id || plan.classroom_id !== roomId || plan.date !== date ||
-      !(typeof plan.content_markdown === 'string' || plan.content_markdown === null)) throw new Error('Invalid lesson response')
+      !(typeof plan.content_markdown === 'string' || plan.content_markdown === null) ||
+      typeof plan.updated_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(plan.updated_at) || Number.isNaN(Date.parse(plan.updated_at))) throw new Error('Invalid lesson response')
   const content = plan.content
   if (!content || typeof content !== 'object' || Array.isArray(content) ||
       (content as Record<string, unknown>).type !== 'doc' || !Array.isArray((content as Record<string, unknown>).content)) {
@@ -21,7 +22,7 @@ function parsePlan(value: unknown, roomId: string, date: string): Source {
   const legacy = getLessonPlanMarkdown({ content_markdown: null, content: content as LessonPlan['content'] })
   const result = getLessonPlanMarkdown(plan as unknown as LessonPlan)
   if (legacy.hasLossyConversion || result.hasLossyConversion || !result.markdown.trim()) throw new Error('Open Calendar to edit this lesson safely')
-  return { id: plan.id, markdown: result.markdown }
+  return { id: plan.id, markdown: result.markdown, updatedAt: plan.updated_at }
 }
 
 export async function readTodayLesson(roomId: string, date: string): Promise<Source> {
@@ -40,12 +41,13 @@ export async function saveTodayLesson(roomId: string, date: string, source: Sour
   return enqueueTeacherLessonPlanMutation(roomId, async () => {
     if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') !== date) throw new Error('The day has changed. Close the editor to refresh.')
     const fresh = await readTodayLesson(roomId, date)
-    if (fresh.id !== source.id || fresh.markdown !== source.markdown) throw new LessonConflict('Lesson changed elsewhere. Reload to continue.')
+    if (fresh.id !== source.id || fresh.updatedAt !== source.updatedAt || fresh.markdown !== source.markdown) throw new LessonConflict('Lesson changed elsewhere. Reload to continue.')
     if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') !== date) throw new Error('The day has changed. Close the editor to refresh.')
-    const response = await fetch(`/api/teacher/classrooms/${encodeURIComponent(roomId)}/lesson-plans/${encodeURIComponent(date)}`, {
+    const response = await fetch('/api/teacher/today/lesson', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content_markdown: draft, mutation }),
+      body: JSON.stringify({ classroom_id: roomId, date, expected_id: source.id, expected_updated_at: source.updatedAt, content_markdown: draft, mutation }),
     })
+    if (response.status === 409) throw new LessonConflict('Lesson changed elsewhere. Reload to continue.')
     if (!response.ok) throw new Error('Could not save the lesson')
     const data: unknown = await response.json()
     invalidateTeacherLessonPlansForClassroom(roomId)

@@ -6,7 +6,7 @@ import { TeacherTodayLesson } from '@/app/classrooms/TeacherTodayLesson'
 
 const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
-const plan = (content_markdown: string) => ({ id: 'plan-1', classroom_id: 'room-1', date: '2026-05-01', content_markdown, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: content_markdown }] }] } })
+const plan = (content_markdown: string) => ({ id: 'plan-1', classroom_id: 'room-1', date: '2026-05-01', updated_at: '2026-05-01T12:00:00.123456Z', content_markdown, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: content_markdown }] }] } })
 const read = (text: string) => ({ ok: true, json: async () => ({ lesson_plans: [plan(text)] }) })
 const saved = (text: string) => ({ ok: true, json: async () => ({ applied: true, lesson_plan: plan(text) }) })
 function Example() {
@@ -30,7 +30,7 @@ describe('Teacher Today lesson', () => {
     fireEvent.change(editor, { target: { value: 'Full\nlesson source plus' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce())
-    expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ content_markdown: 'Full\nlesson source plus', mutation: { sequence: expect.any(Number) } })
+    expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ classroom_id: 'room-1', date: '2026-05-01', expected_id: 'plan-1', expected_updated_at: '2026-05-01T12:00:00.123456Z', content_markdown: 'Full\nlesson source plus', mutation: { sequence: expect.any(Number) } })
     expect(screen.getByText('Short label')).toBeInTheDocument()
   })
   it('keeps the draft on conflict until explicit reload', async () => {
@@ -43,6 +43,27 @@ describe('Teacher Today lesson', () => {
     expect(editor).toHaveValue('My draft')
     fireEvent.click(screen.getByRole('button', { name: 'Reload lesson' }))
     await waitFor(() => expect(editor).toHaveValue('Changed elsewhere'))
+  })
+  it.each([{ status: 409, ok: false }, { status: 200, ok: true, json: async () => ({ applied: false, lesson_plan: null }) }])('retains the draft for a conditional write conflict', async result => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(read('Original')).mockResolvedValueOnce(read('Original')).mockResolvedValueOnce(result))
+    render(<Example />)
+    const editor = await open()
+    fireEvent.change(editor, { target: { value: 'My draft' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('changed elsewhere')
+    expect(editor).toHaveValue('My draft')
+    expect(screen.getByRole('button', { name: 'Reload lesson' })).toBeInTheDocument()
+  })
+  it('detects a changed revision even when content is unchanged', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(read('Original')).mockResolvedValueOnce({ ok: true, json: async () => ({ lesson_plans: [{ ...plan('Original'), updated_at: '2026-05-01T12:00:00.123457Z' }] }) })
+    vi.stubGlobal('fetch', fetcher)
+    render(<Example />)
+    const editor = await open()
+    fireEvent.change(editor, { target: { value: 'My draft' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('changed elsewhere')
+    expect(editor).toHaveValue('My draft')
+    expect(fetcher).toHaveBeenCalledTimes(2)
   })
   it('preserves a failed save and retries after another fresh read', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(read('Original')).mockResolvedValueOnce(read('Original')).mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce(read('Original')).mockResolvedValueOnce(saved('My draft'))
@@ -80,6 +101,14 @@ describe('Teacher Today lesson', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Open Calendar to edit this lesson safely')
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
     expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+  it('requires a valid revision before opening the editor', async () => {
+    const { updated_at: _revision, ...withoutRevision } = plan('Original')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ lesson_plans: [withoutRevision] }) }))
+    render(<Example />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit lesson for Synthetic class' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid lesson response')
+    expect(screen.queryByRole('textbox', { name: 'Lesson for Synthetic class' })).not.toBeInTheDocument()
   })
   it('does not open an archived lesson or send a PUT', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ lesson_plans: [{ ...plan('Original'), blueprint_archived_at: '2026-04-30T12:00:00Z' }] }) })
