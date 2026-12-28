@@ -13,6 +13,7 @@ describe('teacher periods', () => {
   it('keeps explicitly split and equal-time unrelated periods separate', () => {
     const groups = periodGroups(checked(), rooms, '2026-12-27', new Date('2026-12-27T15:30:00Z'))
     expect(groups.map(group => group.rooms.length)).toEqual([2, 1])
+    expect(periodGroups(checked(), [...rooms].reverse(), '2026-12-27', new Date('2026-12-27T15:30:00Z'))[0].rooms.map(room => room.id)).toEqual(ids.slice(0, 2))
     expect(groups.map(group => group.indicator)).toEqual(['Now', null])
     expect(formatPeriodRange('10:15', '11:30')).toBe('10:15 – 11:30 AM')
   })

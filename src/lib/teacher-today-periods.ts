@@ -25,7 +25,10 @@ export function selectedSchedule(config: PeriodConfig, date: string): 'regular' 
 }
 export function eligiblePeriodRooms<T extends { id: string; classDay: boolean | 'unknown' }>(period: PeriodDraft, rooms: T[], schedule: 'regular' | 'short'): T[] {
   if (!period[schedule]) return []
-  return rooms.filter(room => room.classDay === true && period.roomIds.some(id => id.toLowerCase() === room.id.toLowerCase()))
+  return period.roomIds.flatMap(id => {
+    const room = rooms.find(room => room.classDay === true && id.toLowerCase() === room.id.toLowerCase())
+    return room ? [room] : []
+  })
 }
 export function hasEligiblePeriods<T extends { id: string; classDay: boolean | 'unknown' }>(periods: PeriodDraft[], rooms: T[], schedule: 'regular' | 'short'): boolean {
   return periods.some(item => eligiblePeriodRooms(item, rooms, schedule).length > 0)
