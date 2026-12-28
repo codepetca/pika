@@ -49,8 +49,11 @@ describe('externally sealed Test quota proof table addition', () => {
     expect(at355).toEqual([...at354, ...introduced].sort())
     const classwork = [...actual[355].sql.matchAll(/^create table ((?:public|private)\.[a-z_]+)/gm)].map(match => match[1])
     expect(classwork).toEqual(['private.classwork_authoring_drafts'])
-    expect(disposableClassroomTestQuotaProofCatalog(canonical, actual.slice(0, 359))).toEqual([...at355, ...classwork].sort())
-    expect(disposableClassroomTestQuotaProofCatalog(canonical, actual)).toEqual([...at355, ...classwork].sort())
+    const at359 = [...at355, ...classwork].sort()
+    for (const count of [356, 357, 358, 359]) {
+      expect(disposableClassroomTestQuotaProofCatalog(canonical, actual.slice(0, count))).toEqual(at359)
+    }
+    expect(disposableClassroomTestQuotaProofCatalog(canonical, actual)).toEqual([...at359, 'public.teacher_today_timetables'].sort())
     expect(() => classroomTestQuotaProofCatalog(canonical, actual)).toThrow()
     const changed = current.map(row => ({ ...row }))
     changed[301].sql += '\n'
