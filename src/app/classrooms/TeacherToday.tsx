@@ -8,6 +8,7 @@ import { PageContent, PageLayout, PageState, Tooltip } from '@/ui'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
 import { readTeacherClassroomTab } from '@/lib/teacher-today'
+import { TeacherTodayPeriods } from './TeacherTodayPeriods'
 import type { TeacherToday as TodayData, TeacherTodayRoom } from '@/lib/server/teacher-today'
 
 const rowClass = 'flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-2 text-sm text-text-default transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary'
@@ -24,7 +25,7 @@ function roomRank(room: TeacherTodayRoom) {
   return room.lesson || room.assignments.length || room.tests.length ? 1 : 2
 }
 
-export function TeacherToday({ data, userId }: { data: TodayData; userId: string }) {
+export function TeacherToday({ data, userId, periodsEnabled = false }: { data: TodayData; userId: string; periodsEnabled?: boolean }) {
   const router = useRouter()
   const today = useTorontoToday()
   const [savedTabs, setSavedTabs] = useState<Record<string, string>>({})
@@ -48,25 +49,7 @@ export function TeacherToday({ data, userId }: { data: TodayData; userId: string
 
   const rooms = [...data.rooms].sort((a, b) => roomRank(a) - roomRank(b))
 
-  return (
-    <PageLayout density="teacher" width="reading">
-      <PageContent>
-        <h1 className="mb-4 text-xl font-semibold text-text-default">
-          {formatInTimeZone(new Date(`${data.date}T12:00:00Z`), 'America/Toronto', 'EEEE, MMM d')}
-        </h1>
-        {(data.partial || data.limited) && (
-          <p role="status" className="mb-3 text-sm text-text-muted">
-            Some classrooms or items may be missing. Open a classroom for details.
-          </p>
-        )}
-        {rooms.some(room => room.classDay === 'unknown') && (
-          <p className="mb-3 text-sm text-text-muted">Some class days are unavailable.</p>
-        )}
-        {!rooms.length ? (
-          data.partial || data.limited ? null : <PageState kind="empty" title="No classrooms yet" description="Your classrooms will appear here." />
-        ) : (
-          <div className="space-y-2">
-            {rooms.map(room => {
+  const renderRoom = (room: TeacherTodayRoom) => {
               const base = `/classrooms/${room.id}`
               const hasLesson = Boolean(room.lesson) && !room.unavailable.includes('plans')
               const lessonOpensCalendar = hasLesson && room.tabs.includes('calendar')
@@ -134,9 +117,30 @@ export function TeacherToday({ data, userId }: { data: TodayData; userId: string
                   )}
                 </section>
               )
-            })}
-          </div>
+  }
+
+  return (
+    <PageLayout density="teacher" width="reading">
+      <PageContent>
+        {!periodsEnabled && <h1 className="mb-4 text-xl font-semibold text-text-default">
+          {formatInTimeZone(new Date(`${data.date}T12:00:00Z`), 'America/Toronto', 'EEEE, MMM d')}
+        </h1>}
+        {(data.partial || data.limited) && (
+          <p role="status" className="mb-3 text-sm text-text-muted">
+            Some classrooms or items may be missing. Open a classroom for details.
+          </p>
         )}
+        {rooms.some(room => room.classDay === 'unknown') && (
+          <p className="mb-3 text-sm text-text-muted">Some class days are unavailable.</p>
+        )}
+        {periodsEnabled ? <TeacherTodayPeriods userId={userId} date={data.date} rooms={rooms} renderRoom={renderRoom} /> : null}
+        {!rooms.length ? (
+          data.partial || data.limited ? null : <PageState kind="empty" title="No classrooms yet" description="Your classrooms will appear here." />
+        ) : !periodsEnabled ? (
+          <div className="space-y-2">
+            {rooms.map(renderRoom)}
+          </div>
+        ) : null}
       </PageContent>
     </PageLayout>
   )

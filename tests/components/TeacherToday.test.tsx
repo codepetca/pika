@@ -136,3 +136,26 @@ describe('Teacher home switcher', () => {
     expect(document.cookie).not.toContain(`pika-teacher-home-${userId}=`)
   })
 })
+
+describe('device periods preview', () => {
+  it('sets up a split period and preserves each classroom action', () => {
+    const otherId = '33333333-3333-4333-8333-333333333333'
+    render(<TooltipProvider><TeacherToday data={data([room(), room({ id: otherId, title: 'Geometry' })])} userId={userId} periodsEnabled /></TooltipProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Set periods' }))
+    fireEvent.change(screen.getByLabelText('Period name'), { target: { value: 'P3' } })
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '10:15' } })
+    fireEvent.change(screen.getByLabelText('End'), { target: { value: '11:30' } })
+    fireEvent.click(screen.getByLabelText('Algebra'))
+    fireEvent.click(screen.getByLabelText('Geometry'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    expect(screen.getByRole('heading', { name: /P3/ })).toHaveTextContent('10:15 – 11:30 AM')
+    expect(screen.getByRole('link', { name: 'Daily for Algebra' })).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+    expect(screen.getByRole('link', { name: 'Daily for Geometry' })).toHaveAttribute('href', `/classrooms/${otherId}?tab=daily`)
+    expect(localStorage.getItem(`pika:teacher-periods:${userId}`)).not.toContain('Algebra')
+    fireEvent.click(screen.getByRole('button', { name: 'Regular' }))
+    fireEvent.click(screen.getByLabelText('Short day'))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply for today' }))
+    expect(screen.getByRole('button', { name: 'Short day' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Algebra' })).toBeInTheDocument()
+  })
+})

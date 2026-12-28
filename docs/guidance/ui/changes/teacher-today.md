@@ -37,3 +37,11 @@ Phase 1 is in development behind an optional gate and is unshipped. A named less
 **Rationale** — Teachers control local pacing and can see why a suggestion matters. Prerequisites must be inspectable and correctable with evidence. Feedback follows a lesson and does not automatically establish mastery. Dates, publication and grades never change silently.
 
 **Try without hints** — A teacher shortens one section's lab after a review, checks another section and leaves its plan unchanged. Later, a fixed test makes required work impossible to fit. The teacher keeps the plan and sees no repeated suggestion until the facts materially change.
+
+## Experimental Phase 2 device preview
+
+**Role and goal** — A teacher explicitly groups authorized classrooms into named periods to find current and upcoming work. This development-only preview stores short labels, hours and classroom IDs on this device. Attendance remains separate and available through each classroom's Daily link. This is not production approval.
+
+**Hierarchy and reference** — Extend the existing Today cards with one shared period heading and independently colored classroom cards. Reuse the Today header and Pattern Lab dialog, button and form controls. Only the current or next period gets an indicator; other work remains accessible in its normal order. Teacher only; student view is unchanged. Review light and dark at desktop, 390px and 320px, including empty, partial, setup, edit, alternate schedule and blocked-storage states. The primary signal is the current or next explicit period.
+
+**Try without hints** — Set up a split period and a separate period, find their classroom actions, set short-day hours and apply them for today, then return to regular hours. Check that each Daily and work link opens its own classroom. Coordinator will verify the authentic screen and keyboard behavior; this preview remains experimental.
