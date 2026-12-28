@@ -53,6 +53,14 @@ const AUTOSAVE_MIN_INTERVAL_MS = 10000
 const AUTOSAVE_MAX_RETRIES = 3
 const MARKDOWN_SYNC_DEBOUNCE_MS = 300
 
+function dateWithinTerm(startDate: string | null | undefined, endDate: string | null | undefined): Date {
+  const now = nowInToronto()
+  if (!startDate || !endDate) return now
+  const start = parseISO(startDate)
+  const end = parseISO(endDate)
+  return now < start ? start : now > end ? end : now
+}
+
 type PendingLessonSave = {
   classroomId: string
   content: string
@@ -187,9 +195,13 @@ export function TeacherLessonCalendarTab({
     setViewMode(mode)
     writeCookie(`calendarViewMode:${classroom.id}`, mode)
   }, [classroom.id])
-  const [currentDate, setCurrentDate] = useState(nowInToronto)
+  const [currentDate, setCurrentDate] = useState(() => dateWithinTerm(classroom.start_date, classroom.end_date))
   const [todayRequest, setTodayRequest] = useState(0)
   const [monthRequest, setMonthRequest] = useState<{ date: Date; id: number } | null>(null)
+  useLayoutEffect(() => {
+    setCurrentDate(dateWithinTerm(classroom.start_date, classroom.end_date))
+    setMonthRequest(null)
+  }, [classroom.id, classroom.start_date, classroom.end_date])
   const { showWeekends, toggleWeekends } = useTeacherWeekends(classroom.teacher_id)
   const [markdownContent, setMarkdownContent] = useState('')
   const [markdownContentClassroomId, setMarkdownContentClassroomId] = useState('')
@@ -1118,10 +1130,7 @@ export function TeacherLessonCalendarTab({
   const handlePreviousDate = useCallback(() => navigateMonth(-1), [navigateMonth])
   const handleNextDate = useCallback(() => navigateMonth(1), [navigateMonth])
   const handleToday = useCallback(() => {
-    const now = nowInToronto()
-    const start = classroom.start_date ? parseISO(classroom.start_date) : now
-    const end = classroom.end_date ? parseISO(classroom.end_date) : now
-    setCurrentDate(classroom.start_date && classroom.end_date ? (now < start ? start : now > end ? end : now) : now)
+    setCurrentDate(dateWithinTerm(classroom.start_date, classroom.end_date))
     setMonthRequest(null)
     setTodayRequest(value => value + 1)
   }, [classroom.start_date, classroom.end_date])
