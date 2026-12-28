@@ -1,20 +1,30 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatInTimeZone } from 'date-fns-tz'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, ClipboardCheck } from 'lucide-react'
 import { Button, DialogPanel, FormField, Input, SegmentedControl } from '@/ui'
 import { effectiveSchedule, formatPeriodRange, hasEligiblePeriods, periodGroups, validatePeriods, type PeriodDraft } from '@/lib/teacher-today-periods'
 import { useTeacherTimetable } from '@/hooks/use-teacher-timetable'
+import { TeacherTodayAttendance } from './TeacherTodayAttendance'
+import { TeacherTodayLesson } from './TeacherTodayLesson'
+import { getClassroomThemeStyle } from '@/lib/classroom-theme'
 import type { TeacherTodayRoom } from '@/lib/server/teacher-today'
 
 const blank = (): PeriodDraft => ({ name: '', roomIds: [], regular: { start: '', end: '' }, short: null })
 
-export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false, onDialogChange }: { userId: string; date: string; account?: boolean; onDialogChange?: (open: boolean) => void; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom) => ReactNode }) {
+export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false, liveEnabled = false, onDialogChange }: { userId: string; date: string; account?: boolean; liveEnabled?: boolean; onDialogChange?: (open: boolean) => void; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom, slots?: { summary?: ReactNode; panel?: ReactNode; lesson?: (link: ReactNode) => ReactNode; open?: boolean }) => ReactNode }) {
   const [now, setNow] = useState(() => new Date())
   const [dialog, setDialog] = useState<'choose' | 'edit' | null>(null)
-  const { config, loaded, error: accountError, staleApply, saving, save: persist, reload, clearSaveError, canOpen } = useTeacherTimetable(userId, date, account, dialog !== null, rooms.map(room => room.id))
-  useEffect(() => { onDialogChange?.(dialog !== null) }, [dialog, onDialogChange])
+  const [attendanceOpen, setAttendanceOpen] = useState(false)
+  const [editingRoom, setEditingRoom] = useState<string | null>(null)
+  const [attendanceStates, setAttendanceStates] = useState<Record<string, { complete: boolean; pending: boolean }>>({})
+  const onAttendanceState = useCallback((roomId: string, state: { complete: boolean; pending: boolean }) => {
+    setAttendanceStates(previous => previous[roomId]?.complete === state.complete && previous[roomId]?.pending === state.pending ? previous : { ...previous, [roomId]: state })
+  }, [])
+  const actionOpen = attendanceOpen || editingRoom !== null || Object.values(attendanceStates).some(state => state.pending)
+  const { config, loaded, error: accountError, staleApply, saving, save: persist, reload, clearSaveError, canOpen } = useTeacherTimetable(userId, date, account, dialog !== null || actionOpen, rooms.map(room => room.id))
+  useEffect(() => { onDialogChange?.(dialog !== null || actionOpen) }, [dialog, actionOpen, onDialogChange])
   const [draft, setDraft] = useState<PeriodDraft[]>([])
   const [active, setActive] = useState(0)
   const [choice, setChoice] = useState<'regular' | 'short'>('regular')
@@ -26,6 +36,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
   const [focusBack, setFocusBack] = useState(false)
 
   useEffect(() => {
+    if (actionOpen) return
     let timer: number
     const update = () => {
       window.clearTimeout(timer)
@@ -36,7 +47,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
     update()
     document.addEventListener('visibilitychange', update)
     return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', update) }
-  }, [])
+  }, [actionOpen])
   useEffect(() => {
     if (dialog === 'edit' && focusRequest) (draft.length ? nameRef.current : addRef.current)?.focus()
   }, [dialog, focusRequest, draft.length])
@@ -98,23 +109,41 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
     else if (!account) setError('Storage is unavailable. This choice lasts only until this page closes.')
   }
   const update = (index: number, patch: Partial<PeriodDraft>) => setDraft(items => items.map((item, i) => i === index ? { ...item, ...patch } : item))
+  const currentDay = formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date
   const groups = config ? periodGroups(config, rooms, date, now) : []
   const grouped = new Set(groups.flatMap(group => group.rooms.map(room => room.id)))
 
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
       <h1 className="text-xl font-semibold text-text-default">{new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))}</h1>
-      {rooms.length > 0 && <Button variant="ghost" size="sm" className="min-h-11" onClick={open} disabled={!loaded || saving || roomsChanged}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}
+      {rooms.length > 0 && <Button variant="ghost" size="sm" className="min-h-11" onClick={open} disabled={!loaded || saving || roomsChanged || actionOpen}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}
     </div>
     {roomsChanged && dialog === null && refreshToday}
     {account && !roomsChanged && (accountError === 'unavailable' || accountError === 'conflict') && dialog === null && <div role="alert" className="mb-3 text-sm text-danger">{accountError === 'conflict' ? 'Schedule changed on another device.' : 'Timetable unavailable.'} <Button variant="ghost" size="sm" className="min-h-11" disabled={saving} onClick={() => void reload(true)}>{accountError === 'conflict' ? 'Reload latest' : 'Retry'}</Button></div>}
     {error && dialog === null && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
     <div className="space-y-3">
-      {groups.map(group => <section key={group.index} aria-label={group.name} className="space-y-2 rounded-card bg-surface-2 p-2 sm:p-3">
-        <h2 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-1 text-sm font-semibold text-text-default"><span className="min-w-0 break-words">{group.name}</span><span className="font-normal text-text-muted">{formatPeriodRange(group.times.start, group.times.end)}</span>{group.indicator && <span className="text-xs text-primary">{group.indicator}</span>}</h2>
-        {group.rooms.map(renderRoom)}
-      </section>)}
-      {rooms.filter(room => !grouped.has(room.id)).map(renderRoom)}
+      {groups.map(group => {
+        const live = liveEnabled && account && group.indicator === 'Now'
+        const hasLive = liveEnabled && account && groups.some(item => item.indicator === 'Now')
+        const complete = group.rooms.length > 0 && group.rooms.every(room => attendanceStates[room.id]?.complete)
+        const pending = group.rooms.some(room => attendanceStates[room.id]?.pending)
+        const cards = live ? group.rooms.map(room => <TeacherTodayAttendance key={`${userId}:${date}:${room.id}`} roomId={room.id} title={room.title} date={date} userId={userId} open={attendanceOpen} disabled={editingRoom !== null || !currentDay} onOpen={() => { if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date) setAttendanceOpen(true) }} onState={onAttendanceState}>
+          {(summary, panel) => renderRoom(room, {
+            summary, panel, open: attendanceOpen,
+            lesson: room.tabs.includes('calendar') && !room.unavailable.includes('plans') ? link => <TeacherTodayLesson roomId={room.id} title={room.title} date={date} editing={editingRoom === room.id} disabled={attendanceOpen || (!currentDay && editingRoom !== room.id) || (editingRoom !== null && editingRoom !== room.id)} onEditingChange={editing => setEditingRoom(editing ? room.id : null)}>{link}</TeacherTodayLesson> : undefined,
+          })}
+        </TeacherTodayAttendance>) : group.rooms.map(room => renderRoom(room))
+        if (hasLive && group.status === 'upcoming') return <details key={group.index} className="classroom-theme classroom-theme-card rounded-card bg-surface px-3 shadow-elevated" data-classroom-theme-color={group.rooms[0].theme} style={getClassroomThemeStyle(group.rooms[0].theme)}>
+          <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 rounded-md py-2 text-sm text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><span className="font-semibold">{group.name}</span><span className="text-text-muted">{formatPeriodRange(group.times.start, group.times.end)}</span><span className="min-w-0 flex-1 truncate">{group.rooms.map(room => room.lesson ? `${room.title} · ${room.lesson}` : room.title).join(', ')}</span><ChevronDown className="h-4 w-4" aria-hidden="true" /></summary>
+          <div className="space-y-2 pb-2">{cards}</div>
+        </details>
+        return <section key={group.index} aria-label={group.name} className="space-y-2 rounded-card bg-surface-2 p-2 sm:p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1"><h2 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold text-text-default"><span className="min-w-0 break-words">{group.name}</span>{live && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Now</span>}<span className="basis-full font-normal text-text-muted sm:basis-auto">{formatPeriodRange(group.times.start, group.times.end)}</span>{!live && group.indicator && <span className="text-xs text-primary">{group.indicator}</span>}</h2>
+          {live && <Button variant={complete && !attendanceOpen ? 'ghost' : 'primary'} size="sm" className="min-h-11" disabled={editingRoom !== null || pending || (!currentDay && !attendanceOpen)} onClick={() => setAttendanceOpen(value => value ? false : formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date)}><ClipboardCheck className="h-4 w-4" aria-hidden="true" />{attendanceOpen ? 'Check Done' : complete ? 'Check Attendance' : 'Attendance'}</Button>}</div>
+          {cards}
+        </section>
+      })}
+      {rooms.filter(room => !grouped.has(room.id)).map(room => renderRoom(room))}
     </div>
     <DialogPanel isOpen={dialog !== null} onClose={() => { if (!saving) { setDialog(null); setError(''); clearSaveError() } }} maxWidth="max-w-lg" ariaLabelledBy="today-periods-title">
       <h2 id="today-periods-title" className="text-lg font-semibold text-text-default">{dialog === 'edit' ? 'Edit periods' : 'Schedule for today'}</h2>

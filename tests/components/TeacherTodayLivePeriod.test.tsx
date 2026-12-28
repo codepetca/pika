@@ -1,0 +1,56 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import { TeacherToday } from '@/app/classrooms/TeacherToday'
+import { TooltipProvider } from '@/ui'
+import type { TeacherTodayRoom } from '@/lib/server/teacher-today'
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+vi.mock('@/hooks/use-toronto-today', () => ({ useTorontoToday: () => '2026-12-27' }))
+vi.mock('@/hooks/use-teacher-timetable', () => ({ useTeacherTimetable: () => ({
+  config: { periods: [
+    { name: 'Period 3', roomIds: ['a', 'b'], regular: { start: '11:00', end: '13:00' }, short: null },
+    { name: 'Period 5', roomIds: ['c'], regular: { start: '14:00', end: '15:00' }, short: null },
+  ], override: null }, loaded: true, saving: false, canOpen: () => true,
+}) }))
+vi.mock('@/app/classrooms/TeacherTodayAttendance', () => ({ TeacherTodayAttendance: ({ title, open, children }: { title: string; open: boolean; children: (summary: ReactNode, panel: ReactNode) => ReactNode }) => children(open ? null : <span>Summary {title}</span>, <p>Roster {title}</p>) }))
+vi.mock('@/app/classrooms/TeacherTodayLesson', () => ({ TeacherTodayLesson: ({ title, editing, onEditingChange, children }: { title: string; editing: boolean; onEditingChange: (value: boolean) => void; children: ReactNode }) => editing ? <button onClick={() => onEditingChange(false)}>Close editor {title}</button> : <>{children}<button onClick={() => onEditingChange(true)}>Edit lesson for {title}</button></> }))
+
+const room = (id: string, title: string): TeacherTodayRoom => ({ id, title, theme: 'blue', tabs: ['daily', 'calendar'], classDay: true, lesson: `Lesson ${title}`, assignments: [], tests: [], partial: false, limited: false, unavailable: [] })
+const data = { date: '2026-12-27', rooms: [room('a', 'Algebra'), room('b', 'Geometry'), room('c', 'Science')], partial: false, limited: false, unavailable: false }
+const show = (liveEnabled = true, accountTimetable = true) => render(<TooltipProvider><TeacherToday data={data} userId="teacher" periodsEnabled accountTimetable={accountTimetable} liveEnabled={liveEnabled} /></TooltipProvider>)
+beforeEach(() => { vi.setSystemTime(new Date('2026-12-27T17:00:00Z')) })
+afterEach(() => { vi.useRealTimers() })
+
+describe('Teacher Today live period', () => {
+  it('keeps ordinary cards when either live gate is off', () => {
+    const view = show(false)
+    expect(screen.queryByRole('button', { name: 'Attendance' })).not.toBeInTheDocument()
+    view.unmount()
+    show(true, false)
+    expect(screen.queryByRole('button', { name: 'Attendance' })).not.toBeInTheDocument()
+  })
+  it('opens separate rosters, retains Daily links, and collapses future work', () => {
+    show()
+    const future = screen.getByText('Period 5').closest('details')!
+    expect(future).not.toHaveAttribute('open')
+    fireEvent.click(screen.getByRole('button', { name: 'Attendance' }))
+    expect(screen.getByText('Roster Algebra')).toBeInTheDocument()
+    expect(screen.getByText('Roster Geometry')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Daily for Algebra' })).toBeInTheDocument()
+    expect(screen.queryByText('Lesson Algebra')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Regular/ })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Check Done' }))
+    expect(screen.getByText('Lesson Algebra')).toBeInTheDocument()
+    fireEvent.click(within(future).getByText('Period 5'))
+    expect(future).toHaveAttribute('open')
+  })
+  it('holds the schedule switch while a lesson editor is open', () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit lesson for Algebra' }))
+    expect(screen.getByRole('button', { name: /Regular/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Attendance' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Close editor Algebra' }))
+    expect(screen.getByRole('button', { name: /Regular/ })).not.toBeDisabled()
+  })
+})
