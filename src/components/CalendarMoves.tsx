@@ -14,6 +14,9 @@ import type { Classroom } from '@/types'
 const Picker = createContext<((item: CalendarItem) => void) | null>(null)
 const DragRoom = createContext<{ roomId?: string; multi: boolean }>({ multi: false })
 const keyOf = (item: CalendarItem) => ('due_at' in item ? 'assignment:' : 'test:') + item.id
+const same = (a: CalendarItem, b: CalendarItem) => keyOf(a) === keyOf(b) &&
+  ('due_at' in a && 'due_at' in b ? sameDeadline(a.due_at, b.due_at) && a.is_draft === b.is_draft :
+    'status' in a && 'status' in b && a.test_date === b.test_date && a.status === b.status)
 const dayLabel = (date: string) => format(parseISO(date), 'EEE MMM d')
 const dateLabel = (item: CalendarItem) => 'due_at' in item
   ? formatInTimeZone(item.due_at, CLASSROOM_CALENDAR_TIMEZONE, 'EEE MMM d, h:mm a')
@@ -79,6 +82,8 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
   const [busy, setBusy] = useState(false)
   const pending = useRef<AbortController | null>(null)
   const region = useRef<HTMLDivElement>(null)
+  const focusAfterSave = useRef<CalendarItem | null>(null)
+  const isWeek = !!rooms
   const enabled = rooms ? true : !classroom?.archived_at
   const allRooms: CalendarMoveRoom[] = rooms ?? (classroom ? [{ ...classroom, items: items ?? [] }] : [])
   const findRoom = (item: CalendarItem) => {
@@ -96,6 +101,22 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
     const timer = window.setTimeout(() => setFeedback(null), 10000)
     return () => window.clearTimeout(timer)
   }, [feedback])
+  useEffect(() => {
+    const item = focusAfterSave.current
+    if (!feedback || feedback.error || !item) return
+    focusAfterSave.current = null
+    const frame = requestAnimationFrame(() => {
+      const root = region.current
+      if (!root || (document.activeElement !== document.body && !root.contains(document.activeElement))) return
+      const chip = Array.from(root.querySelectorAll<HTMLElement>('[data-calendar-chip]'))
+        .find(node => node.dataset.calendarChip === keyOf(item))
+      if (document.activeElement === document.body || chip?.contains(document.activeElement)) {
+        (isWeek ? root :
+          chip?.querySelector('button') ?? root.querySelector<HTMLElement>('[aria-label="Calendar dates"]'))?.focus()
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [feedback, isWeek])
 
   function open(item?: CalendarItem) {
     if (!enabled || pending.current) return
@@ -112,12 +133,10 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
     const room = allRooms.find(row => row.id === request.roomId)
     const matches = room?.items.filter(row => keyOf(row) === keyOf(item)) ?? []
     const current = matches.length === 1 ? matches[0] : undefined
-    const same = (a: CalendarItem, b: CalendarItem) => keyOf(a) === keyOf(b) &&
-      ('due_at' in a && 'due_at' in b ? sameDeadline(a.due_at, b.due_at) && a.is_draft === b.is_draft :
-        'status' in a && 'status' in b && a.test_date === b.test_date && a.status === b.status)
     // Only the current Undo may fall back to the server's expected-value guard
     // when the moved item has left the loaded range. Never follow it to another room.
-    const unloadedUndo = !!restore && feedback?.undo === request && matches.length === 0 &&
+    const unloadedUndo = !!restore && (feedback?.undo === request ||
+      (!!approved && confirmation?.request === request && confirmation.move === approved)) && matches.length === 0 &&
       !allRooms.some(row => row.id !== room?.id && row.items.some(candidate => keyOf(candidate) === keyOf(item)))
     if (!room || (!unloadedUndo && (!current || (!same(current, item) && !(restore && request.previousItems === room.items && same(current, restore)))))) {
       setPicker(null)
@@ -143,19 +162,11 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
       }
       refreshCalendarItem(room.id, move.next, true)
       if (!owner.signal.aborted) {
+        if (returnFocus) focusAfterSave.current = item
         setFeedback({
           text: `${item.title} moved to ${dayLabel(date)}`,
           undo: !restore && move.canUndo && canUndoDate(item, start, end)
             ? { item: move.next, date: itemDate(item), roomId: room.id, restore: item, previousItems: room.items } : undefined,
-        })
-        if (returnFocus) requestAnimationFrame(() => {
-          const root = region.current
-          if (!root || (document.activeElement !== document.body && !root.contains(document.activeElement))) return
-          const chip = Array.from(root.querySelectorAll<HTMLElement>('[data-calendar-chip]'))
-            .find(node => node.dataset.calendarChip === keyOf(item))
-          if (document.activeElement === document.body || chip?.contains(document.activeElement)) {
-            (chip?.querySelector('button') ?? root.querySelector<HTMLElement>('[aria-label="Calendar dates"]'))?.focus()
-          }
         })
       }
     } catch (error) {
@@ -178,21 +189,24 @@ export const CalendarMoves = forwardRef<CalendarMoveHandle, Props>(function Cale
           setTarget('')
           const item: CalendarItem | undefined = active.data.current?.item
           const room = item && findRoom(item)
-          if (item && room) setDrag({ item, roomId: room.id, touch: activatorEvent.type === 'touchstart' })
+          if (item && room) setDrag({ item: { ...item }, roomId: room.id, touch: activatorEvent.type === 'touchstart' })
         }}
         onDragOver={({ over }) => setTarget(over?.data.current?.date ?? '')}
         onDragCancel={() => setDrag(null)}
         onDragEnd={({ active, over, activatorEvent }) => {
           setDrag(null)
-          const item: CalendarItem = active.data.current?.item
+          const item = drag?.item
+          const live: CalendarItem | undefined = active.data.current?.item
           const room = drag && allRooms.find(row => row.id === drag.roomId)
           const date = over?.data.current?.date as string | undefined
           const targetRoom = over?.data.current?.roomId as string | undefined
-          if (!room || !date || (rooms && targetRoom !== room.id) || (targetRoom && targetRoom !== room.id)) return
+          const matches = item && room?.items.filter(row => keyOf(row) === keyOf(item))
+          if (!item || !live || !same(item, live) || !room || matches?.length !== 1 || !same(item, matches[0]) ||
+            !date || (rooms && targetRoom !== room.id) || (targetRoom && targetRoom !== room.id)) return
           if (date !== itemDate(item)) void submit({ item, date, roomId: room.id })
-          else if (activatorEvent.type === 'touchstart') open(item)
+          else if (activatorEvent.type === 'touchstart') open(matches[0])
         }}>
-        <div ref={region} className="contents">{children}</div>
+        <div ref={region} className={rooms ? undefined : 'contents'} {...(rooms ? { 'aria-label': 'Week dates', tabIndex: -1 } : {})}>{children}</div>
         <DragOverlay dropAnimation={null} className="pointer-events-none">
           {drag && <div className={`rounded-control bg-calendar-assessment-bg px-2 py-1 text-sm text-calendar-assessment shadow-dialog ${drag.touch ? '-translate-y-full' : ''}`}>
             <div className="truncate">{drag.item.title}</div>
