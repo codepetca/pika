@@ -8,9 +8,9 @@ import { Button, FormField, IconButton } from '@/ui'
 import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
 import { LessonConflict, readTodayLesson, saveTodayLesson } from '@/lib/teacher-today-lesson'
 
-type Props = { roomId: string; title: string; date: string; editing: boolean; disabled: boolean; onEditingChange: (editing: boolean) => void; children: ReactNode }
+type Props = { userId: string; roomId: string; title: string; date: string; editing: boolean; disabled: boolean; onEditingChange: (editing: boolean) => void; children: ReactNode }
 
-export function TeacherTodayLesson({ roomId, title, date, editing, disabled, onEditingChange, children }: Props) {
+export function TeacherTodayLesson({ userId, roomId, title, date, editing, disabled, onEditingChange, children }: Props) {
   const router = useRouter()
   const [source, setSource] = useState<Awaited<ReturnType<typeof readTodayLesson>> | null>(null)
   const [sourceKey, setSourceKey] = useState('')
@@ -55,7 +55,7 @@ export function TeacherTodayLesson({ roomId, title, date, editing, disabled, onE
     const key = `${roomId}:${date}`
     setBusy(true); setError('')
     try {
-      await saveTodayLesson(roomId, date, source, draft)
+      await saveTodayLesson(roomId, date, source, draft, userId)
       if (generation.current === current && identity.current === key) { onEditingChange(false); router.refresh() }
     } catch (err) {
       if (generation.current === current && identity.current === key) {

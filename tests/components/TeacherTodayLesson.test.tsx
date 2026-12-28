@@ -11,7 +11,7 @@ const read = (text: string) => ({ ok: true, json: async () => ({ lesson_plans: [
 const saved = (text: string) => ({ ok: true, json: async () => ({ applied: true, lesson_plan: plan(text) }) })
 function Example() {
   const [editing, setEditing] = useState(false)
-  return <TooltipProvider><TeacherTodayLesson roomId="room-1" title="Synthetic class" date="2026-05-01" editing={editing} disabled={false} onEditingChange={setEditing}><a href="#lesson">Short label</a></TeacherTodayLesson></TooltipProvider>
+  return <TooltipProvider><TeacherTodayLesson userId="teacher-1" roomId="room-1" title="Synthetic class" date="2026-05-01" editing={editing} disabled={false} onEditingChange={setEditing}><a href="#lesson">Short label</a></TeacherTodayLesson></TooltipProvider>
 }
 async function open() {
   fireEvent.click(screen.getByRole('button', { name: 'Edit lesson for Synthetic class' }))
@@ -30,6 +30,7 @@ describe('Teacher Today lesson', () => {
     fireEvent.change(editor, { target: { value: 'Full\nlesson source plus' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce())
+    expect(fetcher.mock.calls[2][1].headers['X-Pika-Teacher']).toBe('teacher-1')
     expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ classroom_id: 'room-1', date: '2026-05-01', expected_id: 'plan-1', expected_updated_at: '2026-05-01T12:00:00.123456Z', content_markdown: 'Full\nlesson source plus', mutation: { sequence: expect.any(Number) } })
     expect(screen.getByText('Short label')).toBeInTheDocument()
   })
