@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-22 — Screen intent in the UI workflow
-
-Added a role and task index, required intent lookup during planning, and linked local task verification to the PR handoff. Keep accurate notes unchanged.
-
 ## 2026-12-23 — Authoring layout principle
 
 Recorded the agreed one-column assignment and two-column test direction. Indexed the teacher test task and distinguished due dates from publication. The merged test editor now provides the reference for the assignment proposal.
@@ -195,3 +191,7 @@ Recorded the proposed [teacher Today intent](../docs/guidance/ui/changes/teacher
 ## 2026-12-27 — Teacher Today phase 1
 
 Implemented an optional read-only teacher home behind PIKA_TEACHER_TODAY_ENABLED (default off). Reuse existing records, keep preferences per teacher and resume only safe tabs. Verified with synthetic local data and Playwright on desktop and phone. A named lesson opens Calendar, Daily remains one tap away, and assignments and tests open their workspaces. No timetable inference, schema changes or release. See the Teacher Today intent and plan for later phases.
+
+## 2026-12-27 — Teacher Today period preview
+
+Added a [development-only preview](../docs/guidance/ui/changes/teacher-today.md) behind PIKA_TODAY_PERIODS_PREVIEW and the teacher Today flag. A teacher can group authorized classrooms and choose short hours for the Toronto day. Settings stay in this browser. Desktop and phone checks with local synthetic data covered split periods, equal times, navigation, exceptions, malformed preferences and no API writes. Keep attendance separate. Cross-device persistence and shared operations remain future decisions.

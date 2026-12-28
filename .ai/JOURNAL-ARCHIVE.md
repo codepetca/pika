@@ -55441,3 +55441,8 @@ Added nine student screen references and aligned Pattern Lab with classroom navi
 ## 2026-12-22 — Teacher screen intent
 
 Linked the UI brief to teacher goals and unprompted review tasks for assignment Markdown paste and single-day attendance changes. Layout choices remain open.
+
+<!-- pika-session-log-archive-batch:c287cfb831e952575822ab763801f430278d2b5154b786d829405e4607854bc1 -->
+## 2026-12-22 — Screen intent in the UI workflow
+
+Added a role and task index, required intent lookup during planning, and linked local task verification to the PR handoff. Keep accurate notes unchanged.
