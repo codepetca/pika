@@ -132,6 +132,13 @@
 .teacher-calendar-planning [data-calendar-chip] {
   -webkit-touch-callout: none;
 }
+.teacher-calendar-chip-test {
+  background: color-mix(in srgb, var(--pika-purple) 14%, var(--color-surface));
+  color: var(--color-text-default);
+}
+.teacher-calendar-chip-test:hover {
+  background: color-mix(in srgb, var(--pika-purple) 22%, var(--color-surface));
+}
 .teacher-calendar-planning [data-drop-target] {
   position: relative;
 }
@@ -167,12 +174,28 @@
     text-overflow: ellipsis;
   }
   .teacher-calendar-day-parts .calendar-lesson-preview span:not(:first-child) { display: none; }
+  .teacher-calendar-day-parts .calendar-grid-text,
+  .teacher-calendar-day-parts .calendar-lesson-preview { min-width: 0; overflow: hidden; }
+  .teacher-calendar-day-parts > div:not(.calendar-grid-text):not(.teacher-calendar-date) .teacher-calendar-chip {
+    min-height: var(--size-control-min);
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  .teacher-calendar-day-parts .teacher-calendar-chip-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
+  }
+  .teacher-calendar-day-parts .teacher-calendar-chip-detail { display: none; }
   .teacher-calendar-day-parts .teacher-calendar-add { font-size: 0; }
 }
 
 /* The teacher toolbar stays usable at the narrowest phone width. */
 .teacher-calendar-today-icon { display: none; }
-@media (max-width: 359px) {
+@media (width < 22.5rem) {
   .teacher-calendar-today-icon { display: block; }
   .teacher-calendar-today-text { display: none; }
 }
