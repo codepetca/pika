@@ -56302,3 +56302,8 @@ Classwork uses one column for new and reopened unscheduled drafts. Requirements 
 ## 2026-12-23 Student assignment workspace comparison
 
 Local design exploration from 059cd5fb3 in codex/student-assignment-workspace. Added draft student screen intent for inline instructions, grouped uploads and on-demand history. Captured the actual classroom with a sample student and simulated assignment reads, no submission or persistence testing. Playwright passed at 1152, 390 and 320 in both themes, including keyboard toggles and preservation of typed work. UI and design policies passed. Evidence in the calibration folder under authoring-comparison/student-workspace/compare.html. Awaiting design feedback before implementation review.
+
+<!-- pika-session-log-archive-batch:4edf2e1969c6cf336fa6a12dc41062483b221cb1b899e8935678c999a0aa9e20 -->
+## 2026-12-23 Student Turn in disclosure
+
+Owner agreed to the local workspace direction. Turn in can fold after validation, keeps the completed count, and reopens for review or replacement. Incomplete or failed uploads remain visible. Updated student intent. All 24 checklist tests and both design policies passed. Classroom Playwright probes using mock file requests covered keyboard, retained response, failure recovery and replacement at 320, 390 and 1152 px in light and dark. Screens in the student-workspace calibration folder. Prototype only.

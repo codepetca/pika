@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-23 Student Turn in disclosure
-
-Owner agreed to the local workspace direction. Turn in can fold after validation, keeps the completed count, and reopens for review or replacement. Incomplete or failed uploads remain visible. Updated student intent. All 24 checklist tests and both design policies passed. Classroom Playwright probes using mock file requests covered keyboard, retained response, failure recovery and replacement at 320, 390 and 1152 px in light and dark. Screens in the student-workspace calibration folder. Prototype only.
-
 ## 2026-12-23 Student Classwork assignment workspace
 
 Replaced the first-open dialog with inline instructions in the student editor. Keep the Toronto deadline and submission controls above the work. Offer history on demand and preserve returned status. Use the same disclosure for completed attachments as for instructions. Attachment changes and errors remain visible, including overlapping replacements. Added coverage for draft continuity, submission actions, long instructions, keyboard use and mobile history. No persistence or submission policy changes.
@@ -189,3 +185,9 @@ Added gated, current-period attendance and inline existing-lesson editing to the
 ## 2026-12-28 — Teacher Calendar and Week planning
 
 Added month navigation, weekly phone agendas and a shared empty-weekend preference to [Calendar](../docs/guidance/ui/changes/calendar-planning.md) and [Today](../docs/guidance/ui/changes/teacher-today.md). The [plan](../docs/plans/teacher-today.md) keeps each day and section independent. Verified split periods, lesson conflicts, date moves and Undo with synthetic local classes. Apply migration 362 before enabling Week lesson writes. Production unchanged.
+
+## 2026-12-28 — Today and Calendar production release
+
+[Production preview](https://github.com/codepetca/pika/actions/runs/52397252739) found 360–362 on reviewed main `ded8533d0`. The owner approved the complete set. [One production apply](https://github.com/codepetca/pika/actions/runs/52400532302) returned applied-verified with all 362 versions. Read-only checks confirmed timetable RLS, service-only privileges, owner and revision guards and separate Day and Week date checks. [Release #2048](https://github.com/codepetca/pika/pull/2048) deployed production `d4fc7fec6` with teacher Today, Week and saved timetables. Verified Vercel alias, login redirect and anonymous teacher API denials with no-store.
+
+Owner also approved live periods. Stage live activation after the [lesson navigation guard](../docs/guidance/ui/changes/teacher-today.md) ships. Local synthetic split-period testing on a wide light and phone dark screen confirmed Calendar warns for unsaved changes and a pending save, with normal navigation after save or cancellation. Disable the Live flag first for live-only rollback. Keep the additive schema.
