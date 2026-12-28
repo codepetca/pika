@@ -111,7 +111,7 @@ export async function writeTeacherTimetable(user: AuthenticatedUser, supabase: C
   const revision = randomUUID()
   if (teacherTodayWindow(now()).date !== today) throw staleDay()
   try {
-    if (input.revision === null) {
+    if (storedRevision === null) {
       const result = await supabase.from('teacher_today_timetables').insert({ teacher_id: user.id.toLowerCase(), revision, config }).select('teacher_id,revision,config').single()
       if (result.error) { if (result.error.code === '23505') throw conflict(); throw unavailable() }
       const row = storedRowSchema.safeParse(result.data)
