@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { TooltipProvider } from '@/ui'
@@ -18,10 +18,63 @@ async function open() {
   fireEvent.click(screen.getByRole('button', { name: 'Edit lesson for Synthetic class' }))
   return screen.findByRole('textbox', { name: 'Lesson for Synthetic class' })
 }
+function unloadIsBlocked() {
+  const event = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(event)
+  return event.defaultPrevented
+}
 
 describe('Teacher Today lesson', () => {
   beforeEach(() => { refresh.mockReset(); vi.setSystemTime(new Date('2026-05-01T16:00:00Z')) })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+  it('guards only changed drafts and clears the guard on cancel or unmount', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(read('Original')))
+    const view = render(<Example />)
+    expect(unloadIsBlocked()).toBe(false)
+    const editor = await open()
+    expect(screen.getByRole('link', { name: 'Calendar' })).toHaveAttribute('href', '/classrooms/room-1?tab=calendar')
+    expect(unloadIsBlocked()).toBe(false)
+    fireEvent.change(editor, { target: { value: 'Draft' } })
+    expect(unloadIsBlocked()).toBe(true)
+    fireEvent.change(editor, { target: { value: 'Original' } })
+    expect(unloadIsBlocked()).toBe(false)
+    fireEvent.change(editor, { target: { value: 'Draft' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(unloadIsBlocked()).toBe(false)
+    const reopened = await open()
+    fireEvent.change(reopened, { target: { value: 'Draft again' } })
+    expect(unloadIsBlocked()).toBe(true)
+    view.unmount()
+    expect(unloadIsBlocked()).toBe(false)
+  })
+  it('guards an unchanged lesson throughout a pending save and clears after success', async () => {
+    let resolveRead!: (value: ReturnType<typeof read>) => void
+    const pending = new Promise<ReturnType<typeof read>>(resolve => { resolveRead = resolve })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(read('Original')).mockReturnValueOnce(pending).mockResolvedValueOnce(saved('Original')))
+    render(<Example />)
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(unloadIsBlocked()).toBe(true)
+    await act(async () => { resolveRead(read('Original')) })
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce())
+    expect(unloadIsBlocked()).toBe(false)
+  })
+  it('keeps the guard after failed and conflicting saves until explicitly reloaded', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(read('Original')).mockResolvedValueOnce(read('Original')).mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce(read('Changed elsewhere')).mockResolvedValueOnce(read('Changed elsewhere')))
+    render(<Example />)
+    const editor = await open()
+    fireEvent.change(editor, { target: { value: 'Draft' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save')
+    expect(unloadIsBlocked()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('changed elsewhere')
+    expect(editor).toHaveValue('Draft')
+    expect(unloadIsBlocked()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Reload lesson' }))
+    await waitFor(() => expect(editor).toHaveValue('Changed elsewhere'))
+    expect(unloadIsBlocked()).toBe(false)
+  })
   it('loads the full source and saves it with the ordered mutation', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(read('Full\nlesson source')).mockResolvedValueOnce(read('Full\nlesson source')).mockResolvedValueOnce(saved('Full\nlesson source plus'))
     vi.stubGlobal('fetch', fetcher)
@@ -93,6 +146,7 @@ describe('Teacher Today lesson', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('day has changed')
     expect(fetcher).toHaveBeenCalledTimes(2)
     expect(editor).toHaveValue('My draft')
+    expect(unloadIsBlocked()).toBe(true)
   })
   it('refuses a normalized legacy lesson with unsupported rich content', async () => {
     const unsafe = { ...plan('Normalized'), content: { type: 'doc', content: [{ type: 'unsupportedWidget' }] } }

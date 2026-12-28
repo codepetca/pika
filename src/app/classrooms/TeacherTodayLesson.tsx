@@ -16,6 +16,7 @@ export function TeacherTodayLesson({ userId, roomId, title, date, editing, disab
   const [sourceKey, setSourceKey] = useState('')
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const generation = useRef(0)
@@ -23,8 +24,18 @@ export function TeacherTodayLesson({ userId, roomId, title, date, editing, disab
   identity.current = `${roomId}:${date}`
 
   useEffect(() => {
+    if (!editing || (!saving && (!source || draft === source.markdown))) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [editing, saving, source, draft])
+
+  useEffect(() => {
     const current = ++generation.current
-    setSource(null); setSourceKey(''); setDraft(''); setError(''); setConflict(false); setBusy(false)
+    setSource(null); setSourceKey(''); setDraft(''); setError(''); setConflict(false); setBusy(false); setSaving(false)
     if (editing) {
       setBusy(true)
       readTodayLesson(roomId, date).then(plan => {
@@ -53,7 +64,7 @@ export function TeacherTodayLesson({ userId, roomId, title, date, editing, disab
     }
     const current = generation.current
     const key = `${roomId}:${date}`
-    setBusy(true); setError('')
+    setBusy(true); setSaving(true); setError('')
     try {
       await saveTodayLesson(roomId, date, source, draft, userId)
       if (generation.current === current && identity.current === key) { onEditingChange(false); router.refresh() }
@@ -62,7 +73,7 @@ export function TeacherTodayLesson({ userId, roomId, title, date, editing, disab
         if (err instanceof LessonConflict) setConflict(true)
         setError(err instanceof Error ? err.message : 'Could not save the lesson')
       }
-    } finally { if (generation.current === current && identity.current === key) setBusy(false) }
+    } finally { if (generation.current === current && identity.current === key) { setBusy(false); setSaving(false) } }
   }
 
   if (!editing) return <div className="flex items-center">{children}<IconButton label={`Edit lesson for ${title}`} icon={Pencil} variant="ghost" disabled={disabled} onClick={() => onEditingChange(true)} /></div>
