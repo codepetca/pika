@@ -9,7 +9,7 @@ vi.mock('@/lib/server/teacher-today', () => ({ isTeacherTodayEnabled: () => proc
 vi.mock('@/lib/server/teacher-timetable', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/server/teacher-timetable')>(),
   readTeacherTimetable: vi.fn(async () => ({ revision: null, config: null })),
-  writeTeacherTimetable: vi.fn(async () => ({ revision: null, config: null })),
+  writeTeacherTimetable: vi.fn(async () => ({ revision: 'a'.repeat(64), config: null })),
 }))
 vi.mock('@/lib/server/diagnostics', () => ({ logServerError: vi.fn(() => 'synthetic') }))
 const context = { params: Promise.resolve({}) }
@@ -20,13 +20,14 @@ describe('timetable route', () => {
     const headers = { 'x-pika-teacher': actor.id, 'content-type': 'application/json' }
     const responses = [
       await GET(new NextRequest('http://localhost/api/teacher/today/timetable', { headers }), context),
-      await PUT(new NextRequest('http://localhost/api/teacher/today/timetable', { method: 'PUT', headers, body: JSON.stringify({ revision: null, config: null, date: '2026-12-27' }) }), context),
+      await PUT(new NextRequest('http://localhost/api/teacher/today/timetable', { method: 'PUT', headers, body: JSON.stringify({ revision: 'a'.repeat(64), config: null, date: '2026-12-27' }) }), context),
     ]
     for (const response of responses) {
       expect(response.status).toBe(200)
       expect(response.headers.get('cache-control')).toBe('no-store')
-      expect(await response.json()).toEqual({ revision: null, config: null })
     }
+    expect(await responses[0].json()).toEqual({ revision: null, config: null })
+    expect(await responses[1].json()).toEqual({ revision: 'a'.repeat(64), config: null })
   })
   it('gates both endpoints and returns no-store errors', async () => {
     vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'true'); vi.stubEnv('PIKA_TEACHER_TIMETABLE_ENABLED', 'true')

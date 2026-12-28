@@ -22,4 +22,3 @@ export const PUT = withErrorHandler('PutTeacherTimetable', async (request: NextR
   const input = teacherTimetableWriteSchema.parse(await request.json().catch(() => null))
   return NextResponse.json(await writeTeacherTimetable(user, serviceClient(), input))
 }, { cacheControl: 'no-store' })
-
