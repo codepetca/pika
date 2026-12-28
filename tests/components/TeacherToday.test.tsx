@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeacherToday } from '@/app/classrooms/TeacherToday'
 import { TeacherTodayPeriods } from '@/app/classrooms/TeacherTodayPeriods'
 import { TeacherHomeSwitcher } from '@/app/classrooms/TeacherHomeSwitcher'
@@ -7,8 +7,9 @@ import { TooltipProvider } from '@/ui'
 import type { TeacherToday as TodayData, TeacherTodayRoom } from '@/lib/server/teacher-today'
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }))
+const clock = vi.hoisted(() => ({ today: '2026-12-27' }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
-vi.mock('@/hooks/use-toronto-today', () => ({ useTorontoToday: () => '2026-12-27' }))
+vi.mock('@/hooks/use-toronto-today', () => ({ useTorontoToday: () => clock.today }))
 
 const userId = '11111111-1111-4111-8111-111111111111'
 const roomId = '22222222-2222-4222-8222-222222222222'
@@ -19,7 +20,10 @@ const room = (overrides: Partial<TeacherTodayRoom> = {}): TeacherTodayRoom => ({
 const data = (rooms: TeacherTodayRoom[], extra: Partial<TodayData> = {}): TodayData => ({ date: '2026-12-27', rooms, partial: false, limited: false, unavailable: false, ...extra })
 const show = (value: TodayData) => render(<TooltipProvider><TeacherToday data={value} userId={userId} /></TooltipProvider>)
 
+beforeEach(() => { vi.setSystemTime(new Date('2026-12-27T17:00:00Z')) })
 afterEach(() => {
+  vi.useRealTimers()
+  clock.today = '2026-12-27'
   localStorage.clear()
   document.cookie = `pika-teacher-home-${userId}=; Path=/; Max-Age=0`
   document.cookie = 'pika-teacher-home-other=; Path=/; Max-Age=0'
@@ -312,6 +316,73 @@ describe('account periods', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit periods' }))
   }
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+  it('blocks the launcher during a delayed retry and edits the latest revision', async () => {
+    let finish!: (value: ReturnType<typeof response>) => void
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config: schedule('Original') }))
+      .mockResolvedValueOnce(response({}, 503))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce(response({ revision: newerRevision, config: schedule('Edited latest') }))
+    vi.stubGlobal('fetch', fetcher)
+    render(<TooltipProvider><TeacherTodayPeriods userId={userId} date="2026-12-27" rooms={[room()]} account renderRoom={item => <span key={item.id}>{item.title}</span>} /></TooltipProvider>)
+    await screen.findByRole('button', { name: 'Regular' })
+    fireEvent(document, new Event('visibilitychange'))
+    await screen.findByText('Timetable unavailable.')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(screen.getByRole('button', { name: 'Regular' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Regular' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await act(async () => finish(response({ revision: newerRevision, config: schedule('Other edit') })))
+    await openEditor()
+    expect(screen.getByLabelText('Period name')).toHaveValue('Other edit')
+    fireEvent.change(screen.getByLabelText('Period name'), { target: { value: 'Edited latest' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(4))
+    expect(JSON.parse(fetcher.mock.calls[3][1].body).revision).toBe(newerRevision)
+  })
+
+  it('sends only the apply action and treats a stale day separately', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config: schedule('Original') }))
+      .mockResolvedValueOnce(response({}, 412))
+    vi.stubGlobal('fetch', fetcher)
+    render(<TooltipProvider><TeacherTodayPeriods userId={userId} date="2026-12-27" rooms={[room()]} account renderRoom={item => <span key={item.id}>{item.title}</span>} /></TooltipProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Regular' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply for today' }))
+    await screen.findByText('The day has changed. Close to refresh.')
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ action: 'apply', revision, date: '2026-12-27', schedule: 'regular' })
+    expect(screen.queryByText('Schedule changed on another device.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Apply for today' })).toBeDisabled()
+  })
+
+  it('keeps an editor through midnight, saves hours for the new day and then refreshes', async () => {
+    const initial = { ...schedule('Original'), override: { date: '2026-12-27', schedule: 'regular' } }
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config: initial }))
+      .mockResolvedValueOnce(response({ revision: newerRevision, config: schedule('Edited') }))
+    vi.stubGlobal('fetch', fetcher)
+    router.refresh.mockClear()
+    const view = render(<TooltipProvider><TeacherToday data={data([room()])} userId={userId} periodsEnabled accountTimetable /></TooltipProvider>)
+    await openEditor()
+    fireEvent.change(screen.getByLabelText('Period name'), { target: { value: 'Edited' } })
+    vi.setSystemTime(new Date('2026-12-28T05:01:00Z'))
+    clock.today = '2026-12-28'
+    view.rerender(<TooltipProvider><TeacherToday data={data([room()])} userId={userId} periodsEnabled accountTimetable /></TooltipProvider>)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(router.refresh).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Period name')).toHaveValue('Edited')
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ revision, config: schedule('Edited'), date: '2026-12-28' })
+  })
+
+  it('disables yesterday’s apply at midnight while the chooser stays open', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ revision, config: schedule('Original') })))
+    render(<TooltipProvider><TeacherTodayPeriods userId={userId} date="2026-12-27" rooms={[room()]} account renderRoom={item => <span key={item.id}>{item.title}</span>} /></TooltipProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Regular' }))
+    vi.setSystemTime(new Date('2026-12-28T05:01:00Z'))
+    fireEvent(document, new Event('visibilitychange'))
+    expect(screen.getByText('The day has changed. Close to refresh.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Apply for today' })).toBeDisabled()
+  })
 
   it.each([schedule('Other device'), null])('discards a conflicted draft only after successful reload (%s)', async latest => {
     const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config: schedule('Original') }))

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
+import { formatInTimeZone } from 'date-fns-tz'
 import { ApiError } from '@/lib/api-error'
 import { fetchJSON, fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
 import { periodsKey, validatePeriods, type PeriodConfig } from '@/lib/teacher-today-periods'
@@ -24,7 +25,7 @@ function currentError(state: { scope: string; error: string | null }, scope: str
 }
 
 export function useTeacherTimetable(userId: string, date: string, account: boolean, dialogOpen: boolean) {
-  const [state, setState] = useState<{ scope: string; config: PeriodConfig | null; revision: string | null; loaded: boolean; error: 'unavailable' | 'save' | 'conflict' | null; saving: boolean }>({ scope: '', config: null, revision: null, loaded: false, error: null, saving: false })
+  const [state, setState] = useState<{ scope: string; config: PeriodConfig | null; revision: string | null; loaded: boolean; error: 'unavailable' | 'save' | 'conflict' | 'stale-day' | null; saving: boolean }>({ scope: '', config: null, revision: null, loaded: false, error: null, saving: false })
   const scope = `${userId}:${date}:${account}`
   const key = `teacher-timetable:${userId}:${date}`
   const generation = useRef(0)
@@ -46,7 +47,7 @@ export function useTeacherTimetable(userId: string, date: string, account: boole
     setState(previous => ({ ...(previous.scope === scope ? previous : { scope, config: null, revision: null, loaded: false, error: null }), saving: true }))
     invalidateCachedJSON(key)
     try {
-      const value = await fetchJSONWithCache(key, () => fetchJSON<unknown>('/api/teacher/today/timetable', { init: { headers: { 'X-Pika-Teacher': userId }, cache: 'no-store' } }), 0)
+      const value = await fetchJSONWithCache(key, () => fetchJSON<unknown>('/api/teacher/today/timetable', { init: { headers: { 'X-Pika-Teacher': userId }, cache: 'no-store', signal: AbortSignal.timeout(15000) } }), 0)
       const result = snapshot(value, date)
       if (generation.current !== request) return false
       if (dialogRef.current && !explicit) { pendingRefresh.current = true; setState(previous => ({ ...previous, saving: false })); return false }
@@ -84,10 +85,16 @@ export function useTeacherTimetable(userId: string, date: string, account: boole
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [account, reload])
-  useEffect(() => { if (!dialogOpen && pendingRefresh.current && !busy.current) void reload() }, [dialogOpen, reload])
+  useEffect(() => { if (!dialogOpen && pendingRefresh.current && !busy.current) void reload() }, [dialogOpen, reload, current.saving])
 
-  const save = (config: PeriodConfig | null): boolean | Promise<boolean> => {
-    if (busy.current || !current.loaded || current.error === 'conflict') return false
+  const save = (config: PeriodConfig | null, schedule?: 'regular' | 'short'): boolean | Promise<boolean> => {
+    if (busy.current || !current.loaded || (current.error === 'conflict' || current.error === 'stale-day')) return false
+    const writeDate = formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd')
+    if (schedule && writeDate !== date) {
+      setState(previous => ({ ...previous, error: 'stale-day' }))
+      return false
+    }
+    if (schedule && (!config || (account && !current.revision))) return false
     if (!account) {
       setState(previous => ({ ...previous, config }))
       try { if (config) localStorage.setItem(periodsKey(userId), JSON.stringify(config)); else localStorage.removeItem(periodsKey(userId)); return true } catch { return false }
@@ -98,9 +105,10 @@ export function useTeacherTimetable(userId: string, date: string, account: boole
     invalidateCachedJSON(key)
     setState(previous => ({ ...previous, saving: true, error: null }))
     try {
-      const normalized = config && config.override?.date !== date ? { ...config, override: null } : config
-      const value = await fetchJSON<unknown>('/api/teacher/today/timetable', { init: { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Pika-Teacher': userId }, body: JSON.stringify({ revision: current.revision, config: normalized, date }), cache: 'no-store' } })
-      const result = snapshot(value, date)
+      const normalized = config && config.override?.date !== writeDate ? { ...config, override: null } : config
+      const body = schedule ? { action: 'apply', revision: current.revision, date, schedule } : { revision: current.revision, config: normalized, date: writeDate }
+      const value = await fetchJSON<unknown>('/api/teacher/today/timetable', { init: { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Pika-Teacher': userId }, body: JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(15000) } })
+      const result = snapshot(value, writeDate)
       if (generation.current !== request) return false
       setState({ scope, ...result, loaded: true, error: null, saving: false })
       return true
@@ -108,7 +116,7 @@ export function useTeacherTimetable(userId: string, date: string, account: boole
       if (generation.current === request) {
         const conflict = error instanceof ApiError && error.statusCode === 409
         conflictRef.current = conflict
-        setState(previous => ({ ...previous, saving: false, error: conflict ? 'conflict' : 'save' }))
+        setState(previous => ({ ...previous, saving: false, error: conflict ? 'conflict' : error instanceof ApiError && error.statusCode === 412 ? 'stale-day' : 'save' }))
       }
       return false
     } finally {
@@ -117,5 +125,5 @@ export function useTeacherTimetable(userId: string, date: string, account: boole
     })()
   }
   const clearSaveError = () => setState(previous => previous.scope === scope && previous.error === 'save' ? { ...previous, error: null } : previous)
-  return { ...current, save, reload, clearSaveError }
+  return { ...current, save, reload, clearSaveError, canOpen: () => !busy.current && current.loaded }
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { formatInTimeZone } from 'date-fns-tz'
 import { ChevronDown } from 'lucide-react'
 import { Button, DialogPanel, FormField, Input, SegmentedControl } from '@/ui'
 import { effectiveSchedule, formatPeriodRange, hasEligiblePeriods, periodGroups, validatePeriods, type PeriodDraft } from '@/lib/teacher-today-periods'
@@ -9,10 +10,11 @@ import type { TeacherTodayRoom } from '@/lib/server/teacher-today'
 
 const blank = (): PeriodDraft => ({ name: '', roomIds: [], regular: { start: '', end: '' }, short: null })
 
-export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false }: { userId: string; date: string; account?: boolean; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom) => ReactNode }) {
+export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false, onDialogChange }: { userId: string; date: string; account?: boolean; onDialogChange?: (open: boolean) => void; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom) => ReactNode }) {
   const [now, setNow] = useState(() => new Date())
   const [dialog, setDialog] = useState<'choose' | 'edit' | null>(null)
-  const { config, loaded, error: accountError, saving, save: persist, reload, clearSaveError } = useTeacherTimetable(userId, date, account, dialog !== null)
+  const { config, loaded, error: accountError, saving, save: persist, reload, clearSaveError, canOpen } = useTeacherTimetable(userId, date, account, dialog !== null)
+  useEffect(() => { onDialogChange?.(dialog !== null) }, [dialog, onDialogChange])
   const [draft, setDraft] = useState<PeriodDraft[]>([])
   const [active, setActive] = useState(0)
   const [choice, setChoice] = useState<'regular' | 'short'>('regular')
@@ -54,6 +56,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
     focusEditor()
   }
   const open = () => {
+    if (!canOpen()) return
     setError('')
     if (config) { setChoice(effectiveSchedule(config, rooms, date)); setDialog('choose') }
     else edit()
@@ -66,7 +69,8 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
       if (!account) setError(saved ? '' : 'Storage is unavailable. Changes last only until this page closes.')
       return
     }
-    const override = config?.override?.schedule === 'short' && !draft.some(period => period.short !== null) ? null : config?.override ?? null
+    const today = formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd')
+    const override = config?.override?.date !== today ? null : config?.override?.schedule === 'short' && !draft.some(period => period.short !== null) ? null : config?.override ?? null
     const parsed = validatePeriods({ periods: draft, override })
     if (!parsed.success) {
       setError('Give each period a short name, valid start and end times, and at least one classroom. Assign each classroom only once.')
@@ -78,10 +82,11 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
     if (saved) setDialog(null)
     setChoice(effectiveSchedule(parsed.data, rooms, date))
   }
+  const staleDay = formatInTimeZone(now, 'America/Toronto', 'yyyy-MM-dd') !== date || accountError === 'stale-day'
   const canApply = config ? hasEligiblePeriods(config.periods, rooms, choice) : false
   const apply = async () => {
-    if (!config || !canApply) return
-    const result = persist({ ...config, override: { date, schedule: choice } })
+    if (!config || !canApply || staleDay) return
+    const result = persist({ ...config, override: { date, schedule: choice } }, choice)
     const saved = typeof result === 'boolean' ? result : await result
     if (saved) setDialog(null)
     else if (!account) setError('Storage is unavailable. This choice lasts only until this page closes.')
@@ -93,7 +98,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
       <h1 className="text-xl font-semibold text-text-default">{new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))}</h1>
-      {rooms.length > 0 && <Button variant="ghost" size="sm" className="min-h-11" onClick={open} disabled={!loaded}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}
+      {rooms.length > 0 && <Button variant="ghost" size="sm" className="min-h-11" onClick={open} disabled={!loaded || saving}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}
     </div>
     {account && (accountError === 'unavailable' || accountError === 'conflict') && dialog === null && <div role="alert" className="mb-3 text-sm text-danger">{accountError === 'conflict' ? 'Schedule changed on another device.' : 'Timetable unavailable.'} <Button variant="ghost" size="sm" className="min-h-11" disabled={saving} onClick={() => void reload(true)}>{accountError === 'conflict' ? 'Reload latest' : 'Retry'}</Button></div>}
     {error && dialog === null && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
@@ -113,6 +118,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
             { value: 'regular', label: 'Regular' },
             { value: 'short', label: 'Short day' },
           ]} />
+          {staleDay && <p role="status" className="text-sm text-text-muted">The day has changed. Close to refresh.</p>}
           {!canApply && <p className="text-sm text-text-muted">No periods with {choice === 'short' ? 'short day' : 'regular'} hours meet today.</p>}
           <ul className="space-y-3 text-sm">{config.periods.map((item, i) => {
             const titles = item.roomIds.flatMap(id => rooms.filter(room => room.id.toLowerCase() === id.toLowerCase()).map(room => room.title))
@@ -147,9 +153,10 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
       </div>
       {account && accountError === 'conflict' && <div role="alert" className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-danger"><span>Schedule changed on another device.</span><Button variant="ghost" size="sm" className="min-h-11" disabled={saving} onClick={async () => { if (await reload(true)) { setDraft([]); setError(''); setDialog(null) } }}>Reload latest</Button></div>}
       <div className="flex flex-wrap justify-end gap-2 pt-2">
+        {accountError === 'stale-day' && dialog === 'edit' && <p role="alert" className="self-center text-sm text-danger">The day has changed. Close to refresh.</p>}
         {account && accountError === 'save' && <p role="alert" className="self-center text-sm text-danger">Could not save. Try again.</p>}
         {accountError !== 'conflict' && dialog === 'edit' && config && <Button variant="secondary" size="sm" className="min-h-11" disabled={saving} onClick={() => { setDialog('choose'); setError(''); clearSaveError(); setFocusBack(true) }}>Back</Button>}
-        {accountError !== 'conflict' && <Button size="sm" className="min-h-11" disabled={saving || (dialog === 'choose' && !canApply)} onClick={dialog === 'edit' ? save : apply}>{dialog === 'edit' ? 'Save periods' : 'Apply for today'}</Button>}
+        {accountError !== 'conflict' && <Button size="sm" className="min-h-11" disabled={saving || accountError === 'stale-day' || (dialog === 'choose' && (!canApply || staleDay))} onClick={dialog === 'edit' ? save : apply}>{dialog === 'edit' ? 'Save periods' : 'Apply for today'}</Button>}
       </div>
     </DialogPanel>
   </>
