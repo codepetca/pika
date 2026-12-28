@@ -4,7 +4,7 @@ import { useTeacherTimetable } from '@/hooks/use-teacher-timetable'
 
 const user = '11111111-1111-4111-8111-111111111111'
 const other = '22222222-2222-4222-8222-222222222222'
-const revision = '33333333-3333-4333-8333-333333333333'
+const revision = 'a'.repeat(64)
 const date = '2026-12-27'
 const config = { periods: [{ name: 'First', roomIds: [other], regular: { start: '09:00', end: '10:00' }, short: { start: '09:00', end: '09:30' } }], override: { date, schedule: 'short' as const } }
 const response = (value: unknown, status = 200) => ({ ok: status === 200, status, json: async () => value }) as Response
@@ -97,6 +97,12 @@ describe('account timetable', () => {
     await act(async () => { await result.current.reload(true) })
     expect(result.current.error).toBe('unavailable')
     expect(result.current.config).toBeNull()
+  })
+  it.each(['33333333-3333-4333-8333-333333333333', 'A'.repeat(64), 'a'.repeat(63)])('rejects an invalid wire revision', async invalid => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ revision: invalid, config })))
+    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false))
+    await waitFor(() => expect(result.current.error).toBe('unavailable'))
+    expect(result.current.loaded).toBe(false)
   })
   it('uses only local preview when account mode is disabled', () => {
     const fetcher = vi.fn()

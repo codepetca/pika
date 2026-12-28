@@ -7,7 +7,7 @@ import { ApiError } from '@/lib/api-error'
 import { fetchJSON, fetchJSONWithCache, invalidateCachedJSON } from '@/lib/request-cache'
 import { periodsKey, validatePeriods, type PeriodConfig } from '@/lib/teacher-today-periods'
 
-const revisionSchema = z.string().uuid().nullable()
+const revisionSchema = z.string().regex(/^[0-9a-f]{64}$/).nullable()
 type Snapshot = { revision: string | null; config: PeriodConfig | null }
 function snapshot(value: unknown, date: string): Snapshot {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid timetable')

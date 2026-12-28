@@ -307,8 +307,8 @@ describe('device periods preview', () => {
 })
 
 describe('account periods', () => {
-  const revision = '33333333-3333-4333-8333-333333333333'
-  const newerRevision = '44444444-4444-4444-8444-444444444444'
+  const revision = 'a'.repeat(64)
+  const newerRevision = 'b'.repeat(64)
   const schedule = (name: string) => ({ periods: [{ name, roomIds: [roomId], regular: { start: '09:00', end: '10:00' }, short: null }], override: null })
   const response = (value: unknown, status = 200) => ({ ok: status === 200, status, json: async () => value })
   const openEditor = async () => {
