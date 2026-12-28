@@ -58,3 +58,9 @@ Keep the schedule launcher unavailable while a timetable read or explicit retry 
 Account edits conflict when the visible assigned classrooms change, even if the saved revision has not. Hidden members follow an unchanged visible group through rename or retiming; otherwise they retain their original period. A saved short-day choice survives while any merged period has short hours, including hidden periods; only Apply sets a day choice.
 
 Account recovery. If a day choice is out of date, teachers cannot apply it. They can still edit hours. If saving or clearing hours encounters an out-of-date day, keep the draft and retry for the current Toronto date using the same revision. If an assigned classroom is missing from Today, pause editing and saving and keep any draft. Show “Classrooms changed.” and offer “Refresh Today” to refresh the whole page.
+
+## Live period implementation slice
+
+In development, unshipped: the teacher-only current period extends the existing themed Today room cards. It requires the account timetable and server flag `PIKA_TEACHER_LIVE_PERIOD_ENABLED=true`; the device preview remains unchanged. Reuse Daily attendance and Calendar lesson saving through their existing owners, with independent classroom work. Reuse the existing cards and shared controls; extend their composition for inline attendance and lesson editing. Future periods collapse while a period is live. Keep timetable and day refreshes from interrupting an open action. Delivery history, cross-section propagation and automatic completion remain outside this slice.
+
+The coordinator will verify the synthetic teacher task on desktop and phone, including open actions and rollover; visual acceptance is pending.

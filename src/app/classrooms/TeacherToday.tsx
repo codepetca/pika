@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatInTimeZone } from 'date-fns-tz'
 import { BookOpen, CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, FileQuestion } from 'lucide-react'
@@ -25,7 +25,7 @@ function roomRank(room: TeacherTodayRoom) {
   return room.lesson || room.assignments.length || room.tests.length ? 1 : 2
 }
 
-export function TeacherToday({ data, userId, periodsEnabled = false, accountTimetable = false }: { data: TodayData; userId: string; periodsEnabled?: boolean; accountTimetable?: boolean }) {
+export function TeacherToday({ data, userId, periodsEnabled = false, accountTimetable = false, liveEnabled = false }: { data: TodayData; userId: string; periodsEnabled?: boolean; accountTimetable?: boolean; liveEnabled?: boolean }) {
   const router = useRouter()
   const today = useTorontoToday()
   const [periodDialogOpen, setPeriodDialogOpen] = useState(false)
@@ -50,7 +50,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
 
   const rooms = [...data.rooms].sort((a, b) => roomRank(a) - roomRank(b))
 
-  const renderRoom = (room: TeacherTodayRoom) => {
+  const renderRoom = (room: TeacherTodayRoom, slots?: { summary?: ReactNode; panel?: ReactNode; lesson?: (link: ReactNode) => ReactNode; open?: boolean }) => {
   const base = `/classrooms/${room.id}`
   const hasLesson = Boolean(room.lesson) && !room.unavailable.includes('plans')
   const lessonOpensCalendar = hasLesson && room.tabs.includes('calendar')
@@ -60,13 +60,14 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
       event.currentTarget.href = `${base}?tab=${tab}`
     } catch { /* Use Daily when storage is blocked. */ }
   }
-  const items = [
-    <a key="daily" className={rowClass} href={`${base}?tab=${lessonOpensCalendar ? 'calendar' : 'daily'}`}>
+  const lessonLink = <a key="daily" className={rowClass} href={`${base}?tab=${lessonOpensCalendar ? 'calendar' : 'daily'}`}>
       <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span className="line-clamp-2 min-w-0 break-words font-medium">
         {room.unavailable.includes('plans') ? 'Daily · Lesson unavailable' : room.lesson ? (lessonOpensCalendar ? room.lesson : `Daily · ${room.lesson}`) : (room.classDay === true ? 'Daily · No lesson planned' : 'Daily')}
       </span>
-    </a>,
+    </a>
+  const items = [
+    slots?.lesson ? slots.lesson(lessonLink) : lessonLink,
     ...room.assignments.map(item => (
       <a key={`assignment-${item.id}`} className={rowClass} href={`${base}?tab=assignments&assignmentId=${encodeURIComponent(item.id)}`}>
         <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -92,7 +93,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
           <span className="line-clamp-2 min-w-0 break-words">{room.title}</span>
           <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
         </a>
-        {lessonOpensCalendar ? (
+        {slots?.summary ?? (lessonOpensCalendar ? (
           <Tooltip content="Daily">
             <a href={`${base}?tab=daily`} aria-label={`Daily for ${room.title}`} className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-sm text-text-muted hover:bg-surface-hover hover:text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
               <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
@@ -105,9 +106,9 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
               <CalendarDays className="h-4 w-4" aria-hidden="true" />
             </a>
           </Tooltip>
-        )}
+        ))}
       </div>
-      <div>{items.slice(0, 3)}</div>
+      {slots?.open ? slots.panel : <><div>{items.slice(0, 3)}</div>
       {items.length > 3 && (
         <details>
           <summary className="min-h-11 cursor-pointer rounded-md px-2 py-3 text-sm text-text-muted hover:text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
@@ -115,7 +116,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
           </summary>
           {items.slice(3)}
         </details>
-      )}
+      )}</>}
     </section>
   )
   }
@@ -134,12 +135,12 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
         {rooms.some(room => room.classDay === 'unknown') && (
           <p className="mb-3 text-sm text-text-muted">Some class days are unavailable.</p>
         )}
-        {periodsEnabled ? <TeacherTodayPeriods key={`${userId}:${data.date}:${accountTimetable}`} account={accountTimetable} onDialogChange={setPeriodDialogOpen} userId={userId} date={data.date} rooms={rooms} renderRoom={renderRoom} /> : null}
+        {periodsEnabled ? <TeacherTodayPeriods key={`${userId}:${data.date}:${accountTimetable}`} account={accountTimetable} liveEnabled={accountTimetable && liveEnabled} onDialogChange={setPeriodDialogOpen} userId={userId} date={data.date} rooms={rooms} renderRoom={renderRoom} /> : null}
         {!rooms.length ? (
           data.partial || data.limited ? null : <PageState kind="empty" title="No classrooms yet" description="Your classrooms will appear here." />
         ) : !periodsEnabled ? (
           <div className="space-y-2">
-            {rooms.map(renderRoom)}
+            {rooms.map(room => renderRoom(room))}
           </div>
         ) : null}
       </PageContent>
