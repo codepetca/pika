@@ -9,6 +9,7 @@ type Source = { id: string; markdown: string }
 function parsePlan(value: unknown, roomId: string, date: string): Source {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid lesson response')
   const plan = value as Record<string, unknown>
+  if (plan.blueprint_archived_at != null) throw new Error('This lesson is archived. Open Calendar to review it.')
   if (typeof plan.id !== 'string' || !plan.id || plan.classroom_id !== roomId || plan.date !== date ||
       !(typeof plan.content_markdown === 'string' || plan.content_markdown === null)) throw new Error('Invalid lesson response')
   const content = plan.content
