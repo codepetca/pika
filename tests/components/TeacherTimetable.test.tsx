@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTeacherTimetable } from '@/hooks/use-teacher-timetable'
 
 const user = '11111111-1111-4111-8111-111111111111'
@@ -9,7 +9,8 @@ const date = '2026-12-27'
 const config = { periods: [{ name: 'First', roomIds: [other], regular: { start: '09:00', end: '10:00' }, short: { start: '09:00', end: '09:30' } }], override: { date, schedule: 'short' as const } }
 const response = (value: unknown, status = 200) => ({ ok: status === 200, status, json: async () => value }) as Response
 
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear() })
+beforeEach(() => { vi.setSystemTime(new Date('2026-12-27T17:00:00Z')) })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear() })
 
 describe('account timetable', () => {
   it('loads with the account header and saves and clears with the revision and date', async () => {
@@ -71,6 +72,18 @@ describe('account timetable', () => {
     await act(async () => { finishReload(response({}, 503)); expect(await first).toBe(false) })
     expect(result.current.error).toBe('conflict')
     expect(result.current.save(config)).toBe(false)
+  })
+  it('drains a foreground refresh queued behind an in-flight read', async () => {
+    let finish!: (value: Response) => void
+    const newer = { ...config, periods: [{ ...config.periods[0], name: 'Latest' }] }
+    const fetcher = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce(response({ revision, config: newer }))
+    vi.stubGlobal('fetch', fetcher)
+    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false))
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await act(async () => finish(response({ revision, config })))
+    await waitFor(() => expect(result.current.config?.periods[0].name).toBe('Latest'))
+    expect(fetcher).toHaveBeenCalledTimes(2)
   })
   it('ignores a previous account response and refuses malformed responses', async () => {
     let resolveFirst!: (value: Response) => void
