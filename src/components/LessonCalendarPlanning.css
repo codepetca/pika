@@ -2,7 +2,7 @@
 .teacher-calendar-planning {
   --calendar-today: color-mix(in srgb, var(--color-info-bg) 54%, var(--color-surface));
 }
-.teacher-calendar-grid > div:nth-child(-n+8) {
+.teacher-calendar-grid > .calendar-grid-heading {
   background: var(--color-surface-3);
   padding-block: var(--space-control);
   font-size: 13px;

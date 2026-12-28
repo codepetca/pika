@@ -12,6 +12,7 @@ const compactControlSurface = 'rounded-control border border-border bg-surface-2
 const viewOptionClassName = 'bg-transparent px-2 py-0 text-sm hover:bg-transparent [&>span]:rounded-control [&>span]:px-1 [&>span]:py-0.5'
 
 interface CalendarActionBarProps {
+  teacher?: boolean
   viewMode: CalendarViewMode
   currentDate: Date
   rangeStart?: string | null
@@ -26,7 +27,23 @@ interface CalendarActionBarProps {
   className?: string
 }
 
-export function CalendarActionBar({ viewMode, currentDate, rangeStart, rangeEnd, onPrev, onNext, onToday, onViewModeChange, trailing, context, moreActions, className = '' }: CalendarActionBarProps) {
+export function CalendarActionBar({ teacher = false, viewMode, currentDate, rangeStart, rangeEnd, onPrev, onNext, onToday, onViewModeChange, trailing, context, moreActions, className = '' }: CalendarActionBarProps) {
+  if (teacher) return <div className={cn('flex min-w-0 items-center gap-0 bg-page', className)}>
+    <div className="flex min-w-0 flex-1 items-center">
+      <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{format(currentDate, 'MMMM yyyy')}</span>
+      <span aria-hidden="true" className="hidden whitespace-nowrap font-semibold md:inline">{format(currentDate, 'MMMM yyyy')}</span>
+      <IconButton variant="ghost" size="sm" icon={ChevronLeft} label="Previous month" onClick={onPrev} />
+      <span aria-hidden="true" className="whitespace-nowrap text-sm font-semibold md:hidden">{format(currentDate, 'MMM yyyy')}</span>
+      <IconButton variant="ghost" size="sm" icon={ChevronRight} label="Next month" onClick={onNext} />
+      <Button variant="ghost" size="sm" className="px-1" onClick={onToday}>Today</Button>
+      {context}
+    </div>
+    <SegmentedControl<CalendarViewMode> ariaLabel="Calendar view" value={viewMode} onChange={onViewModeChange}
+      options={[{ value: 'list', label: 'List', className: 'px-1' }, { value: 'grid', label: 'Grid', className: 'px-1' }]} />
+    <div className="flex justify-end md:flex-1">{trailing}{moreActions && moreActions.length > 0 && <TeacherWorkSurfaceIconMenuButton
+      ariaLabel="More actions" menuAriaLabel="Calendar actions" tooltip="More actions"
+      icon={<MoreVertical className="h-5 w-5" aria-hidden="true" />} items={moreActions} menuPlacement="down" menuAlign="end" menuClassName="w-64" />}</div>
+  </div>
   return <PageActionBar className={cn('py-0', className)} primary={context ?? null} center={<>
     <div className="relative inline-flex shrink-0">
       <span aria-hidden="true" className={cn('pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2', compactControlSurface)}>&nbsp;</span>

@@ -32,6 +32,8 @@ interface LessonCalendarProps {
   currentDate: Date
   editable: boolean
   teacherPlanning?: boolean
+  showEmptyWeekends?: boolean
+  monthRequest?: { date: Date; id: number } | null
   saving?: boolean
   showHeader?: boolean
   constrainToWorkspace?: boolean
@@ -93,6 +95,8 @@ export function LessonCalendar({
   currentDate,
   editable,
   teacherPlanning = false,
+  showEmptyWeekends = false,
+  monthRequest = null,
   saving = false,
   showHeader = true,
   constrainToWorkspace = false,
@@ -214,17 +218,22 @@ export function LessonCalendar({
     end: endOfWeek(termEnd, { weekStartsOn: 0 }),
   }), [termStart, termEnd])
   const hasActivityOnDate = useCallback((date: string) => Boolean(
-    getLessonPlanMarkdown(plansByDate.get(date) || null).markdown.trim() || assignmentsByDate.has(date) ||
+    plansByDate.has(date) || assignmentsByDate.has(date) ||
     testsByDate.has(date) || materialsByDate.has(date) || announcementsByDate.has(date)
   ), [plansByDate, assignmentsByDate, testsByDate, materialsByDate, announcementsByDate])
   const populatedWeekends = useMemo(() => [0, 6].map(weekday => days.some(day =>
-    day >= termStart && day <= termEnd && day.getDay() === weekday && hasActivityOnDate(format(day, 'yyyy-MM-dd'))
-  )), [days, termStart, termEnd, hasActivityOnDate])
+    day >= termStart && day <= termEnd && day.getDay() === weekday && (hasActivityOnDate(format(day, 'yyyy-MM-dd')) || classDayDates.has(format(day, 'yyyy-MM-dd')) || isSameDay(day, today))
+  )), [days, termStart, termEnd, hasActivityOnDate, classDayDates, today])
+  const visibleWeekdays = useMemo(() => DAY_LABELS.map((_, index) => index).filter(index =>
+    !teacherPlanning || showEmptyWeekends || (index !== 0 && index !== 6) || populatedWeekends[index === 0 ? 0 : 1]
+  ), [teacherPlanning, showEmptyWeekends, populatedWeekends])
   const gridColumns = useMemo(() => {
-    if (!teacherDesktop || !populatedWeekends.some(Boolean)) return GRID_COLUMNS_8
-    const weekend = (hasActivity: boolean) => hasActivity ? 'clamp(118px, 10vw, 150px)' : `minmax(${GRID_DAY_MIN_WIDTH}, 0.5fr)`
-    return `24px ${weekend(populatedWeekends[0])} repeat(5, minmax(5.75rem, 2fr)) ${weekend(populatedWeekends[1])}`
-  }, [teacherDesktop, populatedWeekends])
+    if (!teacherPlanning) return GRID_COLUMNS_8
+    return visibleWeekdays.map(index => {
+      if (index !== 0 && index !== 6) return 'minmax(5.75rem, 2fr)'
+      return populatedWeekends[index === 0 ? 0 : 1] ? 'clamp(118px, 10vw, 150px)' : `minmax(${GRID_DAY_MIN_WIDTH}, 0.5fr)`
+    }).join(' ')
+  }, [teacherPlanning, visibleWeekdays, populatedWeekends])
   const nextEmptyClassDate = useMemo(() => {
     if (!teacherPlanning || !editable) return null
     const next = days.find(day => {
@@ -260,8 +269,8 @@ export function LessonCalendar({
       const previousKey = format(previousWeek < termStart ? termStart : previousWeek, 'yyyy-MM-dd')
       const previousCell = scroller.querySelector<HTMLElement>(`[data-calendar-date="${previousKey}"]`)
       const previousHeight = previousCell ? targetTop - previousCell.getBoundingClientRect().top : 0
-      // Keep the previous week in view when Today can still open in the upper half.
-      top = headingHeight + (previousHeight <= (scroller.clientHeight - headingHeight) / 2 ? previousHeight : 0)
+      // Teachers start with the current week immediately below the sticky headings.
+      top = teacherPlanning ? headingHeight : headingHeight + (previousHeight <= (scroller.clientHeight - headingHeight) / 2 ? previousHeight : 0)
     } else if (teacherPlanning && !teacherDesktop) {
       const visible = Array.from(scroller.querySelectorAll<HTMLElement>('[data-calendar-date]'))
       const previous = visible[visible.indexOf(element) - 1]
@@ -289,6 +298,29 @@ export function LessonCalendar({
     }
   }, [positionToday, classroom.id, todayRequest, localTodayRequest, constrainToWorkspace])
 
+  useLayoutEffect(() => {
+    if (!monthRequest || !scrollRef.current) return
+    const scroller = scrollRef.current
+    const key = format(monthRequest.date, 'yyyy-MM-dd')
+    const visible = Array.from(scroller.querySelectorAll<HTMLElement>('[data-calendar-date]'))
+    const target = visible.find(row => (row.dataset.calendarDate || '') >= key) || visible.at(-1)
+    if (!target) return
+    const heading = viewMode === 'grid' ? gridHeadingRef.current?.offsetHeight || 0 : 0
+    scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - heading
+  }, [monthRequest, viewMode])
+
+  const handleCalendarScroll = useCallback(() => {
+    if (!teacherPlanning || !scrollRef.current) return
+    const scroller = scrollRef.current
+    const top = scroller.getBoundingClientRect().top + (viewMode === 'grid' ? gridHeadingRef.current?.offsetHeight || 0 : 0)
+    const rows = Array.from(scroller.querySelectorAll<HTMLElement>('[data-calendar-date]'))
+    const first = rows.find(row => row.getBoundingClientRect().bottom > top)
+    if (first?.dataset.calendarDate) {
+      const date = parseISO(first.dataset.calendarDate)
+      if (format(date, 'yyyy-MM') !== format(currentDate, 'yyyy-MM')) onDateChange(date)
+    }
+  }, [teacherPlanning, viewMode, currentDate, onDateChange])
+
   // Source snapshots may arrive after the first render and change row heights.
   // Reposition once after the initial load, unless the user has taken control.
   const initialLoad = useRef({ classroomId: classroom.id, complete: false, interacted: false })
@@ -310,6 +342,16 @@ export function LessonCalendar({
     }
     return result
   }, [days])
+
+  const agendaWeeks = useMemo(() => {
+    const agendaDays = eachDayOfInterval({
+      start: startOfWeek(termStart, { weekStartsOn: 1 }),
+      end: endOfWeek(termEnd, { weekStartsOn: 1 }),
+    })
+    const result: Date[][] = []
+    for (let i = 0; i < agendaDays.length; i += 7) result.push(agendaDays.slice(i, i + 7))
+    return result
+  }, [termStart, termEnd])
 
   useEffect(() => {
     setPresentedDay(null)
@@ -382,7 +424,7 @@ export function LessonCalendar({
           options={[{ value: 'list', label: 'List' }, { value: 'grid', label: 'Grid' }]} />
         <Button variant="secondary" size="sm" onClick={() => setLocalTodayRequest(value => value + 1)}>Today</Button>
       </div>}
-      <div ref={scrollRef} role="region" aria-label="Calendar dates" tabIndex={0} onWheel={markUserInteraction} onTouchStart={markUserInteraction} onPointerDown={markUserInteraction} onKeyDown={event => {
+      <div ref={scrollRef} role="region" aria-label="Calendar dates" tabIndex={0} onScroll={handleCalendarScroll} onWheel={markUserInteraction} onTouchStart={markUserInteraction} onPointerDown={markUserInteraction} onKeyDown={event => {
         markUserInteraction()
         // Native animated End scrolling can finish after an immediate Today request.
         if (event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
@@ -393,7 +435,32 @@ export function LessonCalendar({
       }} className={`${teacherPlanning ? 'teacher-calendar-planning' : ''} ${constrainToWorkspace ? "isolate min-h-40 min-w-0 flex-1 overflow-auto scroll-pt-8 calendar-short:max-h-40 focus-visible:outline-none focus-visible:ring-foundation focus-visible:ring-focus focus-visible:ring-inset" : "max-h-screen min-w-0 overflow-auto scroll-pt-8"}`}>
       {viewMode === 'list' ? (
         <div role="region" aria-label="Term agenda" className={`${teacherPlanning ? 'teacher-calendar-agenda' : ''} ${constrainToWorkspace ? `mx-auto min-w-0 max-w-standard ${agendaGutter === 'comfortable' ? 'px-density-comfortable-gutter' : 'px-density-compact-gutter'}` : 'min-w-0'}`}>
-          {Array.from(new Set(days.filter(day => day >= termStart && day <= termEnd).map(day => format(day, 'yyyy-MM')))).map(month => (
+          {teacherPlanning ? agendaWeeks.map(week => {
+            const inTerm = week.filter(day => day >= termStart && day <= termEnd)
+            if (!inTerm.length) return null
+            const weekStart = week[0]
+            const thisWeek = startOfWeek(today, { weekStartsOn: 1 })
+            const label = isSameDay(weekStart, thisWeek) ? 'This week' : isSameDay(weekStart, addWeeks(thisWeek, 1)) ? 'Next week' : 'Week'
+            const empty = (day: Date) => !hasActivityOnDate(format(day, 'yyyy-MM-dd')) && !classDayDates.has(format(day, 'yyyy-MM-dd')) && !isSameDay(day, today)
+            const weekendDays = inTerm.filter(isWeekend)
+            const compactWeekend = showEmptyWeekends && weekendDays.length === 2 && weekendDays.every(empty)
+            const renderDay = (day: Date) => {
+              const dateString = format(day, 'yyyy-MM-dd')
+              const weekend = isWeekend(day)
+              if (weekend && empty(day) && !showEmptyWeekends) return null
+              return <CalendarDayTarget key={dateString} data-calendar-date={dateString}>
+                <LessonDayCell layout="agenda" denseAgenda teacherPlanning showAddLesson={dateString === nextEmptyClassDate} date={dateString} day={day} lessonPlan={plansByDate.get(dateString) || null}
+                  tests={testsByDate.get(dateString) || []} assignments={assignmentsByDate.get(dateString) || []} materials={materialsByDate.get(dateString) || []} announcements={announcementsByDate.get(dateString) || []}
+                  isWeekend={weekend} isToday={isSameDay(day, today)} isClassDay={classDays.length > 0 ? classDayDates.has(dateString) : undefined}
+                  editable={editable && !weekend} onPresentDay={() => setPresentedDay(day)} onContentChange={onContentChange} onTestClick={onTestClick} onAssignmentClick={onAssignmentClick} onMaterialClick={onMaterialClick} onAnnouncementClick={onAnnouncementClick} />
+              </CalendarDayTarget>
+            }
+            return <section key={format(weekStart, 'yyyy-MM-dd')} data-calendar-month={format(inTerm[0], 'MMMM yyyy')}>
+              <div className="sticky top-0 z-sticky-table border-y border-border bg-surface-3 px-4 py-1 text-sm font-semibold text-text-default">{label} · {format(inTerm[0], 'MMM d')} – {format(inTerm[inTerm.length - 1], 'MMM d, yyyy')}</div>
+              {inTerm.filter(day => !compactWeekend || !isWeekend(day)).map(renderDay)}
+              {compactWeekend && <div className="grid grid-cols-2 bg-surface-3">{weekendDays.map(renderDay)}</div>}
+            </section>
+          }) : Array.from(new Set(days.filter(day => day >= termStart && day <= termEnd).map(day => format(day, 'yyyy-MM')))).map(month => (
             <section key={month} data-calendar-month={format(parseISO(`${month}-01`), 'MMMM yyyy')}>
               <div className="sticky top-0 z-sticky-table border-y border-border bg-surface-3 px-4 py-1 text-sm font-semibold text-text-default">{format(parseISO(`${month}-01`), 'MMMM yyyy')}</div>
               {days.filter(day => day >= termStart && day <= termEnd && format(day, 'yyyy-MM') === month).map(day => {
@@ -418,17 +485,19 @@ export function LessonCalendar({
       ) : (
         <div className="min-w-0">
           <div className={teacherPlanning ? "grid teacher-calendar-grid" : "grid"} style={{ gridTemplateColumns: gridColumns, gridTemplateRows: `auto ${weeks.map(() => 'auto').join(' ')}` }}>
-            <div ref={gridHeadingRef} className="sticky top-0 z-sticky-table border-b border-r border-border bg-surface" style={{ gridColumn: 1, gridRow: 1 }} />
-            {DAY_LABELS.map((label, idx) => <div key={label} className="sticky top-0 z-sticky-table border-b border-r border-border bg-surface py-1 text-center text-sm font-medium text-text-muted" style={{ gridColumn: idx + 2, gridRow: 1 }}>{(idx === 0 || idx === 6) && !(teacherDesktop && populatedWeekends[idx === 0 ? 0 : 1]) ? label.charAt(0) : label}</div>)}
-            {monthSpans.map(span => <div key={span.month} className="relative flex items-center justify-center overflow-hidden border-b border-r border-border bg-surface-3" style={{ gridColumn: 1, gridRow: `${span.startIdx + 2} / span ${span.count}` }}><span className="whitespace-nowrap text-xs font-semibold text-text-default" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>{span.monthName}</span></div>)}
+            {!teacherPlanning && <div ref={gridHeadingRef} className="sticky top-0 z-sticky-table border-b border-r border-border bg-surface" style={{ gridColumn: 1, gridRow: 1 }} />}
+            {DAY_LABELS.map((label, idx) => visibleWeekdays.includes(idx) && <div ref={teacherPlanning && idx === visibleWeekdays[0] ? gridHeadingRef : undefined} key={label} className="calendar-grid-heading sticky top-0 z-sticky-table border-b border-r border-border bg-surface py-1 text-center text-sm font-medium text-text-muted" style={{ gridColumn: teacherPlanning ? visibleWeekdays.indexOf(idx) + 1 : idx + 2, gridRow: 1 }}>{(idx === 0 || idx === 6) && !(teacherDesktop && populatedWeekends[idx === 0 ? 0 : 1]) ? label.charAt(0) : label}</div>)}
+            {!teacherPlanning && monthSpans.map(span => <div key={span.month} className="relative flex items-center justify-center overflow-hidden border-b border-r border-border bg-surface-3" style={{ gridColumn: 1, gridRow: `${span.startIdx + 2} / span ${span.count}` }}><span className="whitespace-nowrap text-xs font-semibold text-text-default" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>{span.monthName}</span></div>)}
             {weeks.flatMap((week, weekIdx) => week.map((day, dayIdx) => {
+              if (!visibleWeekdays.includes(dayIdx)) return null
               const dateString = format(day, 'yyyy-MM-dd')
               const inTerm = day >= termStart && day <= termEnd
               const isWeekendDay = isWeekend(day)
               const sameMonth = (other: Date | undefined) => other && other.getMonth() === day.getMonth() && other.getFullYear() === day.getFullYear()
               return <CalendarDayTarget key={dateString} data-calendar-date={inTerm ? dateString : undefined}
-                className={`overflow-hidden border-b border-r border-border ${!sameMonth(weeks[weekIdx - 1]?.[dayIdx]) ? 'border-t border-t-border-strong' : ''} ${!sameMonth(weeks[weekIdx + 1]?.[dayIdx]) ? 'border-b-border-strong' : ''} ${dayIdx === 0 || !sameMonth(week[dayIdx - 1]) ? 'border-l border-l-border-strong' : ''} ${dayIdx === 6 || !sameMonth(week[dayIdx + 1]) ? 'border-r-border-strong' : ''}`}
-                style={{ gridColumn: dayIdx + 2, gridRow: weekIdx + 2 }}>
+                className={`overflow-hidden border-b border-r border-border ${teacherPlanning && isWeekendDay ? 'bg-surface-3' : ''} ${!sameMonth(weeks[weekIdx - 1]?.[dayIdx]) ? 'border-t border-t-border-strong' : ''} ${!sameMonth(weeks[weekIdx + 1]?.[dayIdx]) ? 'border-b-border-strong' : ''} ${dayIdx === 0 || !sameMonth(week[dayIdx - 1]) ? 'border-l border-l-border-strong' : ''} ${dayIdx === 6 || !sameMonth(week[dayIdx + 1]) ? 'border-r-border-strong' : ''}`}
+                style={{ gridColumn: teacherPlanning ? visibleWeekdays.indexOf(dayIdx) + 1 : dayIdx + 2, gridRow: weekIdx + 2 }}>
+                {teacherPlanning && inTerm && (day.getDate() === 1 || isSameDay(day, termStart)) && <span className="px-1 text-xs font-semibold text-text-muted">{format(day, 'MMM')}</span>}
                 {inTerm && <LessonDayCell teacherPlanning={teacherPlanning} showAddLesson={dateString === nextEmptyClassDate} date={dateString} day={day} lessonPlan={plansByDate.get(dateString) || null}
                   tests={testsByDate.get(dateString) || []} assignments={assignmentsByDate.get(dateString) || []}
                   materials={materialsByDate.get(dateString) || []} announcements={announcementsByDate.get(dateString) || []}
