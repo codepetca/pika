@@ -1,7 +1,8 @@
 import { createRef } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as moves from '@/lib/calendar-move'
 import { CalendarMoves, type CalendarMoveHandle } from '@/components/CalendarMoves'
 import type { CalendarItem } from '@/lib/calendar-move'
 import type { Classroom } from '@/types'
@@ -68,5 +69,56 @@ describe('CalendarMoves', () => {
     expect(dialog.queryByRole('button', { name: /Upcoming/ })).toBeNull()
     await user.click(dialog.getByRole('button', { name: /First lab.*Fri Oct 16/ }))
     expect(dialog.getByLabelText(/Due date/)).toHaveValue('2026-10-16')
+  })
+})
+
+
+describe('teacher-wide CalendarMoves', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('opens the selected room directly and binds moves and undo to that room', async () => {
+    const user = userEvent.setup()
+    const ref = createRef<CalendarMoveHandle>()
+    const item = tests[0]
+    const other = { ...tests[1], title: 'Other room quiz' }
+    const rooms = [
+      { id: 'a', title: 'Section A', start_date: '2026-10-01', end_date: '2026-12-01', items: [item] },
+      { id: 'b', title: 'Section B', start_date: '2026-10-01', end_date: '2026-12-01', items: [other] },
+    ]
+    const save = vi.spyOn(moves, 'saveCalendarMove').mockImplementation(async (_room, row, date, _approved, restore) => ({
+      item: row, date, warning: '', affected: 0, canUndo: true,
+      next: restore ?? { ...row, test_date: date },
+    }))
+    vi.spyOn(moves, 'refreshCalendarItem').mockImplementation(() => {})
+    render(<CalendarMoves ref={ref} rooms={rooms}><button onClick={() => ref.current?.open(item)}>Edit quiz</button></CalendarMoves>)
+    await user.click(screen.getByRole('button', { name: 'Edit quiz' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Move date' }))
+    expect(dialog.getByText('Section A')).toBeVisible()
+    await user.clear(dialog.getByLabelText('Test date'))
+    await user.type(dialog.getByLabelText('Test date'), '2026-11-03')
+    await user.click(dialog.getByRole('button', { name: 'Move' }))
+    expect(save).toHaveBeenCalledWith('a', item, '2026-11-03', undefined, undefined)
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(save).toHaveBeenLastCalledWith('a', expect.objectContaining({ test_date: '2026-11-03' }), '2026-11-01', undefined, item)
+  })
+
+  it('rejects a stale open item when its room changes before submission', async () => {
+    const user = userEvent.setup()
+    const ref = createRef<CalendarMoveHandle>()
+    const item = tests[0]
+    const save = vi.spyOn(moves, 'saveCalendarMove')
+    const view = (rows: CalendarItem[]) => <CalendarMoves ref={ref} rooms={[
+      { id: 'a', title: 'Section A', start_date: null, end_date: null, items: rows },
+      { id: 'b', title: 'Section B', start_date: null, end_date: null, items: [] },
+    ]}><button onClick={() => ref.current?.open(item)}>Edit quiz</button></CalendarMoves>
+    const { rerender } = render(view([item]))
+    await user.click(screen.getByRole('button', { name: 'Edit quiz' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Move date' }))
+    await user.clear(dialog.getByLabelText('Test date'))
+    await user.type(dialog.getByLabelText('Test date'), '2026-11-03')
+    rerender(view([{ ...item, test_date: '2026-11-02' }]))
+    await user.click(dialog.getByRole('button', { name: 'Move' }))
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('This item changed')
   })
 })
