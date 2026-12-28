@@ -17,7 +17,7 @@ describe('account timetable', () => {
     const fetcher = vi.fn().mockResolvedValueOnce(response({ revision: null, config: null })).mockResolvedValueOnce(response({ revision, config })).mockResolvedValueOnce(response({ revision, config: null }))
     vi.stubGlobal('fetch', fetcher)
     localStorage.setItem(`pika:teacher-periods:${user}`, 'device data')
-    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false))
+    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false, [other]))
     await waitFor(() => expect(result.current.loaded).toBe(true))
     await act(async () => { expect(await result.current.save(config)).toBe(true) })
     expect(fetcher.mock.calls[0][1].headers['X-Pika-Teacher']).toBe(user)
@@ -30,7 +30,7 @@ describe('account timetable', () => {
   it('keeps the snapshot on failure, requires explicit reload after conflict, and retries', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config })).mockResolvedValueOnce(response({}, 409)).mockResolvedValueOnce(response({ revision, config })).mockResolvedValueOnce(response({}, 503)).mockResolvedValueOnce(response({ revision, config }))
     vi.stubGlobal('fetch', fetcher)
-    const { result } = renderHook(() => useTeacherTimetable(user, date, true, true))
+    const { result } = renderHook(() => useTeacherTimetable(user, date, true, true, [other]))
     // Opening during mount defers the automatic read.
     await act(async () => { await result.current.reload(true) })
     await act(async () => { expect(await result.current.save(config)).toBe(false) })
@@ -46,7 +46,7 @@ describe('account timetable', () => {
     const old = { ...config, override: { date: '2026-12-26', schedule: 'short' } }
     const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config: old })).mockResolvedValueOnce(response({ revision, config }))
     vi.stubGlobal('fetch', fetcher)
-    const { result, rerender } = renderHook(({ open }) => useTeacherTimetable(user, date, true, open), { initialProps: { open: false } })
+    const { result, rerender } = renderHook(({ open }) => useTeacherTimetable(user, date, true, open, [other]), { initialProps: { open: false } })
     await waitFor(() => expect(result.current.loaded).toBe(true))
     expect(result.current.config?.override).toBeNull()
     rerender({ open: true })
@@ -61,7 +61,7 @@ describe('account timetable', () => {
     const fetcher = vi.fn().mockResolvedValueOnce(response({ revision, config })).mockResolvedValueOnce(response({}, 409))
       .mockImplementationOnce(() => new Promise(resolve => { finishReload = resolve }))
     vi.stubGlobal('fetch', fetcher)
-    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false))
+    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false, [other]))
     await waitFor(() => expect(result.current.loaded).toBe(true))
     await act(async () => { await result.current.save(config) })
     let first!: Promise<boolean>
@@ -79,7 +79,7 @@ describe('account timetable', () => {
     const fetcher = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
       .mockResolvedValueOnce(response({ revision, config: newer }))
     vi.stubGlobal('fetch', fetcher)
-    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false))
+    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false, [other]))
     act(() => document.dispatchEvent(new Event('visibilitychange')))
     await act(async () => finish(response({ revision, config })))
     await waitFor(() => expect(result.current.config?.periods[0].name).toBe('Latest'))
@@ -89,7 +89,7 @@ describe('account timetable', () => {
     let resolveFirst!: (value: Response) => void
     const fetcher = vi.fn().mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve })).mockResolvedValueOnce(response({ revision: null, config: null })).mockResolvedValueOnce(response({ revision: 'bad', config }))
     vi.stubGlobal('fetch', fetcher)
-    const { result, rerender } = renderHook(({ id }) => useTeacherTimetable(id, date, true, false), { initialProps: { id: user } })
+    const { result, rerender } = renderHook(({ id }) => useTeacherTimetable(id, date, true, false, [other]), { initialProps: { id: user } })
     rerender({ id: other })
     await waitFor(() => expect(result.current.loaded).toBe(true))
     await act(async () => { resolveFirst(response({ revision, config })) })
@@ -100,14 +100,14 @@ describe('account timetable', () => {
   })
   it.each(['33333333-3333-4333-8333-333333333333', 'A'.repeat(64), 'a'.repeat(63)])('rejects an invalid wire revision', async invalid => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ revision: invalid, config })))
-    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false))
+    const { result } = renderHook(() => useTeacherTimetable(user, date, true, false, [other]))
     await waitFor(() => expect(result.current.error).toBe('unavailable'))
     expect(result.current.loaded).toBe(false)
   })
   it('uses only local preview when account mode is disabled', () => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
-    const { result } = renderHook(() => useTeacherTimetable(user, date, false, false))
+    const { result } = renderHook(() => useTeacherTimetable(user, date, false, false, [other]))
     act(() => { expect(result.current.save(config)).toBe(true) })
     expect(fetcher).not.toHaveBeenCalled()
     expect(localStorage.getItem(`pika:teacher-periods:${user}`)).toContain('First')
