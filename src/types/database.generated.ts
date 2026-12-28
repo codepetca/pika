@@ -8599,6 +8599,32 @@ export type Database = {
           },
         ]
       }
+      teacher_today_timetables: {
+        Row: {
+          config: Json | null
+          revision: string
+          teacher_id: string
+        }
+        Insert: {
+          config?: Json | null
+          revision: string
+          teacher_id: string
+        }
+        Update: {
+          config?: Json | null
+          revision?: string
+          teacher_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_today_timetables_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       test_ai_grading_run_items: {
         Row: {
           attempt_count: number
