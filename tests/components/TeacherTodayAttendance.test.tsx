@@ -101,7 +101,7 @@ describe('Teacher Today attendance', () => {
   it('shows a confirmed Bara summary after closing with some students unmarked', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...roster, mode: 'bara' }) }))
     mocks.bara.mockReturnValue({
-      view: { classroomId: roomId, classDate: '2026-12-28', sync: { state: 'current' } },
+      view: { classroomId: roomId, classDate: '2026-12-28', sync: { state: 'current' }, students: roster.students.map(student => ({ studentId: student.id })) },
       attendanceReady: true, studentsById: new Map([[studentId, { studentId, status: 'unmarked' }], [roster.students[1].id, { studentId: roster.students[1].id, status: 'present' }]]),
       pendingStudentIds: new Set(), blockedStudentIds: new Set(), submitMarks: mocks.submit,
     })
@@ -129,6 +129,52 @@ describe('Teacher Today attendance', () => {
     renderAttendance()
     expect(await screen.findByText('No students')).toBeTruthy()
   })
+
+  it('keeps names hidden throughout a slow retry after a denied roster', async () => {
+    const loadView = vi.fn().mockResolvedValue(null)
+    mocks.manual.mockReturnValue({ view: { classroomId: roomId, classDate: '2026-12-28' }, settings: { sourceMode: 'log' }, overridesByStudentId: new Map(), pendingStudentIds: new Set(), canMark: true, loadView, submitMarks: mocks.submit })
+    renderAttendance()
+    expect(await screen.findByText('Alex A')).toBeTruthy()
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false } as Response)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(await screen.findByText('Retry')).toBeTruthy()
+    let resolve!: (value: any) => void
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise(r => { resolve = r }))
+    fireEvent.click(screen.getByText('Retry'))
+    expect(screen.queryByText('Alex A')).toBeNull()
+    resolve({ ok: true, json: async () => roster })
+    expect(await screen.findByText('Alex A')).toBeTruthy()
+  })
+  it('blocks marks and offers retry when Bara contains an extra student', async () => {
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ...roster, mode: 'bara' }) } as Response)
+    const students = [...roster.students.map(student => ({ studentId: student.id, status: 'unmarked' })), { studentId: 'extra', status: 'unmarked' }]
+    mocks.bara.mockReturnValue({ view: { classroomId: roomId, classDate: '2026-12-28', sync: { state: 'current' }, students }, attendanceReady: true, canMark: true, studentsById: new Map(students.map(student => [student.studentId, student])), pendingStudentIds: new Set(), blockedStudentIds: new Set(), loadView: vi.fn(), submitMarks: mocks.submit })
+    renderAttendance()
+    expect(await screen.findByText('Mark Alex A present')).toBeDisabled()
+    expect(screen.getByText('Retry')).toBeTruthy()
+  })
+  it('blocks marks while Daily refreshes', async () => {
+    mocks.manual.mockReturnValue({ view: { classroomId: roomId, classDate: '2026-12-28' }, refreshing: true, settings: { sourceMode: 'log' }, overridesByStudentId: new Map(), pendingStudentIds: new Set(), canMark: true, submitMarks: mocks.submit })
+    renderAttendance()
+    expect(await screen.findByText('Mark Alex A present')).toBeDisabled()
+  })
+
+  it('revalidates lingering unconfirmed manual marks after writes drain and retries without posting', async () => {
+    let finish!: () => void
+    mocks.submit.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+    const loadView = vi.fn().mockResolvedValue(null)
+    const base = { view: { classroomId: roomId, classDate: '2026-12-28' }, settings: { sourceMode: 'log' }, overridesByStudentId: new Map(), pendingStudentIds: new Set<string>(), canMark: true, loadView, submitMarks: mocks.submit }
+    mocks.manual.mockReturnValue(base)
+    const result = renderAttendance()
+    fireEvent.click(await screen.findByText('Mark Alex A present'))
+    mocks.manual.mockReturnValue({ ...base, hasUnconfirmedMarks: true })
+    finish()
+    await waitFor(() => expect(loadView).toHaveBeenCalledWith(true))
+    result.rerender(<TeacherTodayAttendance roomId={roomId} title="Room" date="2026-12-28" userId={userId} open disabled={false} onOpen={vi.fn()} onState={vi.fn()}>{(s, p) => <>{s}{p}</>}</TeacherTodayAttendance>)
+    fireEvent.click(await screen.findByText('Retry'))
+    expect(mocks.submit).toHaveBeenCalledTimes(1)
+  })
+
   it('rejects a mark immediately after Toronto midnight', async () => {
     renderAttendance()
     const button = await screen.findByText('Mark Alex A present')

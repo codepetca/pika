@@ -25,7 +25,7 @@ type Props = {
 }
 
 export function TeacherTodayAttendance(props: Props) {
-  const { roster, error, loading: rosterLoading, retry } = useTeacherTodayAttendance(props.roomId, props.date, props.userId, props.disabled)
+  const { roster, error, loading: rosterLoading, authorized, retry } = useTeacherTodayAttendance(props.roomId, props.date, props.userId, props.disabled)
   const ids = useMemo(() => roster?.students.map(student => student.id) ?? [], [roster])
   const bara = useTeacherAttendanceController({
     classroom: { id: props.roomId, archived_at: null }, selectedDate: props.date,
@@ -38,6 +38,12 @@ export function TeacherTodayAttendance(props: Props) {
   const { nameColumn } = useDailyStudentSort(props.userId)
   const [localWrites, setLocalWrites] = useState(0)
   const refreshRequested = useRef(false)
+  const [pairedRefresh, setPairedRefresh] = useState(false)
+  const [deferredRefresh, setDeferredRefresh] = useState(false)
+  const wasPending = useRef(false)
+  const localRefresh = useRef(false)
+  const wasOpen = useRef(false)
+  const opening = props.open && !wasOpen.current && Boolean(roster)
   const [kept, setKept] = useState<Set<string>>(new Set())
   const stateRef = useRef(props.onState)
   stateRef.current = props.onState
@@ -65,20 +71,26 @@ export function TeacherTodayAttendance(props: Props) {
   const pendingIds = controller.pendingStudentIds
   const pending = localWrites > 0 || Boolean(controller.activeCommand) || (!isBara && pendingIds.size > 0)
   const remotePending = isBara && pendingIds.size > 0
-  const uncertain = Boolean((roster && !scopedView && !controller.loading) || controller.hasUnconfirmedMarks || rows.some(row => row.blocked || row.failed || !row.status)
+  const baraIds = isBara ? (bara.view?.students ?? []).map(student => student.studentId) : []
+  const membershipMatches = !isBara || (baraIds.length === ids.length && new Set(baraIds).size === baraIds.length
+    && new Set(ids).size === ids.length && baraIds.every(id => ids.includes(id)))
+  const uncertain = Boolean(!membershipMatches || (roster && !scopedView && !controller.loading) || controller.hasUnconfirmedMarks || rows.some(row => row.blocked || row.failed || !row.status)
     || (isBara && (!bara.attendanceReady || bara.hasUnconfirmedView || bara.view?.sync.state !== 'current')))
-  const valid = scopedView && !controller.loading && !controller.error && !error && !rosterLoading && !uncertain
-  const safeToMark = scopedView && !props.disabled && !rosterLoading && !error && !controller.loading && !controller.error
+  const valid = authorized && !opening && !deferredRefresh && !pairedRefresh && scopedView && !controller.refreshing && !controller.loading && !controller.error && !error && !uncertain
+  const safeToMark = authorized && !opening && !deferredRefresh && !pairedRefresh && membershipMatches && scopedView && !props.disabled && !(controller.refreshing && !localRefresh.current) && !error && !controller.loading && !controller.error
     && (!isBara || (bara.attendanceReady && !bara.hasUnconfirmedView && bara.view?.sync.state === 'current'
       && (!bara.hasUnconfirmedMarks || localWrites > 0) && rows.every(row => Boolean(row.status))))
   const unmarked = rows.filter(row => row.status === 'unmarked').length
   const complete = Boolean(!props.disabled && valid && rows.length && unmarked === 0 && !pending)
   useEffect(() => { stateRef.current(props.roomId, { complete, pending }) }, [props.roomId, complete, pending])
   const refresh = () => {
-    if (pending) { refreshRequested.current = true; return }
+    if (pending) { refreshRequested.current = true; setDeferredRefresh(true); return }
     refreshRequested.current = false
+    setDeferredRefresh(false)
+    localRefresh.current = false
+    setPairedRefresh(true)
     retry()
-    if (roster) void controller.loadView(true)
+    void Promise.resolve(roster ? controller.loadView(true) : undefined).finally(() => setPairedRefresh(false))
   }
   const refreshRef = useRef(refresh)
   refreshRef.current = refresh
@@ -87,7 +99,6 @@ export function TeacherTodayAttendance(props: Props) {
     document.addEventListener('visibilitychange', foreground)
     return () => document.removeEventListener('visibilitychange', foreground)
   }, [])
-  const wasOpen = useRef(false)
   useEffect(() => {
     if (props.open && !wasOpen.current && roster) refreshRef.current()
     wasOpen.current = props.open
@@ -96,11 +107,24 @@ export function TeacherTodayAttendance(props: Props) {
     if (!pending && refreshRequested.current) refreshRef.current()
   }, [pending])
 
+  useEffect(() => {
+    if (wasPending.current && !pending && !deferredRefresh) {
+      retry(true)
+      if (controller.hasUnconfirmedMarks && !controller.refreshing) void controller.loadView(true)
+    }
+    wasPending.current = pending
+  }, [pending, deferredRefresh, controller.hasUnconfirmedMarks, controller.refreshing, controller.loadView, retry])
+
+  useEffect(() => {
+    if (!pending && !controller.refreshing && !rosterLoading) localRefresh.current = false
+  }, [pending, controller.refreshing, rosterLoading])
+
   const mark = (id: string, status: TeacherAttendanceMark | 'automatic') => {
     if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') !== props.date
       || !safeToMark || !controller.canMark || pendingIds.has(id)) return
     const row = rows.find(item => item.id === id)
     if (!row || row.blocked || row.failed || !row.status) return
+    localRefresh.current = true
     setKept(current => new Set(current).add(id))
     setLocalWrites(value => value + 1)
     void Promise.resolve(controller.submitMarks([id], status)).finally(() => setLocalWrites(value => value - 1))
@@ -115,8 +139,8 @@ export function TeacherTodayAttendance(props: Props) {
     </Button>
   ) : null
   const counts = SORTABLE_ATTENDANCE_STATUSES.map(status => rows.filter(row => row.status === status).length)
-  const showRows = scopedView && !error && !controller.error && rows.length > 0
-  const needsAttention = Boolean(error || controller.error || (roster && scopedView && !rosterLoading && !controller.loading && !pending && !remotePending && uncertain && !controller.hasUnconfirmedMarks))
+  const showRows = authorized && !opening && !deferredRefresh && scopedView && !error && !controller.error && rows.length > 0
+  const needsAttention = Boolean(error || controller.error || (roster && scopedView && !rosterLoading && !controller.loading && !pending && !remotePending && uncertain))
   const panel = props.open ? (
     <div className="rounded-lg border border-border bg-surface p-3">
       {needsAttention && (

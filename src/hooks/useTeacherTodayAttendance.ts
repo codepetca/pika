@@ -7,8 +7,11 @@ export function useTeacherTodayAttendance(roomId: string, date: string, userId: 
   const [roster, setRoster] = useState<TodayRoster | null>(null)
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [version, setVersion] = useState(0)
-  const retry = useCallback(() => setVersion(value => value + 1), [])
+  const [{ version, requiredVersion }, setRequest] = useState({ version: 0, requiredVersion: 0 })
+  const [authorizedVersion, setAuthorizedVersion] = useState(-1)
+  const retry = useCallback((background = false) => setRequest(current => ({
+    version: current.version + 1, requiredVersion: background ? current.requiredVersion : current.version + 1,
+  })), [])
   useEffect(() => {
     if (disabled) { setRoster(null); return }
     const abort = new AbortController()
@@ -21,9 +24,9 @@ export function useTeacherTodayAttendance(roomId: string, date: string, userId: 
       if (!response.ok) throw new Error('Roster unavailable')
       const parsed = parseTodayRoster(await response.json(), roomId, date, userId)
       if (!parsed) throw new Error('Invalid roster')
-      if (!abort.signal.aborted) { setRoster(parsed); setLoading(false) }
+      if (!abort.signal.aborted) { setRoster(parsed); setAuthorizedVersion(version); setLoading(false) }
     }).catch(() => { if (!abort.signal.aborted) { setError(true); setLoading(false) } })
     return () => abort.abort()
   }, [roomId, date, userId, disabled, version])
-  return { roster: roster?.classroomId === roomId && roster.date === date && roster.teacherId === userId && !disabled ? roster : null, error, loading, retry }
+  return { roster: roster?.classroomId === roomId && roster.date === date && roster.teacherId === userId && !disabled ? roster : null, error, loading, authorized: authorizedVersion >= requiredVersion && !disabled, retry }
 }
