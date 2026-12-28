@@ -6,7 +6,7 @@ import { CalendarDayTarget, CalendarMoves, type CalendarMoveHandle } from '@/com
 import { TeacherCalendarChip } from '@/components/TeacherCalendarChip'
 import { useTeacherTimetable } from '@/hooks/use-teacher-timetable'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
-import { formatPeriodRange, selectedSchedule } from '@/lib/teacher-today-periods'
+import { formatPeriodRange } from '@/lib/teacher-today-periods'
 import { includeWeekend, teacherWeekDates, teacherWeekStart, type TeacherWeek, type TeacherWeekDay, type TeacherWeekRoom } from '@/lib/teacher-week'
 
 const dateFormat = (date: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-CA', { ...options, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
@@ -49,8 +49,8 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
     return data.rooms.map((room, index) => {
       const period = periodFor(room.id)
       const times = period?.regular
-      return { room, index, period, times }
-    }).sort((a, b) => (a.times?.start ?? '99:99').localeCompare(b.times?.start ?? '99:99') || a.index - b.index)
+      return { room, index, period, times, periodIndex: period ? config!.periods.indexOf(period) : Number.MAX_SAFE_INTEGER }
+    }).sort((a, b) => (a.times?.start ?? '99:99').localeCompare(b.times?.start ?? '99:99') || a.periodIndex - b.periodIndex || a.index - b.index)
   }, [data.rooms, config, periodsEnabled])
   const dates = teacherWeekDates(data.start)
   const tomorrowDate = new Date(`${today}T00:00:00Z`)
@@ -89,10 +89,10 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
             <div className="px-3 py-1 text-xs font-semibold"><div>{label}</div><div className="text-text-muted">{dateLabel(dates[week * 7])} – {dateLabel(dates[week * 7 + 6])}</div></div>
             {weekDates.map(date => <div key={date} className={`flex min-w-0 items-center justify-center gap-1 border-l border-border text-xs ${targetClass(date)}`}><span className={date === today ? 'font-semibold text-primary' : ''}>{date === today ? 'Today' : dayName(date)}</span><span className={date === today ? 'rounded-full bg-primary-solid px-1.5 py-0.5 font-semibold text-text-inverse' : ''}>{dayNumber(date)}</span></div>)}
           </div>
-          {ordered.map(({ room, period, times: regular }) => { const times = period && config && dates[week * 7] === teacherWeekStart(today) && selectedSchedule(config, today) === 'short' ? period.short ?? regular : regular; return <div key={room.id} className="grid min-h-24 border-t border-border" style={{ gridTemplateColumns: columns }}>
+          {ordered.map(({ room, period, times }) => <div key={room.id} className="grid min-h-24 border-t border-border" style={{ gridTemplateColumns: columns }}>
             <div className="classroom-theme min-w-0 bg-[var(--classroom-accent-soft)] p-3" data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)}><a href={`/classrooms/${encodeURIComponent(room.id)}?tab=calendar`} className="inline-flex min-h-11 items-center break-words text-sm font-semibold text-[var(--classroom-accent-text)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{roomTitle(room, period)}</a>{times && <div className="text-xs text-text-muted">{formatPeriodRange(times.start, times.end)}</div>}</div>
             {weekDates.map(date => <CalendarDayTarget key={date} data-calendar-date={inTerm(room, date) ? date : undefined} data-calendar-room={room.id} className={`min-w-0 space-y-1 border-l border-border p-2 ${date !== today && room.days.find(day => day.date === date)?.classDay === false ? 'bg-surface-hover' : targetClass(date)}`}>{cell(room, date)}</CalendarDayTarget>)}
-          </div>})}
+          </div>)}
         </section>
       })}
     </div>}
@@ -107,8 +107,8 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
         const pairedNext = emptyWeekend && weekday === 6 && next && new Date(`${next}T00:00:00Z`).getUTCDay() === 0 && !active(next) && next !== today
         return <section key={date} ref={date === today ? todayRef : undefined} aria-label={pairedNext ? `${dayName(date)} ${dateLabel(date)} and ${dayName(next)} ${dateLabel(next)}` : `${dayName(date)} ${dateLabel(date)}`} className="min-w-0 scroll-mt-24 overflow-hidden rounded-card border border-border bg-surface">
           <div className={`flex min-h-11 items-center justify-between gap-2 px-3 text-sm font-semibold ${date === today ? 'bg-info-bg text-primary' : 'bg-surface-hover text-text-muted'}`}><span>{pairedNext ? `Sat ${dayNumber(date)} | Sun ${dayNumber(next)}` : date === today ? 'Today' : date === tomorrow ? 'Tomorrow' : fullDayName(date)}</span>{!pairedNext && <time dateTime={date}>{dateLabel(date)}</time>}</div>
-          {!emptyWeekend && ordered.map(({ room }) => <CalendarDayTarget key={room.id} data-calendar-date={inTerm(room, date) ? date : undefined} data-calendar-room={room.id} className="flex min-w-0 items-start gap-2 border-t border-border px-3 py-1">
-            <a href={`/classrooms/${encodeURIComponent(room.id)}?tab=calendar`} data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)} className="classroom-theme inline-flex min-h-11 w-20 shrink-0 items-center rounded-control bg-[var(--classroom-accent-soft)] px-2 text-xs font-semibold text-[var(--classroom-accent-text)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{room.title}</a>
+          {!emptyWeekend && ordered.map(({ room, period }) => <CalendarDayTarget key={room.id} data-calendar-date={inTerm(room, date) ? date : undefined} data-calendar-room={room.id} className="flex min-w-0 items-start gap-2 border-t border-border px-3 py-1">
+            <a href={`/classrooms/${encodeURIComponent(room.id)}?tab=calendar`} data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)} className="classroom-theme inline-flex min-h-11 w-20 shrink-0 items-center rounded-control bg-[var(--classroom-accent-soft)] px-2 text-xs font-semibold text-[var(--classroom-accent-text)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{roomTitle(room, period)}</a>
             <div className="min-w-0 flex-1 space-y-1">{cell(room, date)}</div>
           </CalendarDayTarget>)}
         </section>

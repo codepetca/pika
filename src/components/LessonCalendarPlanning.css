@@ -139,10 +139,12 @@
 .teacher-calendar-chip-test:hover {
   background: color-mix(in srgb, var(--pika-purple) 22%, var(--color-surface));
 }
-.teacher-calendar-planning [data-drop-target] {
+.teacher-calendar-planning [data-drop-target],
+.teacher-week [data-drop-target] {
   position: relative;
 }
-.teacher-calendar-planning [data-drop-target]::after {
+.teacher-calendar-planning [data-drop-target]::after,
+.teacher-week [data-drop-target]::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -164,17 +166,17 @@
 /* Keep weekday titles wrapping even beside two populated weekend columns.
    Only very narrow columns need the compact treatment. */
 @container (inline-size < 5.5rem) {
-  .teacher-calendar-day-parts { padding-inline: 0; }
+  .teacher-calendar-day-parts { padding-inline: calc(var(--space-control) / 2); }
   .teacher-calendar-day-parts .teacher-calendar-date:has(.teacher-calendar-today-label) { justify-content: center; }
   .teacher-calendar-today-label { display: none; }
-  .teacher-calendar-day-parts .calendar-lesson-preview span,
+  .teacher-calendar-day-parts .calendar-lesson-preview span:first-child,
   .teacher-calendar-day-parts button .truncate {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
   .teacher-calendar-day-parts .calendar-lesson-preview span:not(:first-child) { display: none; }
-  .teacher-calendar-day-parts .calendar-grid-text,
+  .teacher-calendar-day-parts .calendar-grid-text { min-width: 0; }
   .teacher-calendar-day-parts .calendar-lesson-preview { min-width: 0; overflow: hidden; }
   .teacher-calendar-day-parts > div:not(.calendar-grid-text):not(.teacher-calendar-date) .teacher-calendar-chip {
     min-height: var(--size-control-min);

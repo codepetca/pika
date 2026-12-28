@@ -1,11 +1,21 @@
 import { createRef } from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as moves from '@/lib/calendar-move'
 import { CalendarMoves, type CalendarMoveHandle } from '@/components/CalendarMoves'
 import type { CalendarItem } from '@/lib/calendar-move'
 import type { Classroom } from '@/types'
+
+const dnd = vi.hoisted(() => ({ handlers: {} as Record<string, (event: any) => void> }))
+vi.mock('@dnd-kit/core', () => ({
+  DndContext: ({ children, ...handlers }: any) => { dnd.handlers = handlers; return children },
+  DragOverlay: ({ children }: any) => children,
+  MouseSensor: class {}, TouchSensor: class {}, pointerWithin: () => null,
+  useSensor: () => ({}), useSensors: () => [],
+  useDraggable: () => ({ listeners: {}, setNodeRef: () => {}, isDragging: false }),
+  useDroppable: () => ({ setNodeRef: () => {}, isOver: false }),
+}))
 
 vi.mock('@/lib/timezone', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/timezone')>(), getTodayInToronto: () => '2026-10-29',
@@ -75,6 +85,74 @@ describe('CalendarMoves', () => {
 
 describe('teacher-wide CalendarMoves', () => {
   afterEach(() => vi.restoreAllMocks())
+
+  it('confirms the exact unloaded undo even when the warning affects zero submissions', async () => {
+    const user = userEvent.setup()
+    const ref = createRef<CalendarMoveHandle>()
+    const moved = { ...past, due_at: '2026-10-20T03:59:00Z' }
+    const save = vi.spyOn(moves, 'saveCalendarMove')
+      .mockResolvedValueOnce({ item: past, date: '2026-10-19', warning: '', affected: 0, canUndo: true, next: moved })
+      .mockResolvedValueOnce({ item: moved, date: '2026-10-16', warning: 'Earlier deadline', affected: 0, canUndo: false, next: past })
+      .mockResolvedValueOnce({ item: moved, date: '2026-10-16', warning: '', affected: 0, canUndo: false, next: past })
+    vi.spyOn(moves, 'refreshCalendarItem').mockImplementation(() => {})
+    const view = (items: CalendarItem[]) => <CalendarMoves ref={ref} rooms={[
+      { id: 'a', title: 'Section A', start_date: null, end_date: null, items },
+    ]}><button onClick={() => ref.current?.open(past)}>Edit lab</button></CalendarMoves>
+    const { rerender } = render(view([past]))
+    await user.click(screen.getByRole('button', { name: 'Edit lab' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Move date' }))
+    await user.clear(dialog.getByLabelText('Due date'))
+    await user.type(dialog.getByLabelText('Due date'), '2026-10-19')
+    await user.click(dialog.getByRole('button', { name: 'Move' }))
+    await screen.findByRole('button', { name: 'Undo' })
+    rerender(view([]))
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    const confirmation = within(await screen.findByRole('dialog', { name: 'Move First lab?' }))
+    await user.click(confirmation.getByRole('button', { name: 'Move' }))
+    expect(save).toHaveBeenCalledTimes(3)
+    expect(save).toHaveBeenLastCalledWith('a', moved, '2026-10-16', 0, past)
+  })
+
+  it.each([
+    ['removed', [], '2026-10-19'],
+    ['changed due time', [{ ...past, due_at: '2026-10-17T02:59:00Z' }], '2026-10-19'],
+    ['changed status', [{ ...past, is_draft: true }], '2026-10-16'],
+    ['replaced', [{ ...past, id: 'replacement' }], '2026-10-16'],
+  ] as const)('ignores a drag when the item is %s during refresh', async (_name, rows, date) => {
+    const save = vi.spyOn(moves, 'saveCalendarMove')
+    const view = (items: CalendarItem[]) => <CalendarMoves rooms={[
+      { id: 'a', title: 'Section A', start_date: null, end_date: null, items },
+    ]}><span>Week</span></CalendarMoves>
+    const { rerender } = render(view([past]))
+    const active = { data: { current: { item: past } } }
+    act(() => dnd.handlers.onDragStart({ active, activatorEvent: { type: 'touchstart' } }))
+    rerender(view([...rows]))
+    active.data.current.item = rows[0] as typeof past
+    act(() => dnd.handlers.onDragEnd({ active, over: { data: { current: { date, roomId: 'a' } } }, activatorEvent: { type: 'touchstart' } }))
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps keyboard focus in the Week region when a delayed refresh removes the origin', async () => {
+    const user = userEvent.setup()
+    const ref = createRef<CalendarMoveHandle>()
+    const moved = { ...past, due_at: '2026-10-20T03:59:00Z' }
+    vi.spyOn(moves, 'saveCalendarMove').mockResolvedValue({ item: past, date: '2026-10-19', warning: '', affected: 0, canUndo: true, next: moved })
+    vi.spyOn(moves, 'refreshCalendarItem').mockImplementation(() => {})
+    const view = (items: CalendarItem[]) => <CalendarMoves ref={ref} rooms={[
+      { id: 'a', title: 'Section A', start_date: null, end_date: null, items },
+    ]}>{items.map(item => <div key={item.id} data-calendar-chip="assignment:lab"><button onClick={() => ref.current?.open(item)}>Edit lab</button></div>)}</CalendarMoves>
+    const { rerender } = render(view([past]))
+    await user.click(screen.getByRole('button', { name: 'Edit lab' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Move date' }))
+    await user.clear(dialog.getByLabelText('Due date'))
+    await user.type(dialog.getByLabelText('Due date'), '2026-10-19')
+    await user.click(dialog.getByRole('button', { name: 'Move' }))
+    await screen.findByRole('button', { name: 'Undo' })
+    await vi.waitFor(() => expect(screen.getByLabelText('Week dates')).toHaveFocus())
+    rerender(view([]))
+    expect(screen.getByLabelText('Week dates')).toHaveFocus()
+  })
 
   it.each([
     { name: 'equivalent offset', rows: [{ ...past, due_at: '2026-10-20T03:59:00+00:00' }], succeeds: true },
