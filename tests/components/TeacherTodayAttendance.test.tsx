@@ -39,7 +39,7 @@ describe('Teacher Today attendance', () => {
     fireEvent.click(screen.getByText('Mark Alex A present'))
     expect(mocks.submit).toHaveBeenCalledWith([studentId], 'present')
   })
-  it('keeps marked rows for undo and blocks Done while pending', async () => {
+  it('keeps marked rows for undo while pending and leaves Done to the parent', async () => {
     const pending = new Set<string>()
     mocks.manual.mockReturnValue({ view: { classroomId: roomId, classDate: '2026-12-28' }, settings: { sourceMode: 'log' }, overridesByStudentId: new Map(), pendingStudentIds: pending, canMark: true, submitMarks: mocks.submit })
     const result = renderAttendance()
@@ -47,7 +47,8 @@ describe('Teacher Today attendance', () => {
     mocks.manual.mockReturnValue({ view: { classroomId: roomId, classDate: '2026-12-28' }, settings: { sourceMode: 'log' }, overridesByStudentId: new Map([[studentId, 'present']]), pendingStudentIds: new Set([studentId]), canMark: true, submitMarks: mocks.submit })
     result.rerender(<TeacherTodayAttendance roomId={roomId} title="Room" date="2026-12-28" userId={userId} open disabled={false} onOpen={vi.fn()} onState={vi.fn()}>{(s, p) => <>{s}{p}</>}</TeacherTodayAttendance>)
     expect(screen.getByText('Alex A')).toBeTruthy()
-    expect((screen.getByText('Done') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByText('Done')).toBeNull()
+    expect(screen.getByText('Attendance pending')).toBeTruthy()
     mocks.manual.mockReturnValue({ view: { classroomId: roomId, classDate: '2026-12-28' }, settings: { sourceMode: 'log' }, overridesByStudentId: new Map([[studentId, 'present']]), pendingStudentIds: new Set(), canMark: true, submitMarks: mocks.submit })
     result.rerender(<TeacherTodayAttendance roomId={roomId} title="Room" date="2026-12-28" userId={userId} open disabled={false} onOpen={vi.fn()} onState={vi.fn()}>{(s, p) => <>{s}{p}</>}</TeacherTodayAttendance>)
     fireEvent.click(screen.getByLabelText('Undo override for Alex A'))
@@ -57,20 +58,74 @@ describe('Teacher Today attendance', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...roster, teacherId: roomId }) }))
     const onState = vi.fn()
     renderAttendance(true, onState)
-    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(await screen.findByRole('status')).toBeTruthy()
     await waitFor(() => expect(onState).toHaveBeenLastCalledWith(roomId, { complete: false, pending: false }))
     expect(mocks.submit).not.toHaveBeenCalled()
   })
   it('selects Bara and does not claim completion for a partial roster', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...roster, mode: 'bara' }) }))
-    mocks.bara.mockReturnValue({ view: { classroomId: roomId, classDate: '2026-12-28', sync: { state: 'ready' } }, attendanceReady: true, studentsById: new Map([[studentId, { status: 'present' }]]), pendingStudentIds: new Set(), blockedStudentIds: new Set(), submitMarks: mocks.submit })
+    mocks.bara.mockReturnValue({ view: { classroomId: roomId, classDate: '2026-12-28', sync: { state: 'current' } }, attendanceReady: true, studentsById: new Map([[studentId, { status: 'present' }]]), pendingStudentIds: new Set(), blockedStudentIds: new Set(), submitMarks: mocks.submit })
     const onState = vi.fn()
     renderAttendance(true, onState)
-    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(await screen.findByRole('status')).toBeTruthy()
     expect(mocks.bara).toHaveBeenLastCalledWith(expect.objectContaining({ classroom: { id: roomId, archived_at: null }, selectedDate: '2026-12-28', enabled: true }))
     expect(mocks.manual).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }))
     expect(onState).toHaveBeenLastCalledWith(roomId, { complete: false, pending: false })
     expect(mocks.submit).not.toHaveBeenCalled()
+  })
+
+  it('returns the confirmed partial summary after closing', async () => {
+    const result = renderAttendance()
+    fireEvent.click(await screen.findByText('Mark Alex A present'))
+    result.rerender(<TeacherTodayAttendance roomId={roomId} title="Room" date="2026-12-28" userId={userId} open={false} disabled={false} onOpen={vi.fn()} onState={vi.fn()}>{(s, p) => <>{s}{p}</>}</TeacherTodayAttendance>)
+    expect(screen.getByLabelText('Room: 1 unmarked')).toBeTruthy()
+  })
+  it('does not report success for unconfirmed marks or blocked Bara students', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...roster, mode: 'bara' }) }))
+    const state = vi.fn()
+    mocks.bara.mockReturnValue({
+      view: { classroomId: roomId, classDate: '2026-12-28', sync: { state: 'current' } },
+      attendanceReady: true, studentsById: new Map(roster.students.map(student => [student.id, { status: 'present' }])),
+      pendingStudentIds: new Set(), blockedStudentIds: new Set([studentId]), hasUnconfirmedMarks: true,
+      submitMarks: mocks.submit,
+    })
+    renderAttendance(false, state)
+    expect(await screen.findByLabelText('Room: Attendance pending')).toBeTruthy()
+    expect(screen.queryByText('All marked')).toBeNull()
+    expect(state).toHaveBeenLastCalledWith(roomId, { complete: false, pending: false })
+  })
+
+  it('shows a confirmed Bara summary after closing with some students unmarked', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...roster, mode: 'bara' }) }))
+    mocks.bara.mockReturnValue({
+      view: { classroomId: roomId, classDate: '2026-12-28', sync: { state: 'current' } },
+      attendanceReady: true, studentsById: new Map([[studentId, { status: 'unmarked' }], [roster.students[1].id, { status: 'present' }]]),
+      pendingStudentIds: new Set(), blockedStudentIds: new Set(), submitMarks: mocks.submit,
+    })
+    renderAttendance(false)
+    expect(await screen.findByLabelText('Room: 1 unmarked')).toBeTruthy()
+  })
+  it('retains the roster and unconfirmed marks during a failed refresh', async () => {
+    const loadView = vi.fn()
+    mocks.manual.mockReturnValue({
+      view: { classroomId: roomId, classDate: '2026-12-28' }, settings: { sourceMode: 'log' },
+      overridesByStudentId: new Map([[studentId, 'present']]), pendingStudentIds: new Set(),
+      hasUnconfirmedMarks: true, canMark: true, loadView, submitMarks: mocks.submit,
+    })
+    renderAttendance()
+    expect(await screen.findByText('Retry refresh')).toBeTruthy()
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(screen.getByText('Retry refresh'))
+    expect(loadView).toHaveBeenCalledWith(true)
+    await waitFor(() => expect(screen.getByText('Attendance pending.')).toBeTruthy())
+    expect(mocks.manual).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: true, visibleStudentIds: [studentId, roster.students[1].id] }))
+    expect(mocks.submit).not.toHaveBeenCalled()
+  })
+  it('does not report zero unmarked for an empty roster', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...roster, students: [] }) }))
+    renderAttendance(false)
+    expect(await screen.findByLabelText('Room: Attendance pending')).toBeTruthy()
+    expect(screen.queryByText('0 unmarked')).toBeNull()
   })
 
 })
