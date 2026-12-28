@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatPeriodRange, periodGroups, selectedSchedule, validatePeriods } from '@/lib/teacher-today-periods'
+import { effectiveSchedule, formatPeriodRange, hasEligiblePeriods, periodGroups, selectedSchedule, validatePeriods } from '@/lib/teacher-today-periods'
 
 const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333']
 const config = { periods: [
@@ -27,6 +27,16 @@ describe('teacher periods', () => {
     expect(result[0].rooms.map(room => room.id)).toEqual([ids[2]])
     expect(result[0].indicator).toBeNull()
     expect(periodGroups(checked(), [], '2026-12-27', new Date())).toEqual([])
+  })
+  it('uses the same class-day eligibility for short schedules and grouping', () => {
+    const mixed = [{ ...rooms[0], classDay: false as const }, { ...rooms[1], classDay: 'unknown' as const }, rooms[2]]
+    const value = { ...checked(), override: { date: '2026-12-27', schedule: 'short' as const } }
+    expect(hasEligiblePeriods(value.periods, mixed, 'short')).toBe(false)
+    expect(effectiveSchedule(value, mixed, '2026-12-27')).toBe('regular')
+    expect(periodGroups(value, mixed, '2026-12-27', new Date('2026-12-27T15:30:00Z')).map(group => group.name)).toEqual(['P5'])
+    expect(hasEligiblePeriods(value.periods, [rooms[0], mixed[2]], 'short')).toBe(true)
+    expect(effectiveSchedule(value, [rooms[0], mixed[2]], '2026-12-27')).toBe('short')
+    expect(hasEligiblePeriods(value.periods, [], 'short')).toBe(false)
   })
   it('rejects duplicate assignments, malformed times, extra stored data and invalid IDs', () => {
     expect(validatePeriods({ ...config, periods: [config.periods[0], { ...config.periods[1], roomIds: [ids[0]] }] }).success).toBe(false)

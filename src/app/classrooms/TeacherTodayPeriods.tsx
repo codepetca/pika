@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button, DialogPanel, FormField, Input, SegmentedControl } from '@/ui'
-import { formatPeriodRange, periodGroups, periodsKey, selectedSchedule, validatePeriods, type PeriodConfig, type PeriodDraft } from '@/lib/teacher-today-periods'
+import { effectiveSchedule, formatPeriodRange, hasEligiblePeriods, periodGroups, periodsKey, validatePeriods, type PeriodConfig, type PeriodDraft } from '@/lib/teacher-today-periods'
 import type { TeacherTodayRoom } from '@/lib/server/teacher-today'
 
 const blank = (): PeriodDraft => ({ name: '', roomIds: [], regular: { start: '', end: '' }, short: null })
@@ -17,6 +17,11 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom }: { userI
   const [active, setActive] = useState(0)
   const [choice, setChoice] = useState<'regular' | 'short'>('regular')
   const [error, setError] = useState('')
+  const [focusRequest, setFocusRequest] = useState(0)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const addRef = useRef<HTMLButtonElement>(null)
+  const editRef = useRef<HTMLButtonElement>(null)
+  const [focusBack, setFocusBack] = useState(false)
 
   useEffect(() => {
     setConfig(null)
@@ -30,11 +35,27 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom }: { userI
     setLoaded(true)
   }, [userId])
   useEffect(() => {
-    const update = () => setNow(new Date())
-    const timer = window.setInterval(update, 60_000)
+    let timer: number
+    const update = () => {
+      window.clearTimeout(timer)
+      const current = new Date()
+      setNow(current)
+      timer = window.setTimeout(update, 60_000 - current.getTime() % 60_000)
+    }
+    update()
     document.addEventListener('visibilitychange', update)
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', update) }
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', update) }
   }, [])
+  useEffect(() => {
+    if (dialog === 'edit' && focusRequest) (draft.length ? nameRef.current : addRef.current)?.focus()
+  }, [dialog, focusRequest, draft.length])
+  useEffect(() => {
+    if (dialog === 'choose' && focusBack) {
+      editRef.current?.focus()
+      setFocusBack(false)
+    }
+  }, [dialog, focusBack])
+  const focusEditor = () => setFocusRequest(value => value + 1)
 
   const persist = (value: PeriodConfig | null) => {
     setConfig(value)
@@ -49,10 +70,11 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom }: { userI
     setActive(0)
     setError('')
     setDialog('edit')
+    focusEditor()
   }
   const open = () => {
     setError('')
-    if (config) { setChoice(selectedSchedule(config, date)); setDialog('choose') }
+    if (config) { setChoice(effectiveSchedule(config, rooms, date)); setDialog('choose') }
     else edit()
   }
   const save = () => {
@@ -62,7 +84,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom }: { userI
       setError(saved ? '' : 'Storage is unavailable. Changes last only until this page closes.')
       return
     }
-    const override = config?.override?.schedule === 'short' && !draft.some(item => item.short) ? null : config?.override ?? null
+    const override = config?.override?.schedule === 'short' && !hasEligiblePeriods(draft, rooms, 'short') ? null : config?.override ?? null
     const parsed = validatePeriods({ periods: draft, override })
     if (!parsed.success) {
       setError('Give each period a short name, valid start and end times, and at least one classroom. Assign each classroom only once.')
@@ -71,11 +93,11 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom }: { userI
     const saved = persist(parsed.data)
     setError(saved ? '' : 'Storage is unavailable. Changes last only until this page closes.')
     setDialog(saved ? null : 'choose')
-    setChoice(selectedSchedule(parsed.data, date))
+    setChoice(effectiveSchedule(parsed.data, rooms, date))
   }
-  const hasShort = config?.periods.some(item => item.short && item.roomIds.some(id => rooms.some(room => room.id.toLowerCase() === id.toLowerCase()))) ?? false
+  const canApply = config ? hasEligiblePeriods(config.periods, rooms, choice) : false
   const apply = () => {
-    if (!config || (choice === 'short' && !hasShort)) return
+    if (!config || !canApply) return
     const saved = persist({ ...config, override: { date, schedule: choice } })
     if (saved) setDialog(null)
     else setError('Storage is unavailable. This choice lasts only until this page closes.')
@@ -87,7 +109,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom }: { userI
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
       <h1 className="text-xl font-semibold text-text-default">{new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))}</h1>
-      {rooms.length > 0 && <Button variant="ghost" size="sm" onClick={open} disabled={!loaded}>{config ? <>{selectedSchedule(config, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}
+      {rooms.length > 0 && <Button variant="ghost" size="sm" onClick={open} disabled={!loaded}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}
     </div>
     {error && dialog === null && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
     <div className="space-y-3">
@@ -105,20 +127,20 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom }: { userI
             { value: 'regular', label: 'Regular' },
             { value: 'short', label: 'Short day' },
           ]} />
-          {choice === 'short' && !hasShort && <p className="text-sm text-text-muted">Set short day hours in Edit periods before applying.</p>}
+          {!canApply && <p className="text-sm text-text-muted">No periods with {choice === 'short' ? 'short day' : 'regular'} hours meet today.</p>}
           <ul className="space-y-3 text-sm">{config.periods.map((item, i) => {
             const titles = item.roomIds.flatMap(id => rooms.filter(room => room.id.toLowerCase() === id.toLowerCase()).map(room => room.title))
             if (!titles.length) return null
             const hours = item[choice]
             return <li key={i} className="min-w-0"><div className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-words font-medium text-text-default">{item.name}</span><span className="text-text-muted">{hours ? formatPeriodRange(hours.start, hours.end) : 'Hours not set'}</span></div><p className="break-words text-text-muted">{titles.join(', ')}</p></li>
           })}</ul>
-          <Button variant="ghost" size="sm" onClick={edit}>Edit periods</Button>
+          <Button ref={editRef} variant="ghost" size="sm" onClick={edit}>Edit periods</Button>
         </>}
         {dialog === 'edit' && <>
           <p className="text-sm text-text-muted">On this device</p>
           {draft.map((item, i) => <div key={i} className="min-w-0 rounded-card border border-border p-3">
-            {active !== i ? <button type="button" className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 text-left text-sm text-text-default" onClick={() => setActive(i)}><span className="min-w-0 break-words font-medium">{item.name || 'New period'}</span><span className="text-text-muted">{item.regular.start && item.regular.end ? formatPeriodRange(item.regular.start, item.regular.end) : 'Hours not set'}</span></button> : <div className="min-w-0 space-y-3">
-              <FormField label="Period name"><Input value={item.name} placeholder="Period 3" maxLength={30} onChange={event => update(i, { name: event.target.value })} /></FormField>
+            {active !== i ? <button type="button" className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 text-left text-sm text-text-default" onClick={() => { setActive(i); focusEditor() }}><span className="min-w-0 break-words font-medium">{item.name || 'New period'}</span><span className="text-text-muted">{item.regular.start && item.regular.end ? formatPeriodRange(item.regular.start, item.regular.end) : 'Hours not set'}</span></button> : <div className="min-w-0 space-y-3">
+              <FormField label="Period name"><Input ref={nameRef} value={item.name} placeholder="Period 3" maxLength={30} onChange={event => update(i, { name: event.target.value })} /></FormField>
               <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-2">
                 <FormField label="Start"><Input className="min-w-0 max-w-full" type="time" value={item.regular.start} onChange={event => update(i, { regular: { ...item.regular, start: event.target.value } })} /></FormField>
                 <FormField label="End"><Input className="min-w-0 max-w-full" type="time" value={item.regular.end} onChange={event => update(i, { regular: { ...item.regular, end: event.target.value } })} /></FormField>
@@ -129,16 +151,16 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom }: { userI
                 <FormField label="Short day start"><Input className="min-w-0 max-w-full" type="time" value={item.short.start} onChange={event => update(i, { short: { ...item.short!, start: event.target.value } })} /></FormField>
                 <FormField label="Short day end"><Input className="min-w-0 max-w-full" type="time" value={item.short.end} onChange={event => update(i, { short: { ...item.short!, end: event.target.value } })} /></FormField>
               </div>}
-              <Button variant="ghost" size="sm" onClick={() => { setDraft(items => items.filter((_, j) => i !== j)); setActive(Math.max(0, i - 1)) }}>Remove period</Button>
+              <Button variant="ghost" size="sm" onClick={() => { setDraft(items => items.filter((_, j) => i !== j)); setActive(Math.max(0, i - 1)); focusEditor() }}>Remove period</Button>
             </div>}
           </div>)}
-          <Button variant="secondary" size="sm" onClick={() => { setActive(draft.length); setDraft(items => [...items, blank()]) }}>Add period</Button>
+          <Button ref={addRef} variant="secondary" size="sm" onClick={() => { setActive(draft.length); setDraft(items => [...items, blank()]); focusEditor() }}>Add period</Button>
         </>}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       </div>
       <div className="flex flex-wrap justify-end gap-2 pt-2">
-        {dialog === 'edit' && config && <Button variant="secondary" size="sm" onClick={() => { setDialog('choose'); setError('') }}>Back</Button>}
-        <Button size="sm" disabled={dialog === 'choose' && choice === 'short' && !hasShort} onClick={dialog === 'edit' ? save : apply}>{dialog === 'edit' ? 'Save periods' : 'Apply for today'}</Button>
+        {dialog === 'edit' && config && <Button variant="secondary" size="sm" onClick={() => { setDialog('choose'); setError(''); setFocusBack(true) }}>Back</Button>}
+        <Button size="sm" disabled={dialog === 'choose' && !canApply} onClick={dialog === 'edit' ? save : apply}>{dialog === 'edit' ? 'Save periods' : 'Apply for today'}</Button>
       </div>
     </DialogPanel>
   </>

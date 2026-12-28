@@ -23,13 +23,24 @@ export const periodsKey = (userId: string) => `pika:teacher-periods:${userId}`
 export function selectedSchedule(config: PeriodConfig, date: string): 'regular' | 'short' {
   return config.override?.date === date ? config.override.schedule : 'regular'
 }
+export function eligiblePeriodRooms<T extends { id: string; classDay: boolean | 'unknown' }>(period: PeriodDraft, rooms: T[], schedule: 'regular' | 'short'): T[] {
+  if (!period[schedule]) return []
+  return rooms.filter(room => room.classDay === true && period.roomIds.some(id => id.toLowerCase() === room.id.toLowerCase()))
+}
+export function hasEligiblePeriods<T extends { id: string; classDay: boolean | 'unknown' }>(periods: PeriodDraft[], rooms: T[], schedule: 'regular' | 'short'): boolean {
+  return periods.some(item => eligiblePeriodRooms(item, rooms, schedule).length > 0)
+}
+export function effectiveSchedule<T extends { id: string; classDay: boolean | 'unknown' }>(config: PeriodConfig, rooms: T[], date: string): 'regular' | 'short' {
+  const selected = selectedSchedule(config, date)
+  return selected === 'short' && !hasEligiblePeriods(config.periods, rooms, 'short') ? 'regular' : selected
+}
 export function periodGroups<T extends { id: string; classDay: boolean | 'unknown' }>(config: PeriodConfig, rooms: T[], date: string, now: Date) {
-  const schedule = selectedSchedule(config, date)
+  const schedule = effectiveSchedule(config, rooms, date)
   const clockDate = formatInTimeZone(now, 'America/Toronto', 'yyyy-MM-dd')
   const time = formatInTimeZone(now, 'America/Toronto', 'HH:mm')
   const groups = config.periods.flatMap((item, index) => {
     const times = item[schedule]
-    const targets = item.roomIds.flatMap(id => rooms.filter(room => room.id.toLowerCase() === id.toLowerCase() && room.classDay === true))
+    const targets = eligiblePeriodRooms(item, rooms, schedule)
     if (!times || !targets.length) return []
     const status: 'now' | 'upcoming' | 'finished' | 'unknown' = clockDate !== date ? 'unknown' : time >= times.start && time < times.end ? 'now' : time < times.start ? 'upcoming' : 'finished'
     return [{ index, name: item.name, times, rooms: targets, status }]

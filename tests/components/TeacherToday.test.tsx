@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TeacherToday } from '@/app/classrooms/TeacherToday'
+import { TeacherTodayPeriods } from '@/app/classrooms/TeacherTodayPeriods'
 import { TeacherHomeSwitcher } from '@/app/classrooms/TeacherHomeSwitcher'
 import { TooltipProvider } from '@/ui'
 import type { TeacherToday as TodayData, TeacherTodayRoom } from '@/lib/server/teacher-today'
@@ -189,6 +190,71 @@ describe('device periods preview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
     expect(screen.getByRole('button', { name: 'Set periods' })).toBeInTheDocument()
     expect(localStorage.getItem(`pika:teacher-periods:${userId}`)).toBeNull()
+  })
+
+  it('falls back from an ineligible saved short day and clears it when editing', () => {
+    const otherId = '33333333-3333-4333-8333-333333333333'
+    const saved = { periods: [
+      { name: 'Off', roomIds: [roomId], regular: { start: '09:00', end: '10:00' }, short: { start: '09:00', end: '09:30' } },
+      { name: 'On', roomIds: [otherId], regular: { start: '10:00', end: '11:00' }, short: null },
+    ], override: { date: '2026-12-27', schedule: 'short' } }
+    localStorage.setItem(`pika:teacher-periods:${userId}`, JSON.stringify(saved))
+    render(<TooltipProvider><TeacherToday data={data([room({ classDay: false }), room({ id: otherId, title: 'Geometry' })])} userId={userId} periodsEnabled /></TooltipProvider>)
+    expect(screen.getByRole('heading', { name: /On/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Algebra' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Regular' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Short day' }))
+    expect(screen.getByText('No periods with short day hours meet today.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Apply for today' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit periods' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save periods' }))
+    expect(JSON.parse(localStorage.getItem(`pika:teacher-periods:${userId}`)!).override).toBeNull()
+  })
+
+  it('moves focus through editing, back, and escape', () => {
+    const saved = { periods: [
+      { name: 'First', roomIds: [roomId], regular: { start: '09:00', end: '10:00' }, short: null },
+      { name: 'Second', roomIds: ['33333333-3333-4333-8333-333333333333'], regular: { start: '10:00', end: '11:00' }, short: null },
+    ], override: null }
+    localStorage.setItem(`pika:teacher-periods:${userId}`, JSON.stringify(saved))
+    render(<TooltipProvider><TeacherToday data={data([room(), room({ id: saved.periods[1].roomIds[0], title: 'Geometry' })])} userId={userId} periodsEnabled /></TooltipProvider>)
+    const trigger = screen.getByRole('button', { name: 'Regular' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit periods' }))
+    expect(screen.getByLabelText('Period name')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: /Second/ }))
+    expect(screen.getByLabelText('Period name')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Add period' }))
+    expect(screen.getByLabelText('Period name')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove period' }))
+    expect(screen.getByLabelText('Period name')).toHaveValue('Second')
+    expect(screen.getByLabelText('Period name')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: /First/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove period' }))
+    expect(screen.getByLabelText('Period name')).toHaveValue('Second')
+    expect(screen.getByLabelText('Period name')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove period' }))
+    expect(screen.getByRole('button', { name: 'Add period' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('button', { name: 'Edit periods' })).toHaveFocus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(trigger).toHaveFocus()
+  })
+
+  it('updates at real minute boundaries and resynchronizes after visibility changes', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-27T14:59:50Z'))
+    localStorage.setItem(`pika:teacher-periods:${userId}`, JSON.stringify({ periods: [{ name: 'First', roomIds: [roomId], regular: { start: '10:00', end: '11:00' }, short: null }], override: null }))
+    const view = render(<TooltipProvider><TeacherTodayPeriods userId={userId} date="2026-12-27" rooms={[room()]} renderRoom={item => <span key={item.id}>{item.title}</span>} /></TooltipProvider>)
+    expect(screen.getByText('Up next')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(screen.getByText('Now')).toBeInTheDocument()
+    act(() => { vi.setSystemTime(new Date('2026-12-27T16:00:15Z')); fireEvent(document, new Event('visibilitychange')) })
+    expect(screen.queryByText('Now')).not.toBeInTheDocument()
+    view.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+    vi.useRealTimers()
   })
 
   it('hides period setup when disabled or there are no authorized classrooms', () => {
