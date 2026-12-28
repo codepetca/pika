@@ -256,9 +256,9 @@ export function LessonCalendar({
     const target = selectedDate < termStart ? termStart : selectedDate > termEnd ? termEnd : selectedDate
     const key = format(target, 'yyyy-MM-dd')
     let element = scroller.querySelector<HTMLElement>(`[data-calendar-date="${key}"]`)
-    // An empty weekend is omitted from the teacher agenda. Anchor to the next
-    // visible date (or the previous one at the end of the term).
-    if (!element && teacherPlanning && viewMode === 'list') {
+    // An empty weekend may be omitted. Anchor to the next visible date, or
+    // the last visible date at the end of the term.
+    if (!element && teacherPlanning) {
       const visible = Array.from(scroller.querySelectorAll<HTMLElement>('[data-calendar-date]'))
       element = visible.find(row => (row.dataset.calendarDate || '') >= key) || visible.at(-1) || null
     }

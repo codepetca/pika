@@ -602,6 +602,26 @@ describe('teacher planning presentation', () => {
 })
 
 describe('teacher calendar responsive context', () => {
+  it('anchors Grid to the last visible date when a past term ends on a hidden Sunday', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-05-04T16:00:00Z'))
+    const classroom = { ...mockClassroom, start_date: '2026-01-01', end_date: '2026-04-26' }
+    const calendar = (loading: boolean) => <LessonCalendar classroom={classroom} lessonPlans={[]} teacherPlanning
+      viewMode="grid" currentDate={new Date('2026-05-04T12:00:00')} editable={false} initialSourcesLoading={loading}
+      onDateChange={vi.fn()} onViewModeChange={vi.fn()} />
+    const { rerender } = render(calendar(true), { wrapper: Wrapper })
+    const scroller = screen.getByRole('region', { name: 'Calendar dates' })
+    expect(scroller.querySelector('[data-calendar-date="2026-04-26"]')).toBeNull()
+    const friday = scroller.querySelector('[data-calendar-date="2026-04-24"]')!
+    expect(friday).not.toBeNull()
+    scroller.style.scrollPaddingTop = '32px'
+    scroller.scrollTop = 120
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100))
+    vi.spyOn(friday, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 380))
+    rerender(calendar(false))
+    expect(scroller.scrollTop).toBe(368)
+  })
+
   it('shows empty weekend dates on request and keeps weekend class days visible when hidden', () => {
     const classDays = [{ id: 'day', classroom_id: mockClassroom.id, date: '2026-03-22', prompt_text: null, is_class_day: true }]
     const props = { classroom: mockClassroom, lessonPlans: [], classDays, viewMode: 'list' as const,
