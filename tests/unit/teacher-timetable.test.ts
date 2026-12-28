@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { effectiveSchedule } from '@/lib/teacher-today-periods'
+import { effectiveSchedule, selectedSchedule } from '@/lib/teacher-today-periods'
 import { checkTeacherTimetableAccess, readTeacherTimetable, teacherTimetableWriteSchema, writeTeacherTimetable } from '@/lib/server/teacher-timetable'
 import { loadAuthorizedTodayRooms } from '@/lib/server/teacher-today'
 import type { AuthenticatedUser } from '@/types'
@@ -34,6 +34,10 @@ describe('account timetable', () => {
   it('validates strict inputs and caps total unique classrooms', () => {
     expect(teacherTimetableWriteSchema.safeParse({ revision: null, config, date: '2026-12-27', extra: true }).success).toBe(false)
     expect(teacherTimetableWriteSchema.safeParse({ revision: null, config, date: '2026-02-30' }).success).toBe(false)
+    expect(teacherTimetableWriteSchema.safeParse({ revision: null, config: { ...config, override: { date: '2026-02-30', schedule: 'short' } }, date: '2026-12-27' }).success).toBe(false)
+    const upperId = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA'
+    const parsed = teacherTimetableWriteSchema.parse({ revision: null, config: { ...config, periods: [{ ...config.periods[0], roomIds: [upperId] }] }, date: '2026-12-27' })
+    expect(parsed.config?.periods[0].roomIds).toEqual([upperId.toLowerCase()])
     const many = Array.from({ length: 51 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`)
     expect(teacherTimetableWriteSchema.safeParse({ revision: null, date: '2026-12-27', config: { ...config, periods: [{ ...config.periods[0], roomIds: many.slice(0, 50) }, { ...config.periods[0], roomIds: many.slice(50) }] } }).success).toBe(false)
   })
@@ -76,7 +80,10 @@ describe('account timetable', () => {
     expect(saved.config?.override).toBeNull()
     expect(saved.revision).not.toBe(cleared.revision)
   })
-  it('retains an explicit short day when day information is unknown', () => {
-    expect(effectiveSchedule({ ...config, override: { date: '2026-12-27', schedule: 'short' } }, [{ id: room, classDay: 'unknown' }], '2026-12-27')).toBe('short')
+  it('displays regular when no short periods are eligible while retaining the selected short day', () => {
+    const selected = { ...config, override: { date: '2026-12-27', schedule: 'short' as const } }
+    expect(effectiveSchedule(selected, [{ id: room, classDay: 'unknown' }], '2026-12-27')).toBe('regular')
+    expect(selectedSchedule(selected, '2026-12-27')).toBe('short')
+    expect(selected.override.schedule).toBe('short')
   })
 })

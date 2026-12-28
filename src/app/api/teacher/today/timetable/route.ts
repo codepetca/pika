@@ -19,7 +19,7 @@ const put = withErrorHandler('PutTeacherTimetable', async (request: NextRequest)
   const user = await requireRole('teacher')
   checkTeacherTimetableAccess(user, request.headers.get('x-pika-teacher'))
   if (!/^application\/json(?:\s*;|\s*$)/i.test(request.headers.get('content-type') ?? '')) throw new ApiError(415, 'Expected application/json')
-  const input = teacherTimetableWriteSchema.parse(await request.json())
+  const input = teacherTimetableWriteSchema.parse(await request.json().catch(() => null))
   return NextResponse.json(await writeTeacherTimetable(user, serviceClient(), input))
 })
 

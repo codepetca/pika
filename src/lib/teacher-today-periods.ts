@@ -5,13 +5,13 @@ const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const hours = z.object({ start: clock, end: clock }).strict().refine(value => value.start < value.end)
 const period = z.object({
   name: z.string().trim().min(1).max(30).regex(/^[\p{L}\p{N} .'-]+$/u),
-  roomIds: z.array(z.string().uuid()).min(1).max(50),
+  roomIds: z.array(z.string().uuid().transform(id => id.toLowerCase())).min(1).max(50),
   regular: hours,
   short: hours.nullable(),
 }).strict()
 export const teacherPeriodConfigSchema = z.object({
   periods: z.array(period).min(1).max(30),
-  override: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), schedule: z.enum(['regular', 'short']) }).strict().nullable(),
+  override: z.object({ date: z.iso.date(), schedule: z.enum(['regular', 'short']) }).strict().nullable(),
 }).strict().superRefine((value, context) => {
   const ids = value.periods.flatMap(item => item.roomIds.map(id => id.toLowerCase()))
   if (ids.length > 50) context.addIssue({ code: 'custom', message: 'At most 50 classrooms are allowed.' })
@@ -36,8 +36,7 @@ export function hasEligiblePeriods<T extends { id: string; classDay: boolean | '
 }
 export function effectiveSchedule<T extends { id: string; classDay: boolean | 'unknown' }>(config: PeriodConfig, rooms: T[], date: string): 'regular' | 'short' {
   const selected = selectedSchedule(config, date)
-  const uncertain = config.periods.some(period => period.short && period.roomIds.some(id => rooms.some(room => room.id.toLowerCase() === id.toLowerCase() && room.classDay === 'unknown')))
-  return selected === 'short' && !uncertain && !hasEligiblePeriods(config.periods, rooms, 'short') ? 'regular' : selected
+  return selected === 'short' && !hasEligiblePeriods(config.periods, rooms, 'short') ? 'regular' : selected
 }
 export function periodGroups<T extends { id: string; classDay: boolean | 'unknown' }>(config: PeriodConfig, rooms: T[], date: string, now: Date) {
   const schedule = effectiveSchedule(config, rooms, date)
