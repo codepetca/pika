@@ -119,15 +119,15 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom }: { userI
           {draft.map((item, i) => <div key={i} className="min-w-0 rounded-card border border-border p-3">
             {active !== i ? <button type="button" className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 text-left text-sm text-text-default" onClick={() => setActive(i)}><span className="min-w-0 break-words font-medium">{item.name || 'New period'}</span><span className="text-text-muted">{item.regular.start && item.regular.end ? formatPeriodRange(item.regular.start, item.regular.end) : 'Hours not set'}</span></button> : <div className="min-w-0 space-y-3">
               <FormField label="Period name"><Input value={item.name} placeholder="Period 3" maxLength={30} onChange={event => update(i, { name: event.target.value })} /></FormField>
-              <div className="grid min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-                <FormField label="Start"><Input type="time" value={item.regular.start} onChange={event => update(i, { regular: { ...item.regular, start: event.target.value } })} /></FormField>
-                <FormField label="End"><Input type="time" value={item.regular.end} onChange={event => update(i, { regular: { ...item.regular, end: event.target.value } })} /></FormField>
+              <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-2">
+                <FormField label="Start"><Input className="min-w-0 max-w-full" type="time" value={item.regular.start} onChange={event => update(i, { regular: { ...item.regular, start: event.target.value } })} /></FormField>
+                <FormField label="End"><Input className="min-w-0 max-w-full" type="time" value={item.regular.end} onChange={event => update(i, { regular: { ...item.regular, end: event.target.value } })} /></FormField>
               </div>
               <fieldset><legend className="text-sm font-medium text-text-default">Classrooms</legend>{rooms.filter(room => item.roomIds.includes(room.id) || !draft.some((other, j) => j !== i && other.roomIds.includes(room.id))).map(room => <label key={room.id} className="flex min-h-11 items-center gap-2 text-sm text-text-default"><input type="checkbox" checked={item.roomIds.includes(room.id)} onChange={event => update(i, { roomIds: event.target.checked ? [...item.roomIds, room.id] : item.roomIds.filter(id => id !== room.id) })} /><span className="min-w-0 break-words">{room.title}</span></label>)}</fieldset>
               <label className="flex min-h-11 items-center gap-2 text-sm text-text-default"><input type="checkbox" checked={item.short !== null} onChange={event => update(i, { short: event.target.checked ? { start: '', end: '' } : null })} />Set short day hours</label>
-              {item.short && <div className="grid min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-                <FormField label="Short day start"><Input type="time" value={item.short.start} onChange={event => update(i, { short: { ...item.short!, start: event.target.value } })} /></FormField>
-                <FormField label="Short day end"><Input type="time" value={item.short.end} onChange={event => update(i, { short: { ...item.short!, end: event.target.value } })} /></FormField>
+              {item.short && <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-2">
+                <FormField label="Short day start"><Input className="min-w-0 max-w-full" type="time" value={item.short.start} onChange={event => update(i, { short: { ...item.short!, start: event.target.value } })} /></FormField>
+                <FormField label="Short day end"><Input className="min-w-0 max-w-full" type="time" value={item.short.end} onChange={event => update(i, { short: { ...item.short!, end: event.target.value } })} /></FormField>
               </div>}
               <Button variant="ghost" size="sm" onClick={() => { setDraft(items => items.filter((_, j) => i !== j)); setActive(Math.max(0, i - 1)) }}>Remove period</Button>
             </div>}
