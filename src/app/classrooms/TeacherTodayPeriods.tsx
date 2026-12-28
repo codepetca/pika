@@ -128,14 +128,43 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
         const hasLive = liveEnabled && account && groups.some(item => item.indicator === 'Now')
         const complete = group.rooms.length > 0 && group.rooms.every(room => attendanceStates[room.id]?.complete)
         const pending = group.rooms.some(room => attendanceStates[room.id]?.pending)
-        const cards = live ? group.rooms.map(room => <TeacherTodayAttendance key={`${userId}:${date}:${room.id}`} roomId={room.id} title={room.title} date={date} userId={userId} open={attendanceOpen} disabled={editingRoom !== null || !currentDay} onOpen={() => { if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date) setAttendanceOpen(true) }} onState={onAttendanceState}>
-          {(summary, panel) => renderRoom(room, {
-            summary, panel, open: attendanceOpen,
-            lesson: room.lesson && room.tabs.includes('calendar') && !room.unavailable.includes('plans') ? link => <TeacherTodayLesson roomId={room.id} title={room.title} date={date} editing={editingRoom === room.id} disabled={attendanceOpen || (!currentDay && editingRoom !== room.id) || (editingRoom !== null && editingRoom !== room.id)} onEditingChange={editing => setEditingRoom(editing ? room.id : null)}>{link}</TeacherTodayLesson> : undefined,
-          })}
-        </TeacherTodayAttendance>) : group.rooms.map(room => renderRoom(room))
-        if (hasLive && group.status === 'upcoming') return <details key={group.index} className="classroom-theme classroom-theme-card rounded-card bg-surface px-3 shadow-elevated" data-classroom-theme-color={group.rooms[0].theme} style={getClassroomThemeStyle(group.rooms[0].theme)}>
-          <summary className="group flex min-h-11 cursor-pointer items-center gap-2 rounded-md py-2 text-sm text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+        const cards = live ? group.rooms.map(room => (
+          <TeacherTodayAttendance
+            key={`${userId}:${date}:${room.id}`}
+            roomId={room.id}
+            title={room.title}
+            date={date}
+            userId={userId}
+            open={attendanceOpen}
+            disabled={editingRoom !== null || (!currentDay && !attendanceOpen && !pending)}
+            onOpen={() => {
+              if (formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date) setAttendanceOpen(true)
+            }}
+            onState={onAttendanceState}
+          >
+            {(summary, panel) => renderRoom(room, {
+              summary,
+              panel,
+              open: attendanceOpen,
+              lesson: room.lesson && room.tabs.includes('calendar') && !room.unavailable.includes('plans')
+                ? link => (
+                  <TeacherTodayLesson
+                    roomId={room.id}
+                    title={room.title}
+                    date={date}
+                    editing={editingRoom === room.id}
+                    disabled={attendanceOpen || pending || (!currentDay && editingRoom !== room.id) || (editingRoom !== null && editingRoom !== room.id)}
+                    onEditingChange={editing => setEditingRoom(editing ? room.id : null)}
+                  >
+                    {link}
+                  </TeacherTodayLesson>
+                )
+                : undefined,
+            })}
+          </TeacherTodayAttendance>
+        )) : group.rooms.map(room => renderRoom(room))
+        if (hasLive && group.status === 'upcoming') return <details key={group.index} className="group classroom-theme classroom-theme-card rounded-card bg-surface px-3 shadow-elevated" data-classroom-theme-color={group.rooms[0].theme} style={getClassroomThemeStyle(group.rooms[0].theme)}>
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md py-2 text-sm text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
               <span className="font-semibold">{group.rooms.length === 1 ? group.rooms[0].title : group.name}</span>
               {group.rooms.length === 1 && <span className="sr-only">{group.name}</span>}
@@ -154,14 +183,14 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
             <h2 className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold text-text-default ${live ? 'min-w-0 flex-1' : ''}`}>
               <span className="min-w-0 break-words">{group.name}</span>
               {live && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Now</span>}
-              <span className="basis-full font-normal text-text-muted sm:basis-auto">{formatPeriodRange(group.times.start, group.times.end)}</span>
+              <span className={`${live ? 'basis-full sm:basis-auto' : ''} font-normal text-text-muted`}>{formatPeriodRange(group.times.start, group.times.end)}</span>
               {!live && group.indicator && <span className="text-xs text-primary">{group.indicator}</span>}
             </h2>
             {live && <Button
               variant={complete && !attendanceOpen ? 'secondary' : 'primary'}
               size="sm"
               className="min-h-11 shrink-0"
-              disabled={editingRoom !== null || pending || (!currentDay && !attendanceOpen)}
+              disabled={editingRoom !== null || (pending && !attendanceOpen) || (!currentDay && !attendanceOpen)}
               onClick={() => setAttendanceOpen(value => value ? false : formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date)}
             >
               {attendanceOpen || complete ? <Check className="h-4 w-4" aria-hidden="true" /> : <ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
