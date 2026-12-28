@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-23 Student assignment workspace comparison
-
-Local design exploration from 059cd5fb3 in codex/student-assignment-workspace. Added draft student screen intent for inline instructions, grouped uploads and on-demand history. Captured the actual classroom with a sample student and simulated assignment reads, no submission or persistence testing. Playwright passed at 1152, 390 and 320 in both themes, including keyboard toggles and preservation of typed work. UI and design policies passed. Evidence in the calibration folder under authoring-comparison/student-workspace/compare.html. Awaiting design feedback before implementation review.
-
 ## 2026-12-23 Student Turn in disclosure
 
 Owner agreed to the local workspace direction. Turn in can fold after validation, keeps the completed count, and reopens for review or replacement. Incomplete or failed uploads remain visible. Updated student intent. All 24 checklist tests and both design policies passed. Classroom Playwright probes using mock file requests covered keyboard, retained response, failure recovery and replacement at 320, 390 and 1152 px in light and dark. Screens in the student-workspace calibration folder. Prototype only.
@@ -189,3 +185,7 @@ Added account schedules behind both teacher Today and PIKA_TEACHER_TIMETABLE_ENA
 ## 2026-12-28 — Teacher Today live period
 
 Added gated, current-period attendance and inline existing-lesson editing to the account timetable. [Intent](../docs/guidance/ui/changes/teacher-today.md) and [plan](../docs/plans/teacher-today.md) cover the separate room saves, confirmation and rollout. Checked a synthetic split group in local desktop and phone browsers with manual attendance and simulated Bara responses. Review added migration 361 for a conditional update using Calendar’s owner transaction. Require 360 and 361 before enabling the live flag. No deployment.
+
+## 2026-12-28 — Teacher Calendar and Week planning
+
+Added month navigation, weekly phone agendas and a shared empty-weekend preference to [Calendar](../docs/guidance/ui/changes/calendar-planning.md) and [Today](../docs/guidance/ui/changes/teacher-today.md). The [plan](../docs/plans/teacher-today.md) keeps each day and section independent. Verified split periods, lesson conflicts, date moves and Undo with synthetic local classes. Apply migration 362 before enabling Week lesson writes. Production unchanged.

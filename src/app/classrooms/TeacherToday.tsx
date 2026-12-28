@@ -4,11 +4,12 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatInTimeZone } from 'date-fns-tz'
 import { BookOpen, CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, FileQuestion } from 'lucide-react'
-import { PageContent, PageLayout, PageState, Tooltip } from '@/ui'
+import { PageContent, PageLayout, PageState, SegmentedControl, Tooltip } from '@/ui'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
 import { readTeacherClassroomTab } from '@/lib/teacher-today'
 import { TeacherTodayPeriods } from './TeacherTodayPeriods'
+import { TeacherTodayWeek } from './TeacherTodayWeek'
 import type { TeacherToday as TodayData, TeacherTodayRoom } from '@/lib/server/teacher-today'
 
 const rowClass = 'flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-2 text-sm text-text-default transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary'
@@ -26,9 +27,14 @@ function roomRank(room: TeacherTodayRoom) {
 }
 
 export function TeacherToday({ data, userId, periodsEnabled = false, accountTimetable = false, liveEnabled = false }: { data: TodayData; userId: string; periodsEnabled?: boolean; accountTimetable?: boolean; liveEnabled?: boolean }) {
+  return <TeacherTodayForUser key={userId} data={data} userId={userId} periodsEnabled={periodsEnabled} accountTimetable={accountTimetable} liveEnabled={liveEnabled} />
+}
+
+function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTimetable = false, liveEnabled = false }: { data: TodayData; userId: string; periodsEnabled?: boolean; accountTimetable?: boolean; liveEnabled?: boolean }) {
   const router = useRouter()
   const today = useTorontoToday()
   const [periodDialogOpen, setPeriodDialogOpen] = useState(false)
+  const [view, setView] = useState<'day' | 'week'>('day')
   const [savedTabs, setSavedTabs] = useState<Record<string, string>>({})
   useEffect(() => {
     const tabs: Record<string, string> = {}
@@ -38,7 +44,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
     setSavedTabs(tabs)
   }, [data.rooms, userId])
   useEffect(() => {
-    if (today === data.date || periodDialogOpen) return
+    if (today === data.date || periodDialogOpen || view === 'week') return
     router.refresh()
     let retries = 0
     const timer = window.setInterval(() => {
@@ -46,7 +52,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
       router.refresh()
     }, 30_000)
     return () => window.clearInterval(timer)
-  }, [today, data.date, router, periodDialogOpen])
+  }, [today, data.date, router, periodDialogOpen, view])
 
   const rooms = [...data.rooms].sort((a, b) => roomRank(a) - roomRank(b))
 
@@ -86,6 +92,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
       </a>
     )),
   ]
+
   return (
     <section key={room.id} className="classroom-theme classroom-theme-card rounded-card bg-surface px-3 py-2 shadow-elevated sm:px-4" data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)}>
       <div className="flex items-center justify-between gap-2">
@@ -122,12 +129,16 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
   )
   }
 
+  const viewControl = <SegmentedControl ariaLabel="Today view" value={view} onChange={next => { if (!periodDialogOpen) setView(next) }} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week', disabled: periodDialogOpen }]} />
+  if (view === 'week') return <TeacherTodayWeek key={userId} userId={userId} today={today} initialDate={data.date} account={accountTimetable} periodsEnabled={periodsEnabled} onDay={() => { setView('day'); router.refresh() }} />
+
+
   return (
     <PageLayout density="teacher" width="reading">
       <PageContent>
-        {!periodsEnabled && <h1 className="mb-4 text-xl font-semibold text-text-default">
+        {!periodsEnabled && <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-semibold text-text-default">
           {formatInTimeZone(new Date(`${data.date}T12:00:00Z`), 'America/Toronto', 'EEEE, MMM d')}
-        </h1>}
+        </h1>{viewControl}</div>}
         {(data.partial || data.limited) && (
           <p role="status" className="mb-3 text-sm text-text-muted">
             Some classrooms or items may be missing. Open a classroom for details.
@@ -136,7 +147,7 @@ export function TeacherToday({ data, userId, periodsEnabled = false, accountTime
         {rooms.some(room => room.classDay === 'unknown') && (
           <p className="mb-3 text-sm text-text-muted">Some class days are unavailable.</p>
         )}
-        {periodsEnabled ? <TeacherTodayPeriods key={`${userId}:${data.date}:${accountTimetable}`} account={accountTimetable} liveEnabled={accountTimetable && liveEnabled} onDialogChange={setPeriodDialogOpen} userId={userId} date={data.date} rooms={rooms} renderRoom={renderRoom} /> : null}
+        {periodsEnabled ? <TeacherTodayPeriods key={`${userId}:${data.date}:${accountTimetable}`} account={accountTimetable} liveEnabled={accountTimetable && liveEnabled} onDialogChange={setPeriodDialogOpen} viewControl={viewControl} userId={userId} date={data.date} rooms={rooms} renderRoom={renderRoom} /> : null}
         {!rooms.length ? (
           data.partial || data.limited ? null : <PageState kind="empty" title="No classrooms yet" description="Your classrooms will appear here." />
         ) : !periodsEnabled ? (

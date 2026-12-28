@@ -13,7 +13,7 @@ import type { TeacherTodayRoom } from '@/lib/server/teacher-today'
 
 const blank = (): PeriodDraft => ({ name: '', roomIds: [], regular: { start: '', end: '' }, short: null })
 
-export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false, liveEnabled = false, onDialogChange }: { userId: string; date: string; account?: boolean; liveEnabled?: boolean; onDialogChange?: (open: boolean) => void; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom, slots?: { summary?: ReactNode; panel?: ReactNode; lesson?: (link: ReactNode) => ReactNode; open?: boolean }) => ReactNode }) {
+export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false, liveEnabled = false, onDialogChange, viewControl }: { userId: string; date: string; account?: boolean; liveEnabled?: boolean; onDialogChange?: (open: boolean) => void; viewControl?: ReactNode; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom, slots?: { summary?: ReactNode; panel?: ReactNode; lesson?: (link: ReactNode) => ReactNode; open?: boolean }) => ReactNode }) {
   const [now, setNow] = useState(() => new Date())
   const [clock, setClock] = useState(() => new Date())
   const [dialog, setDialog] = useState<'choose' | 'edit' | null>(null)
@@ -25,7 +25,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
   }, [])
   const actionOpen = attendanceOpen || editingRoom !== null || Object.values(attendanceStates).some(state => state.pending)
   const { config, loaded, error: accountError, staleApply, saving, save: persist, reload, clearSaveError, canOpen } = useTeacherTimetable(userId, date, account, dialog !== null || actionOpen, rooms.map(room => room.id))
-  useEffect(() => { onDialogChange?.(dialog !== null || actionOpen) }, [dialog, actionOpen, onDialogChange])
+  useEffect(() => { onDialogChange?.(dialog !== null || actionOpen || saving) }, [dialog, actionOpen, saving, onDialogChange])
   const [draft, setDraft] = useState<PeriodDraft[]>([])
   const [active, setActive] = useState(0)
   const [choice, setChoice] = useState<'regular' | 'short'>('regular')
@@ -122,8 +122,8 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
 
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-xl font-semibold text-text-default">{new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))}</h1>
-      {rooms.length > 0 && <Button variant="ghost" size="sm" className="min-h-11" onClick={open} disabled={!loaded || saving || roomsChanged || actionOpen}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}
+      <h1 className="text-base font-semibold text-text-default sm:text-xl">{new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))}</h1>
+      <div className="flex flex-wrap items-center gap-1">{rooms.length > 0 && <Button variant="ghost" size="sm" className="min-h-11" onClick={open} disabled={!loaded || saving || roomsChanged || actionOpen}>{config ? <>{effectiveSchedule(config, rooms, date) === 'regular' ? 'Regular' : 'Short day'} <ChevronDown className="h-4 w-4" aria-hidden="true" /></> : 'Set periods'}</Button>}{viewControl}</div>
     </div>
     {roomsChanged && dialog === null && refreshToday}
     {account && !roomsChanged && (accountError === 'unavailable' || accountError === 'conflict') && dialog === null && <div role="alert" className="mb-3 text-sm text-danger">{accountError === 'conflict' ? 'Schedule changed on another device.' : 'Timetable unavailable.'} <Button variant="ghost" size="sm" className="min-h-11" disabled={recoveryBlocked} onClick={() => { if (!recoveryBlocked) void reload(true) }}>{accountError === 'conflict' ? 'Reload latest' : 'Retry'}</Button></div>}

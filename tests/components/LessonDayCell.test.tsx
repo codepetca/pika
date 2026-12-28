@@ -4,7 +4,7 @@ import type { ReactElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { LessonDayCell } from '@/components/LessonDayCell'
-import { MarkdownPreferenceProvider } from '@/contexts/MarkdownPreferenceContext'
+import * as markdownPreference from '@/contexts/MarkdownPreferenceContext'
 import { TooltipProvider } from '@/ui'
 import type { Announcement, Assignment, CalendarTest, ClassworkMaterial, LessonPlan, TiptapContent } from '@/types'
 
@@ -426,6 +426,33 @@ describe('LessonDayCell agenda', () => {
     editable: true,
     layout: 'agenda' as const,
   }
+
+  it('renders teacher planning Markdown links without opening the editor or day', () => {
+    const onPresentDay = vi.fn()
+    renderWithTooltip(<LessonDayCell {...agendaProps} teacherPlanning denseAgenda onPresentDay={onPresentDay}
+      lessonPlan={{ ...lessonPlan, content_markdown: '**Lesson** [Notes](https://example.com)' }} />)
+    const link = screen.getByRole('link', { name: 'Notes' })
+    expect(link).toHaveAttribute('href', 'https://example.com/')
+    expect(screen.getByText('Lesson').tagName).toBe('STRONG')
+    link.addEventListener('click', event => event.preventDefault(), { once: true })
+    fireEvent.click(link)
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(onPresentDay).not.toHaveBeenCalled()
+  })
+
+  it('respects the plain text preference in teacher planning', () => {
+    const preference = vi.spyOn(markdownPreference, 'useMarkdownPreference').mockReturnValue({
+      showMarkdown: false, mounted: true, setShowMarkdown: vi.fn(), toggleShowMarkdown: vi.fn(),
+    })
+    try {
+      renderWithTooltip(<LessonDayCell {...agendaProps} teacherPlanning
+        lessonPlan={{ ...lessonPlan, content_markdown: '**Lesson** [Notes](https://example.com)' }} />)
+      expect(screen.getByText('Lesson [Notes](https://example.com)')).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Notes' })).not.toBeInTheDocument()
+    } finally {
+      preference.mockRestore()
+    }
+  })
 
   function AgendaHarness({ onContentChange }: { onContentChange: ReturnType<typeof vi.fn> }) {
     const [plan, setPlan] = useState(lessonPlan)

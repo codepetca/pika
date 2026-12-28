@@ -15000,6 +15000,20 @@ export type Database = {
         }
         Returns: Json
       }
+      save_week_lesson_for_owner_v1: {
+        Args: {
+          p_actor_id: string
+          p_classroom_id: string
+          p_client_id: string
+          p_content: Json
+          p_content_markdown: string
+          p_date: string
+          p_expected_id?: string
+          p_expected_updated_at?: string
+          p_sequence: number
+        }
+        Returns: Json
+      }
       schedule_assignment_for_billing_v1: {
         Args: {
           p_actor_id: string

@@ -1,0 +1,64 @@
+.teacher-week-today-icon,
+.teacher-week-date-short {
+  display: none;
+}
+
+@media (width <= 767px) {
+  .teacher-week {
+    margin-left: calc(-2 * var(--space-control));
+    margin-right: calc(-2 * var(--space-control));
+  }
+
+  .teacher-week-content {
+    padding-left: var(--space-field);
+    padding-right: var(--space-field);
+  }
+
+  .teacher-week-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--layer-sticky-table);
+  }
+
+  .teacher-week-toolbar [role="group"] {
+    gap: 0;
+  }
+}
+
+@media (width <= 409px) {
+  .teacher-week-today-label {
+    display: none;
+  }
+
+  .teacher-week-today-icon {
+    display: inline;
+  }
+
+  .teacher-week-today {
+    min-width: var(--size-control-min);
+  }
+}
+
+@media (width <= 350px) {
+  .teacher-week-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .teacher-week-toolbar > div:first-child {
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+
+  .teacher-week-toolbar > div:last-child {
+    margin-left: auto;
+  }
+
+  .teacher-week-date-full {
+    display: none;
+  }
+
+  .teacher-week-date-short {
+    display: inline;
+  }
+
+}

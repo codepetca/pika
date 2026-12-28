@@ -100,16 +100,17 @@ export async function verifyCalendarDayInteraction(page: Page, testInfo: TestInf
   }
   await expect(grid).toHaveAttribute('aria-pressed', 'true')
   const heading = dates.getByText('Mon', { exact: true })
-  const expectGridPosition = () => expect.poll(() => heading.evaluate(element => {
+  const expectGridPosition = () => expect.poll(() => heading.evaluate((element, role) => {
     const scroller = element.closest<HTMLElement>('[role="region"]')!
     const previousWeek = scroller.querySelector('[data-calendar-date="2026-09-28"]')!.getBoundingClientRect()
     const today = scroller.querySelector('[data-calendar-date="2026-10-05"]')!.getBoundingClientRect()
     const headingBounds = element.getBoundingClientRect()
     const contentTop = headingBounds.bottom
-    return scroller.scrollTop > 0 && Math.abs(previousWeek.top - contentTop) <= 1
-      && Math.abs(previousWeek.bottom - today.top) <= 1
-      && today.top <= contentTop + (scroller.clientHeight - headingBounds.height) / 2
-  })).toBe(true)
+    return scroller.scrollTop > 0 && Math.abs(previousWeek.bottom - today.top) <= 1
+      && (role === 'teacher' ? Math.abs(today.top - contentTop) <= 1
+        : Math.abs(previousWeek.top - contentTop) <= 1
+          && today.top <= contentTop + (scroller.clientHeight - headingBounds.height) / 2)
+  }, role)).toBe(true)
   await expectGridPosition()
   await page.screenshot({ path: testInfo.outputPath(`${role}-${motion}-grid-opening.png`) })
   await dates.evaluate(element => { element.scrollTop = 0 })

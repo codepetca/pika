@@ -24,13 +24,25 @@ Phase 1 is in development behind an optional gate and is unshipped. A named less
 
 **Try without hints** — A teacher with two sections in period 3 and another in period 5 finds the active period, checks the next work, enters a class and returns to the prior tab without losing an edit. Repeat on a phone.
 
+## Plan the week
+
+**Role and goal** — Teacher, Today. See two weeks of classroom plans by period and make a local change without leaving the planning context. This is proposed and unshipped.
+
+**Decisions** — Day is the default and Week is available behind the Today flag independently of live-period and timetable flags. Navigate by week and show a two-week calendar grouped by period with a separate row for each classroom. On phones lead with the date. More → Show empty weekends uses teacher-scoped localStorage, defaulting on for desktop and off for phone when no preference exists. An explicit preference overrides those defaults. Never hide today or a weekend with classes or work. Shade empty weekends and keep them narrow on desktop and compact on mobile when shown.
+
+Add or edit each section’s Week lesson directly on an in-term class day with explicit Save. Move each section’s assignments and tests only within their own classroom by dragging or using a chip date picker. Preserve the existing Calendar safeguards, Toronto due times, draft status and publication. No carryover, propagation, completion tracking, AI prompts, separate maintenance or student changes belong to this slice.
+
+**Hierarchy and reference** — Reuse Calendar, Today and `@/ui` controls with Lucide icons and semantic theme tokens. Extend the existing planning composition for two weeks. Keep actions keyboard accessible with 44px targets and clear focus.
+
+**Try without hints** — In a synthetic split period, find each classroom's plan, add a lesson to one eligible day and save it, then move its draft work to another date without changing the other classroom. Repeat on a phone and with a keyboard. Check empty, loading, unavailable, blocked storage, edit, cancel, save, conflict, failure and focus-return states.
+
 ## Adjust a plan
 
 **Role and surface** — Teacher, Today and classroom planning.
 
 **Goal** — Adapt one section and understand how it differs from another while keeping shared outcomes visible.
 
-**Decisions** — Period 3 courses C and U can meet in one period without sharing rosters or curriculum. Period 3 U and period 5 U can share curriculum without requiring the same pace. Preview 20 minutes of review and 55 minutes of lab for period 3 U while period 5 keeps its 75-minute lab. Offer an explicit option to apply elsewhere, preserve delivery history, and support comparison and undo. Alignment is around outcomes. Buffers are intentional.
+**Decisions** — Period 3 courses C and U can meet in one period without sharing rosters or curriculum. Period 3 U and period 5 U can share curriculum without requiring the same pace. Preview 20 minutes of review and 55 minutes of lab for period 3 U while period 5 keeps its 75-minute lab. Keep section-specific edits and moves direct. An optional explicit choice may apply a local edit elsewhere. Preserve delivery history and support comparison and undo. Alignment is around outcomes. Buffers are intentional.
 
 **Hierarchy** — Stay quiet when work fits. In the last available buffer, a subtle suggestion may have a one-tap X. Use amber when required work will not fit before a fixed test, with Keep my plan available. Dismiss without a queue or confirmation. Offer brief undo, remember declines and resurface only after a material change. Allow proactive suggestions to be disabled independently of on-demand help.
 
