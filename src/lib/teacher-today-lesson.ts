@@ -18,7 +18,7 @@ function sameStructure(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(right).length && keys.every(key => Object.prototype.hasOwnProperty.call(right, key) && sameStructure(left[key], right[key]))
 }
 
-function parsePlan(value: unknown, roomId: string, date: string): Source {
+export function parsePlan(value: unknown, roomId: string, date: string): Source {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid lesson response')
   const plan = value as Record<string, unknown>
   if (plan.blueprint_archived_at != null) throw new Error('This lesson is archived. Open Calendar to review it.')

@@ -2,7 +2,7 @@
 
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { addMonths, addWeeks, endOfMonth, format, startOfMonth, subMonths, subWeeks } from 'date-fns'
+import { addMonths, addWeeks, endOfMonth, format, parseISO, startOfMonth, subMonths, subWeeks } from 'date-fns'
 import { CalendarMoves, type CalendarMoveHandle } from '@/components/CalendarMoves'
 import { CalendarActionBar } from '@/components/CalendarActionBar'
 import { CalendarSourceErrors, type CalendarSourceFailure } from '@/components/CalendarSourceErrors'
@@ -10,6 +10,7 @@ import { LessonCalendar, CalendarViewMode } from '@/components/LessonCalendar'
 import { PageContent, PageLayout } from '@/components/PageLayout'
 import { useRightSidebar } from '@/components/layout'
 import { applyPendingLessonPlanChanges, lessonPlansToMarkdown, markdownToLessonPlans } from '@/lib/lesson-plan-markdown'
+import { useTeacherWeekends } from '@/hooks/useTeacherWeekends'
 import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
 import { useClassDaysContext } from '@/hooks/useClassDays'
 import { useMarkdownPreference } from '@/contexts/MarkdownPreferenceContext'
@@ -187,6 +188,8 @@ export function TeacherLessonCalendarTab({
   }, [classroom.id])
   const [currentDate, setCurrentDate] = useState(nowInToronto)
   const [todayRequest, setTodayRequest] = useState(0)
+  const [monthRequest, setMonthRequest] = useState<{ date: Date; id: number } | null>(null)
+  const { showWeekends, toggleWeekends } = useTeacherWeekends(classroom.teacher_id)
   const [markdownContent, setMarkdownContent] = useState('')
   const [markdownContentClassroomId, setMarkdownContentClassroomId] = useState('')
   const visibleMarkdownContent = markdownContentClassroomId === classroom.id ? markdownContent : ''
@@ -1101,8 +1104,18 @@ export function TeacherLessonCalendarTab({
     onNavigateToAnnouncements()
   }, [onNavigateToAnnouncements])
 
-  const handlePreviousDate = useCallback(() => setCurrentDate(date => subMonths(date, 1)), [])
-  const handleNextDate = useCallback(() => setCurrentDate(date => addMonths(date, 1)), [])
+  const navigateMonth = useCallback((direction: number) => {
+    const desired = addMonths(currentDate, direction)
+    const start = classroom.start_date ? parseISO(classroom.start_date) : desired
+    const end = classroom.end_date ? parseISO(classroom.end_date) : desired
+    const bounded = Boolean(classroom.start_date && classroom.end_date)
+    const monthStart = startOfMonth(desired)
+    const target = bounded ? (monthStart < start ? start : monthStart > end ? end : monthStart) : desired
+    setCurrentDate(target)
+    setMonthRequest(previous => ({ date: target, id: (previous?.id ?? 0) + 1 }))
+  }, [currentDate, classroom.start_date, classroom.end_date])
+  const handlePreviousDate = useCallback(() => navigateMonth(-1), [navigateMonth])
+  const handleNextDate = useCallback(() => navigateMonth(1), [navigateMonth])
   const handleToday = useCallback(() => {
     if (!classroom.start_date || !classroom.end_date) setCurrentDate(nowInToronto())
     setTodayRequest(value => value + 1)
@@ -1266,6 +1279,7 @@ export function TeacherLessonCalendarTab({
   return (
     <PageLayout bleedX={false} className="min-h-0 flex-1">
       <CalendarActionBar
+        teacher
         className={`sticky top-0 z-sticky-table bg-page calendar-short:top-12 ${viewMode === 'list' ? 'mx-auto w-full max-w-standard' : ''}`}
         viewMode={viewMode}
         currentDate={currentDate}
@@ -1277,6 +1291,7 @@ export function TeacherLessonCalendarTab({
         onViewModeChange={handleViewModeChange}
         context={saving ? <span className="hidden text-sm text-text-muted sm:inline">Saving...</span> : null}
         moreActions={[
+          { id: 'show-empty-weekends', label: 'Show empty weekends', checked: showWeekends, checkedRole: 'menuitemcheckbox' as const, onSelect: toggleWeekends },
           ...(!classroom.archived_at && [...visibleAssignments, ...visibleTests].some(item => 'due_at' in item ? item.due_at : item.test_date) ? [{
             id: 'move-calendar-date', label: 'Move date', onSelect: () => moveRef.current?.open(),
           }] : []),
@@ -1305,6 +1320,8 @@ export function TeacherLessonCalendarTab({
             <CalendarMoves key={classroom.id} ref={moveRef} classroom={classroom} items={[...visibleAssignments, ...visibleTests]}>
               <LessonCalendar
                 teacherPlanning
+                showEmptyWeekends={showWeekends}
+                monthRequest={monthRequest}
                 classroom={classroom}
                 lessonPlans={visibleLessonPlans}
                 tests={visibleTests}

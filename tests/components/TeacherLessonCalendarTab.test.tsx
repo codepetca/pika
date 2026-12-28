@@ -198,12 +198,35 @@ describe('TeacherLessonCalendarTab', () => {
     expect(reads).toBe(2)
   })
 
+  it('clamps month navigation to a bounded term', async () => {
+    vi.spyOn(timezone, 'nowInToronto').mockReturnValue(new Date(2025, 0, 15, 12))
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ lesson_plans: [], assignments: [], announcements: [] }) })
+    render(<TeacherLessonCalendarTab showTests={false} classroom={classroom} />, { wrapper: Wrapper })
+    await screen.findByTestId('lesson-calendar')
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }))
+    expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-current-date', '2025-01-01')
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
+    expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-current-date', '2025-02-01')
+  })
+
+  it('toggles the shared empty weekend preference in More', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ lesson_plans: [], assignments: [], announcements: [] }) })
+    render(<TeacherLessonCalendarTab showTests={false} classroom={classroom} />, { wrapper: Wrapper })
+    await screen.findByTestId('lesson-calendar')
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    const toggle = screen.getByRole('menuitemcheckbox', { name: 'Show empty weekends' })
+    const before = toggle.getAttribute('aria-checked')
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Show empty weekends' })).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true')
+  })
+
   it('preserves teacher view selection and the existing Markdown sidebar action', async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ lesson_plans: [], assignments: [], announcements: [] }) })
     render(<TeacherLessonCalendarTab showTests={false} classroom={classroom} />, { wrapper: Wrapper })
     await screen.findByTestId('lesson-calendar')
     const list = screen.getByRole('button', { name: 'List', exact: true })
-    expect(list.closest('.sticky')?.querySelector('[aria-live]')).toBeNull()
+    expect(list.closest('.sticky')?.querySelector('[aria-live]')).toHaveTextContent('December 2026')
     expect(list).toHaveAttribute('aria-pressed', 'true')
     const readCount = fetchMock.mock.calls.length
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))

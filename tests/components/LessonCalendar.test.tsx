@@ -602,6 +602,31 @@ describe('teacher planning presentation', () => {
 })
 
 describe('teacher calendar responsive context', () => {
+  it('shows empty weekend dates on request and keeps weekend class days visible when hidden', () => {
+    const classDays = [{ id: 'day', classroom_id: mockClassroom.id, date: '2026-03-22', prompt_text: null, is_class_day: true }]
+    const props = { classroom: mockClassroom, lessonPlans: [], classDays, viewMode: 'list' as const,
+      currentDate: new Date('2026-03-16'), editable: false, teacherPlanning: true, onDateChange: vi.fn(), onViewModeChange: vi.fn() }
+    const { container, rerender } = render(<LessonCalendar {...props} />, { wrapper: Wrapper })
+    expect(container.querySelector('[data-calendar-date="2026-03-22"]')).not.toBeNull()
+    expect(container.querySelector('[data-calendar-date="2026-03-28"]')).toBeNull()
+    rerender(<LessonCalendar {...props} showEmptyWeekends />)
+    expect(container.querySelector('[data-calendar-date="2026-03-28"]')).not.toBeNull()
+    expect(screen.getByText(/Week · Mar 23 – Mar 29, 2026/)).toBeInTheDocument()
+  })
+
+  it('scrolls to a requested month in the continuous teacher term', () => {
+    const props = { classroom: mockClassroom, lessonPlans: [], viewMode: 'list' as const,
+      currentDate: new Date('2026-03-16'), editable: false, teacherPlanning: true, onDateChange: vi.fn(), onViewModeChange: vi.fn() }
+    const { rerender } = render(<LessonCalendar {...props} />, { wrapper: Wrapper })
+    const scroller = screen.getByRole('region', { name: 'Calendar dates' })
+    const april = scroller.querySelector('[data-calendar-date="2026-04-01"]')!
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue({ top: 100 } as DOMRect)
+    vi.spyOn(april, 'getBoundingClientRect').mockReturnValue({ top: 350 } as DOMRect)
+    scroller.scrollTop = 0
+    rerender(<LessonCalendar {...props} monthRequest={{ date: new Date(2026, 3, 1), id: 1 }} />)
+    expect(scroller.scrollTop).toBe(250)
+  })
+
   it('widens only populated weekend columns on desktop and leaves student columns unchanged', () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
       matches: query === '(min-width: 768px)', media: query, onchange: null,
@@ -611,7 +636,7 @@ describe('teacher calendar responsive context', () => {
     const saturday = { ...mondayAssignment, due_at: '2026-03-21T16:00:00Z' }
     const calendar = (teacher: boolean, assignments: Assignment[]) => <LessonCalendar classroom={mockClassroom}
       lessonPlans={[]} assignments={assignments} viewMode="grid" currentDate={new Date('2026-03-16')}
-      editable={false} teacherPlanning={teacher} onDateChange={vi.fn()} onViewModeChange={vi.fn()} />
+      editable={false} teacherPlanning={teacher} showEmptyWeekends onDateChange={vi.fn()} onViewModeChange={vi.fn()} />
     const { container, rerender } = render(calendar(true, [saturday]), { wrapper: Wrapper })
     const grid = () => container.querySelector<HTMLElement>('.grid[style*="grid-template-rows"]')!
     expect(grid().style.gridTemplateColumns).toContain('clamp(118px, 10vw, 150px)')
