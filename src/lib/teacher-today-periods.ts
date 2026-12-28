@@ -9,16 +9,17 @@ const period = z.object({
   regular: hours,
   short: hours.nullable(),
 }).strict()
-const configSchema = z.object({
+export const teacherPeriodConfigSchema = z.object({
   periods: z.array(period).min(1).max(30),
   override: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), schedule: z.enum(['regular', 'short']) }).strict().nullable(),
 }).strict().superRefine((value, context) => {
   const ids = value.periods.flatMap(item => item.roomIds.map(id => id.toLowerCase()))
+  if (ids.length > 50) context.addIssue({ code: 'custom', message: 'At most 50 classrooms are allowed.' })
   if (new Set(ids).size !== ids.length) context.addIssue({ code: 'custom', message: 'Each classroom can belong to only one period.' })
 })
-export type PeriodConfig = z.infer<typeof configSchema>
+export type PeriodConfig = z.infer<typeof teacherPeriodConfigSchema>
 export type PeriodDraft = { name: string; roomIds: string[]; regular: { start: string; end: string }; short: { start: string; end: string } | null }
-export const validatePeriods = (value: unknown) => configSchema.safeParse(value)
+export const validatePeriods = (value: unknown) => teacherPeriodConfigSchema.safeParse(value)
 export const periodsKey = (userId: string) => `pika:teacher-periods:${userId}`
 export function selectedSchedule(config: PeriodConfig, date: string): 'regular' | 'short' {
   return config.override?.date === date ? config.override.schedule : 'regular'
@@ -35,7 +36,8 @@ export function hasEligiblePeriods<T extends { id: string; classDay: boolean | '
 }
 export function effectiveSchedule<T extends { id: string; classDay: boolean | 'unknown' }>(config: PeriodConfig, rooms: T[], date: string): 'regular' | 'short' {
   const selected = selectedSchedule(config, date)
-  return selected === 'short' && !hasEligiblePeriods(config.periods, rooms, 'short') ? 'regular' : selected
+  const uncertain = config.periods.some(period => period.short && period.roomIds.some(id => rooms.some(room => room.id.toLowerCase() === id.toLowerCase() && room.classDay === 'unknown')))
+  return selected === 'short' && !uncertain && !hasEligiblePeriods(config.periods, rooms, 'short') ? 'regular' : selected
 }
 export function periodGroups<T extends { id: string; classDay: boolean | 'unknown' }>(config: PeriodConfig, rooms: T[], date: string, now: Date) {
   const schedule = effectiveSchedule(config, rooms, date)
