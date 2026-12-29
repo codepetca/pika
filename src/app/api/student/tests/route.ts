@@ -61,7 +61,12 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
       return tests.select('id,title,test_date,status')
         .eq('classroom_id', requestedClassroomId).eq('status', status).order('position', { ascending: false })
     }
-    return tests.select(omitDocuments ? studentTestListFieldsWithoutDocuments : studentTestListFields)
+    // Supabase infers each projection from a single literal select string.
+    if (omitDocuments) {
+      return tests.select(studentTestListFieldsWithoutDocuments)
+        .eq('classroom_id', requestedClassroomId).eq('status', status).order('position', { ascending: false })
+    }
+    return tests.select(studentTestListFields)
       .eq('classroom_id', requestedClassroomId).eq('status', status).order('position', { ascending: false })
   }
 
