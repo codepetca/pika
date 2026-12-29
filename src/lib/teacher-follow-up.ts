@@ -63,9 +63,11 @@ export interface FollowUpSummary {
   drafts: Array<{ id: string; revision: string; updatedAt: string; stale: boolean }>
 }
 export interface FollowUpDetails {
+  classrooms: Array<{ id: string; title: string }>
   enrollments: Array<{
     enrollmentId: string; classroomId: string; studentId: string
     firstName: string | null; lastName: string | null; reasons: FollowUpReason[]
+    finalPercent: number | null; guardianAvailable: boolean
     missing: Array<{ id: string; title: string; due_at: string }>
     missed: Array<{ id: string; title: string }>
     lastContact: { contacted_at: string; audience: 'student' | 'guardian' } | null

@@ -3,11 +3,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatInTimeZone } from 'date-fns-tz'
-import { BookOpen, CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, FileQuestion } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, FileQuestion, ListChecks } from 'lucide-react'
 import { PageContent, PageLayout, PageState, SegmentedControl, Tooltip } from '@/ui'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
 import { readTeacherClassroomTab } from '@/lib/teacher-today'
+import { TeacherFollowUp } from './TeacherFollowUp'
+import { loadFollowUpSummary } from '@/lib/teacher-follow-up-client'
 import { TeacherTodayPeriods } from './TeacherTodayPeriods'
 import { TeacherTodayWeek } from './TeacherTodayWeek'
 import type { TeacherToday as TodayData, TeacherTodayRoom } from '@/lib/server/teacher-today'
@@ -26,13 +28,17 @@ function roomRank(room: TeacherTodayRoom) {
   return room.lesson || room.assignments.length || room.tests.length ? 1 : 2
 }
 
-export function TeacherToday({ data, userId, periodsEnabled = false, accountTimetable = false, liveEnabled = false }: { data: TodayData; userId: string; periodsEnabled?: boolean; accountTimetable?: boolean; liveEnabled?: boolean }) {
-  return <TeacherTodayForUser key={userId} data={data} userId={userId} periodsEnabled={periodsEnabled} accountTimetable={accountTimetable} liveEnabled={liveEnabled} />
+export function TeacherToday({ data, userId, periodsEnabled = false, accountTimetable = false, liveEnabled = false, followUpEnabled = false }: { data: TodayData; userId: string; periodsEnabled?: boolean; accountTimetable?: boolean; liveEnabled?: boolean; followUpEnabled?: boolean }) {
+  return <TeacherTodayForUser key={userId} data={data} userId={userId} periodsEnabled={periodsEnabled} accountTimetable={accountTimetable} liveEnabled={liveEnabled} followUpEnabled={followUpEnabled} />
 }
 
-function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTimetable = false, liveEnabled = false }: { data: TodayData; userId: string; periodsEnabled?: boolean; accountTimetable?: boolean; liveEnabled?: boolean }) {
+function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTimetable = false, liveEnabled = false, followUpEnabled = false }: { data: TodayData; userId: string; periodsEnabled?: boolean; accountTimetable?: boolean; liveEnabled?: boolean; followUpEnabled?: boolean }) {
   const router = useRouter()
   const today = useTorontoToday()
+  const [followOpen, setFollowOpen] = useState(false)
+  const [followCount, setFollowCount] = useState<number | null>(null)
+  const [followRefresh, setFollowRefresh] = useState(0)
+  useEffect(() => { if (!followUpEnabled) return; let active = true; loadFollowUpSummary(userId).then(s => { if (active) setFollowCount(s.count) }).catch(() => { if (active) setFollowCount(null) }); return () => { active = false } }, [followUpEnabled, userId, followRefresh])
   const [periodDialogOpen, setPeriodDialogOpen] = useState(false)
   const [view, setView] = useState<'day' | 'week'>('day')
   const [savedTabs, setSavedTabs] = useState<Record<string, string>>({})
@@ -148,6 +154,7 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
           <p className="mb-3 text-sm text-text-muted">Some class days are unavailable.</p>
         )}
         {periodsEnabled ? <TeacherTodayPeriods key={`${userId}:${data.date}:${accountTimetable}`} account={accountTimetable} liveEnabled={accountTimetable && liveEnabled} onDialogChange={setPeriodDialogOpen} viewControl={viewControl} userId={userId} date={data.date} rooms={rooms} renderRoom={renderRoom} /> : null}
+        {followUpEnabled && <><button type="button" className="mt-3 flex min-h-11 w-full items-center gap-3 rounded-card bg-surface px-4 py-3 text-left shadow-elevated hover:bg-surface-hover" onClick={() => setFollowOpen(true)}><ListChecks className="h-5 w-5" aria-hidden="true"/><span className="flex-1 font-medium">Follow up</span><span className="text-sm text-text-muted">{followCount === null ? 'Open' : `${followCount} students`}</span><ChevronRight className="h-4 w-4" aria-hidden="true"/></button>{followOpen && <TeacherFollowUp key={userId} userId={userId} onClose={() => setFollowOpen(false)} onChanged={() => setFollowRefresh(n => n + 1)} />}</>}
         {!rooms.length ? (
           data.partial || data.limited ? null : <PageState kind="empty" title="No classrooms yet" description="Your classrooms will appear here." />
         ) : !periodsEnabled ? (

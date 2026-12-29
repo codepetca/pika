@@ -134,6 +134,7 @@ export default async function ClassroomPage({ params, searchParams }: PageProps)
           role: user.role,
           ...displayInfo,
         }}
+        followUpEnabled={isTeacherTodayEnabled(user) && user.role === 'teacher' && !classroom.archived_at && process.env.PIKA_TEACHER_FOLLOW_UP_ENABLED === 'true'}
         teacherTodayEnabled={isTeacherTodayEnabled(user)}
         classroomRole={classroomRole}
         testExperienceMode={testExperienceMode}

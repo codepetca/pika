@@ -1,5 +1,7 @@
 'use client'
 
+import { TeacherFollowUp } from '../TeacherFollowUp'
+
 import { rememberTeacherClassroomTab } from '@/lib/teacher-today'
 
 import { fetchCalendarAssignments, invalidateAssignmentLists } from '@/lib/calendar-assignments'
@@ -111,6 +113,7 @@ interface SelectedAssignmentInstructions {
 
 interface ClassroomPageClientProps {
   teacherTodayEnabled?: boolean
+  followUpEnabled?: boolean
   initialNow: number
   classroom: Classroom
   user: UserInfo
@@ -190,6 +193,7 @@ function buildInitialQueryString(
 
 export function ClassroomPageClient({
   teacherTodayEnabled = false,
+  followUpEnabled = false,
   initialNow,
   classroom,
   user,
@@ -344,6 +348,7 @@ export function ClassroomPageClient({
         <ClassroomPageContent
           initialNow={initialNow}
           teacherTodayEnabled={teacherTodayEnabled}
+          followUpEnabled={followUpEnabled}
           classroom={effectiveClassroom}
           user={user}
           classroomRole={experienceRole}
@@ -683,6 +688,7 @@ function StudentTodayWorkspace({
 // Separate component to access ThreePanelProvider context
 function ClassroomPageContent({
   teacherTodayEnabled,
+  followUpEnabled,
   initialNow,
   classroom,
   user,
@@ -703,6 +709,7 @@ function ClassroomPageContent({
 }: {
   initialNow: number
   teacherTodayEnabled: boolean
+  followUpEnabled: boolean
   classroom: Classroom
   user: UserInfo
   classroomRole: UserInfo['role']
@@ -745,6 +752,7 @@ function ClassroomPageContent({
   const sectionParam = searchParams.get('section')
   const gradebookSectionParam = searchParams.get('gradebookSection')
   const reviewClassDaysAfterCreation = searchParams.get('reviewClassDays') === '1'
+  const [followUpOpen, setFollowUpOpen] = useState(false)
   const [blueprintOverflowLessonTemplates, setBlueprintOverflowLessonTemplates] = useState<string[]>([])
   const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>(() => ({
     [activeTab]: true,
@@ -1948,6 +1956,7 @@ function ClassroomPageContent({
   const classroomNavigation = (expanded?: boolean) => (
     <NavItems
       expanded={expanded}
+      onFollowUp={followUpEnabled && !isArchived && ['roster', 'gradebook', 'assignments', 'tests'].includes(activeTab) ? () => setFollowUpOpen(true) : undefined}
       classroomId={classroom.id}
       role={classroomRole}
       activeTab={activeTab}
@@ -1992,6 +2001,7 @@ function ClassroomPageContent({
       examModeHeader={examHeaderData}
       pageTitle={undefined}
     >
+      {followUpOpen && <TeacherFollowUp key={`${user.id}:${classroom.id}`} userId={user.id} initialClassroomId={classroom.id} onClose={() => setFollowUpOpen(false)} />}
       <ThreePanelShell leftWidthOverride={hideLeftRailForExamMode ? 0 : undefined}>
         {hideLeftRailForExamMode ? (
           <div aria-hidden="true" className="hidden lg:block" />
