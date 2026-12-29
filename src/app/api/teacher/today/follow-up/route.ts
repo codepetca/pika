@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { ZodError } from 'zod'
 import { ApiError, withErrorHandler } from '@/lib/api-handler'
 import { requireRole } from '@/lib/auth'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -29,13 +30,20 @@ async function body(request: NextRequest) {
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown } catch { throw new ApiError(400, 'Invalid JSON') }
 }
-export const GET = withErrorHandler('GetTeacherFollowUp', async (request: NextRequest) => {
+async function privateFailure<T>(run: () => Promise<T>): Promise<T> {
+  try { return await run() } catch (error) {
+    if (error instanceof ApiError || error instanceof ZodError || (error instanceof Error && ['AuthenticationError', 'AuthorizationError'].includes(error.name))) throw error
+    throw new ApiError(503, 'Follow-up unavailable')
+  }
+}
+export const GET = withErrorHandler('GetTeacherFollowUp', async (request: NextRequest) => privateFailure(async () => {
   const user = await actor(request)
   if ([...request.nextUrl.searchParams].length) throw new ApiError(400, 'Unexpected query')
   return NextResponse.json(await readFollowUpSummary(user, serviceClient(), request.signal))
-}, { cacheControl: 'private, no-store' })
-export const POST = withErrorHandler('PostTeacherFollowUp', async (request: NextRequest) => {
+}), { cacheControl: 'private, no-store' })
+export const POST = withErrorHandler('PostTeacherFollowUp', async (request: NextRequest) => privateFailure(async () => {
   const user = await actor(request)
+  if ([...request.nextUrl.searchParams].length) throw new ApiError(400, 'Unexpected query')
   const command = followUpCommandSchema.parse(await body(request))
   return NextResponse.json(await runFollowUpCommand(user, serviceClient(), command, request.signal))
-}, { cacheControl: 'private, no-store' })
+}), { cacheControl: 'private, no-store' })

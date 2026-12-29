@@ -17,7 +17,7 @@ const classroom = '00000000-0000-4000-8000-000000000003'
 const student = '00000000-0000-4000-8000-000000000004'
 const roster = '00000000-0000-4000-8000-000000000005'
 const user = { id: teacher, role: 'teacher' } as AuthenticatedUser
-const fact: FollowUpFact = { enrollment_id: enrollment, classroom_id: classroom, student_id: student, first_name: 'Example', last_name: null, email: 'Student@example.test', guardians: [{ roster_id: roster, counselor_email: 'Guardian@example.test' }], missing: [], missed: [], last_contact: null, reasons: ['missing'] }
+const fact: FollowUpFact = { enrollment_id: enrollment, classroom_id: classroom, student_id: student, first_name: 'Example', last_name: null, email: 'Student@example.test', guardians: [{ roster_id: roster, counselor_email: 'Guardian@example.test' }], missing: [], missed: [], last_contact: null, finalPercent: null, reasons: ['missing'] }
 const selection = { enrollmentIds: [enrollment], classroomId: classroom, reason: 'missing' as const, audience: 'guardian' as const }
 
 describe('follow-up server safety', () => {
@@ -40,9 +40,21 @@ describe('follow-up server safety', () => {
     const result = await runFollowUpCommand(user, {} as never, { action: 'prepare', selection })
     expect(result).toMatchObject({ addresses: ['Guardian@example.test'] })
     expect(mocks.load).toHaveBeenCalledTimes(2)
+    expect(mocks.load).toHaveBeenLastCalledWith(user, expect.anything(), undefined, [classroom])
     mocks.load.mockResolvedValueOnce({ facts: [fact] }).mockResolvedValueOnce({ facts: [] })
     await expect(runFollowUpCommand(user, {} as never, { action: 'prepare', selection })).rejects.toThrow('changed')
     await expect(runFollowUpCommand(user, {} as never, { action: 'prepare', selection: { ...selection, reason: 'missed' } })).rejects.toThrow('changed')
+  })
+  it('rejects guardian groups, mismatched classrooms, and personalized groups', async () => {
+    const second = '00000000-0000-4000-8000-000000000008'
+    const other = { ...fact, enrollment_id: second, student_id: second }
+    mocks.load.mockResolvedValue({ facts: [fact, other], rooms: [] })
+    await expect(runFollowUpCommand(user, {} as never, { action: 'prepare', selection: { ...selection, enrollmentIds: [enrollment, second] } })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(runFollowUpCommand(user, {} as never, { action: 'prepare', selection: { ...selection, classroomId: second } })).rejects.toMatchObject({ statusCode: 400 })
+    const group = { ...selection, audience: 'student' as const, enrollmentIds: [enrollment, second] }
+    const targets = [fact, other].map(row => ({ enrollmentId: row.enrollment_id, binding: resolveFollowUpRecipient(row, 'student')!.binding }))
+    await expect(runFollowUpCommand(user, {} as never, { action: 'save', id: null, revision: null, payload: { selection: group, targets, subject: '', body: '', personalized: true } })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(runFollowUpCommand(user, {} as never, { action: 'save', id: null, revision: null, payload: { selection, targets: [], subject: '', body: '', personalized: false } })).rejects.toMatchObject({ statusCode: 400 })
   })
   it('rejects unrecognized fields and duplicate target identifiers', () => {
     expect(followUpCommandSchema.safeParse({ action: 'prepare', selection: { ...selection, enrollmentIds: [enrollment, enrollment] } }).success).toBe(false)
@@ -56,7 +68,7 @@ describe('manual contacts', () => {
     const id = '00000000-0000-4000-8000-000000000006'
     const revision = '00000000-0000-4000-8000-000000000007'
     const binding = resolveFollowUpRecipient(fact, 'guardian')!.binding
-    const draft = { id, teacher_id: teacher, revision, enrollment_ids: [enrollment], payload: { selection, targets: [{ enrollmentId: enrollment, binding }], subject: 'Hello', body: 'Example', personalized: false }, updated_at: '2026-12-28T12:00:00Z' }
+    const draft = { id, teacher_id: teacher, revision, enrollment_ids: [enrollment], payload: { selection, targets: [{ enrollmentId: enrollment, binding }], subject: 'Hello', body: 'Example', personalized: true }, updated_at: '2026-12-28T12:00:00Z' }
     let contacts: Array<{ teacher_id: string; enrollment_id: string; batch_id: string; audience: string }> = []
     const filters: Array<[string, string]> = []
     const client = { from(table: string) {
@@ -95,11 +107,12 @@ describe('facts loader', () => {
     mocks.actor.mockResolvedValue({ mode: 'existing' })
     mocks.gradebook.mockResolvedValue({ students: [{ student_id: student, final_percent: 59.9 }] })
     const raw = { ...fact, missing: [{ id: roster, title: 'Example', due_at: '2026-12-28T12:00:00Z' }], missed: [{ id: roster, title: 'Test' }] }
-    const { reasons: _reasons, ...rpcFact } = raw
+    const { reasons: _reasons, finalPercent: _finalPercent, ...rpcFact } = raw
     const client = { rpc: vi.fn(async () => ({ data: [rpcFact], error: null })) }
     const result = await loadFollowUpFacts(user, client as never)
     expect(result.facts[0].reasons).toEqual(['missed', 'below60'])
     expect(result.facts[0].missing).toEqual([])
+    expect(result.facts[0].finalPercent).toBe(59.9)
     expect(mocks.gradebook).toHaveBeenCalledWith({ teacherId: teacher, classroomId: classroom, selectedStudentId: null })
     client.rpc.mockResolvedValueOnce({ data: [{ ...rpcFact, classroom_id: student }], error: null })
     await expect(loadFollowUpFacts(user, client as never)).rejects.toThrow('unavailable')
@@ -113,12 +126,17 @@ describe('stale drafts', () => {
     const second = '00000000-0000-4000-8000-000000000008'
     const other = { ...fact, enrollment_id: second }
     const original = [fact, other]
-    const draft = { id: '00000000-0000-4000-8000-000000000006', teacher_id: teacher, revision: '00000000-0000-4000-8000-000000000007', enrollment_ids: [enrollment, second], payload: { selection: { ...selection, enrollmentIds: [enrollment, second] }, targets: original.map(row => ({ enrollmentId: row.enrollment_id, binding: resolveFollowUpRecipient(row, 'guardian')!.binding })), subject: '', body: '', personalized: false }, updated_at: '2026-12-28T12:00:00Z' }
+    const groupSelection = { ...selection, audience: 'student' as const }
+    const draft = { id: '00000000-0000-4000-8000-000000000006', teacher_id: teacher, revision: '00000000-0000-4000-8000-000000000007', enrollment_ids: [enrollment, second], payload: { selection: { ...groupSelection, enrollmentIds: [enrollment, second] }, targets: original.map(row => ({ enrollmentId: row.enrollment_id, binding: resolveFollowUpRecipient(row, 'student')!.binding })), subject: '', body: '', personalized: false }, updated_at: '2026-12-28T12:00:00Z' }
     const client = { from: () => { const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: draft, error: null }) }; return query } }
     mocks.load.mockResolvedValue({ facts: [fact], rooms: [] })
     const result = await runFollowUpCommand(user, client as never, { action: 'open', id: draft.id }) as { stale: boolean; payload: { selection: { enrollmentIds: string[] } } }
     expect(result.stale).toBe(true)
+    expect(result).toMatchObject({ removedCount: 1 })
     expect(result.payload.selection.enrollmentIds).toEqual([enrollment])
+    mocks.load.mockResolvedValue({ facts: [{ ...fact, email: 'changed@example.test' }, other], rooms: [] })
+    await expect(runFollowUpCommand(user, client as never, { action: 'open', id: draft.id })).rejects.toThrow('identities changed')
+    mocks.load.mockResolvedValue({ facts: [fact], rooms: [] })
     draft.payload.personalized = true
     await expect(runFollowUpCommand(user, client as never, { action: 'open', id: draft.id })).rejects.toThrow('delete this draft')
   })
