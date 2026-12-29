@@ -7,6 +7,7 @@ import { TEST_LIST_PAGE_SIZE, TEST_LIST_CHILD_PAGE_SIZE, TEST_LIST_COLLECTION_LI
 const uuid = z.string().uuid().refine(value => value === value.toLowerCase())
 const inputUuid = z.string().uuid().transform(value => value.toLowerCase())
 const timestamp = z.string().datetime({ offset: true }).refine(value => Number.isFinite(Date.parse(value)))
+export const studentTestListDocumentsSchema = z.literal('0').nullable()
 export const contextualStudentTestListQuerySchema = z.object({ classroomId: inputUuid }).strict()
 export const contextualStudentTestListIdentitySchema = contextualStudentTestListQuerySchema.extend({ actorId: inputUuid }).strict()
 export const contextualStudentTestListControlSchema = z.object({ id: uuid, classroom_id: uuid, status: z.enum(['active', 'closed']), updated_at: timestamp }).strict()
@@ -37,6 +38,16 @@ export const contextualStudentTestListRootSchema = contextualTestListClassroomSc
   tests: z.array(z.union([contextualStudentTestListTestSchema, contextualStudentTestCalendarSchema, contextualStudentTestListParentSchema])).max(TEST_LIST_PAGE_SIZE).optional(),
 }).strict()
 export const contextualStudentTestListEnvelopeSchema = contextualTestListEnvelopeSchema(contextualStudentTestListRootSchema)
+
+// Keep full reads strict. Only the opt-out projection may omit the documents key.
+const testWithoutDocuments = contextualStudentTestListTestSchema.omit({ documents: true })
+  .transform(row => ({ ...row, documents: [] }))
+export const studentTestListWithoutDocumentsEnvelopeSchema = contextualTestListEnvelopeSchema(
+  contextualStudentTestListRootSchema.extend({
+    tests: z.array(z.union([testWithoutDocuments, contextualStudentTestListParentSchema]))
+      .max(TEST_LIST_PAGE_SIZE).optional(),
+  }),
+)
 
 const summaryTest = contextualStudentTestListControlSchema.extend({
   attempt: contextualStudentTestListAttemptSchema.nullable(),

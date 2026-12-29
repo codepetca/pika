@@ -71,7 +71,11 @@ function fixture(options: { rpcReply?: (call: number, batch: Row[]) => unknown; 
               const { id, classroom_id, test_date, title, status, position, created_at, updated_at } = t
               return { id, classroom_id, test_date, title, status, position, created_at, updated_at }
             }
-            if (!call.select.includes('tests_classroom_id_fkey!inner')) return { ...t }
+            if (!call.select.includes('tests_classroom_id_fkey!inner')) {
+              const result = { ...t }
+              if (!call.select.includes('documents')) delete result.documents
+              return result
+            }
             const parent: Row = { id: t.id, classroom_id: t.classroom_id, status: t.status, updated_at: t.updated_at }
             for (const kind of kinds) if (call.select.includes(`${kind}:`)) parent[kind] = page(`tests.${kind}`, (indexed.get(kind)?.get(t.id) ?? []).filter(r => r.student_id === actorId))
             return parent
@@ -289,6 +293,49 @@ describe('bounded contextual member Test list', () => {
     const f = fixture({ reply: () => new Promise(() => {}) }); const pending = expect(f.read()).rejects.toMatchObject({ statusCode: 503 })
     await vi.advanceTimersByTimeAsync(20001); await pending
     expect((f.calls[0].ops.find(o => o[0] === 'abortSignal')?.[1] as AbortSignal).aborted).toBe(true)
+  })
+})
+
+describe('student list without reference documents', () => {
+  it.each([false, true])('keeps access and ordering through both reads (summary %s)', async useSummary => {
+    const docs = [{ id: 'ref', source: 'text', title: 'Reference', content: 'detail only' }]
+    const options = {
+      tests: [{ ...test(), documents: docs }],
+      rpcReply: () => useSummary ? envelope() : missing,
+    }
+    const full = await fixture(options).read()
+    expect(full.tests[0].documents).toEqual(docs)
+    const { client, calls } = fixture(options)
+    const result = await readContextualStudentTestList({ supabase: client, actorId, classroomId, omitDocuments: true })
+    expect(result.tests).toEqual([{ ...full.tests[0], documents: [] }])
+    expect(calls.filter(c => c.select.includes('show_results'))).toHaveLength(4)
+    expect(calls.every(c => !c.select.includes('documents'))).toBe(true)
+  })
+
+  it.each(['membership', 'unexpected documents'])('rejects a mismatched scoped response (%s)', async failure => {
+    const { client } = fixture({ intercept: (row, call) => {
+      if (failure === 'membership' && call.select.includes('drafts:')) return { ...row, membership: [] }
+      if (failure === 'unexpected documents' && call.select.includes('show_results')) return { ...row, tests: [test()] }
+      return row
+    } })
+    await expect(readContextualStudentTestList({ supabase: client, actorId, classroomId, omitDocuments: true }))
+      .rejects.toMatchObject({ statusCode: 503 })
+  })
+
+  it('rejects a changed list on revalidation and never accepts incomplete full results', async () => {
+    let pages = 0
+    const { client } = fixture({ intercept: (row, call) => {
+      if (call.select.includes('show_results') && ++pages === 3) {
+        return { ...row, tests: [{ ...(row.tests as Row[])[0], title: 'changed' }] }
+      }
+      return row
+    } })
+    await expect(readContextualStudentTestList({ supabase: client, actorId, classroomId, omitDocuments: true }))
+      .rejects.toMatchObject({ statusCode: 503 })
+    expect(pages).toBe(4)
+    const partial: Row = test()
+    delete partial.documents
+    await expect(fixture({ tests: [partial] }).read()).rejects.toMatchObject({ statusCode: 503 })
   })
 })
 

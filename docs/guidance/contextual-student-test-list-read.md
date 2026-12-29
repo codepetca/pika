@@ -194,3 +194,23 @@ is sync batch9 and documentation reconciliation batch10. No new native, phase
 exit or release of existing rollout/canonical249+/production/plan/billing/
 activation holds. Independent interaction/handoff review and exact-final-head
 CI/PR Gate remain coordinator-owned merge gates.
+
+## Student tab transfer
+
+The student Tests tab requests `documents=0` on the list, including background
+refreshes. The default API continues to return access-appropriate documents.
+The opt-out excludes the documents column from both legacy status queries and
+both shared discovery passes. The shared decoder checks the exact reduced
+shape, then supplies an empty documents array for the list. A full read still
+rejects missing documents. Calendar retains its separate four-field response.
+
+Only the selected test's authorized detail read supplies references for the
+attempt. Never treat the list as permission to open a document. Poll cadence,
+membership and publication checks, draft ordering, per-student overrides,
+revalidation, active tests, saves and submission are unchanged. A rollback can
+remove the client opt-out first. An older server ignores the extra parameter.
+
+Measure database response bytes separately from the number of refreshes. A
+missed test can reopen, so closed status alone cannot suppress a refresh.
+Exercise a make-up, a submitted test, a hidden tab and a reference in an
+active attempt. See the [student screen intent](ui/changes/student-screen-intent.md#tests-list).

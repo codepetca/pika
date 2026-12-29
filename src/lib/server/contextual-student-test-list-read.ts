@@ -17,20 +17,21 @@ import { TEST_LIST_PAGE_SIZE, TEST_LIST_BATCH_SIZE, TEST_LIST_CHILD_PAGE_SIZE, T
 import { contextualStudentTestListIdentitySchema, contextualStudentTestListTestSchema, contextualStudentTestListEnvelopeSchema,
   contextualStudentTestListAttemptSchema, contextualStudentTestListResponseSchema, contextualStudentTestListAvailabilitySchema,
   contextualStudentTestListParentSchema, contextualStudentTestCalendarSchema,
-  studentTestListSummaryEnvelopeSchema, missingStudentTestListSummarySchema } from '@/lib/validations/contextual-student-test-list-read'
+  studentTestListWithoutDocumentsEnvelopeSchema, studentTestListSummaryEnvelopeSchema, missingStudentTestListSummarySchema } from '@/lib/validations/contextual-student-test-list-read'
 import type { AuthenticatedUser } from '@/types'
 
 type Client = ReturnType<typeof getServiceRoleClient>
 type Test = z.infer<typeof contextualStudentTestListTestSchema>
 type CalendarTest = z.infer<typeof contextualStudentTestCalendarSchema>
-type Input = { supabase: Client; actorId: string; classroomId: string; calendarOnly?: boolean; memberSummary?: boolean }
+type Input = { supabase: Client; actorId: string; classroomId: string; calendarOnly?: boolean; omitDocuments?: boolean; memberSummary?: boolean }
 type CalendarResult = { tests: Pick<CalendarTest, 'id' | 'title' | 'status' | 'test_date'>[] }
 type ListResult = { tests: (ReturnType<typeof studentTest> & { gradebook_code: string })[] }
 type Root = NonNullable<z.infer<typeof contextualStudentTestListEnvelopeSchema>['data']>
 type Kind = 'attempts' | 'responses' | 'availability'
 const rootFields = 'id,teacher_id,archived_at,feature_visibility,membership:classroom_enrollments!classroom_enrollments_classroom_id_fkey!inner(classroom_id,student_id)'
 const calendarFields = 'id,classroom_id,test_date,title,status,position,created_at,updated_at'
-const testFields = 'id,classroom_id,test_date,title,status,show_results,documents,position,points_possible,include_in_final,gradebook_weight,created_by,created_at,updated_at'
+export const studentTestListFields = 'id,classroom_id,test_date,title,status,show_results,documents,position,points_possible,include_in_final,gradebook_weight,created_by,created_at,updated_at'
+export const studentTestListFieldsWithoutDocuments = 'id,classroom_id,test_date,title,status,show_results,position,points_possible,include_in_final,gradebook_weight,created_by,created_at,updated_at'
 const controlFields = 'id,classroom_id,status,updated_at'
 const relation = 'tests:tests!tests_classroom_id_fkey'
 
@@ -96,8 +97,11 @@ export async function readContextualStudentTestList(input: Input) {
       if (featureFingerprint !== undefined) query = query.filter('feature_visibility', 'eq', JSON.stringify(featureSnapshot))
       return query.abortSignal(controller.signal)
     }
+    const omitDocuments = input.omitDocuments && !input.calendarOnly
+    const testFields = omitDocuments ? studentTestListFieldsWithoutDocuments : studentTestListFields
+    const envelope = omitDocuments ? studentTestListWithoutDocumentsEnvelopeSchema : contextualStudentTestListEnvelopeSchema
     async function decode(query: PromiseLike<unknown>, selected: string[]): Promise<Root> {
-      const parsed = contextualStudentTestListEnvelopeSchema.safeParse(await execute(query))
+      const parsed = envelope.safeParse(await execute(query))
       if (!parsed.success) throw unavailable()
       const row = parsed.data.data
       if (!row) throw safeApiError(403, 'Forbidden')
