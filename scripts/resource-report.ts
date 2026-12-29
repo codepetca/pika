@@ -4,10 +4,11 @@ import { reportPressure } from '../src/lib/server/resource-pressure'
 
 const count = z.int().nonnegative()
 const bytes = count
+const timestamp = z.iso.datetime({ offset: true })
 const fileGroup = z.strictObject({ objects: count, missing: count, knownBytes: bytes })
   .refine(group => group.missing <= group.objects)
 const snapshot = z.strictObject({
-  observedAt: z.iso.datetime({ offset: true }),
+  observedAt: timestamp,
   databaseBytes: bytes,
   tableBytes: z.strictObject({
     assignmentHistory: bytes, testHistory: bytes, archiveStaging: bytes, attendanceInbox: bytes,
@@ -16,8 +17,8 @@ const snapshot = z.strictObject({
   classrooms: z.strictObject({ archived: count, unarchived: count, withoutEnd: count, endedOver30Days: count }),
 })
 const transfer = z.strictObject({
-  observedAt: z.string(), usedBytes: bytes, limitBytes: z.int().positive(),
-  cycle: z.strictObject({ start: z.string(), end: z.string() }),
+  observedAt: timestamp, usedBytes: bytes, limitBytes: z.int().positive(),
+  cycle: z.strictObject({ start: timestamp, end: timestamp }),
 })
 const settings = z.strictObject({
   databaseLimitBytes: z.int().positive(),

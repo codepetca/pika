@@ -44,6 +44,16 @@ describe('offline operator report', () => {
       organizationUncached: { status: 'review' },
     })
   })
+  it.each([
+    { ...transfer, observedAt: 'sensitive-marker' },
+    { ...transfer, cycle: { ...cycle, start: 'sensitive-marker' } },
+    { ...transfer, cycle: { ...cycle, end: 'sensitive-marker' } },
+  ])('rejects malformed transfer dates before printing any input', invalid => {
+    const result = run(sample, { ...limits, uncached: invalid })
+    expect(result.status).toBe(2)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).not.toContain('sensitive-marker')
+  })
   it('rejects unapproved keys without echoing input', () => {
     const result = run({ ...sample, files: { 'sensitive-marker': sample.files.other } })
     expect(result.status).toBe(2)
