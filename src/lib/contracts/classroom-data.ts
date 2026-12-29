@@ -229,10 +229,10 @@ export const CLASSROOM_NON_OWNING_REFERENCES = [
     parent_table: 'users',
     child_columns: ['subject_user_id'],
   },
-  // Private teacher Follow up workflow state is not classroom-owned or portable:
-  // exclude it from archives, imports, GradeX and Blueprints. Enrollment and
-  // test deletion cascade these references. Drafts are teacher-scoped; their
-  // enrollment ID array is cleaned by the enrollment removal trigger, not an FK.
+  // Follow up contacts, drafts and test access records stay private to the
+  // teacher. Exclude them from archives, imports, GradeX and Blueprints.
+  // Deleting an enrollment removes its contacts and test access records. A
+  // trigger deletes drafts targeting it. Deleting a test removes its access records.
   {
     child_table: 'teacher_follow_up_contacts',
     parent_table: 'classroom_enrollments',
