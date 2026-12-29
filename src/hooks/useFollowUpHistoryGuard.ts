@@ -17,7 +17,8 @@ export function useFollowUpHistoryGuard(dirty: boolean, onBack: () => void) {
     const originalKey = navigation?.currentEntry?.key
     let restoring = false
 
-    const pop = (event: PopStateEvent) => {
+    const pop = (notification: Event) => {
+      const event = (notification as CustomEvent<PopStateEvent>).detail
       // The router must never process either the attempted traversal or its restoration.
       event.stopImmediatePropagation()
       if (navigation && originalKey) {
@@ -37,16 +38,21 @@ export function useFollowUpHistoryGuard(dirty: boolean, onBack: () => void) {
         return
       } else if (restoring) {
         restoring = false
+        onBackRef.current()
         return
       } else {
         // Without entry keys the direction is unknowable. Restore a Back without
         // inserting an entry; Forward is best effort on these older engines.
         restoring = true
-        window.history.go(1)
+        try {
+          window.history.go(1)
+        } catch {
+          restoring = false
+          onBackRef.current()
+        }
       }
-      onBackRef.current()
     }
-    window.addEventListener('popstate', pop, true)
-    return () => window.removeEventListener('popstate', pop, true)
+    window.addEventListener('pika:follow-up-popstate', pop)
+    return () => window.removeEventListener('pika:follow-up-popstate', pop)
   }, [dirty])
 }

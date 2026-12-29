@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import '@/instrumentation-client'
 import { TeacherFollowUp } from '@/app/classrooms/TeacherFollowUp'
 import { followUpRequest, loadFollowUpDetails, loadFollowUpSummary, prepareFollowUp } from '@/lib/teacher-follow-up-client'
 import { emailTemplate } from '@/lib/teacher-follow-up-email'
@@ -260,6 +261,17 @@ describe('TeacherFollowUp', () => {
 })
 
 describe('Follow up browser history', () => {
+  const router = vi.fn()
+  const forwarded = vi.fn()
+  beforeEach(() => {
+    window.addEventListener('pika:follow-up-popstate', forwarded)
+    window.addEventListener('popstate', router)
+  })
+  afterEach(() => {
+    window.removeEventListener('pika:follow-up-popstate', forwarded)
+    window.removeEventListener('popstate', router)
+  })
+
   it('protects repeated Back while confirmation is open and clears the guard after discard', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
@@ -274,8 +286,11 @@ describe('Follow up browser history', () => {
     window.history.back()
     await screen.findByText('Discard unsaved changes?')
     await waitFor(() => expect(window.location.search).toBe('?repeat-classroom'))
+    await waitFor(() => expect(forwarded).toHaveBeenCalledTimes(2))
     window.history.back()
+    await waitFor(() => expect(forwarded).toHaveBeenCalledTimes(4))
     await waitFor(() => expect(window.location.search).toBe('?repeat-classroom'))
+    expect(router).not.toHaveBeenCalled()
     expect(screen.getByText('Discard unsaved changes?')).toBeVisible()
     expect(body).toHaveValue('Synthetic edit')
     expect(onClose).not.toHaveBeenCalled()
@@ -286,6 +301,7 @@ describe('Follow up browser history', () => {
     await waitFor(() => expect(window.history.state?.__pikaFollowUpGuard).toBeUndefined())
     window.history.back()
     await waitFor(() => expect(window.location.search).toBe('?repeat-previous'))
+    await waitFor(() => expect(router).toHaveBeenCalledTimes(1))
   })
 
   it('retains edits after cancel and asks again before discarding on Back', async () => {
@@ -338,6 +354,7 @@ describe('Follow up browser history', () => {
     for (const page of pages) window.history.pushState({ page }, '', page)
     window.history.back()
     await waitFor(() => expect(window.location.search).toBe(pages[1]))
+    router.mockClear()
     const navigation = {
       get currentEntry() { return { key: window.location.search } },
       traverseTo(key: string) {
@@ -362,11 +379,13 @@ describe('Follow up browser history', () => {
       await screen.findByText('Discard unsaved changes?')
       await waitFor(() => expect(window.location.search).toBe(pages[1]))
       expect(body).toHaveValue('Synthetic edit')
+      expect(router).not.toHaveBeenCalled()
       await user.click(screen.getByRole('button', { name: 'Discard' }))
       expect(onClose).toHaveBeenCalledTimes(1)
       view.unmount()
       window.history.forward()
       await waitFor(() => expect(window.location.search).toBe(pages[2]))
+      await waitFor(() => expect(router).toHaveBeenCalledTimes(1))
       window.history.back()
       await waitFor(() => expect(window.location.search).toBe(pages[1]))
       render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
