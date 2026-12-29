@@ -2,6 +2,7 @@
 
 import { useId } from 'react'
 import { ArrowRight, Check, X } from 'lucide-react'
+import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
 import { useLessonSharing } from '@/hooks/useLessonSharing'
 import { lessonShareChangedLines, type LessonShareOffer } from '@/lib/lesson-sharing-client'
 import { Button, DialogPanel, FormField, IconButton } from '@/ui'
@@ -33,7 +34,7 @@ function SharingSession({ teacherId, offer, onChange, onEmpty }: Props) {
       const prompt = row.updated ? `${title} updated` : matches ? `Also update ${title}?` : `${title} has edits`
       return (
         <div key={classroom_id} className="flex min-w-0 flex-wrap items-center justify-center gap-x-1 border-t border-border bg-info-bg px-2 py-1 text-sm text-text-default sm:gap-x-2">
-          <div role="status" className="min-w-0 flex-1 break-words pl-1 sm:max-w-[60%] sm:flex-none">
+          <div role="status" className="min-w-0 flex-1 break-words pl-1 sm:max-w-lg sm:flex-none">
             <span className="font-medium">{row.updated && <Check aria-hidden="true" className="mr-1 inline size-4" />}{prompt}</span>
             <span className="block text-xs sm:ml-2 sm:inline sm:text-sm"><LessonDate date={date} /></span>
           </div>
@@ -66,7 +67,7 @@ function SharingSession({ teacherId, offer, onChange, onEmpty }: Props) {
             <div className="mt-1 whitespace-pre-wrap break-words rounded-control bg-surface-2 px-3 py-2">{comparing.original}</div>
           </div>
           <FormField label="Proposed lesson">
-            <textarea rows={4} className="w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            <AutoGrowingTextarea rows={4} className="max-h-64 min-h-24 w-full overflow-y-auto rounded-control border border-border-strong bg-surface px-3 py-2 text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               value={state.draft} disabled={state.busy} onChange={event => state.setDraft(event.target.value)} />
           </FormField>
           {state.error && <p role="alert" className="text-danger">{state.error}</p>}
