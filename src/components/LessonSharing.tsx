@@ -1,7 +1,7 @@
 'use client'
 
 import { createPortal } from 'react-dom'
-import { useId } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import { ArrowRight, Check, X } from 'lucide-react'
 import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
 import { useLessonSharing } from '@/hooks/useLessonSharing'
@@ -28,21 +28,28 @@ function SharingSession({ focusFallback, stripHost, teacherId, offer, onChange, 
   const titleId = useId()
   const comparing = state.comparison
   const change = comparing && lessonShareChangedLines(offer.before, offer.after)
+  const currentLayout = useRef({ stripHost, focusFallback })
+  useLayoutEffect(() => { currentLayout.current = { stripHost, focusFallback } }, [stripHost, focusFallback])
   function restoreFocus() {
     // The modal normally returns to its opener. Keep original removes it,
     // and rotating Week replaces it with the other layout's button.
-    const fallback = focusFallback?.()
+    const fallback = currentLayout.current.focusFallback?.()
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return
-      const action = stripHost?.querySelector<HTMLElement>(`[data-share-target="${comparing?.target.classroom_id}"]`)
-      const target = action?.isConnected ? action : fallback
-      if (target?.isConnected && !target.closest('[inert], [hidden]')) target.focus()
+      const action = currentLayout.current.stripHost?.querySelector<HTMLElement>(`[data-share-target="${comparing?.target.classroom_id}"]`)
+      for (const target of [action, currentLayout.current.focusFallback?.(), fallback]) {
+        if (!target?.isConnected || target.closest('[inert], [hidden], [aria-hidden="true"], :disabled')) continue
+        target.focus()
+        if (document.activeElement === target) break
+      }
     })
   }
   const strip = <>
     {state.rows.map(row => {
       const { title, date, classroom_id } = row.target
       const matches = row.original === offer.before
+      const action = row.updated ? 'Undo' : matches ? 'Apply' : 'Compare changes'
+      const destination = title + ', ' + dateLabel.format(new Date(date + 'T12:00:00Z'))
       const prompt = row.updated ? `${title} updated` : matches ? `Also update ${title}?` : `${title} has edits`
       return (
         <div key={classroom_id} className="flex min-w-0 flex-wrap items-center justify-center gap-x-1 border-t border-border bg-info-bg px-2 py-1 text-sm text-text-default sm:gap-x-2">
@@ -50,9 +57,9 @@ function SharingSession({ focusFallback, stripHost, teacherId, offer, onChange, 
             <span className="font-medium">{row.updated && <Check aria-hidden="true" className="mr-1 inline size-4" />}{prompt}</span>
             <span className="block text-xs sm:ml-2 sm:inline sm:text-sm"><LessonDate date={date} /></span>
           </div>
-          <Button data-share-target={classroom_id} type="button" variant="surface" size="sm" className="min-h-11 px-2 text-primary sm:px-3" disabled={state.busy || state.blocked.includes(classroom_id)}
+          <Button aria-label={action + ' — ' + destination} data-share-target={classroom_id} type="button" variant="surface" size="sm" className="min-h-11 px-2 text-primary sm:px-3" disabled={state.busy || state.blocked.includes(classroom_id)}
             onClick={() => row.updated ? void state.update(row, row.original, true) : matches ? void state.update(row, offer.after) : state.compare(row)}>
-            {row.updated ? 'Undo' : matches ? 'Apply' : 'Compare changes'}
+            {action}
           </Button>
           <IconButton label={`Dismiss ${title}`} tooltip="Dismiss" icon={X} variant="ghost" disabled={state.busy} onClick={() => state.dismiss(row)} />
         </div>

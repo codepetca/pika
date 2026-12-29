@@ -57,6 +57,9 @@ describe('shared lesson verification', () => {
       const config = { periods, override: null }
       database(rooms, days, { teacher_id: actor, config })
       expect((await loadLessonShareTargets(actor, source)).map(item => item.title)).toEqual(['P3 Synthetic room', 'P5 Synthetic room'])
+      const custom = { periods: periods.map((period, index) => ({ ...period, name: index ? 'C' : 'U' })), override: null }
+      database(rooms.map(item => ({ ...item, title: 'ICS3U' })), days, { teacher_id: actor, config: custom })
+      expect((await loadLessonShareTargets(actor, source)).map(item => item.title)).toEqual(['U ICS3U', 'C ICS3U'])
       database(rooms, days, { teacher_id: third.id, config })
       expect(await loadLessonShareTargets(actor, source)).toEqual([])
       database(rooms, days)

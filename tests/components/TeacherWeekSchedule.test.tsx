@@ -47,14 +47,39 @@ describe('TeacherWeekSchedule', () => {
     vi.mocked(sharing.previewLessonSharing).mockResolvedValue([target])
     const share = { offer: { source, before: 'First', after: 'Second' }, onChange: vi.fn(), onEmpty: vi.fn() }
     render(<TooltipProvider><TeacherWeekSchedule {...props} share={share} /></TooltipProvider>)
-    await userEvent.click(await screen.findByRole('button', { name: 'Compare changes' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Compare changes — / }))
     act(() => { media.matches = false; media.addEventListener.mock.calls[0][1]() })
     await userEvent.keyboard('{Escape}')
-    const compare = screen.getByRole('button', { name: 'Compare changes' })
+    const compare = screen.getByRole('button', { name: /^Compare changes — / })
     await waitFor(() => expect(compare).toHaveFocus())
     await userEvent.keyboard('{Enter}')
     await userEvent.click(screen.getByRole('button', { name: 'Keep original' }))
     await waitFor(() => expect(screen.getAllByRole('link', { name: 'Course A' })[0]).toHaveFocus())
+  })
+
+  it.each(['pending rotation', 'stale revision'])('finds a usable focus target after %s', async scenario => {
+    const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+    window.matchMedia = vi.fn().mockReturnValue(media)
+    const source = { id: 'lesson', classroom_id: 'one', date: props.today, updated_at: 'v1', source_artifact_id: 'a', source_blueprint_version_id: 'b' }
+    const target = { id: 'other', classroom_id: 'two', title: 'Course B', date: '2026-12-29', updated_at: 'v2', markdown: 'Different' }
+    vi.mocked(sharing.previewLessonSharing).mockResolvedValue([target])
+    let resolve!: (value: typeof target) => void
+    let reject!: (cause: Error) => void
+    vi.mocked(sharing.writeLessonSharing).mockReturnValue(new Promise((done, fail) => { resolve = done; reject = fail }))
+    const share = { offer: { source, before: 'First', after: 'Second' }, onChange: vi.fn(), onEmpty: vi.fn() }
+    render(<TooltipProvider><TeacherWeekSchedule {...props} share={share} /></TooltipProvider>)
+    await userEvent.click(await screen.findByRole('button', { name: /^Compare changes — Course B/ }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'New text' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Update lesson' }))
+    if (scenario === 'pending rotation') {
+      act(() => { media.matches = false; media.addEventListener.mock.calls[0][1]() })
+      await act(async () => { resolve({ ...target, updated_at: 'v3', markdown: 'New text' }) })
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Undo — Course B/ })).toHaveFocus())
+    } else {
+      await act(async () => { reject(new Error('Re-open the lesson to continue.')) })
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(screen.getAllByRole('link', { name: 'Course A' })[0]).toHaveFocus())
+    }
   })
 
   it('keeps a comparison draft and Undo across layout changes with one lookup', async () => {
@@ -71,14 +96,14 @@ describe('TeacherWeekSchedule', () => {
     vi.mocked(sharing.writeLessonSharing).mockResolvedValue(saved)
     const share = { offer: { source, before: 'First', after: 'Second' }, onChange: vi.fn(), onEmpty: vi.fn() }
     render(<TooltipProvider><TeacherWeekSchedule {...props} share={share} /></TooltipProvider>)
-    fireEvent.click(await screen.findByRole('button', { name: 'Compare changes' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Compare changes — / }))
     fireEvent.change(screen.getByRole('textbox'), { target: { value: saved.markdown } })
     resize(false)
     expect(screen.getByRole('textbox')).toHaveValue(saved.markdown)
     fireEvent.click(screen.getByRole('button', { name: 'Update lesson' }))
-    await screen.findByRole('button', { name: 'Undo' })
+    await screen.findByRole('button', { name: /^Undo — / })
     resize(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Undo — / }))
     expect(sharing.writeLessonSharing).toHaveBeenLastCalledWith(props.userId, source, saved, target.markdown)
     expect(sharing.previewLessonSharing).toHaveBeenCalledTimes(1)
     await act(async () => {})

@@ -14,6 +14,13 @@ const show = (value = offer) => render(<TooltipProvider><LessonSharing teacherId
 beforeEach(() => vi.resetAllMocks())
 
 describe('lesson sharing', () => {
+  it('names each destination and date on the write controls', async () => {
+    vi.mocked(client.previewLessonSharing).mockResolvedValue([target, { ...target, classroom_id: 'six', id: 'sixth', title: 'P6 ICS3U' }])
+    show()
+    expect(await screen.findByRole('button', { name: /^Apply — P5 ICS3U, .*Dec.*30/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /^Apply — P6 ICS3U, .*Dec.*30/ })).toBeEnabled()
+  })
+
   it('dismisses without a write', async () => {
     vi.mocked(client.previewLessonSharing).mockResolvedValue([target])
     show()
@@ -28,18 +35,18 @@ describe('lesson sharing', () => {
     vi.mocked(client.previewLessonSharing).mockResolvedValue([target])
     vi.mocked(client.writeLessonSharing).mockResolvedValue(updated)
     show()
-    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Apply — / }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Undo — / }))
     await waitFor(() => expect(client.writeLessonSharing).toHaveBeenLastCalledWith(teacher, source, updated, 'Before'))
   })
 
   it('requires comparison when target has edits', async () => {
     vi.mocked(client.previewLessonSharing).mockResolvedValue([{ ...target, markdown: 'Before\nExit ticket' }])
     show()
-    fireEvent.click(await screen.findByRole('button', { name: 'Compare changes' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Compare changes — / }))
     expect(screen.getByRole('textbox', { name: /proposed/i })).toHaveValue('Before\nExit ticket')
     expect(screen.getByRole('button', { name: 'Update lesson' })).toBeDisabled()
-    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Apply — / })).not.toBeInTheDocument()
   })
 
   it('ignores a preview from a prior offer', async () => {
@@ -55,7 +62,7 @@ describe('lesson sharing', () => {
     vi.mocked(client.previewLessonSharing).mockResolvedValue([target])
     vi.mocked(client.writeLessonSharing).mockReturnValue(new Promise(() => {}))
     show()
-    const apply = await screen.findByRole('button', { name: 'Apply' })
+    const apply = await screen.findByRole('button', { name: /^Apply — / })
     fireEvent.click(apply)
     fireEvent.click(apply)
     expect(client.writeLessonSharing).toHaveBeenCalledTimes(1)
@@ -66,7 +73,7 @@ describe('lesson sharing', () => {
     vi.mocked(client.previewLessonSharing).mockResolvedValue([{ ...target, markdown: 'Local notes' }])
     vi.mocked(client.writeLessonSharing).mockRejectedValue(new Error('Update could not be confirmed. Re-open the lesson to continue.'))
     show()
-    fireEvent.click(await screen.findByRole('button', { name: 'Compare changes' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Compare changes — / }))
     const draft = screen.getByRole('textbox')
     fireEvent.change(draft, { target: { value: 'Revised notes' } })
     const update = screen.getByRole('button', { name: 'Update lesson' })
@@ -82,7 +89,7 @@ describe('lesson sharing', () => {
     vi.mocked(client.previewLessonSharing).mockResolvedValue([{ ...target, markdown: 'Before\nExit ticket' }])
     vi.mocked(client.writeLessonSharing).mockRejectedValue(new Error('Could not update the lesson. Your draft is preserved.'))
     show()
-    fireEvent.click(await screen.findByRole('button', { name: 'Compare changes' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Compare changes — / }))
     const input = screen.getByRole('textbox', { name: /proposed/i })
     fireEvent.change(input, { target: { value: 'After\nExit ticket' } })
     fireEvent.click(screen.getByRole('button', { name: 'Update lesson' }))
