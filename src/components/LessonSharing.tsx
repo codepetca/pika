@@ -61,7 +61,7 @@ function SharingSession({ focusFallback, stripHost, teacherId, offer, onChange, 
             onClick={() => row.updated ? void state.update(row, row.original, true) : matches ? void state.update(row, offer.after) : state.compare(row)}>
             {action}
           </Button>
-          <IconButton label={`Dismiss ${title}`} tooltip="Dismiss" icon={X} variant="ghost" disabled={state.busy} onClick={() => state.dismiss(row)} />
+          <IconButton label={`Dismiss ${destination}`} tooltip="Dismiss" icon={X} variant="ghost" disabled={state.busy} onClick={() => state.dismiss(row)} />
         </div>
       )
     })}

@@ -25,7 +25,7 @@ describe('lesson sharing', () => {
     vi.mocked(client.previewLessonSharing).mockResolvedValue([target])
     show()
     await screen.findByText('Also update P5 ICS3U?')
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss P5 ICS3U' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Dismiss P5 ICS3U, .*Dec.*30$/ }))
     expect(screen.queryByText('Also update P5 ICS3U?')).not.toBeInTheDocument()
     expect(client.writeLessonSharing).not.toHaveBeenCalled()
   })
