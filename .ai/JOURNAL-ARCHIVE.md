@@ -55483,7 +55483,12 @@ Owner agreed to the local workspace direction. Turn in can fold after validation
 
 Replaced the first-open dialog with inline instructions in the student editor. Keep the Toronto deadline and submission controls above the work. Offer history on demand and preserve returned status. Use the same disclosure for completed attachments as for instructions. Attachment changes and errors remain visible, including overlapping replacements. Added coverage for draft continuity, submission actions, long instructions, keyboard use and mobile history. No persistence or submission policy changes.
 
-<!-- pika-session-log-archive-batch:01049a6a6128790a21c95e7de15708f4464ead30c3380b2f19eeaeb2464c89b5 -->
+<!-- pika-session-log-archive-batch:7a27032b3143a5ec113533bc0d7da9e03149697cbd9af968a649cfb6cdffbd2f -->
 ## 2026-12-23 Student test workspace and teacher preview
 
 Keep the resizable References panel pinned on desktop whenever a test has references. Only narrow screens offer open and close controls. Use the same layout in teacher preview. Students can filter questions by completion and review flags, jump to missing answers and review flagged work in a single confirmation. Recorded both roles' intent. Component checks cover keyboard navigation, draft retention and submission. Browser checks cover long tests, references and exam-mode focus. The calibration captures use synthetic test data.
+
+<!-- pika-session-log-archive-batch:5d378fd07deffcc55b698468c2ee221c37d624a57e875db4723f9119927d58b1 -->
+## 2026-12-23 — Clarify Gradebook visibility
+
+- Keep “Show Grades tab to class” visible beside the shared switch when a teacher selects an individual student. Recorded the class-wide effect and a phone walkthrough in teacher screen intent. Added checks for both switch states, saving and student changes. Grade access and returned work are unchanged.
