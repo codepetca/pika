@@ -1,7 +1,7 @@
 import { TooltipProvider } from '@/ui'
 import * as sharing from '@/lib/lesson-sharing-client'
 import { forwardRef, useImperativeHandle, type ReactNode } from 'react'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeacherWeekSchedule } from '@/app/classrooms/TeacherWeekSchedule'
@@ -39,6 +39,24 @@ beforeEach(() => {
 })
 
 describe('TeacherWeekSchedule', () => {
+  it('returns focus to the new opener after rotating and to the source after Keep original', async () => {
+    const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+    window.matchMedia = vi.fn().mockReturnValue(media)
+    const source = { id: 'lesson', classroom_id: 'one', date: props.today, updated_at: 'v1', source_artifact_id: 'a', source_blueprint_version_id: 'b' }
+    const target = { id: 'other', classroom_id: 'two', title: 'Course B', date: '2026-12-29', updated_at: 'v2', markdown: 'Different' }
+    vi.mocked(sharing.previewLessonSharing).mockResolvedValue([target])
+    const share = { offer: { source, before: 'First', after: 'Second' }, onChange: vi.fn(), onEmpty: vi.fn() }
+    render(<TooltipProvider><TeacherWeekSchedule {...props} share={share} /></TooltipProvider>)
+    await userEvent.click(await screen.findByRole('button', { name: 'Compare changes' }))
+    act(() => { media.matches = false; media.addEventListener.mock.calls[0][1]() })
+    await userEvent.keyboard('{Escape}')
+    const compare = screen.getByRole('button', { name: 'Compare changes' })
+    await waitFor(() => expect(compare).toHaveFocus())
+    await userEvent.keyboard('{Enter}')
+    await userEvent.click(screen.getByRole('button', { name: 'Keep original' }))
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Course A' })[0]).toHaveFocus())
+  })
+
   it('keeps a comparison draft and Undo across layout changes with one lookup', async () => {
     const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
     window.matchMedia = vi.fn().mockReturnValue(media)

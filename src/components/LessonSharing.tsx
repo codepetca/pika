@@ -16,18 +16,29 @@ function LessonDate({ date }: { date: string }) {
   return <time className="text-text-muted" dateTime={date}>{dateLabel.format(new Date(`${date}T12:00:00Z`))}</time>
 }
 
-type Props = { stripHost?: HTMLElement | null; teacherId: string; offer: LessonShareOffer; onChange: () => void; onEmpty?: () => void }
+type Props = { focusFallback?: () => HTMLElement | null | undefined; stripHost?: HTMLElement | null; teacherId: string; offer: LessonShareOffer; onChange: () => void; onEmpty?: () => void }
 
 export function LessonSharing(props: Props) {
   const { teacherId, offer } = props
   return <SharingSession key={`${teacherId}:${offer.source.id}:${offer.source.updated_at}`} {...props} />
 }
 
-function SharingSession({ stripHost, teacherId, offer, onChange, onEmpty }: Props) {
+function SharingSession({ focusFallback, stripHost, teacherId, offer, onChange, onEmpty }: Props) {
   const state = useLessonSharing(teacherId, offer, onChange, onEmpty)
   const titleId = useId()
   const comparing = state.comparison
   const change = comparing && lessonShareChangedLines(offer.before, offer.after)
+  function restoreFocus() {
+    // The modal normally returns to its opener. Keep original removes it,
+    // and rotating Week replaces it with the other layout's button.
+    const fallback = focusFallback?.()
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return
+      const action = stripHost?.querySelector<HTMLElement>(`[data-share-target="${comparing?.target.classroom_id}"]`)
+      const target = action?.isConnected ? action : fallback
+      if (target?.isConnected && !target.closest('[inert], [hidden]')) target.focus()
+    })
+  }
   const strip = <>
     {state.rows.map(row => {
       const { title, date, classroom_id } = row.target
@@ -39,7 +50,7 @@ function SharingSession({ stripHost, teacherId, offer, onChange, onEmpty }: Prop
             <span className="font-medium">{row.updated && <Check aria-hidden="true" className="mr-1 inline size-4" />}{prompt}</span>
             <span className="block text-xs sm:ml-2 sm:inline sm:text-sm"><LessonDate date={date} /></span>
           </div>
-          <Button type="button" variant="surface" size="sm" className="min-h-11 px-2 text-primary sm:px-3" disabled={state.busy || state.blocked.includes(classroom_id)}
+          <Button data-share-target={classroom_id} type="button" variant="surface" size="sm" className="min-h-11 px-2 text-primary sm:px-3" disabled={state.busy || state.blocked.includes(classroom_id)}
             onClick={() => row.updated ? void state.update(row, row.original, true) : matches ? void state.update(row, offer.after) : state.compare(row)}>
             {row.updated ? 'Undo' : matches ? 'Apply' : 'Compare changes'}
           </Button>
@@ -55,7 +66,7 @@ function SharingSession({ stripHost, teacherId, offer, onChange, onEmpty }: Prop
   return <>
     {stripHost === undefined ? strip : stripHost && createPortal(strip, stripHost)}
     {comparing && change && (
-      <DialogPanel isOpen onClose={() => state.setComparison(null)} closeDisabled={state.busy} ariaLabelledBy={titleId} maxWidth="max-w-lg">
+      <DialogPanel isOpen onClose={() => { restoreFocus(); state.setComparison(null) }} closeDisabled={state.busy} ariaLabelledBy={titleId} maxWidth="max-w-lg">
         <div className="break-words pr-8">
           <h2 id={titleId} className="text-lg font-semibold">Update {comparing.target.title}?</h2>
           <div className="text-sm"><LessonDate date={comparing.target.date} /></div>
@@ -77,8 +88,8 @@ function SharingSession({ stripHost, teacherId, offer, onChange, onEmpty }: Prop
           {state.error && <p role="alert" className="text-danger">{state.error}</p>}
         </div>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" size="sm" className="min-h-11" variant="ghost" disabled={state.busy} onClick={() => { state.setComparison(null); state.dismiss(comparing) }}>Keep original</Button>
-          <Button type="button" size="sm" className="min-h-11" disabled={state.busy || state.blocked.includes(comparing.target.classroom_id) || !state.draft.trim() || state.draft === comparing.original} onClick={() => void state.update(comparing, state.draft)}>Update lesson</Button>
+          <Button type="button" size="sm" className="min-h-11" variant="ghost" disabled={state.busy} onClick={() => { restoreFocus(); state.setComparison(null); state.dismiss(comparing) }}>Keep original</Button>
+          <Button type="button" size="sm" className="min-h-11" disabled={state.busy || state.blocked.includes(comparing.target.classroom_id) || !state.draft.trim() || state.draft === comparing.original} onClick={() => void state.update(comparing, state.draft).then(restoreFocus)}>Update lesson</Button>
         </div>
       </DialogPanel>
     )}

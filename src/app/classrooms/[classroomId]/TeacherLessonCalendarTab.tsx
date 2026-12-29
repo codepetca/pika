@@ -1359,7 +1359,7 @@ export function TeacherLessonCalendarTab({
           ] : []),
         ]}
       />
-      {isActive && share?.teacher === classroom.teacher_id && share.room === classroom.id && <LessonSharing teacherId={classroom.teacher_id} offer={share.offer} onChange={() => { needsRefreshRef.current = true }} onEmpty={clearSharing} />}
+      {isActive && share?.teacher === classroom.teacher_id && share.room === classroom.id && <LessonSharing focusFallback={() => calendarWorkspaceRef.current} teacherId={classroom.teacher_id} offer={share.offer} onChange={() => { needsRefreshRef.current = true }} onEmpty={clearSharing} />}
       <PageContent className="flex min-h-0 flex-1 flex-col px-0 pb-0 pt-1">
         <div ref={calendarWorkspaceRef} role="region" aria-label="Calendar workspace" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
           {isRefreshing ? <RefreshingIndicator label="Refreshing calendar" className="mb-2" /> : null}

@@ -32,18 +32,39 @@ const actor = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const blueprint = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const write = { source, target, content_markdown: 'New lesson', mutation }
 function room(identity: typeof target, text: string) {
-  return { id: identity.classroom_id, title: 'Synthetic room', teacher_id: actor, archived_at: null, start_date: '2029-01-01', end_date: '2031-01-01', source_blueprint_id: blueprint, feature_visibility: null, plans: [{ ...identity, ...buildLessonPlanContentFields(text), blueprint_archived_at: null, source_artifact_id: source.source_artifact_id, source_blueprint_version_id: source.source_blueprint_version_id }] }
+  return { id: identity.classroom_id, title: identity.classroom_id === source.classroom_id ? 'Source room' : 'Synthetic room', teacher_id: actor, archived_at: null, start_date: '2029-01-01', end_date: '2031-01-01', source_blueprint_id: blueprint, feature_visibility: null, plans: [{ ...identity, ...buildLessonPlanContentFields(text), blueprint_archived_at: null, source_artifact_id: source.source_artifact_id, source_blueprint_version_id: source.source_blueprint_version_id }] }
 }
-function database(rooms: unknown[], days: unknown[] = [source, target].map(value => ({ classroom_id: value.classroom_id, date: value.date, is_class_day: true }))) {
+function database(rooms: unknown[], days: unknown[] = [source, target].map(value => ({ classroom_id: value.classroom_id, date: value.date, is_class_day: true })), timetable: unknown = null) {
   mocks.from.mockImplementation((table: string) => {
     const query: Record<string, unknown> = {}
     for (const method of ['select', 'eq', 'is', 'in']) query[method] = vi.fn(() => query)
+    query.maybeSingle = vi.fn(async () => ({ data: timetable, error: null }))
     query.limit = vi.fn((_limit: number, options?: unknown) => options ? query : Promise.resolve({ data: table === 'classrooms' ? rooms : days, error: null }))
     return query
   })
 }
 beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); vi.setSystemTime(new Date('2029-12-30T12:00:00Z')); database([room(source, 'Source'), room(target, 'Old lesson')]) })
 describe('shared lesson verification', () => {
+  it('distinguishes same-day namesakes by period and withholds ambiguous choices', async () => {
+    vi.stubEnv('PIKA_TEACHER_TODAY_ENABLED', 'true')
+    vi.stubEnv('PIKA_TEACHER_TIMETABLE_ENABLED', 'true')
+    try {
+      const third = { ...target, classroom_id: '88888888-8888-4888-8888-888888888888', id: '99999999-9999-4999-8999-999999999999' }
+      const rooms = [room(source, 'Revised'), room(target, 'Original'), room(third, 'Original')]
+      const days = [source, target, third].map(item => ({ ...item, is_class_day: true }))
+      const periods = [target, third].map((item, index) => ({ name: index ? 'P5' : 'P3', roomIds: [item.classroom_id],
+        regular: { start: '09:00', end: '10:00' }, short: null }))
+      const config = { periods, override: null }
+      database(rooms, days, { teacher_id: actor, config })
+      expect((await loadLessonShareTargets(actor, source)).map(item => item.title)).toEqual(['P3 Synthetic room', 'P5 Synthetic room'])
+      database(rooms, days, { teacher_id: third.id, config })
+      expect(await loadLessonShareTargets(actor, source)).toEqual([])
+      database(rooms, days)
+      expect(await loadLessonShareTargets(actor, source)).toEqual([])
+      await expect(writeSharedLesson(actor, write)).rejects.toMatchObject({ statusCode: 409 })
+      expect(mocks.save).not.toHaveBeenCalled()
+    } finally { vi.unstubAllEnvs() }
+  })
   it('previews related future class-day lessons and hides identical content', async () => {
     expect(await loadLessonShareTargets(actor, source)).toEqual([{ ...target, title: 'Synthetic room', markdown: 'Old lesson' }])
     database([room(source, 'Same'), room(target, 'Same')])

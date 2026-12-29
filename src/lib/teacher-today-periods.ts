@@ -62,3 +62,10 @@ export function formatPeriodRange(start: string, end: string) {
   const a = formatPeriodTime(start), b = formatPeriodTime(end)
   return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a} – ${b}`
 }
+
+export function periodRoomTitle(room: { title: string }, period?: { name: string }) {
+  if (!period) return room.title
+  const periodNumber = period.name.match(/^period\s+(\d+)$/i)?.[1]
+  const alreadyNamed = room.title.toLocaleLowerCase().includes(period.name.toLocaleLowerCase()) || (periodNumber && new RegExp(`^P\\s*${periodNumber}(?:\\b|(?=[A-Z]))`, 'i').test(room.title))
+  return alreadyNamed ? room.title : `${period.name} ${room.title}`
+}
