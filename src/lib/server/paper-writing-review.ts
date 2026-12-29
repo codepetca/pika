@@ -11,6 +11,7 @@ import { buildPaperScanReview } from '@/lib/paper-scan'
 import { getPaperScanBatch, getPaperScanContext, type PaperScanAccess, type PaperScanContext } from '@/lib/server/paper-scan-store'
 import { readWritingCrops, writingRegions, type WritingPageReuse } from '@/lib/server/paper-writing-crops'
 import { PaperPageCodeConflict } from '@/lib/server/paper-submission-pdf'
+import { observePaperUsage } from '@/lib/server/paper-usage-windows'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 import {
   PAPER_PROVISIONAL_REASON, PAPER_WRITING_GRADER_VERSION, PYTHON_LOOP_REASON,
@@ -267,7 +268,12 @@ async function reviewAnswer(access: Access, input: PaperWritingRequest, current:
     }
     // Compatibility checks can take several round trips. Check the live
     // assignment again before starting a new provider request.
-    if (!reusable) await reauthorize(access, input, current)
+    if (!reusable) {
+      await observePaperUsage(supabase, {
+        testId, batchId, version, fingerprint: key.fingerprint, lease: key.lease,
+      })
+      await reauthorize(access, input, current)
+    }
     const result = reusable ??
       await suggestPaperWriting({ images, adjustedCrop, language, question: { ...question, referenceAnswers }, classroomId, supabase })
     let draft = verifyDraft(result)

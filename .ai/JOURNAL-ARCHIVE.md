@@ -55501,3 +55501,8 @@ Keep the resizable References panel pinned on desktop whenever a test has refere
 ## 2026-12-24 — Keep Daily attendance actions together
 
 - Teachers can mark attendance next to a sortable student name. More keeps first and last name sorting and optional IDs. Show log completion and scan evidence in narrow rosters, including beside the open log inspector. Updated teacher intent, table guidance and Pattern Lab. Verified 96 component and 44 browser cases with local sample data and simulated QR responses.
+
+<!-- pika-session-log-archive-batch:c0d535740faeacc8c4ab01a246d29d35dec3f9442ee28a9a5add04d0dfd497c9 -->
+## 2026-12-24 — Remember the teacher’s Daily name order
+
+- Daily keeps the signed-in teacher’s choice of name and direction across classes in this browser. More groups the two choices under Sort by. Student restores the saved order after a temporary sort and otherwise reverses it. Updated the Daily intent and Pattern Lab example. Verified local teacher and student views, keyboard access in a short viewport, 124 component tests and 20 Daily browser cases.
