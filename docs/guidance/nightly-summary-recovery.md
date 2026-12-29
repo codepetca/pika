@@ -21,3 +21,27 @@ Omit the classroom argument for a whole-date retry. Dates must be real calendar 
 Concurrent authorized invocations can repeat provider work; the existing classroom/date upsert preserves one result row. This is not an exactly-once lease. A server write accepted just before cancellation can complete; recovery reads its checkpoint. Optional feedback is not durably queued and reused summaries do not regenerate skipped feedback.
 
 Verification is source and mocked transport evidence: required-provider stalls, response-body stalls, cancellation,50second budget, partial-write recovery, targeted retries after permanent early failures, preserved checkpoints and changed-input regeneration. Hosted latency, limits and scheduling behavior remain unverified.
+
+## Read scope and idle classrooms
+
+A classroom retry filters entries by the validated classroom ID and date before
+pagination. Both entry queries use the classroom join to exclude archived and
+out-of-term rooms without returning the joined fields. A full-date run still
+discovers all matching classrooms. The worker rechecks the classroom and class
+day and reads only enrolled students' entries before building a prompt.
+
+A room with no eligible entries is absent from discovery or skipped during
+processing. All-blank journals skip name lookups and provider work. With any
+nonblank content, the full roster still participates in redaction and all
+eligible entries, including blanks, contribute to the checkpoint. A later edit
+can be picked up on the next authorized run for that date. This does not pause
+a classroom, schedule retries or change access.
+
+For a local regression check, run
+`pnpm exec vitest run tests/api/cron/nightly-log-summaries.test.ts`.
+When measuring transport, compare response bytes and requests for the same
+synthetic date, retry selector and cache state. Include archived, out-of-term,
+missing, non-class-day and blank cases. Compare prompts and saved fields
+excluding generation time. Keep names, journal content, credentials and full
+request URLs out of diagnostics. Smaller responses do not establish a reduction
+in database scans, provider charges or billed transfer.

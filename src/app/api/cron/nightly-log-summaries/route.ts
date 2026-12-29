@@ -20,7 +20,6 @@ import {
   extractAndStoreDeveloperFeedbackCandidates,
   getDeveloperFeedbackModel,
 } from '@/lib/developer-log-feedback'
-import type { TiptapContent } from '@/types'
 import { withErrorHandler } from '@/lib/api-handler'
 import {
   chunkValues,
@@ -50,7 +49,6 @@ type ActiveClassroomEntryRow = { classroom_id: string }
 type ClassDayClassroomRow = { classroom_id: string }
 type SummaryEntryRow = {
   id: string
-  classroom_id: string
   student_id: string
   text: string | null
   rich_content: unknown
@@ -111,12 +109,9 @@ async function handle(request: NextRequest) {
   try {
     return await withAIRequestDeadline(async (signal) => {
       const supabase = createDeadlineClient(signal)
-      const { classroomIds: eligibleClassroomIds, error } = await getEligibleClassroomIds(supabase, date)
+      const { classroomIds, error } = await getEligibleClassroomIds(supabase, date, parsedClassroom.data)
       signal.throwIfAborted()
       if (error) return error
-      const classroomIds = parsedClassroom.data
-        ? eligibleClassroomIds.filter((id) => id === parsedClassroom.data)
-        : eligibleClassroomIds
       total = classroomIds.length
       for (const classroomId of classroomIds) pendingClassroomIds.add(classroomId)
 
@@ -187,19 +182,20 @@ function createDeadlineClient(signal: AbortSignal): SupabaseClient {
 
 async function getEligibleClassroomIds(
   supabase: SupabaseClient,
-  date: string
+  date: string,
+  targetId?: string,
 ): Promise<{ classroomIds: string[]; error: NextResponse | null }> {
-  const activeEntriesResult = await loadPagedRows<ActiveClassroomEntryRow>(() =>
-    supabase
+  // Keep the term/archive join as a filter without returning classroom fields for every entry.
+  const activeEntriesResult = await loadPagedRows<ActiveClassroomEntryRow>(() => {
+    const query = supabase
       .from('entries')
-      .select('classroom_id, classrooms!inner(archived_at,start_date,end_date)')
+      .select('classroom_id, classrooms!inner()')
       .eq('date', date)
       .is('classrooms.archived_at', null)
       .lte('classrooms.start_date', date)
-      .gte('classrooms.end_date', date),
-    CRON_READ_PAGE_SIZE,
-    'id',
-  )
+      .gte('classrooms.end_date', date)
+    return targetId ? query.eq('classroom_id', targetId) : query
+  }, CRON_READ_PAGE_SIZE, 'id')
 
   if (activeEntriesResult.error) {
     logServerError('journal.query', activeEntriesResult.error)
@@ -212,7 +208,8 @@ async function getEligibleClassroomIds(
     }
   }
 
-  const classroomIds = [...new Set(activeEntriesResult.rows.map((e) => e.classroom_id))]
+  const found = new Set(activeEntriesResult.rows.map((e) => e.classroom_id))
+  const classroomIds = [...found].filter(id => !targetId || id === targetId)
   if (classroomIds.length === 0) {
     return { classroomIds: [], error: null }
   }
@@ -269,9 +266,15 @@ async function generateSummaryForClassroom(
   }
 
   const entries = entriesResult.rows
-  if (entries.length === 0) {
-    return { generated: false }
-  }
+  // Only the prompt omits blank entries. Keep every row for redaction, digest and staleness.
+  const logs = entries.flatMap((entry) => {
+    const richText = entry.rich_content && isValidTiptapContent(entry.rich_content)
+      ? extractPlainText(entry.rich_content)
+      : ''
+    const text = richText.trim() ? richText : entry.text
+    return text?.trim() ? [{ studentId: entry.student_id, text }] : []
+  })
+  if (!logs.length) return { generated: false }
 
   const entryStudentIds = [...new Set(entries.map((e) => e.student_id))]
   const studentIdsForRedaction = [...new Set([...entryStudentIds, ...rosterStudentIds])]
@@ -322,29 +325,12 @@ async function generateSummaryForClassroom(
     nameToInitials[fullName] = initials
   }
 
-  const sanitizedLogs: { initials: string; text: string }[] = []
-  for (const entry of entries) {
-    const profile = profileMap.get(entry.student_id)
+  const sanitizedLogs = logs.map(({ studentId, text }) => {
+    const profile = profileMap.get(studentId)
     const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ')
     const initials = nameToInitials[fullName] || '?'
-
-    let text = ''
-    if (entry.rich_content && isValidTiptapContent(entry.rich_content)) {
-      text = extractPlainText(entry.rich_content as TiptapContent)
-    }
-    if (!text.trim() && entry.text) {
-      text = entry.text
-    }
-
-    if (!text.trim()) continue
-
-    const sanitized = sanitizeEntryText(text, students, initialsMap)
-    sanitizedLogs.push({ initials, text: sanitized })
-  }
-
-  if (sanitizedLogs.length === 0) {
-    return { generated: false }
-  }
+    return { initials, text: sanitizeEntryText(text, students, initialsMap) }
+  })
 
   const { system, user, sourceMap } = buildSummaryPrompt(date, sanitizedLogs)
   const model = getSummaryModel()
@@ -458,7 +444,7 @@ async function loadSummaryEntriesForClassroom(
     const result = await loadPagedRows<SummaryEntryRow>(() =>
       supabase
         .from('entries')
-        .select('*, classrooms!inner(archived_at,start_date,end_date)')
+        .select('id, student_id, text, rich_content, updated_at, classrooms!inner()')
         .eq('classroom_id', classroomId)
         .eq('date', date)
         .in('student_id', studentIdChunk)

@@ -11,11 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-24 Daily alphabetical name switch and log cells
-- Leave missing logs visually blank. Keep the accessible status, desktop previews and compact completion checks.
-- Tap the name heading to alternate first and last name A–Z. Remember the field per teacher in this browser and ignore legacy directions. Removed name choices from More and aligned the Daily example and intent.
-- Checked the local classroom, mobile and desktop in both themes, keyboard navigation, reloads and temporary sorts. No changes to attendance data or Bara.
-
 ## 2026-12-24 Student Daily Log save feedback
 - Promoted #1997 through #2008 in #2009 and verified production c724c1ffe and the public login page.
 - Student Daily now reserves Saved for confirmed text. Empty logs stay quiet and pending changes, failed clears and retry actions remain visible. Added the Daily Log intent and regression checks. The writing layout and autosave logic are unchanged.
@@ -195,3 +190,7 @@ Added a default-off [per-answer request diagnostic](../docs/guidance/paper-dispa
 ## 2026-12-29 Daily paper suggestion review thresholds
 
 Added a [default-off owner and shared demand check](../docs/guidance/paper-usage-windows.md) for fresh paper grading claims. Migration 365 and the service-only observer leave authorization, cache reads and provider decisions intact. Verified full isolated replay, permissions, generated types, rollback checks and 111 mocked route and observer tests. Twenty concurrent attempts on one lease counted once. Thirty-six unique claims across three synthetic rooms counted 24 and 12 by owner, unchanged on replay. Deployment and activation remain separate decisions.
+
+## 2026-12-29 Nightly journal read scope
+
+Scoped [summary retries](../docs/guidance/nightly-summary-recovery.md) before paging, reduced entry projections and skipped name reads for blank journals. Verified 84 targeted tests and compared ten synthetic scenarios through local PostgREST. The single-room retry read 14,666 response bytes versus 332,803 on the baseline. Prompt and saved fields other than generation time matched. No cron, provider, permission or production changes.

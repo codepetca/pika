@@ -81,11 +81,6 @@ vi.mock('@/lib/supabase', () => ({
   getServiceRoleClient: vi.fn(() => mockSupabaseClient),
 }))
 
-vi.mock('@/lib/tiptap-content', () => ({
-  extractPlainText: vi.fn(() => 'Reflected on progress'),
-  isValidTiptapContent: vi.fn(() => true),
-}))
-
 vi.mock('@/lib/log-summary', async () => {
   const actual = await vi.importActual<typeof import('@/lib/log-summary')>('@/lib/log-summary')
   return {
@@ -501,7 +496,7 @@ describe('cron nightly-log-summaries route', () => {
       if (table === 'entries') {
         return {
           select: vi.fn((columns: string) => {
-            if (columns === 'classroom_id, classrooms!inner(archived_at,start_date,end_date)') {
+            if (columns === 'classroom_id, classrooms!inner()') {
               const activeClassroomQuery: any = {
                 eq: vi.fn(() => activeClassroomQuery),
                 is: vi.fn(() => activeClassroomQuery),
@@ -700,7 +695,7 @@ describe('cron nightly-log-summaries route', () => {
       if (table === 'entries') {
         return {
           select: vi.fn((columns: string) =>
-            columns === 'classroom_id, classrooms!inner(archived_at,start_date,end_date)'
+            columns === 'classroom_id, classrooms!inner()'
               ? activeEntriesTable.select(columns)
               : detailEntriesTable.select(columns)
           ),
@@ -766,7 +761,7 @@ describe('cron nightly-log-summaries route', () => {
       if (table === 'entries') {
         return {
           select: vi.fn((columns: string) =>
-            columns === 'classroom_id, classrooms!inner(archived_at,start_date,end_date)'
+            columns === 'classroom_id, classrooms!inner()'
               ? activeEntriesTable.select(columns)
               : detailEntriesTable.select(columns)
           ),
@@ -802,7 +797,7 @@ describe('cron nightly-log-summaries route', () => {
       if (table === 'entries') {
         return {
           select: vi.fn((columns: string) => {
-            if (columns === 'classroom_id, classrooms!inner(archived_at,start_date,end_date)') {
+            if (columns === 'classroom_id, classrooms!inner()') {
               const activeClassroomQuery: any = {
                 eq: vi.fn(() => activeClassroomQuery),
                 is: vi.fn(() => activeClassroomQuery),
@@ -987,7 +982,7 @@ describe('nightly summary runtime and continuation', () => {
     const saved = new Map<string, any>()
     const entries = ids.map((classroom_id, i) => ({
       id: `entry-${i}`, classroom_id, student_id: 'student-1', text: classroomIds ? `classroom-${i + 1}` : classroom_id,
-      date: '2026-10-02', rich_content: null, updated_at: '2026-10-02T12:00:00.000Z',
+      date: '2026-10-02', rich_content: null as unknown, updated_at: '2026-10-02T12:00:00.000Z',
     }))
     const upsert = vi.fn(async (row: any) => {
       saved.set(row.classroom_id, row)
@@ -1136,6 +1131,74 @@ describe('nightly summary runtime and continuation', () => {
     expect(saved.has(ids[10])).toBe(true)
     expect(saved.has(ids[0])).toBe(false)
     expect(saved.has(ids[5])).toBe(false)
+  })
+
+  it('scopes a retry before paging entries and checking class days, even when the target is absent', async () => {
+    const ids = Array.from({ length: 1101 }, (_, i) => `a0000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`)
+    const { entries, saved } = fixture(ids.length, ids)
+    const log = createQueryLog()
+    const original = mockSupabaseClient.from.getMockImplementation()!
+    const reads = mockPagedTable(entries, { table: 'entries', log })
+    mockSupabaseClient.from.mockImplementation((table: string) => {
+      if (table === 'entries') return reads
+      if (table === 'class_days') return mockPagedTable(ids.map(classroom_id => ({ classroom_id })), { table, log })
+      return original(table)
+    })
+    const retry = (id: string) => GET(new NextRequest(`http://localhost:3000/api/cron/nightly-log-summaries?date=2026-10-02&classroomId=${id}`, {
+      headers: { authorization: 'Bearer secret' },
+    }))
+    const target = ids.at(-1)!
+    expect(await (await retry(target.toUpperCase())).json()).toEqual({ status: 'ok', generated: 1, skipped: 0 })
+    expect([...saved.keys()]).toEqual([target])
+    expect(log.inCalls.filter(call => call.table === 'class_days')).toEqual([
+      { table: 'class_days', column: 'classroom_id', values: [target] },
+    ])
+    expect(log.rangeCalls.filter(call => call.table === 'entries')).toHaveLength(2)
+    expect(reads.select).toHaveBeenCalledWith('classroom_id, classrooms!inner()')
+    expect(reads.select).toHaveBeenCalledWith('id, student_id, text, rich_content, updated_at, classrooms!inner()')
+
+    log.rangeCalls.length = 0
+    expect(await (await retry('a0000000-0000-4000-8000-999999999999')).json())
+      .toEqual({ status: 'ok', generated: 0, skipped: 0 })
+    expect(log.rangeCalls).toEqual([{ table: 'entries', from: 0, to: 999 }])
+    expect(callOpenAIForSummary).toHaveBeenCalledTimes(1)
+  })
+
+  it('avoids reading names for blank journals and resumes on a rich edit without losing blank checkpoints', async () => {
+    const { entries, saved } = fixture(1)
+    entries[0].text = '  \n '
+    entries.push({ ...entries[0], id: 'empty', updated_at: '2026-10-02T14:00:00.000Z' })
+    expect(await (await GET(request())).json()).toEqual({ status: 'ok', generated: 0, skipped: 1 })
+    for (const table of ['classroom_roster', 'student_profiles', 'log_summaries']) {
+      expect(mockSupabaseClient.from).not.toHaveBeenCalledWith(table)
+    }
+    expect(callOpenAIForSummary).not.toHaveBeenCalled()
+    expect(extractAndStoreDeveloperFeedbackCandidates).not.toHaveBeenCalled()
+
+    entries[0].rich_content = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Reflected on progress' }] }],
+    }
+    expect(await (await GET(request())).json()).toEqual({ status: 'ok', generated: 1, skipped: 0 })
+    expect(saved.get('classroom-1')).toMatchObject({ entry_count: 2, entries_updated_at: entries[1].updated_at })
+    expect(JSON.parse(vi.mocked(callOpenAIForSummary).mock.calls[0][1]).student_logs)
+      .toMatchObject([{ text: 'Reflected on progress' }])
+    expect(await (await GET(request())).json()).toEqual({ status: 'ok', generated: 0, skipped: 1 })
+    expect(callOpenAIForSummary).toHaveBeenCalledTimes(1)
+    entries[1].updated_at = '2026-10-02T15:00:00.000Z'
+    expect(await (await GET(request())).json()).toEqual({ status: 'ok', generated: 1, skipped: 0 })
+  })
+
+  it('uses the redacted text fallback when rich content is blank', async () => {
+    const { entries } = fixture(1)
+    entries[0].rich_content = { type: 'doc', content: [{ type: 'paragraph' }] }
+    entries[0].text = 'Alice Brown solved the problem.'
+    expect(await (await GET(request())).json()).toEqual({ status: 'ok', generated: 1, skipped: 0 })
+    const prompt = vi.mocked(callOpenAIForSummary).mock.calls[0][1]
+    expect(prompt).toContain('solved the problem.')
+    expect(prompt).not.toMatch(/Alice|Brown/)
+    expect(vi.mocked(extractAndStoreDeveloperFeedbackCandidates).mock.calls[0][1].sanitizedLogs)
+      .toEqual([{ initials: 'A.B.', text: 'A.B. solved the problem.' }])
   })
 
   it('rejects an invalid classroom retry selector before discovery', async () => {
