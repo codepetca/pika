@@ -5,15 +5,13 @@ import { useCallback, useEffect, useRef } from 'react'
 const marker = '__pikaFollowUpGuard'
 
 // The entry contains only an opaque marker and the router's existing state.
-export function useFollowUpHistoryGuard(dirty: boolean, busy: boolean, onBack: () => void) {
+export function useFollowUpHistoryGuard(dirty: boolean, onBack: () => void) {
   const owned = useRef(false)
   const guardedUrl = useRef('')
   const active = useRef(dirty)
-  const busyRef = useRef(busy)
   const onBackRef = useRef(onBack)
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   active.current = dirty
-  busyRef.current = busy
   onBackRef.current = onBack
 
   const arm = useCallback(() => {
@@ -43,13 +41,11 @@ export function useFollowUpHistoryGuard(dirty: boolean, busy: boolean, onBack: (
       if (!active.current || !owned.current || event.state?.[marker]) return
       owned.current = false
       if (window.location.href !== guardedUrl.current) return
-      // While an operation is running, retain protection until it completes.
-      if (busyRef.current) arm()
+      // Keep the guard in place while the confirmation or an operation is open.
+      arm()
       onBackRef.current()
     }
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
   }, [arm])
-
-  return arm
 }

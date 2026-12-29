@@ -46,7 +46,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
   const [addresses, setAddresses] = useState<string[]>([])
   const [showSaved, setShowSaved] = useState(showSavedInitially)
   const [historyBackPending, setHistoryBackPending] = useState(false)
-  const rearmHistory = useFollowUpHistoryGuard(dirty, busy, () => {
+  useFollowUpHistoryGuard(dirty, () => {
     if (busy) setHistoryBackPending(true)
     else { setCloseDialog(true); setConfirm('close') }
   })
@@ -284,7 +284,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
         ? 'Confirm that you sent this email outside Pika. This records contact for the selected recipients.'
         : confirm === 'delete' ? 'This removes the saved email.' : 'Your unsaved changes will be lost.'}
       confirmLabel={confirm === 'mark' ? 'Yes, I sent it' : confirm === 'delete' ? 'Delete' : 'Discard'}
-      onCancel={() => { setConfirm(null); rearmHistory() }}
+      onCancel={() => { setConfirm(null) }}
       onConfirm={() => {
         if (confirm === 'mark') mark()
         else if (confirm === 'delete') remove()

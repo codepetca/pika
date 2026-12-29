@@ -260,6 +260,34 @@ describe('TeacherFollowUp', () => {
 })
 
 describe('Follow up browser history', () => {
+  it('protects repeated Back while confirmation is open and clears the guard after discard', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    window.history.pushState({ page: 'previous' }, '', '?repeat-previous')
+    window.history.pushState({ __NA: true, tree: 'synthetic' }, '', '?repeat-classroom')
+    render(<TeacherFollowUp userId="teacher" onClose={onClose} />)
+    await user.click(await screen.findByRole('button', { name: /Alex Example/ }))
+    await user.click(screen.getByRole('button', { name: 'Email student' }))
+    const body = await screen.findByRole('textbox', { name: /message/i })
+    await user.clear(body)
+    await user.type(body, 'Synthetic edit')
+    window.history.back()
+    await screen.findByText('Discard unsaved changes?')
+    const popped = new Promise<void>(resolve => window.addEventListener('popstate', () => resolve(), { once: true }))
+    window.history.back()
+    await popped
+    expect(screen.getByText('Discard unsaved changes?')).toBeVisible()
+    expect(body).toHaveValue('Synthetic edit')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(window.location.search).toBe('?repeat-classroom')
+    expect(window.history.state.tree).toBe('synthetic')
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(window.history.state?.__pikaFollowUpGuard).toBeUndefined())
+    window.history.back()
+    await waitFor(() => expect(window.location.search).toBe('?repeat-previous'))
+  })
+
   it('retains edits after cancel and asks again before discarding on Back', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
