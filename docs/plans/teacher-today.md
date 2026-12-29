@@ -124,16 +124,14 @@ address and, for guardians, roster identity. Reopening may remove targets whose
 authorization or reasons no longer apply, but never add or retarget one. Do not
 return personalized draft text after its target identity changes. Contact
 writes use a replay-safe batch ID and Undo is scoped to that teacher and batch.
-Copying and saving never write contact history. Keep drafts and edits after
+Enrollment deletion removes drafts containing that enrollment and related contacts. Copying and saving never write contact history. Keep drafts and edits after
 transient failures and report conflicts without overwriting another revision.
 
 Acceptance requires synthetic role and access tests, filtered-selection and
 grade-boundary tests, guardian ambiguity and identity-change tests, draft
 revision and batch replay tests, clipboard failures and race checks. Verify the
 UI on teacher desktop and phone in both themes, including unaided tasks; check
-that students, archived classrooms, exams and Week are unchanged. The assigned
-writer does not run migrations, database checks or browser verification; the
-coordinator owns those checks and final integration.
+that students, archived classrooms, exams and Week are unchanged.
 
 ### Account timetable consumer
 

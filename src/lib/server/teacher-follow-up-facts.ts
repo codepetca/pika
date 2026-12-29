@@ -18,19 +18,18 @@ export const followUpFactSchema = z.object({
   missed: z.array(z.object({ id: uuid, title: z.string().max(500) }).strict()).max(1000),
   last_contact: z.object({ contacted_at: timestamp, audience: z.enum(['student', 'guardian']) }).strict().nullable(),
 }).strict()
-export type FollowUpFact = z.infer<typeof followUpFactSchema> & { reasons: FollowUpReason[] }
+export type FollowUpFact = z.infer<typeof followUpFactSchema> & { reasons: FollowUpReason[]; finalPercent: number | null }
 type Client = ReturnType<typeof getServiceRoleClient>
 const unavailable = () => new ApiError(503, 'Follow-up unavailable')
 
 /** Facts stay server-side: callers must explicitly project names and contact details. */
-export async function loadFollowUpFacts(user: AuthenticatedUser, supabase: Client, signal?: AbortSignal) {
+export async function loadFollowUpFacts(user: AuthenticatedUser, supabase: Client, signal?: AbortSignal, classroomIds?: string[]) {
   const { rooms, limited } = await loadAuthorizedTodayRooms({ user, supabase })
   if (limited) throw unavailable()
   const enabled = rooms.map(room => ({ ...room, tabs: getAvailableClassroomTabs('teacher', normalizeClassroomFeatureVisibility(room.feature_visibility), false) }))
-    .filter(room => room.tabs.some(tab => ['assignments', 'tests', 'gradebook'].includes(tab)))
+    .filter(room => room.tabs.some(tab => ['assignments', 'tests', 'gradebook'].includes(tab)) && (!classroomIds || classroomIds.includes(room.id)))
   if (!enabled.length) return { facts: [] as FollowUpFact[], rooms: enabled }
   const ids = enabled.map(room => room.id)
-  // The RPC is supplied by migration 363 and its generated types by the coordinator.
   const result = await supabase.rpc('teacher_follow_up_facts_v1', { p_teacher_id: user.id, p_classroom_ids: ids })
   if (result.error) throw unavailable()
   const parsed = z.array(followUpFactSchema).max(15000).safeParse(result.data)
@@ -42,7 +41,7 @@ export async function loadFollowUpFacts(user: AuthenticatedUser, supabase: Clien
   }
   const actor = await authorizeSharedGradebookActor()
   if (actor.mode === 'shared' && actor.user.id.toLowerCase() !== user.id.toLowerCase()) throw unavailable()
-  const grades = new Map<string, Set<string>>()
+  const grades = new Map<string, Map<string, number>>()
   const gradeRooms = enabled.filter(room => room.tabs.includes('gradebook') && parsed.data.some(row => row.classroom_id === room.id))
   // A failed room makes the whole result unavailable, never a false zero.
   for (let i = 0; i < gradeRooms.length; i += 2) {
@@ -50,7 +49,7 @@ export async function loadFollowUpFacts(user: AuthenticatedUser, supabase: Clien
       const book = actor.mode === 'shared'
         ? await readContextualGradebookOwner({ actorId: user.id, classroomId: room.id, selectedStudentId: null, signal })
         : await loadTeacherGradebook({ teacherId: user.id, classroomId: room.id, selectedStudentId: null })
-      grades.set(room.id, new Set(book.students.filter(student => isBelowFollowUpThreshold(student.final_percent)).map(student => student.student_id.toLowerCase())))
+      grades.set(room.id, new Map(book.students.filter(student => isBelowFollowUpThreshold(student.final_percent)).map(student => [student.student_id.toLowerCase(), student.final_percent as number])))
     }))
   }
   const facts = parsed.data.map(row => {
@@ -58,8 +57,9 @@ export async function loadFollowUpFacts(user: AuthenticatedUser, supabase: Clien
     const reasons: FollowUpReason[] = []
     if (room.tabs.includes('assignments') && row.missing.length) reasons.push('missing')
     if (room.tabs.includes('tests') && row.missed.length) reasons.push('missed')
-    if (grades.get(room.id)?.has(row.student_id)) reasons.push('below60')
-    return { ...row, missing: room.tabs.includes('assignments') ? row.missing : [], missed: room.tabs.includes('tests') ? row.missed : [], reasons }
+    const finalPercent = grades.get(room.id)?.get(row.student_id) ?? null
+    if (finalPercent !== null) reasons.push('below60')
+    return { ...row, missing: room.tabs.includes('assignments') ? row.missing : [], missed: room.tabs.includes('tests') ? row.missed : [], finalPercent, reasons }
   })
   return { facts, rooms: enabled }
 }

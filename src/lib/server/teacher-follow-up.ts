@@ -36,6 +36,8 @@ async function readDraft(client: Client, teacher: string, id: string) {
   return validRow(result.data, teacher)
 }
 function select(facts: FollowUpFact[], selection: FollowUpSelection) {
+  if (selection.audience === 'guardian' && (selection.enrollmentIds.length !== 1 || !selection.classroomId)) throw new ApiError(400, 'Invalid guardian selection')
+  if (selection.classroomId && facts.some(row => selection.enrollmentIds.includes(row.enrollment_id) && row.classroom_id !== selection.classroomId)) throw new ApiError(400, 'Invalid classroom selection')
   const selected = facts.filter(row => selection.enrollmentIds.includes(row.enrollment_id) && row.reasons.length && (!selection.classroomId || row.classroom_id === selection.classroomId) && (!selection.reason || row.reasons.includes(selection.reason)))
   if (selected.length !== selection.enrollmentIds.length) throw conflict()
   return selected
@@ -52,7 +54,7 @@ function verifyTargets(current: ReturnType<typeof targets>, stored: { enrollment
 }
 async function recheckRooms(user: AuthenticatedUser, client: Client, facts: FollowUpFact[]) {
   // Re-read current scope, visibility, evidence and recipient bindings just before release.
-  const current = await loadFollowUpFacts(user, client)
+  const current = await loadFollowUpFacts(user, client, undefined, [...new Set(facts.map(row => row.classroom_id))])
   for (const old of facts) {
     const row = current.facts.find(item => item.enrollment_id === old.enrollment_id)
     if (!row || row.classroom_id !== old.classroom_id || row.student_id !== old.student_id || JSON.stringify(row.reasons) !== JSON.stringify(old.reasons)) throw conflict()
@@ -72,14 +74,31 @@ export async function readFollowUpSummary(user: AuthenticatedUser, client: Clien
 export async function runFollowUpCommand(user: AuthenticatedUser, client: Client, command: FollowUpCommand, signal?: AbortSignal) {
   const teacher = user.id.toLowerCase()
   if (command.action === 'delete') {
-    await readDraft(client, teacher, command.id)
     const result = await client.from('teacher_follow_up_drafts').delete().eq('teacher_id', teacher).eq('id', command.id).eq('revision', command.revision).select('id').maybeSingle()
     if (result.error) throw unavailable()
     if (!result.data) throw conflict()
     return { deleted: true }
   }
-  const { facts } = await loadFollowUpFacts(user, client, signal)
-  if (command.action === 'details') return { enrollments: facts.filter(row => row.reasons.length).sort((a, b) => (a.last_contact ? Date.parse(a.last_contact.contacted_at) : -Infinity) - (b.last_contact ? Date.parse(b.last_contact.contacted_at) : -Infinity)).map(row => ({ enrollmentId: row.enrollment_id, classroomId: row.classroom_id, studentId: row.student_id, firstName: row.first_name, lastName: row.last_name, reasons: row.reasons, missing: row.missing, missed: row.missed, lastContact: row.last_contact })) }
+  const { facts, rooms } = await loadFollowUpFacts(user, client, signal)
+  if (command.action === 'details') return {
+    classrooms: rooms.map(room => ({ id: room.id, title: room.title })),
+    enrollments: facts
+      .filter(row => row.reasons.length)
+      .sort((a, b) => (a.last_contact ? Date.parse(a.last_contact.contacted_at) : -Infinity) - (b.last_contact ? Date.parse(b.last_contact.contacted_at) : -Infinity))
+      .map(row => ({
+        enrollmentId: row.enrollment_id,
+        classroomId: row.classroom_id,
+        studentId: row.student_id,
+        firstName: row.first_name,
+        lastName: row.last_name,
+        reasons: row.reasons,
+        missing: row.missing,
+        missed: row.missed,
+        finalPercent: row.finalPercent,
+        guardianAvailable: !!resolveFollowUpRecipient(row, 'guardian'),
+        lastContact: row.last_contact,
+      })),
+  }
   if (command.action === 'prepare') {
     const resolved = targets(facts, command.selection)
     await recheckRooms(user, client, select(facts, command.selection))
@@ -99,11 +118,15 @@ export async function runFollowUpCommand(user: AuthenticatedUser, client: Client
   if (command.action === 'save') {
     if ((command.id === null) !== (command.revision === null)) throw new ApiError(400, 'Invalid draft revision')
     if (Buffer.byteLength(JSON.stringify(command.payload)) > 65536) throw new ApiError(400, 'Draft too large')
+    const selected = select(facts, command.payload.selection)
+    if ((command.payload.selection.audience === 'guardian' && !command.payload.personalized) || (command.payload.personalized && new Set(selected.map(row => row.student_id)).size !== 1)) throw new ApiError(400, 'Invalid personalized selection')
     const current = targets(facts, command.payload.selection)
     verifyTargets(current, command.payload.targets)
     if (command.id) {
       const previous = await readDraft(client, teacher, command.id)
       if (previous.revision !== command.revision) throw conflict()
+      const before = previous.payload.selection, after = command.payload.selection
+      if (before.classroomId !== after.classroomId || before.reason !== after.reason || before.audience !== after.audience) throw conflict()
       // An existing draft may narrow but never gain targets; personalized text cannot lose identities.
       if ((previous.payload.personalized || command.payload.personalized) && command.payload.targets.length !== previous.payload.targets.length) throw conflict()
       if (command.payload.targets.some(target => !previous.payload.targets.some(old => old.enrollmentId === target.enrollmentId && old.binding === target.binding))) throw conflict()
@@ -122,16 +145,18 @@ export async function runFollowUpCommand(user: AuthenticatedUser, client: Client
   const draft = await readDraft(client, teacher, command.id)
   if (command.action === 'open') {
     const selection = draft.payload.selection
+    if (selection.audience === 'guardian' && (selection.enrollmentIds.length !== 1 || !selection.classroomId || !draft.payload.personalized)) throw new ApiError(409, 'Draft identities changed; delete this draft')
     const retained = facts.filter(row => selection.enrollmentIds.includes(row.enrollment_id) && row.reasons.length && (!selection.classroomId || row.classroom_id === selection.classroomId) && (!selection.reason || row.reasons.includes(selection.reason))).flatMap(row => {
       const recipient = resolveFollowUpRecipient(row, selection.audience)
       const prior = draft.payload.targets.find(target => target.enrollmentId === row.enrollment_id)
-      return recipient && prior?.binding === recipient.binding ? [{ fact: row, ...recipient }] : []
+      if (!recipient || prior?.binding !== recipient.binding) throw new ApiError(409, 'Draft identities changed; delete this draft')
+      return [{ fact: row, ...recipient }]
     })
     const stale = retained.length !== selection.enrollmentIds.length
-    if (!retained.length || (stale && draft.payload.personalized)) throw new ApiError(409, 'Draft identities changed; delete this draft')
+    if (!retained.length || (draft.payload.personalized && (stale || new Set(retained.map(row => row.fact.student_id)).size !== 1))) throw new ApiError(409, 'Draft identities changed; delete this draft')
     await recheckRooms(user, client, retained.map(row => row.fact))
     const payload = { ...draft.payload, selection: { ...selection, enrollmentIds: retained.map(row => row.fact.enrollment_id) }, targets: retained.map(row => ({ enrollmentId: row.fact.enrollment_id, binding: row.binding })) }
-    return { id: draft.id, revision: draft.revision, payload, stale }
+    return { id: draft.id, revision: draft.revision, payload, stale, removedCount: selection.enrollmentIds.length - retained.length, addresses: deduplicateFollowUpAddresses(retained.map(row => row.email)) }
   }
   const resolved = targets(facts, draft.payload.selection)
   verifyTargets(resolved, draft.payload.targets)
