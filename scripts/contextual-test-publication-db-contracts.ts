@@ -1,3 +1,4 @@
+import { followUpTestProofCatalog } from './follow-up-test-proof-catalog'
 import { billingTestPublicationProofCatalog } from './billing-test-publication-proof-catalog'
 import { teacherAuthoringImageTriggerRowsSql, teacherAuthoringImagesCatalogSql } from './teacher-authoring-images-proof-catalog'
 /** Inert rollback-only SQL source for migration252. Importing this module opens
@@ -98,9 +99,9 @@ function graph(f: TestOwnerPublicationFixture) {
 }
 
 function exactTriggers(table: string, expected: readonly (readonly [string,string,string,number])[], message: string,
-  billingCatalog: ReturnType<typeof billingTestPublicationProofCatalog>) {
+  testTriggerRows: string) {
   const tuples = expected.map(row => `(${q(row[0])},${q(row[1])},${q(row[2])},${row[3]})`).join(',')
-  const expectedRows = `select * from (values ${tuples}) historical(name,fn_schema,fn_name,tgtype) union all ${teacherAuthoringImageTriggerRowsSql([table], false)}${table === 'tests' ? ' union all ' + billingCatalog.triggerRowSql(false) : ''}`
+  const expectedRows = `select * from (values ${tuples}) historical(name,fn_schema,fn_name,tgtype) union all ${teacherAuthoringImageTriggerRowsSql([table], false)}${table === 'tests' ? ' union all ' + testTriggerRows : ''}`
   const actual = `select t.tgname::text,nf.nspname::text,catalog_proc.proname::text,t.tgtype::integer from pg_catalog.pg_trigger t join pg_catalog.pg_proc catalog_proc on catalog_proc.oid=t.tgfoid join pg_catalog.pg_namespace nf on nf.oid=catalog_proc.pronamespace where t.tgrelid=${q(`public.${table}`)}::regclass and not t.tgisinternal`
   return `if exists((${actual}) except (${expectedRows})) or exists((${expectedRows}) except (${actual})) or exists(select 1 from pg_catalog.pg_trigger t where t.tgrelid=${q(`public.${table}`)}::regclass and not t.tgisinternal and (t.tgenabled<>'O' or t.tgdeferrable or t.tginitdeferred)) then raise exception ${q(message)};end if;`
 }
@@ -137,6 +138,8 @@ function quota253CatalogSql() {
 
 function catalogSql(repository: string) {
   const billingCatalog = billingTestPublicationProofCatalog(repository)
+  const followUp = followUpTestProofCatalog(repository)
+  const testTriggerRows = [billingCatalog, followUp].map(catalog => catalog.triggerRowSql(false)).join(' union all ')
   const columns = (table: string, expected: readonly string[], message: string) => `select pg_catalog.array_agg(a.attname::text order by a.attnum) into actual from pg_catalog.pg_attribute a where a.attrelid=${q(`public.${table}`)}::regclass and a.attnum>0 and not a.attisdropped;if actual is distinct from array[${expected.map(q).join(',')}]::text[] then raise exception ${q(message)};end if;`
   return `do $catalog$ declare p pg_catalog.pg_proc;actual text[];checks jsonb;begin select value into checks from pg_temp.owner_publication_checks;
  select proc.* into strict p from pg_catalog.pg_proc proc where proc.oid='public.publish_test_from_draft_for_owner_v1(uuid,uuid,uuid,text,integer,jsonb,timestamp with time zone)'::regprocedure;
@@ -148,10 +151,10 @@ function catalogSql(repository: string) {
  or not pg_catalog.has_function_privilege('service_role',p.oid,'EXECUTE')
  or exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,'service_role'::regrole)) then raise exception 'Publication function catalog differs';end if;${note('catalog-function')}
  ${columns('tests',TEST_OWNER_PUBLICATION_TEST_COLUMNS,'Exact21 Test columns differ')}${columns('assessment_drafts',TEST_OWNER_PUBLICATION_DRAFT_COLUMNS,'Exact10 Draft columns differ')}${columns('test_questions',TEST_OWNER_PUBLICATION_QUESTION_COLUMNS,'Exact21 question columns differ')}${note('catalog-columns')}
- ${teacherAuthoringImagesCatalogSql(repository)}${billingCatalog.checkSql}
- ${exactTriggers('tests',testTriggers,'Exact Test trigger closure differs',billingCatalog)}${quota253CatalogSql()}${note('catalog-test-triggers')}
- ${exactTriggers('assessment_drafts',draftTriggers,'Exact Draft trigger closure differs',billingCatalog)}${note('catalog-draft-triggers')}
- ${exactTriggers('test_questions',questionTriggers,'Exact question trigger closure differs',billingCatalog)}${note('catalog-question-triggers')}
+ ${teacherAuthoringImagesCatalogSql(repository)}${billingCatalog.checkSql}${followUp.checkSql}
+ ${exactTriggers('tests',testTriggers,'Exact Test trigger closure differs',testTriggerRows)}${quota253CatalogSql()}${note('catalog-test-triggers')}
+ ${exactTriggers('assessment_drafts',draftTriggers,'Exact Draft trigger closure differs',testTriggerRows)}${note('catalog-draft-triggers')}
+ ${exactTriggers('test_questions',questionTriggers,'Exact question trigger closure differs',testTriggerRows)}${note('catalog-question-triggers')}
  if not pg_catalog.has_function_privilege('service_role','public.publish_test_from_draft_atomic(uuid,uuid,integer)','EXECUTE')
  or not pg_catalog.has_function_privilege('service_role','public.activate_test_from_draft_atomic(uuid,uuid,integer)','EXECUTE')
  or not pg_catalog.has_function_privilege('service_role','public.snapshot_test_draft_for_owner_v1(uuid,uuid,timestamp with time zone)','EXECUTE')

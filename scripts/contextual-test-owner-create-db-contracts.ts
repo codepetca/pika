@@ -1,3 +1,4 @@
+import { followUpTestProofCatalog } from './follow-up-test-proof-catalog'
 import { billingTestPublicationProofCatalog } from './billing-test-publication-proof-catalog'
 import { teacherAuthoringImageTriggerRowsSql, teacherAuthoringImagesCatalogSql } from './teacher-authoring-images-proof-catalog'
 /** Inert rollback-SQL source preparation. Importing this module performs no IO,
@@ -184,6 +185,7 @@ function quota253CatalogSql() {
 
 function catalogSql(repository: string) {
   const billingCatalog = billingTestPublicationProofCatalog(repository)
+  const followUp = followUpTestProofCatalog(repository)
   const columnSet = (columns: string[]) => `(select pg_catalog.array_agg(column_name order by column_name collate "C") from pg_catalog.unnest(array[${columns.map(q).join(',')}]) column_name)`
   const tests = columnSet(expectedTestColumns)
   const drafts = columnSet(expectedDraftColumns)
@@ -264,14 +266,14 @@ function catalogSql(repository: string) {
   ((select c.relname::text,t.tgname::text,fnn.nspname::text,fn.proname::text,t.tgtype::integer from pg_trigger t join pg_class c on c.oid=t.tgrelid
    join pg_namespace n on n.oid=c.relnamespace join pg_proc fn on fn.oid=t.tgfoid join pg_namespace fnn on fnn.oid=fn.pronamespace
    where n.nspname='public' and c.relname in ('tests','assessment_drafts') and not t.tgisinternal)
-  except (select * from (${triggers} union all ${teacherAuthoringImageTriggerRowsSql(['tests', 'assessment_drafts'], true)} union all ${billingCatalog.triggerRowSql(true)}) expected(table_name,trigger_name,function_schema,function_name,trigger_type)))
+  except (select * from (${triggers} union all ${teacherAuthoringImageTriggerRowsSql(['tests', 'assessment_drafts'], true)} union all ${billingCatalog.triggerRowSql(true)} union all ${followUp.triggerRowSql(true)}) expected(table_name,trigger_name,function_schema,function_name,trigger_type)))
   union all
-  ((select * from (${triggers} union all ${teacherAuthoringImageTriggerRowsSql(['tests', 'assessment_drafts'], true)} union all ${billingCatalog.triggerRowSql(true)}) expected(table_name,trigger_name,function_schema,function_name,trigger_type))
+  ((select * from (${triggers} union all ${teacherAuthoringImageTriggerRowsSql(['tests', 'assessment_drafts'], true)} union all ${billingCatalog.triggerRowSql(true)} union all ${followUp.triggerRowSql(true)}) expected(table_name,trigger_name,function_schema,function_name,trigger_type))
   except (select c.relname::text,t.tgname::text,fnn.nspname::text,fn.proname::text,t.tgtype::integer from pg_trigger t join pg_class c on c.oid=t.tgrelid
    join pg_namespace n on n.oid=c.relnamespace join pg_proc fn on fn.oid=t.tgfoid join pg_namespace fnn on fnn.oid=fn.pronamespace
    where n.nspname='public' and c.relname in ('tests','assessment_drafts') and not t.tgisinternal))
  ) delta;if bad<>0 then raise exception 'Exact noninternal trigger closure differs';end if;
- ${quota253CatalogSql()}${teacherAuthoringImagesCatalogSql(repository)}${billingCatalog.checkSql}
+ ${quota253CatalogSql()}${teacherAuthoringImagesCatalogSql(repository)}${billingCatalog.checkSql}${followUp.checkSql}
  if exists(select 1 from pg_trigger t where t.tgrelid in ('public.tests'::regclass,'public.assessment_drafts'::regclass)
    and not t.tgisinternal and (t.tgenabled<>'O' or t.tgdeferrable or t.tginitdeferred))
  then raise exception 'Trigger enable/deferral mode differs';end if;

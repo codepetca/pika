@@ -20,6 +20,14 @@ const project = `pika_assignment_list_${f.tag.slice(-12)}`
 const manifest = testOwnerPublicationDbContractsManifest(f, project)
 
 describe('contextual Test publication rollback database contracts', () => {
+  it('checks the migration 363 Test access trigger and its private routine', () => {
+    const catalog = manifest.contracts
+    expect(catalog).toContain("'follow_up_class_access'::text")
+    expect(catalog).toContain("'remember_follow_up_test_access_v1'::text,17 where true")
+    expect(catalog).toContain("access_trigger.tgattr::text=status_col.attnum::text")
+    expect(catalog).toContain("pg_catalog.md5(access_fn.prosrc)='027995573a4ed80eeef4fd4ebe22c383'")
+  })
+
   it('is inert, finite, rollback-only and source-pinned', () => {
     expect(TEST_OWNER_PUBLICATION_SOURCE_SHA256).toMatch(/^[a-f0-9]{64}$/)
     expect(TEST_OWNER_PUBLICATION_DB_CAPS).toEqual({ sqlBytes: 256 * 1024, actionMs: 35_000, requestMs: 12_000 })

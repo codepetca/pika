@@ -13,6 +13,16 @@ const project = `pika_assignment_list_${f.tag.slice(-12)}`
 const sql = testOwnerPristineDiscardDbContractsSql(f, project)
 
 describe('contextual pristine Test discard rollback database contracts', () => {
+  it('checks the migration 363 Test access trigger and its private routine', () => {
+    const catalog = sql
+    expect(catalog).toContain("'follow_up_class_access'::text")
+    expect(catalog).toContain("'remember_follow_up_test_access_v1'::text,17 where true")
+    expect(catalog).toContain("access_trigger.tgattr::text=status_col.attnum::text")
+    expect(catalog).toContain("pg_catalog.md5(access_fn.prosrc)='027995573a4ed80eeef4fd4ebe22c383'")
+    expect(catalog).toContain("'teacher_follow_up_test_access_test_id_fkey'")
+    expect(catalog).toContain("not (c.confdeltype='c')")
+  })
+
   it('attests complete physical column order from039/042/066/112/143/147/210, not UI grouping', () => {
     expect(TEST_OWNER_PRISTINE_DISCARD_TEST_COLUMNS).toEqual(['id','classroom_id','title','status','show_results','position',
       'points_possible','include_in_final','created_by','created_at','updated_at','documents','gradebook_weight','artifact_id',

@@ -1,3 +1,4 @@
+import { followUpTestProofCatalog } from '../../scripts/follow-up-test-proof-catalog'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -26,6 +27,19 @@ function target(): DraftSaveTarget {
 }
 
 describe('inert contextual Test reorder database contracts', () => {
+  it('checks the migration 363 Test access trigger and its private routine', () => {
+    const catalog = manifest.contracts[0].sql
+    expect(catalog).toContain("'follow_up_class_access'::text")
+    expect(catalog).toContain("'remember_follow_up_test_access_v1'::text,17 where true")
+    expect(catalog).toContain("access_trigger.tgattr::text=status_col.attnum::text")
+    expect(catalog).toContain("pg_catalog.md5(access_fn.prosrc)='027995573a4ed80eeef4fd4ebe22c383'")
+    expect(catalog).toContain("old.status=''closed''andnew.status=''active''ornew.status=''draft''")
+    const historical = followUpTestProofCatalog(resolve('tests'))
+    expect(historical.triggerRowSql(true)).toContain('where false')
+    expect(historical.directFks).toEqual([])
+    expect(historical.checkSql).toContain('Unexpected Follow up Test access routine')
+  })
+
   it('places fixed INFO progress only inside the existing bulk and verified calibration frames', () => {
     const marker = (code: string) => `raise info using errcode='${code}',message='Reorder proof checkpoint';`
     const bulk = manifest.contracts.find(batch => batch.name === 'bulk-1000')!.sql
