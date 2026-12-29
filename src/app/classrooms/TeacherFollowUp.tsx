@@ -7,6 +7,7 @@ import { TeacherFollowUpDetail } from './TeacherFollowUpDetail'
 import { TeacherFollowUpEmail } from './TeacherFollowUpEmail'
 import { emailTemplate, followUpDateTime, followUpName } from '@/lib/teacher-follow-up-email'
 import { Button, ConfirmDialog, DialogPanel, Select } from '@/ui'
+import { useFollowUpHistoryGuard } from '@/hooks/useFollowUpHistoryGuard'
 import { followUpRequest, loadFollowUpDetails, loadFollowUpSummary, prepareFollowUp } from '@/lib/teacher-follow-up-client'
 import { groupFollowUpStudents, type FollowUpDetails, type FollowUpPrepared, type FollowUpReason, type FollowUpSummary } from '@/lib/teacher-follow-up'
 import type { FollowUpDraftPayload, FollowUpSelection } from '@/lib/validations/teacher-follow-up'
@@ -44,6 +45,17 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
   const [fallback, setFallback] = useState('')
   const [addresses, setAddresses] = useState<string[]>([])
   const [showSaved, setShowSaved] = useState(showSavedInitially)
+  const [historyBackPending, setHistoryBackPending] = useState(false)
+  const rearmHistory = useFollowUpHistoryGuard(dirty, busy, () => {
+    if (busy) setHistoryBackPending(true)
+    else { setCloseDialog(true); setConfirm('close') }
+  })
+  useEffect(() => {
+    if (!busy && historyBackPending) {
+      setHistoryBackPending(false)
+      if (dirty) { setCloseDialog(true); setConfirm('close') }
+    }
+  }, [busy, dirty, historyBackPending])
   const initialSummaryRef = useRef(initialSummary)
   const initialDraftRef = useRef(initialDraftId)
   const loadVersion = useRef(0)
@@ -272,7 +284,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
         ? 'Confirm that you sent this email outside Pika. This records contact for the selected recipients.'
         : confirm === 'delete' ? 'This removes the saved email.' : 'Your unsaved changes will be lost.'}
       confirmLabel={confirm === 'mark' ? 'Yes, I sent it' : confirm === 'delete' ? 'Delete' : 'Discard'}
-      onCancel={() => setConfirm(null)}
+      onCancel={() => { setConfirm(null); rearmHistory() }}
       onConfirm={() => {
         if (confirm === 'mark') mark()
         else if (confirm === 'delete') remove()

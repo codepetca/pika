@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeacherFollowUp } from '@/app/classrooms/TeacherFollowUp'
@@ -254,6 +255,63 @@ describe('TeacherFollowUp', () => {
     await user.click(await screen.findByRole('button', { name: 'Saved emails (1)' }))
     expect(screen.getByRole('button', { name: /contact recorded/ })).toBeDisabled()
     expect(vi.mocked(followUpRequest).mock.calls.filter(([, command]) => command?.action === 'mark')).toHaveLength(1)
+  })
+
+})
+
+describe('Follow up browser history', () => {
+  it('retains edits after cancel and asks again before discarding on Back', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    window.history.pushState({ __NA: true, tree: 'synthetic' }, '', '?follow-up-test')
+    render(<TeacherFollowUp userId="teacher" initialClassroomId="class" onClose={onClose} />)
+    await user.click(await screen.findByRole('button', { name: /Alex Example/ }))
+    await user.click(screen.getByRole('button', { name: 'Email student' }))
+    const body = await screen.findByRole('textbox', { name: /message/i })
+    await user.clear(body)
+    await user.type(body, 'Synthetic edit')
+    expect(window.history.state.tree).toBe('synthetic')
+    expect(window.location.search).toBe('?follow-up-test')
+    window.history.back()
+    await screen.findByText('Discard unsaved changes?')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(body).toHaveValue('Synthetic edit')
+    expect(onClose).not.toHaveBeenCalled()
+    window.history.back()
+    await screen.findByText('Discard unsaved changes?')
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(window.location.search).toBe('?follow-up-test')
+  })
+
+  it('cleans up one guard after saving in StrictMode and leaves Back to navigate normally', async () => {
+    const user = userEvent.setup()
+    window.history.pushState({ page: 'previous' }, '', '?previous')
+    window.history.pushState({ page: 'classroom' }, '', '?classroom')
+    vi.mocked(followUpRequest).mockResolvedValueOnce({ id: 'draft', revision: 'saved' })
+    render(<StrictMode><TeacherFollowUp userId="teacher" onClose={() => {}} /></StrictMode>)
+    await user.click(await screen.findByRole('button', { name: /Alex Example/ }))
+    await user.click(screen.getByRole('button', { name: 'Email student' }))
+    await user.click(await screen.findByRole('button', { name: 'Save for school' }))
+    await screen.findByText('Saved for school.')
+    await waitFor(() => expect(window.history.state?.page).toBe('classroom'))
+    await waitFor(() => expect(window.history.state?.__pikaFollowUpGuard).toBeUndefined())
+    window.history.back()
+    await waitFor(() => expect(window.location.search).toBe('?previous'))
+    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument()
+  })
+
+  it('keeps the explicit composer Back action returning to the list after discard', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(<TeacherFollowUp userId="teacher" onClose={onClose} />)
+    await user.click(await screen.findByRole('button', { name: /Alex Example/ }))
+    await user.click(screen.getByRole('button', { name: 'Email student' }))
+    await screen.findByRole('textbox', { name: /message/i })
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(await screen.findByRole('button', { name: /Alex Example/ })).toBeVisible()
+    expect(onClose).not.toHaveBeenCalled()
   })
 
 })
