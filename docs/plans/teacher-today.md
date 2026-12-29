@@ -127,6 +127,12 @@ writes use a replay-safe batch ID and an atomic revision-fenced mark-and-consume
 Enrollment deletion removes drafts containing that enrollment and related contacts. Copying and saving never write contact history. Keep drafts and edits after
 transient failures and report conflicts without overwriting another revision.
 
+Follow up contacts, drafts and test-access records are private teacher workflow
+state, not classroom-owned content. Exclude them from classroom archives and
+imports, GradeX and Blueprints. Contact and test-access enrollment references
+and the test-access test reference cascade on deletion; draft enrollment IDs
+are an array cleaned by the enrollment removal trigger, not an ownership FK.
+
 Acceptance requires synthetic role and access tests, filtered-selection and
 grade-boundary tests, guardian ambiguity and identity-change tests, draft
 revision and batch replay tests, clipboard failures and race checks. Verify the
