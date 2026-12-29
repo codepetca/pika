@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-23 Student test workspace and teacher preview
-
-Keep the resizable References panel pinned on desktop whenever a test has references. Only narrow screens offer open and close controls. Use the same layout in teacher preview. Students can filter questions by completion and review flags, jump to missing answers and review flagged work in a single confirmation. Recorded both roles' intent. Component checks cover keyboard navigation, draft retention and submission. Browser checks cover long tests, references and exam-mode focus. The calibration captures use synthetic test data.
-
 ## 2026-12-23 — Clarify Gradebook visibility
 
 - Keep “Show Grades tab to class” visible beside the shared switch when a teacher selects an individual student. Recorded the class-wide effect and a phone walkthrough in teacher screen intent. Added checks for both switch states, saving and student changes. Grade access and returned work are unchanged.
@@ -193,3 +189,7 @@ Owner also approved live periods. Stage live activation after the [lesson naviga
 [Day and classroom intent](../docs/guidance/ui/changes/teacher-today.md#follow-up) covers classroom and reason filters, unique students, individual guardian review and copy-only email drafts. Teachers explicitly record contact after sending elsewhere and can undo it. A fresh local migration replay, isolated grants, generated types and actual browser flows with synthetic classes verified selection, contact and access boundaries. Reopening a seven-student draft in a second browser after one submission reduced it to six recipients. No email was sent.
 
 [Rollout](../docs/plans/teacher-today.md#follow-up-implementation-contract) needs separate production migration 363 and the teacher Follow up flag. Historical missed tests are not inferred. No production change in this PR.
+
+## 2026-12-29 Paper grading request diagnostics
+
+Added a default-off [per-answer request diagnostic](../docs/guidance/paper-dispatch-watch.md) for handwriting reads, grading, retries, fallback and failed transport. Only numeric counters and a threshold flag are emitted. The four targeted suites passed 259 mocked tests covering concurrency, the outbound stop, fallback parity and unavailable logging. No live providers or activation.
