@@ -15,13 +15,11 @@ import { getStudentTestStatus } from '@/lib/tests'
 import { normalizeTestDocuments } from '@/lib/test-documents'
 import { hasMeaningfulTestResponse } from '@/lib/test-responses'
 import { withErrorHandler } from '@/lib/api-handler'
-import { authorizeSharedStudentTestListReadActor, readContextualStudentTestList } from '@/lib/server/contextual-student-test-list-read'
-import { contextualStudentTestListQuerySchema } from '@/lib/validations/contextual-student-test-list-read'
+import { authorizeSharedStudentTestListReadActor, readContextualStudentTestList, studentTestListFields, studentTestListFieldsWithoutDocuments } from '@/lib/server/contextual-student-test-list-read'
+import { contextualStudentTestListQuerySchema, studentTestListDocumentsSchema } from '@/lib/validations/contextual-student-test-list-read'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
-
-const STUDENT_TEST_LIST_COLUMNS = 'id, classroom_id, test_date, title, status, show_results, documents, position, points_possible, include_in_final, gradebook_weight, created_by, created_at, updated_at' as const
 
 // GET /api/student/tests?classroom_id=xxx - List tests for student
 export const GET = withErrorHandler('GetStudentTests', async (request, context) => {
@@ -29,8 +27,15 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
   if (shared.mode === 'shared') {
     const params = new URL(request.url).searchParams
     const calendar = testCalendarViewSchema.parse(params.get('calendar'))
+    const omitDocuments = studentTestListDocumentsSchema.parse(params.get('documents')) === '0'
     const input = contextualStudentTestListQuerySchema.parse({ classroomId: params.get('classroom_id') })
-    return NextResponse.json(await readContextualStudentTestList({ supabase: getServiceRoleClient(), actorId: shared.user.id, classroomId: input.classroomId, ...(calendar && { calendarOnly: true }) }))
+    return NextResponse.json(await readContextualStudentTestList({
+      supabase: getServiceRoleClient(),
+      actorId: shared.user.id,
+      classroomId: input.classroomId,
+      ...(calendar && { calendarOnly: true }),
+      ...(omitDocuments && { omitDocuments: true }),
+    }))
   }
   const user = await requireRole('student')
   const { searchParams } = new URL(request.url)
@@ -42,6 +47,7 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
   const requestedClassroomId = classroomId
 
   const calendar = testCalendarViewSchema.parse(searchParams.get('calendar'))
+  const omitDocuments = studentTestListDocumentsSchema.parse(searchParams.get('documents')) === '0'
   const supabase = getServiceRoleClient()
 
   const access = await assertStudentCanAccessClassroom(user.id, classroomId)
@@ -55,7 +61,7 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
       return tests.select('id,title,test_date,status')
         .eq('classroom_id', requestedClassroomId).eq('status', status).order('position', { ascending: false })
     }
-    return tests.select(STUDENT_TEST_LIST_COLUMNS)
+    return tests.select(omitDocuments ? studentTestListFieldsWithoutDocuments : studentTestListFields)
       .eq('classroom_id', requestedClassroomId).eq('status', status).order('position', { ascending: false })
   }
 
@@ -260,7 +266,7 @@ export const GET = withErrorHandler('GetStudentTests', async (request, context) 
       ...test,
       gradebook_code: codes.get(test.id),
       assessment_type: 'test' as const,
-      documents: access.can_start_or_continue
+      documents: !omitDocuments && access.can_start_or_continue
         ? normalizeTestDocuments((test as { documents?: unknown }).documents)
         : [],
       student_status: studentStatus,

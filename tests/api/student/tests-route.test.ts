@@ -831,7 +831,7 @@ describe('GET /api/student/tests', () => {
 
 describe('student Test calendar date list payload', () => {
   beforeEach(() => vi.clearAllMocks())
-  it('selects and returns persisted dates for active and closed Tests', async () => {
+  it.each([false, true])('keeps dates and codes with document opt-out %s', async omitDocuments => {
     const selected: string[] = []
     mockSupabaseClient.from = vi.fn((table: string) => {
       if (table === 'tests') {
@@ -842,7 +842,7 @@ describe('student Test calendar date list payload', () => {
           order: vi.fn(() => query),
           then: (resolve: any) => {
             const row = { id: `test-${status}`, classroom_id: 'classroom-1', title: status, status, show_results: false,
-              test_date: status === 'active' ? '2026-10-20' : '2026-10-21', position: status === 'closed' ? 4 : 0, documents: [] }
+              test_date: status === 'active' ? '2026-10-20' : '2026-10-21', position: status === 'closed' ? 4 : 0, documents: [{ id: 'ref', source: 'text', title: 'Guide', content: 'detail only' }] }
             // Match PostgREST projection: an omitted select field must disappear.
             resolve({ data: [Object.fromEntries(Object.entries(row).filter(([key]) => columns.includes(key)))], error: null })
           },
@@ -852,11 +852,14 @@ describe('student Test calendar date list payload', () => {
       const query: any = { select: vi.fn(() => query), eq: vi.fn(() => query), in: vi.fn(async () => ({ data: [], error: null })) }
       return query
     })
-    const response = await GET(new NextRequest('http://localhost/api/student/tests?classroom_id=classroom-1'))
+    const response = await GET(new NextRequest('http://localhost/api/student/tests?classroom_id=classroom-1' + (omitDocuments ? '&documents=0' : '')))
     expect(response.status).toBe(200)
     const { tests } = await response.json()
     expect(tests.map((test: any) => [test.status, test.test_date])).toEqual([['active', '2026-10-20'], ['closed', '2026-10-21']])
     expect(selected).toHaveLength(3)
+    expect(selected.slice(0, 2).map(fields => fields.includes('documents'))).toEqual([!omitDocuments, !omitDocuments])
+    expect(tests[0].documents).toHaveLength(omitDocuments ? 0 : 1)
+    expect(tests[1].documents).toEqual([])
     expect(selected[2]).toBe('id,position,title')
     expect(tests.map((test: any) => test.gradebook_code)).toEqual(['T1', 'T3'])
     expect(selected.slice(0, 2).every(columns => columns.split(',').map(column => column.trim()).includes('test_date'))).toBe(true)

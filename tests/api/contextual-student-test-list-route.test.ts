@@ -32,6 +32,14 @@ describe('member Test list GET shared admission', () => {
     })
   })
   afterEach(() => vi.unstubAllEnvs())
+  it('only requests the document-free member list for a validated opt-out', async () => {
+    admitted()
+    expect((await GET(request(classroomId + '&documents=0'))).status).toBe(200)
+    expect(readContextualStudentTestList).toHaveBeenCalledWith({ supabase: mocks, actorId, classroomId, omitDocuments: true })
+    expect((await GET(request(classroomId + '&documents=invalid'))).status).toBe(400)
+    expect(readContextualStudentTestList).toHaveBeenCalledTimes(1)
+    expect(requireRole).not.toHaveBeenCalled()
+  })
   it('opts into the calendar projection only for calendar reads', async () => {
     admitted()
     expect((await GET(request(classroomId + '&calendar=1'))).status).toBe(200)

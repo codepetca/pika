@@ -470,7 +470,8 @@ export function StudentTestsTab({ classroom, isActive = true, selectedTestId: re
     if (!options.background) setLoading(true)
     setListErrorState((current) => current?.scope === requestScope ? null : current)
     try {
-      const query = new URLSearchParams({ classroom_id: classroomId })
+      // References come from the selected test's independently authorized detail read.
+          const query = new URLSearchParams({ classroom_id: classroomId, documents: '0' })
       const data = await fetchJSONWithCache<StudentTestListResponse>(
         cacheKey,
         async () => {

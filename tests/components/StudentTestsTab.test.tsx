@@ -556,13 +556,13 @@ describe('StudentTestsTab exam mode', () => {
     )
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/student/tests?classroom_id=classroom-a')
+      expect(fetchMock).toHaveBeenCalledWith('/api/student/tests?classroom_id=classroom-a&documents=0')
     })
 
     rerender(<StudentTestsTab classroom={secondClassroom} />)
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/student/tests?classroom_id=classroom-b')
+      expect(fetchMock).toHaveBeenCalledWith('/api/student/tests?classroom_id=classroom-b&documents=0')
     })
 
     await act(async () => {
