@@ -5,7 +5,7 @@ import { ListChecks, type LucideIcon } from 'lucide-react'
 import { useLeftSidebar, useMobileDrawer } from './ThreePanelProvider'
 import { CLASSROOM_NAV_ITEMS } from './classroom-nav-items'
 import { useStudentNotifications } from '@/components/StudentNotificationsProvider'
-import { Tooltip } from '@/ui'
+import { Button, Tooltip } from '@/ui'
 import { writeCookie } from '@/lib/cookies'
 import { TEACHER_ASSIGNMENTS_SELECTION_EVENT } from '@/lib/events'
 import {
@@ -227,7 +227,7 @@ export function NavItems({
           </span>
         )
       })}
-      {onFollowUp && (() => { const button = <button type="button" aria-label="Follow up" onClick={() => { onNavigate(); onFollowUp() }} className={`flex items-center text-base font-medium ${itemRadiusClass} ${getLayoutClass(!showLabels)} ${inactiveItemClass}`}><ListChecks className="h-6 w-6 shrink-0" aria-hidden="true"/>{showLabels && <span>Follow up</span>}</button>; return showLabels ? button : <Tooltip content="Follow up">{button}</Tooltip> })()}
+      {onFollowUp && (() => { const button = <Button type="button" variant="ghost" aria-label="Follow up" onClick={() => { onNavigate(); onFollowUp() }} className={`flex items-center text-base font-medium ${itemRadiusClass} ${getLayoutClass(!showLabels)} ${inactiveItemClass}`}><ListChecks className="h-6 w-6 shrink-0" aria-hidden="true"/>{showLabels && <span>Follow up</span>}</Button>; return showLabels ? button : <Tooltip content="Follow up">{button}</Tooltip> })()}
     </nav>
   )
 }

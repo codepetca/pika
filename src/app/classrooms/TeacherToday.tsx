@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatInTimeZone } from 'date-fns-tz'
 import { BookOpen, CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, FileQuestion, ListChecks } from 'lucide-react'
-import { PageContent, PageLayout, PageState, SegmentedControl, Tooltip } from '@/ui'
+import { Button, PageContent, PageLayout, PageState, SegmentedControl, Tooltip } from '@/ui'
 import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
 import { readTeacherClassroomTab } from '@/lib/teacher-today'
@@ -158,9 +158,9 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
         )}
         {periodsEnabled ? <TeacherTodayPeriods key={`${userId}:${data.date}:${accountTimetable}`} account={accountTimetable} liveEnabled={accountTimetable && liveEnabled} onDialogChange={setPeriodDialogOpen} viewControl={viewControl} userId={userId} date={data.date} rooms={rooms} renderRoom={renderRoom} /> : null}
         {followUpEnabled && <>
-          <button type="button" className="mt-3 flex min-h-11 w-full items-center gap-3 rounded-card bg-surface px-4 py-3 text-left shadow-elevated hover:bg-surface-hover" onClick={() => { setFollowSaved(false); setFollowOpen(true) }}><ListChecks className="h-5 w-5" aria-hidden="true" /><span className="flex-1 font-medium">Follow up</span><span className="text-sm text-text-muted">{followSummary ? `${followSummary.count} students` : 'Open'}</span><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
-          {followFailed && <button type="button" className="min-h-11 text-sm text-primary underline" onClick={() => setFollowRefresh(n => n + 1)}>Retry follow up</button>}
-          {Boolean(followSummary?.drafts.length) && <button type="button" className="mt-2 flex min-h-11 w-full items-center gap-3 rounded-card bg-surface px-4 py-2 text-left text-sm shadow-elevated hover:bg-surface-hover" onClick={() => { setFollowSaved(true); setFollowOpen(true) }}><span className="flex-1">Saved email{followSummary!.drafts.length === 1 ? '' : 's'} ({followSummary!.drafts.length})</span><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>}
+          <Button type="button" variant="ghost" size="sm" className="mt-3 flex min-h-11 w-full justify-start items-center gap-3 rounded-card bg-surface px-4 py-3 text-left shadow-elevated hover:bg-surface-hover" onClick={() => { setFollowSaved(false); setFollowOpen(true) }}><ListChecks className="h-5 w-5" aria-hidden="true" /><span className="flex-1 font-medium">Follow up</span><span className="text-sm text-text-muted">{followSummary ? `${followSummary.count} students` : 'Open'}</span><ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>
+          {followFailed && <Button type="button" variant="ghost" size="sm" className="min-h-11 text-sm text-primary underline" onClick={() => setFollowRefresh(n => n + 1)}>Retry follow up</Button>}
+          {Boolean(followSummary?.drafts.length) && <Button type="button" variant="ghost" size="sm" className="mt-2 flex min-h-11 w-full justify-start items-center gap-3 rounded-card bg-surface px-4 py-2 text-left text-sm shadow-elevated hover:bg-surface-hover" onClick={() => { setFollowSaved(true); setFollowOpen(true) }}><span className="flex-1">Saved email{followSummary!.drafts.length === 1 ? '' : 's'} ({followSummary!.drafts.length})</span><ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>}
           {followOpen && <TeacherFollowUp key={userId} userId={userId} initialSummary={followSummary} initialDraftId={followSaved && followSummary?.drafts.length === 1 ? followSummary.drafts[0].id : undefined} showSavedInitially={followSaved && (followSummary?.drafts.length ?? 0) > 1} onClose={() => setFollowOpen(false)} onChanged={() => setFollowRefresh(n => n + 1)} />}
         </>}
         {!rooms.length ? (

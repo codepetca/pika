@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeacherFollowUp } from '@/app/classrooms/TeacherFollowUp'
 import { followUpRequest, loadFollowUpDetails, loadFollowUpSummary, prepareFollowUp } from '@/lib/teacher-follow-up-client'
+import { emailTemplate } from '@/lib/teacher-follow-up-email'
 
 vi.mock('@/lib/teacher-follow-up-client', () => ({ followUpRequest: vi.fn(), loadFollowUpDetails: vi.fn(), loadFollowUpSummary: vi.fn(), prepareFollowUp: vi.fn() }))
 const row = { enrollmentId:'enrollment', classroomId:'class', studentId:'student', firstName:'Alex', lastName:'Example', reasons:['missing' as const], missing:[{id:'work', title:'Practice', due_at:'2026-12-01T12:00:00Z'}], missed:[], finalPercent:65, guardianAvailable:false, lastContact:null }
@@ -17,6 +18,7 @@ describe('TeacherFollowUp', () => {
     const user = userEvent.setup(); render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
     await user.click(await screen.findByRole('button', {name:/Alex Example/}))
     expect(screen.getByText('Practice')).toBeVisible()
+    expect(screen.queryByText(/Grade:/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', {name:'Email guardian'})).toBeDisabled()
     expect(screen.getByText(/Review it in Roster/)).toBeVisible()
   })
@@ -49,14 +51,15 @@ describe('TeacherFollowUp', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Select Alex Example' }))
     await user.click(screen.getByRole('button', { name: 'Prepare email' }))
     await user.click(await screen.findByRole('button', { name: 'Copy address' }))
-    expect(await screen.findByLabelText('Copy manually')).toHaveValue('student@example.test')
+    expect(await screen.findByLabelText('Copy manually')).toHaveTextContent('student@example.test')
   })
   it('reopens a saved email and shows its reviewed address', async () => {
     const selection = { enrollmentIds: ['enrollment'], classroomId: 'class', reason: 'missing' as const, audience: 'student' as const }
-    vi.mocked(followUpRequest).mockResolvedValueOnce({ id: 'draft', revision: 'revision', removedCount: 0, payload: { selection, targets: [{ enrollmentId: 'enrollment', binding: 'binding' }], personalized: true, subject: 'Saved subject', body: 'Saved message' } })
+    vi.mocked(followUpRequest).mockResolvedValueOnce({ id: 'draft', revision: 'revision', removedCount: 0, addresses: ['student@example.test'], payload: { selection, targets: [{ enrollmentId: 'enrollment', binding: 'binding' }], personalized: true, subject: 'Saved subject', body: 'Saved message' } })
     render(<TeacherFollowUp userId="teacher" onClose={() => {}} initialDraftId="draft" />)
     expect(await screen.findByDisplayValue('Saved subject')).toBeVisible()
     expect(screen.getByText('student@example.test')).toBeVisible()
+    expect(prepareFollowUp).not.toHaveBeenCalled()
   })
   it('requires confirmation before saving and marking contact', async () => {
     const user = userEvent.setup(); render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
@@ -70,4 +73,45 @@ describe('TeacherFollowUp', () => {
     await waitFor(() => expect(followUpRequest).toHaveBeenCalledWith('teacher', {action:'mark', id:'draft', revision:'revision'}))
     expect(await screen.findByRole('button', {name:'Undo contact'})).toBeVisible()
   })
+  it('returns to saved emails when an initial draft cannot open, so it can be deleted', async () => {
+    const user = userEvent.setup()
+    const summary = { count: 1, drafts: [{ id: 'draft', revision: 'revision', updatedAt: '2026-12-01T12:00:00Z', stale: true }] }
+    vi.mocked(followUpRequest).mockRejectedValueOnce(new Error('Draft unavailable')).mockResolvedValueOnce({ deleted: true })
+    render(<TeacherFollowUp userId="teacher" onClose={() => {}} initialSummary={summary} initialDraftId="draft" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Draft unavailable')
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await user.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!)
+    await waitFor(() => expect(followUpRequest).toHaveBeenCalledWith('teacher', { action: 'delete', id: 'draft', revision: 'revision' }))
+  })
+
+  it('uses reason-specific language for missed tests and progress', () => {
+    const base = { enrollmentIds: ['enrollment'], classroomId: 'class', audience: 'student' as const }
+    expect(emailTemplate({ ...base, reason: 'missed' }, true).body).toMatch(/Tests.*make-up/)
+    const progress = emailTemplate({ ...base, reason: 'below60' }, true).body
+    expect(progress).toMatch(/discuss your progress/)
+    expect(progress).not.toMatch(/missing work|submit/i)
+  })
+
+  it('marks a saved draft once even when deleting it fails', async () => {
+    const user = userEvent.setup()
+    const draft = { id: 'draft', revision: 'revision', updatedAt: '2026-12-01T12:00:00Z', stale: false }
+    const summary = { count: 1, drafts: [draft] }
+    vi.mocked(loadFollowUpSummary).mockResolvedValue(summary)
+    vi.mocked(followUpRequest)
+      .mockResolvedValueOnce({ id: 'draft', revision: 'revision' })
+      .mockResolvedValueOnce({ batchId: 'batch' })
+      .mockRejectedValueOnce(new Error('Delete failed'))
+    render(<TeacherFollowUp userId="teacher" onClose={() => {}} initialSummary={{ count: 1, drafts: [] }} />)
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Alex Example' }))
+    await user.click(screen.getByRole('button', { name: 'Prepare email' }))
+    await user.click(await screen.findByRole('button', { name: 'Save for school' }))
+    await screen.findByText('Saved for school.')
+    await user.click(screen.getByRole('button', { name: 'Mark contacted' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, I sent it' }))
+    expect(await screen.findByText(/saved draft could not be deleted/)).toBeVisible()
+    await user.click(await screen.findByRole('button', { name: 'Saved emails (1)' }))
+    expect(screen.getByRole('button', { name: /contact recorded/ })).toBeDisabled()
+    expect(vi.mocked(followUpRequest).mock.calls.filter(([, command]) => command?.action === 'mark')).toHaveLength(1)
+  })
+
 })
