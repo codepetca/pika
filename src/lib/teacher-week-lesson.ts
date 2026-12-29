@@ -1,6 +1,7 @@
 import { LessonConflict, parsePlan } from '@/lib/teacher-today-lesson'
 import { allocateTeacherLessonPlanMutationVersion, enqueueTeacherLessonPlanMutation } from '@/lib/teacher-lesson-plan-mutation-queue'
 import { invalidateTeacherLessonPlansForClassroom } from '@/lib/teacher-lesson-plans-client'
+import { lessonShareOfferFromSave, type LessonShareOffer } from '@/lib/lesson-sharing-client'
 
 type Source = ReturnType<typeof parsePlan>
 
@@ -17,7 +18,7 @@ export async function readWeekLesson(roomId: string, date: string, expectedExist
   return parsePlan(data.lesson_plans[0], roomId, date)
 }
 
-export async function saveWeekLesson(roomId: string, date: string, source: Source | null, draft: string, userId: string): Promise<void> {
+export async function saveWeekLesson(roomId: string, date: string, source: Source | null, draft: string, userId: string): Promise<LessonShareOffer | null> {
   if (!draft.trim()) throw new Error('A lesson cannot be empty. Use Calendar to remove it.')
   const mutation = allocateTeacherLessonPlanMutationVersion()
   return enqueueTeacherLessonPlanMutation(roomId, async () => {
@@ -36,6 +37,7 @@ export async function saveWeekLesson(roomId: string, date: string, source: Sourc
       if (!data || typeof data !== 'object' || !('applied' in data) || data.applied !== true || !('lesson_plan' in data)) throw new Error()
       const saved = parsePlan(data.lesson_plan, roomId, date)
       if ((source && saved.id !== source.id) || saved.markdown !== draft.replace(/\r\n?/g, '\n')) throw new Error()
+      return lessonShareOfferFromSave(data.lesson_plan, roomId, date, source?.id ?? null, source?.markdown ?? '', draft)
     } catch (error) {
       if (error instanceof LessonConflict) throw error
       throw new LessonConflict('Save could not be confirmed. Reload the lesson before trying again.')

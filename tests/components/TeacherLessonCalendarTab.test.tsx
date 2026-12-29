@@ -55,7 +55,7 @@ vi.mock('@/contexts/MarkdownPreferenceContext', () => ({
 }))
 
 vi.mock('@/components/LessonCalendar', () => ({
-  LessonCalendar: ({ lessonPlans, assignments, materials = [], onMaterialClick, announcements, tests = [], onContentChange, initialSourcesLoading, currentDate }: any) => (
+  LessonCalendar: ({ lessonPlans, assignments, materials = [], onMaterialClick, announcements, tests = [], onContentChange, onEditStart, onEditEnd, initialSourcesLoading, currentDate }: any) => (
     <div
       data-testid="lesson-calendar"
       data-current-date={currentDate.toISOString().slice(0, 10)}
@@ -72,6 +72,11 @@ vi.mock('@/components/LessonCalendar', () => ({
       data-announcement-classrooms={announcements.map((announcement: any) => announcement.classroom_id).join(',')}
     >
       {materials.map((material: any) => <button key={material.id} onClick={() => onMaterialClick(material)}>Open {material.id}</button>)}
+      <button type="button" onClick={() => {
+        onEditStart('2025-01-06', 'Original lesson', lessonPlans[0])
+        onContentChange('2025-01-06', 'Shared revision')
+        onEditEnd('2025-01-06', 'Shared revision')
+      }}>Finish linked edit</button>
       <button type="button" onClick={() => onContentChange?.('2025-01-06', 'Updated lesson')}>
         Edit lesson
       </button>
@@ -1308,6 +1313,41 @@ describe('TeacherLessonCalendarTab', () => {
       expect.objectContaining({ content_markdown: 'Newest lesson', mutation: expect.objectContaining({ sequence: 2 }) }),
     ])
     vi.useRealTimers()
+  })
+
+  it.each([true, false])('ends sharing on tab departure, including before save finishes (%s)', async delayed => {
+    const save = deferred<Response>()
+    const room = { ...classroom, id: '10000000-0000-4000-8000-000000000001', teacher_id: '10000000-0000-4000-8000-000000000002' }
+    invalidateTeacherLessonPlansForClassroom(room.id)
+    const plan = { ...lessonPlan(), classroom_id: room.id, id: '10000000-0000-4000-8000-000000000003',
+      source_artifact_id: '10000000-0000-4000-8000-000000000004', source_blueprint_version_id: '10000000-0000-4000-8000-000000000005' }
+    const target = { id: '10000000-0000-4000-8000-000000000006', classroom_id: '10000000-0000-4000-8000-000000000007',
+      title: 'P5', date: plan.date, updated_at: plan.updated_at, markdown: plan.content_markdown }
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return save.promise
+      if (url.endsWith('/lesson-sharing')) return Response.json({ targets: [target] })
+      return Response.json({ lesson_plans: [plan], assignments: [], announcements: [], materials: [], tests: [] })
+    })
+    const tab = (isActive: boolean) => <TeacherLessonCalendarTab isActive={isActive} showTests={false} classroom={room} />
+    const view = render(tab(true), { wrapper: Wrapper })
+    await waitFor(() => expect(screen.getByTestId('lesson-calendar')).toHaveAttribute('data-lesson-count', '1'))
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByText('Finish linked edit'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
+    if (delayed) view.rerender(tab(false))
+    await act(async () => {
+      save.resolve(Response.json({ applied: true, lesson_plan: { ...plan, content_markdown: 'Shared revision' } }))
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    if (!delayed) {
+      expect(screen.getByText('Also update P5?')).toBeInTheDocument()
+      view.rerender(tab(false))
+    }
+    view.rerender(tab(true))
+    expect(screen.queryByText('Also update P5?')).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/lesson-sharing'))).toHaveLength(delayed ? 0 : 1)
+    invalidateTeacherLessonPlansForClassroom(room.id)
   })
 
   it('sends a newer pending edit directly on unload while an older save is in flight', async () => {

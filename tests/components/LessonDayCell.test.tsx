@@ -64,6 +64,28 @@ function renderWithTooltip(ui: ReactElement) {
 }
 
 describe('LessonDayCell', () => {
+  it('keeps a touch edit through transient focus loss and finishes on a real blur', async () => {
+    const finish = vi.fn()
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: media === '(pointer: coarse)', media, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    try {
+      renderWithTooltip(<LessonDayCell date={lessonPlan.date} day={new Date('2026-03-13T12:00:00')}
+        lessonPlan={lessonPlan} isWeekend={false} isToday={false} editable onEditEnd={finish} />)
+      fireEvent.click(screen.getByText('Lesson text'))
+      const editor = await screen.findByRole('textbox')
+      editor.focus()
+      fireEvent.blur(editor)
+      editor.focus()
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      expect(finish).not.toHaveBeenCalled()
+      editor.blur()
+      await waitFor(() => expect(finish).toHaveBeenCalledWith(lessonPlan.date, 'Lesson text'))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('opens without scrolling the whole cell and restores the grid edit action on Escape', async () => {
     const scrollIntoView = vi.fn()
     const { container } = renderWithTooltip(<LessonDayCell date={lessonPlan.date}

@@ -55483,7 +55483,21 @@ Owner agreed to the local workspace direction. Turn in can fold after validation
 
 Replaced the first-open dialog with inline instructions in the student editor. Keep the Toronto deadline and submission controls above the work. Offer history on demand and preserve returned status. Use the same disclosure for completed attachments as for instructions. Attachment changes and errors remain visible, including overlapping replacements. Added coverage for draft continuity, submission actions, long instructions, keyboard use and mobile history. No persistence or submission policy changes.
 
-<!-- pika-session-log-archive-batch:7569cdde5b1482a4fcee9ae7380dd5183dbcbe2f9a0ef7fc4a04f15fac383f3e -->
+<!-- pika-session-log-archive-batch:7a27032b3143a5ec113533bc0d7da9e03149697cbd9af968a649cfb6cdffbd2f -->
 ## 2026-12-23 Student test workspace and teacher preview
 
 Keep the resizable References panel pinned on desktop whenever a test has references. Only narrow screens offer open and close controls. Use the same layout in teacher preview. Students can filter questions by completion and review flags, jump to missing answers and review flagged work in a single confirmation. Recorded both roles' intent. Component checks cover keyboard navigation, draft retention and submission. Browser checks cover long tests, references and exam-mode focus. The calibration captures use synthetic test data.
+
+<!-- pika-session-log-archive-batch:7dc40796cdb911ae9c3fee388fe65e26f647fd83ec7c157e96f0bf750e71169d -->
+## 2026-12-23 — Clarify Gradebook visibility
+
+- Keep “Show Grades tab to class” visible beside the shared switch when a teacher selects an individual student. Recorded the class-wide effect and a phone walkthrough in teacher screen intent. Added checks for both switch states, saving and student changes. Grade access and returned work are unchanged.
+
+## 2026-12-24 — Fit Gradebook controls on one row
+
+- Show Average, Median and Reveal Grades on desktop. On phones keep the audience icon and class-wide accessible name beside the student picker, percentage button and More. Updated teacher intent and browser checks for a single row at 320 pixels.
+
+<!-- pika-session-log-archive-batch:dcc4b40f2410244404605da8d9a3045a60ca8fc3e75566003d728e3a46859070 -->
+## 2026-12-24 — Keep Daily attendance actions together
+
+- Teachers can mark attendance next to a sortable student name. More keeps first and last name sorting and optional IDs. Show log completion and scan evidence in narrow rosters, including beside the open log inspector. Updated teacher intent, table guidance and Pattern Lab. Verified 96 component and 44 browser cases with local sample data and simulated QR responses.
