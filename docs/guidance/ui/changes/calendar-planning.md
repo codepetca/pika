@@ -20,13 +20,13 @@ Open a chip to visit its workspace. Drag an assignment or test to a highlighted 
 
 **Role and goal** — Teacher, Calendar. Navigate between months and find the current week or a dated lesson and work item without losing context. This is proposed planning intent.
 
-**Decisions** — Provide previous and next month, Today, Grid, List and More. Today anchors the current week in the grid. The teacher agenda presents a week at a time in date order, anchored to the current week on entry and Today. Show assignment and test chips including drafts and full due times in America/Toronto. In a narrow teacher Grid, use a compact icon with an accessible title that includes the item title, time and draft status. More → Show empty weekends is stored in teacher-scoped localStorage, defaulting on for desktop and off for phone when no preference exists. An explicit preference overrides those defaults. Never hide today or a weekend with classes or work. Shade empty weekends and keep them narrow on desktop and compact on mobile when shown. Teacher Grid uses inline month cues, sticky weekday headings and month navigation.
+**Decisions** — Provide previous and next month, Today, Grid, List and More. Today anchors the current week in the grid. The teacher agenda presents a week at a time in date order, anchored to the current week on entry and Today. Show assignment and test chips including drafts and full due times in America/Toronto. In a narrow teacher Grid, use a compact icon with an accessible title that includes the item title, time and draft status. More → Show empty weekends is stored in teacher-scoped localStorage, defaulting on for desktop and off for phone when no preference exists. An explicit preference overrides those defaults. Never hide today or a weekend with classes or work. Keep empty weekends narrow on desktop and compact on mobile when shown. Use the [alternating month backgrounds](./calendar-term-list-grid.md) across the whole Grid, including weekends. Teacher Grid uses inline month cues, sticky weekday headings and month navigation.
 
 **Try without hints** — From a different month, find the current week and a draft due on a weekend, then move it within its own classroom without changing its due time or publication. Repeat on a phone using the date picker and keyboard. Check empty, populated, loading, failure, confirmation and undo states, focus return and blocked storage.
 
 ## Student Calendar
 
-Agreed 2026-12-26. See the same dates for visible work. Planning is read-only. A test date may be visible before the test appears in Tests and never grants access.
+Agreed 2026-12-26. See the same dates for visible work. Use the same [month shading](./calendar-term-list-grid.md) as teachers so students can spot a change of month within a week. Planning is read-only. A test date may be visible before the test appears in Tests and never grants access.
 
 **Try without hints** — Check when the lab is due and whether the upcoming test can be started. Verify the teacher's changes after refreshing.
 
