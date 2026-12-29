@@ -53,7 +53,7 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
     setSavedTabs(tabs)
   }, [data.rooms, userId])
   useEffect(() => {
-    if (today === data.date || periodDialogOpen || view === 'week') return
+    if (today === data.date || periodDialogOpen || followOpen || view === 'week') return
     router.refresh()
     let retries = 0
     const timer = window.setInterval(() => {
@@ -61,7 +61,7 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
       router.refresh()
     }, 30_000)
     return () => window.clearInterval(timer)
-  }, [today, data.date, router, periodDialogOpen, view])
+  }, [today, data.date, router, periodDialogOpen, followOpen, view])
 
   const rooms = [...data.rooms].sort((a, b) => roomRank(a) - roomRank(b))
 

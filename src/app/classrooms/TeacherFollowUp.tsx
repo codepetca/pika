@@ -35,6 +35,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
   const [payload, setPayload] = useState<FollowUpDraftPayload | null>(null)
   const [saved, setSaved] = useState<Saved | null>(null)
   const [dirty, setDirty] = useState(false)
+  const [draftChanged, setDraftChanged] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -54,7 +55,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
     try { await action() } catch (e) { if (alive.current && token === operation.current) setError(message(e)) }
     finally { if (alive.current && token === operation.current) { pending.current = false; setBusy(false) } }
   }, [])
-  const refresh = async () => { ++loadVersion.current; const [d, s] = await Promise.all([loadFollowUpDetails(userId), loadFollowUpSummary(userId)]); if (alive.current) { setDetails(d); setSummary(s) } }
+  const refresh = async () => { ++loadVersion.current; const [d, s] = await Promise.all([loadFollowUpDetails(userId), loadFollowUpSummary(userId)]); if (alive.current) { setDetails(d); setSummary(s); if (saved) setDraftChanged(!s.drafts.some(draft => draft.id === saved.id && draft.revision === saved.revision)) } }
   useEffect(() => {
     let active = true
     const version = loadVersion.current
@@ -109,22 +110,27 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
     setSaved(null); setDirty(true); setDetail(null); setNotice(''); setBatch(null)
   })
   const verify = async (p: FollowUpDraftPayload): Promise<FollowUpPrepared> => {
-    const current = await prepareFollowUp(userId, p.selection)
+    let current: FollowUpPrepared
+    try { current = await prepareFollowUp(userId, p.selection) }
+    catch (error) { if (alive.current) { setAddresses([]); setFallback(''); setNotice('') }; throw error }
     const changed = current.targets.length !== p.targets.length || current.targets.some(target =>
       !p.targets.some(old => old.enrollmentId === target.enrollmentId && old.binding === target.binding))
-    if (changed) throw new Error('Recipients changed; return to the list and prepare a new email')
-    if (!current.addresses.length) throw new Error('No recipients are available')
+    if (changed) { setAddresses([]); setFallback(''); setNotice(''); throw new Error('Recipients changed; return to the list and prepare a new email') }
+    if (!current.addresses.length) { setAddresses([]); setFallback(''); setNotice(''); throw new Error('No recipients are available') }
+    if (alive.current) setAddresses([...new Set(current.addresses)])
     return current
   }
   const save = async (p: FollowUpDraftPayload) => {
     await verify(p)
-    const result = await followUpRequest<Saved>(userId, {action:'save', id:saved?.id ?? null, revision:saved?.revision ?? null, payload:p})
+    let result: Saved
+    try { result = await followUpRequest<Saved>(userId, {action:'save', id:saved?.id ?? null, revision:saved?.revision ?? null, payload:p}) }
+    catch (error) { if (alive.current) { setAddresses([]); setFallback(''); setNotice('') }; throw error }
     if (alive.current) {
       setSaved(result)
       setSummary(previous => {
         const entry = { id: result.id, revision: result.revision, updatedAt: result.updatedAt ?? new Date().toISOString(), stale: false }
         const drafts = previous?.drafts ?? []
-        return { count: previous?.count ?? 0, drafts: drafts.some(d => d.id === result.id)
+        return { count: previous?.count ?? 0, hasMoreDrafts: previous?.hasMoreDrafts, drafts: drafts.some(d => d.id === result.id)
           ? drafts.map(d => d.id === result.id ? entry : d) : [entry, ...drafts] }
       })
       setDirty(false); setNotice('Saved for school.'); onChanged?.()
@@ -135,7 +141,8 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
     if (!payload) return
     setNotice('')
     // Never expose addresses until the current bindings have been checked.
-    const text = kind === 'addresses' ? (await verify(payload)).addresses.join('; ') : payload[kind]
+    const verified = await verify(payload)
+    const text = kind === 'addresses' ? verified.addresses.join('; ') : payload[kind]
     if (!alive.current) return
     try { await navigator.clipboard.writeText(text); if (alive.current) setNotice('Copied.') }
     catch { if (alive.current) { setFallback(text); setError('Clipboard unavailable. Select the text below and copy it.') } }
@@ -145,23 +152,25 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
     const result = await followUpRequest<Draft>(userId, {action:'open', id})
     if (!alive.current) return
     setAddresses([...new Set(result.addresses)])
-    setPayload(result.payload); setSaved({id:result.id, revision:result.revision}); setDirty(Boolean(result.stale)); setDetail(null)
+    setDraftChanged(false); setPayload(result.payload); setSaved({id:result.id, revision:result.revision}); setDirty(Boolean(result.stale)); setDetail(null)
     const removed = result.removedCount === 1
-      ? '1 student no longer needs a reminder and was removed.'
-      : `${result.removedCount} students no longer need a reminder and were removed.`
+      ? '1 classroom selection removed.'
+      : `${result.removedCount} classroom selections removed.`
     setNotice(result.removedCount ? removed
       : result.stale ? 'Some recipients are no longer eligible and were removed.' : 'Draft opened.')
   }), [run, userId])
   useEffect(() => { if (initialDraftRef.current) openDraft(initialDraftRef.current) }, [openDraft])
   const mark = () => { setConfirm(null); void run(async () => {
     if (!payload) return
+    await verify(payload)
     const current = dirty || !saved ? await save(payload) : saved
-    const result = await followUpRequest<{batchId:string}>(userId, {action:'mark', id:current.id, revision:current.revision})
+    let result: {batchId:string}
+    try { result = await followUpRequest<{batchId:string}>(userId, {action:'mark', id:current.id, revision:current.revision}) }
+    catch (error) { if (alive.current) { setAddresses([]); setFallback(''); setNotice('') }; throw error }
     if (!alive.current) return
     markedDrafts.current.add(current.id)
     setBatch(result.batchId); setPayload(null); setDirty(false); setSaved(null); setSelected([]); setShowSaved(false); setAddresses([]); setFallback('')
-    try { await followUpRequest(userId, {action:'delete', id:current.id, revision:current.revision}); if (alive.current) setNotice('Contact recorded.'); }
-    catch { if (alive.current) setNotice('Contact recorded, but the saved draft could not be deleted. Delete it from saved emails.') }
+    setNotice('Contact recorded.')
     await refresh(); onChanged?.()
   }) }
   const remove = () => {
@@ -184,6 +193,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
     } else if (detail) setDetail(null)
     else setShowSaved(false)
   }
+  const selectedEnrollmentIds = grouped.filter(student => selected.includes(student.studentId)).flatMap(student => student.enrollments.map(enrollment => enrollment.enrollmentId))
   const detailRows = detail ? rowsFor(detail) : []
   const title = payload ? `${payload.selection.audience === 'guardian' ? 'Guardian' : 'Student'} email` : detailRows[0] ? followUpName(detailRows[0]) : showSaved ? 'Saved emails' : 'Follow up'
   return <>
@@ -193,14 +203,15 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
         {(payload || detail || showSaved) && <Button type="button" variant="ghost" size="sm" aria-label="Back" disabled={busy} onClick={back} className="shrink-0 px-1"><ArrowLeft className="h-5 w-5" aria-hidden="true" /></Button>}
         <h2 id={titleId} className="min-w-0 truncate pl-2 text-lg font-semibold">{title}</h2>
         {!payload && !detail && !showSaved && <Select
-          aria-label="Classroom" disabled={busy} className="ml-auto min-w-0 flex-1 truncate px-1 text-sm"
+          aria-label="Classroom" disabled={busy || !details} className="ml-auto min-w-0 flex-1 truncate px-1 text-sm"
           value={room ?? ''} onChange={event => { setRoom(event.target.value || null); setSelected([]) }}
-          options={[{ value: '', label: `All classrooms (${counts(null, null)})` }, ...(details?.classrooms ?? []).map(c => ({ value: c.id, label: `${c.title} (${counts(null, c.id)})` }))]}
+          options={[{ value: '', label: `All classrooms${counts(null, null) ? ` (${counts(null, null)})` : ''}` }, ...(details?.classrooms ?? []).map(c => ({ value: c.id, label: `${c.title}${counts(null, c.id) ? ` (${counts(null, c.id)})` : ''}` }))]}
         />}
       </div>
       {!payload && !detail && !showSaved && details && <FollowUpFilters reason={reason} counts={counts} busy={busy} onChange={value => { setReason(value); setSelected([]) }} />}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {error && <p role="alert" className="px-3 py-2 text-sm text-danger">{error} {!details && <Button variant="ghost" size="sm" className="underline" onClick={() => void run(refresh)}>Retry</Button>}</p>}
+        {error && <p role="alert" className="px-3 py-2 text-sm text-danger">{error} <Button variant="ghost" size="sm" disabled={busy} className="underline" onClick={() => void run(refresh)}>{details ? "Refresh list" : "Retry"}</Button></p>}
+        {payload && draftChanged && <div className="px-3 py-2 text-sm text-text-muted">This saved email changed or is no longer in the list. Your edits are retained. <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(async () => { await verify(payload); const result = await followUpRequest<Saved>(userId, { action: "save", id: null, revision: null, payload }); if (alive.current) { setSaved(result); setDraftChanged(false); setDirty(false); setNotice("Saved as a new email."); onChanged?.() } })}>Save as new</Button></div>}
         {(notice || batch) && <div className="flex items-center gap-1 px-3 py-2">
           {notice && <p role="status" className="text-sm text-text-muted">{notice}</p>}
           {batch && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(async () => {
@@ -215,7 +226,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
           {Boolean(summary?.drafts.length) && <Button type="button" variant="ghost" size="sm" className="text-primary underline" onClick={() => { setFallback(''); setError(''); setShowSaved(true) }}>Saved emails ({summary?.drafts.length})</Button>}
           <TeacherFollowUpList grouped={grouped} rowsFor={rowsFor} room={room} roomTitle={roomTitle} selected={selected} busy={busy} onSelect={setSelected} onDetail={setDetail} />
         </>}
-        {showSaved && !payload && <div className="divide-y divide-border">{summary?.drafts.map(d => <div key={d.id} className="flex items-center gap-2 px-3">
+        {showSaved && !payload && <div className="divide-y divide-border">{summary?.hasMoreDrafts && <p className="px-3 py-2 text-sm text-text-muted">Showing the newest 300 saved emails. Delete one to reveal older emails.</p>}{summary?.drafts.map(d => <div key={d.id} className="flex items-center gap-2 px-3">
           <Button type="button" variant="ghost" size="sm" className="min-w-0 flex-1 justify-start text-left" disabled={busy || markedDrafts.current.has(d.id)} onClick={() => { setFallback(''); openDraft(d.id) }}>
             Open saved email · {followUpDateTime(d.updatedAt)}{markedDrafts.current.has(d.id) ? ' · contact recorded' : d.stale ? ' · review needed' : ''}
           </Button>
@@ -226,14 +237,14 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
       </div>
       <div className="flex shrink-0 items-center justify-between gap-1 border-t border-border px-2 py-2">
         {payload ? <>
-          <Button type="button" variant="ghost" size="sm" disabled={busy} className="whitespace-nowrap px-1 text-sm underline" onClick={() => setConfirm('mark')}>Mark contacted</Button>
-          <Button size="sm" className="whitespace-nowrap px-2 text-sm" disabled={busy} onClick={() => void run(async () => { await save(payload) })}>
+          <Button type="button" variant="ghost" size="sm" disabled={busy || draftChanged} className="whitespace-nowrap px-1 text-sm underline" onClick={() => setConfirm('mark')}>Mark contacted</Button>
+          <Button size="sm" className="whitespace-nowrap px-2 text-sm" disabled={busy || draftChanged} onClick={() => void run(async () => { await save(payload) })}>
             <Bookmark className="hidden h-4 w-4 sm:block" aria-hidden="true" />Save for school
           </Button>
         </> : !detail && !showSaved && <>
-          <span className="text-sm text-text-muted">{selected.length} selected</span>
-          <Button size="sm" className="whitespace-nowrap px-2 text-sm" disabled={!selected.length || busy} onClick={() => {
-            const ids = grouped.filter(student => selected.includes(student.studentId)).flatMap(student => student.enrollments.map(enrollment => enrollment.enrollmentId))
+          <span className="text-sm text-text-muted">{selected.length} selected{selectedEnrollmentIds.length > 300 && <span className="block" role="alert">Select a smaller subset or narrow the classroom.</span>}</span>
+          <Button size="sm" className="whitespace-nowrap px-2 text-sm" disabled={!selected.length || selectedEnrollmentIds.length > 300 || busy} onClick={() => {
+            const ids = selectedEnrollmentIds
             if (ids.length) begin({ enrollmentIds: ids, classroomId: room, reason, audience: 'student' }, selected.length === 1 && ids.length === 1)
           }}><Mail className="hidden h-4 w-4 sm:block" aria-hidden="true" />Prepare email</Button>
         </>}

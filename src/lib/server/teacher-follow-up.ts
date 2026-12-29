@@ -65,11 +65,11 @@ async function recheckRooms(user: AuthenticatedUser, client: Client, facts: Foll
 }
 export async function readFollowUpSummary(user: AuthenticatedUser, client: Client, signal?: AbortSignal) {
   const { facts } = await loadFollowUpFacts(user, client, signal)
-  const drafts = await client.from('teacher_follow_up_drafts').select('id,teacher_id,revision,enrollment_ids,payload,updated_at').eq('teacher_id', user.id).limit(301)
-  if (drafts.error || !drafts.data || drafts.data.length > 300) throw unavailable()
+  const drafts = await client.from('teacher_follow_up_drafts').select('id,revision,enrollment_ids,updated_at').eq('teacher_id', user.id).order('updated_at', { ascending: false }).order('id', { ascending: false }).limit(301)
+  if (drafts.error || !drafts.data) throw unavailable()
   const available = new Set(facts.filter(row => row.reasons.length).map(row => row.enrollment_id))
-  const saved = drafts.data.map(row => validRow(row, user.id))
-  return { count: new Set(facts.filter(row => row.reasons.length).map(row => row.student_id)).size, drafts: saved.map(row => ({ id: row.id, revision: row.revision, updatedAt: row.updated_at, stale: !row.enrollment_ids.every(id => available.has(id)) })) }
+  const saved = drafts.data.slice(0, 300)
+  return { hasMoreDrafts: drafts.data.length > 300, count: new Set(facts.filter(row => row.reasons.length).map(row => row.student_id)).size, drafts: saved.map(row => ({ id: row.id, revision: row.revision, updatedAt: row.updated_at, stale: !row.enrollment_ids.every(id => available.has(id)) })) }
 }
 export async function runFollowUpCommand(user: AuthenticatedUser, client: Client, command: FollowUpCommand, signal?: AbortSignal) {
   const teacher = user.id.toLowerCase()
@@ -78,6 +78,17 @@ export async function runFollowUpCommand(user: AuthenticatedUser, client: Client
     if (result.error) throw unavailable()
     if (!result.data) throw conflict()
     return { deleted: true }
+  }
+  let batchId: string | undefined
+  const batchExists = async (id: string) => {
+    const result = await client.from('teacher_follow_up_contacts').select('enrollment_id').eq('teacher_id', teacher).eq('batch_id', id).limit(1)
+    if (result.error || !result.data) throw unavailable()
+    return result.data.length > 0
+  }
+  if (command.action === 'mark') {
+    const hex = createHash('sha256').update(JSON.stringify([teacher, command.id, command.revision])).digest('hex')
+    batchId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+    if (await batchExists(batchId)) return { marked: true, batchId }
   }
   const { facts, rooms } = await loadFollowUpFacts(user, client, signal)
   if (command.action === 'details') return {
@@ -142,7 +153,12 @@ export async function runFollowUpCommand(user: AuthenticatedUser, client: Client
     const row = validRow(result.data, teacher)
     return { id: row.id, revision: row.revision, updatedAt: row.updated_at }
   }
-  const draft = await readDraft(client, teacher, command.id)
+  let draft: Awaited<ReturnType<typeof readDraft>>
+  try { draft = await readDraft(client, teacher, command.id) }
+  catch (error) {
+    if (command.action === 'mark' && batchId && error instanceof ApiError && error.statusCode === 404 && await batchExists(batchId)) return { marked: true, batchId }
+    throw error
+  }
   if (command.action === 'open') {
     const selection = draft.payload.selection
     if (selection.audience === 'guardian' && (selection.enrollmentIds.length !== 1 || !selection.classroomId || !draft.payload.personalized)) throw new ApiError(409, 'Draft identities changed; delete this draft')
@@ -158,26 +174,12 @@ export async function runFollowUpCommand(user: AuthenticatedUser, client: Client
     const payload = { ...draft.payload, selection: { ...selection, enrollmentIds: retained.map(row => row.fact.enrollment_id) }, targets: retained.map(row => ({ enrollmentId: row.fact.enrollment_id, binding: row.binding })) }
     return { id: draft.id, revision: draft.revision, payload, stale, removedCount: selection.enrollmentIds.length - retained.length, addresses: deduplicateFollowUpAddresses(retained.map(row => row.email)) }
   }
+  if (draft.revision !== command.revision || !batchId) throw conflict()
   const resolved = targets(facts, draft.payload.selection)
   verifyTargets(resolved, draft.payload.targets)
   await recheckRooms(user, client, select(facts, draft.payload.selection))
-  if (draft.revision !== command.revision) throw conflict()
-  if ((await readDraft(client, teacher, draft.id)).revision !== draft.revision) throw conflict()
-  // A revision has exactly one deterministic batch, so concurrent retries cannot widen it.
-  const hex = createHash('sha256').update(JSON.stringify([teacher, draft.id, draft.revision])).digest('hex')
-  const batchId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-  const rows = resolved.map(row => ({ teacher_id: teacher, enrollment_id: row.enrollmentId, batch_id: batchId, audience: draft.payload.selection.audience, contacted_at: new Date().toISOString() }))
-  const previous = await client.from('teacher_follow_up_contacts').select('enrollment_id,audience').eq('teacher_id', teacher).eq('batch_id', batchId)
-  if (previous.error || !previous.data) throw unavailable()
-  if (previous.data.length) {
-    if (previous.data.length !== rows.length || previous.data.some(row => row.audience !== draft.payload.selection.audience || !rows.some(item => item.enrollment_id === row.enrollment_id))) throw conflict()
-    return { marked: true, batchId }
-  }
-  const result = await client.from('teacher_follow_up_contacts').insert(rows)
-  if (result.error) {
-    // A concurrent identical request may have completed first.
-    const retry = await client.from('teacher_follow_up_contacts').select('enrollment_id,audience').eq('teacher_id', teacher).eq('batch_id', batchId)
-    if (retry.error || !retry.data || retry.data.length !== rows.length || retry.data.some(row => row.audience !== draft.payload.selection.audience || !rows.some(item => item.enrollment_id === row.enrollment_id))) throw unavailable()
-  }
+  const result = await client.rpc('teacher_follow_up_mark_v1', { p_teacher_id: teacher, p_draft_id: command.id, p_revision: command.revision, p_batch_id: batchId })
+  if (result.error) throw unavailable()
+  if (result.data !== true) throw conflict()
   return { marked: true, batchId }
 }

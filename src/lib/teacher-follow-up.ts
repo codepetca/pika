@@ -60,6 +60,7 @@ export function selectNotRecentlyContacted(students: FollowUpStudent[], now: num
 /** Launcher data contains counts and draft metadata only. */
 export interface FollowUpSummary {
   count: number
+  hasMoreDrafts?: boolean
   drafts: Array<{ id: string; revision: string; updatedAt: string; stale: boolean }>
 }
 export interface FollowUpDetails {

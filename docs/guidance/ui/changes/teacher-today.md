@@ -57,6 +57,8 @@ never add new ones or silently retarget an individual. Preserve dirty edits
 through failures and require an intentional close. Explain loading, partial
 reads, conflicts and retry without calling an unknown count zero.
 
+**Recovery and limits.** Refresh saved metadata in the panel without replacing an open revision or edits. When a saved revision changes, allow a verified Save as new or discard and reopen. Clear displayed addresses after verification fails. Show the newest 300 saved emails with an explanation when older ones exist; limit preparation to 300 classroom selections. Keep an open Follow up panel through Toronto midnight.
+
 **Reference and reuse decisions.** Reuse Today Day and TeacherTodayWeek for
 the launcher and scope controls, teacher operational tables for row rhythm,
 GradebookToolbar for compact controls, and `@/ui` DialogPanel, Menu/Select,

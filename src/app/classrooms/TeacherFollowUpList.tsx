@@ -21,7 +21,7 @@ export function FollowUpFilters({ reason, counts, busy, onChange }: {
     {reasonOptions.map(option => <Button key={option.label} type="button" variant="ghost" size="sm" disabled={busy}
       aria-pressed={reason === option.value} onClick={() => onChange(option.value)}
       className={`min-w-0 flex-[1_1_auto] gap-1 whitespace-nowrap px-1 text-xs font-semibold ${reason === option.value ? 'bg-primary-solid text-text-inverse' : 'bg-surface-selected text-text-default'}`}>
-      <span className="sm:hidden">{option.short}</span><span className="hidden sm:inline">{option.label}</span><span>{counts(option.value)}</span>
+      <span className="sm:hidden">{option.short}</span><span className="hidden sm:inline">{option.label}</span>{counts(option.value) > 0 && <span>{counts(option.value)}</span>}
     </Button>)}
   </div>
 }

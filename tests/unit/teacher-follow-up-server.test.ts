@@ -64,12 +64,23 @@ describe('follow-up server safety', () => {
 })
 
 describe('manual contacts', () => {
+  it('treats a failed atomic revision check as a conflict', async () => {
+    mocks.load.mockResolvedValue({ facts: [fact], rooms: [] })
+    const id = '00000000-0000-4000-8000-000000000006'
+    const revision = '00000000-0000-4000-8000-000000000007'
+    const binding = resolveFollowUpRecipient(fact, 'guardian')!.binding
+    const draft = { id, teacher_id: teacher, revision, enrollment_ids: [enrollment], payload: { selection, targets: [{ enrollmentId: enrollment, binding }], subject: '', body: '', personalized: true }, updated_at: '2026-12-28T12:00:00Z' }
+    const rpc = vi.fn().mockResolvedValue({ data: false, error: null })
+    const client = { rpc, from: () => { const query = { select: () => query, eq: () => query, limit: async () => ({ data: [], error: null }), maybeSingle: async () => ({ data: draft, error: null }) }; return query } }
+    await expect(runFollowUpCommand(user, client as never, { action: 'mark', id, revision })).rejects.toMatchObject({ statusCode: 409 })
+    expect(rpc).toHaveBeenCalledOnce()
+  })
   it('scopes writes and undo to the teacher and makes repeated marks idempotent', async () => {
     mocks.load.mockResolvedValue({ facts: [fact], rooms: [] })
     const id = '00000000-0000-4000-8000-000000000006'
     const revision = '00000000-0000-4000-8000-000000000007'
     const binding = resolveFollowUpRecipient(fact, 'guardian')!.binding
-    const draft = { id, teacher_id: teacher, revision, enrollment_ids: [enrollment], payload: { selection, targets: [{ enrollmentId: enrollment, binding }], subject: 'Hello', body: 'Example', personalized: true }, updated_at: '2026-12-28T12:00:00Z' }
+    let draft: { id: string; teacher_id: string; revision: string; enrollment_ids: string[]; payload: unknown; updated_at: string } | null = { id, teacher_id: teacher, revision, enrollment_ids: [enrollment], payload: { selection, targets: [{ enrollmentId: enrollment, binding }], subject: 'Hello', body: 'Example', personalized: true }, updated_at: '2026-12-28T12:00:00Z' }
     let contacts: Array<{ teacher_id: string; enrollment_id: string; batch_id: string; audience: string }> = []
     const filters: Array<[string, string]> = []
     const client = { from(table: string) {
@@ -78,7 +89,7 @@ describe('manual contacts', () => {
         select() { return query },
         eq(key: string, value: string) { filters.push([key, value]); return query },
         maybeSingle: async () => ({ data: table === 'teacher_follow_up_drafts' ? draft : null, error: null }),
-        insert: async (rows: typeof contacts) => { contacts = [...contacts, ...rows]; return { error: null } },
+        limit: async () => ({ data: contacts, error: null }),
         delete() { action = 'delete'; return query },
         then(resolve: (value: unknown) => void) {
           if (action === 'delete') { contacts = []; resolve({ error: null }); return }
@@ -86,7 +97,7 @@ describe('manual contacts', () => {
         },
       }
       return query
-    } }
+    }, rpc: async (_name: string, args: { p_batch_id: string }) => { contacts.push({ teacher_id: teacher, enrollment_id: enrollment, batch_id: args.p_batch_id, audience: 'guardian' }); draft = null; return { data: true, error: null } } }
     const command = { action: 'mark' as const, id, revision }
     const first = await runFollowUpCommand(user, client as never, command) as { batchId: string }
     const second = await runFollowUpCommand(user, client as never, command) as { batchId: string }
@@ -102,6 +113,20 @@ describe('manual contacts', () => {
 
 
 describe('facts loader', () => {
+  it('reads changed guardian and enrollment facts after delayed gradebook work', async () => {
+    const { loadFollowUpFacts } = await vi.importActual<typeof import('@/lib/server/teacher-follow-up-facts')>('@/lib/server/teacher-follow-up-facts')
+    mocks.rooms.mockResolvedValue({ rooms: [{ id: classroom, feature_visibility: { gradebook: true } }], limited: false })
+    mocks.actor.mockResolvedValue({ mode: 'existing' })
+    let release!: () => void
+    mocks.gradebook.mockImplementation(() => new Promise(resolve => { release = () => resolve({ students: [] }) }))
+    const { reasons: _reasons, finalPercent: _finalPercent, ...raw } = fact
+    const client = { rpc: vi.fn().mockResolvedValueOnce({ data: [raw], error: null }).mockResolvedValueOnce({ data: [{ ...raw, guardians: [] }], error: null }) }
+    const loading = loadFollowUpFacts(user, client as never)
+    await vi.waitFor(() => expect(release).toBeDefined())
+    release()
+    expect((await loading).facts[0].guardians).toEqual([])
+    expect(client.rpc).toHaveBeenCalledTimes(2)
+  })
   it('applies room visibility and canonical gradebook while rejecting out-of-scope facts', async () => {
     const { loadFollowUpFacts } = await vi.importActual<typeof import('@/lib/server/teacher-follow-up-facts')>('@/lib/server/teacher-follow-up-facts')
     mocks.rooms.mockResolvedValue({ rooms: [{ id: classroom, feature_visibility: { classwork: false, tests: true, gradebook: true } }], limited: false })
@@ -153,7 +178,7 @@ describe('draft boundaries and projections', () => {
     const rows = [fact, other]
     const group = { ...selection, audience: 'student' as const, enrollmentIds: rows.map(row => row.enrollment_id) }
     const draft = { id: '00000000-0000-4000-8000-000000000006', teacher_id: teacher, revision: '00000000-0000-4000-8000-000000000007', enrollment_ids: group.enrollmentIds, payload: { selection: group, targets: rows.map(row => ({ enrollmentId: row.enrollment_id, binding: resolveFollowUpRecipient(row, 'student')!.binding })), subject: '', body: '', personalized: false }, updated_at: '2026-12-28T12:00:00Z' }
-    const client = { from: () => { const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: draft, error: null }), limit: async () => ({ data: [draft], error: null }) }; return query } }
+    const client = { from: () => { const query = { select: () => query, eq: () => query, order: () => query, maybeSingle: async () => ({ data: draft, error: null }), limit: async () => ({ data: [draft], error: null }) }; return query } }
     mocks.load.mockResolvedValue({ facts: rows, rooms: [] })
     const opened = await runFollowUpCommand(user, client as never, { action: 'open', id: draft.id })
     expect(opened).toMatchObject({ addresses: ['Student@example.test'], stale: false, removedCount: 0 })
@@ -165,7 +190,7 @@ describe('draft boundaries and projections', () => {
   it('exposes the below-60 projection without recipient identities in details or summary', async () => {
     const graded = { ...fact, reasons: ['below60'] as FollowUpFact['reasons'], finalPercent: 59.9 }
     mocks.load.mockResolvedValue({ facts: [graded], rooms: [{ id: classroom, title: 'Example' }] })
-    const client = { from: () => { const query = { select: () => query, eq: () => query, limit: async () => ({ data: [], error: null }) }; return query } }
+    const client = { from: () => { const query = { select: () => query, eq: () => query, order: () => query, limit: async () => ({ data: [], error: null }) }; return query } }
     const details = await runFollowUpCommand(user, client as never, { action: 'details' })
     expect(details).toMatchObject({ enrollments: [{ enrollmentId: enrollment, reasons: ['below60'], finalPercent: 59.9, guardianAvailable: true }] })
     const summary = await readFollowUpSummary(user, client as never)
@@ -177,6 +202,18 @@ describe('draft boundaries and projections', () => {
     }
   })
 
+  it('returns the newest 300 metadata-only drafts and reports overflow', async () => {
+    mocks.load.mockResolvedValue({ facts: [fact], rooms: [] })
+    const rows = Array.from({ length: 301 }, (_, i) => ({ id: String(i), revision: 'revision', enrollment_ids: [enrollment], updated_at: '2026-12-28T12:00:00Z' }))
+    const select = vi.fn()
+    const order = vi.fn()
+    const client = { from: () => { const query = { select: (value: string) => { select(value); return query }, eq: () => query, order: (...args: unknown[]) => { order(...args); return query }, limit: async () => ({ data: rows, error: null }) }; return query } }
+    const summary = await readFollowUpSummary(user, client as never)
+    expect(summary.drafts).toHaveLength(300)
+    expect(summary.hasMoreDrafts).toBe(true)
+    expect(select).toHaveBeenCalledWith('id,revision,enrollment_ids,updated_at')
+    expect(order).toHaveBeenCalledTimes(2)
+  })
   it('allows a revision-scoped deletion even when oversized data cannot be read or saved', async () => {
     const id = '00000000-0000-4000-8000-000000000006'
     const revision = '00000000-0000-4000-8000-000000000007'

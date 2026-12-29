@@ -32,6 +32,27 @@ describe('TeacherFollowUp', () => {
     await user.click(screen.getByRole('button', {name:'Copy address'}))
     expect(await screen.findByRole('alert')).toHaveTextContent('Recipients changed')
     expect(writeText).not.toHaveBeenCalled()
+    expect(screen.queryByText('student@example.test')).not.toBeInTheDocument()
+    expect(screen.getByText('Address unavailable')).toBeVisible()
+  })
+
+  it('keeps edits on revision conflict and offers verified save as new after refresh', async () => {
+    const user = userEvent.setup()
+    const selection = { enrollmentIds: ['enrollment'], classroomId: 'class', reason: 'missing' as const, audience: 'student' as const }
+    const payload = { selection, targets: [{ enrollmentId: 'enrollment', binding: 'binding' }], personalized: true, subject: 'Old subject', body: 'Original' }
+    vi.mocked(followUpRequest).mockResolvedValueOnce({ id: 'draft', revision: 'old', removedCount: 0, addresses: ['student@example.test'], payload })
+      .mockRejectedValueOnce(new Error('Follow-up changed'))
+      .mockResolvedValueOnce({ id: 'new-draft', revision: 'new' })
+    vi.mocked(loadFollowUpSummary).mockResolvedValue({ count: 1, drafts: [{ id: 'draft', revision: 'other', updatedAt: '2026-12-28T12:00:00Z', stale: false }] })
+    render(<TeacherFollowUp userId="teacher" onClose={() => {}} initialDraftId="draft" />)
+    const subject = await screen.findByDisplayValue('Old subject')
+    await user.clear(subject); await user.type(subject, 'My edits')
+    await user.click(screen.getByRole('button', { name: 'Save for school' }))
+    await user.click(await screen.findByRole('button', { name: 'Refresh list' }))
+    await user.click(await screen.findByRole('button', { name: 'Save as new' }))
+    expect(await screen.findByText('Saved as a new email.')).toBeVisible()
+    expect(screen.getByDisplayValue('My edits')).toBeVisible()
+    expect(vi.mocked(followUpRequest).mock.calls.at(-1)?.[1]).toMatchObject({ action: 'save', id: null, revision: null, payload: { subject: 'My edits' } })
   })
 
   it('keeps the reason when changing classroom and clears selection', async () => {
@@ -128,7 +149,7 @@ describe('TeacherFollowUp', () => {
     expect(loadFollowUpSummary).not.toHaveBeenCalled()
   })
 
-  it('marks a saved draft once even when deleting it fails', async () => {
+  it('marks a saved draft without a separate delete', async () => {
     const user = userEvent.setup()
     const draft = { id: 'draft', revision: 'revision', updatedAt: '2026-12-01T12:00:00Z', stale: false }
     const summary = { count: 1, drafts: [draft] }
@@ -136,7 +157,6 @@ describe('TeacherFollowUp', () => {
     vi.mocked(followUpRequest)
       .mockResolvedValueOnce({ id: 'draft', revision: 'revision' })
       .mockResolvedValueOnce({ batchId: 'batch' })
-      .mockRejectedValueOnce(new Error('Delete failed'))
     render(<TeacherFollowUp userId="teacher" onClose={() => {}} initialSummary={{ count: 1, drafts: [] }} />)
     await user.click(await screen.findByRole('checkbox', { name: 'Select Alex Example' }))
     await user.click(screen.getByRole('button', { name: 'Prepare email' }))
@@ -144,7 +164,8 @@ describe('TeacherFollowUp', () => {
     await screen.findByText('Saved for school.')
     await user.click(screen.getByRole('button', { name: 'Mark contacted' }))
     await user.click(screen.getByRole('button', { name: 'Yes, I sent it' }))
-    expect(await screen.findByText(/saved draft could not be deleted/)).toBeVisible()
+    expect(await screen.findByText('Contact recorded.')).toBeVisible()
+    expect(vi.mocked(followUpRequest).mock.calls.filter(([, command]) => command?.action === 'delete')).toHaveLength(0)
     await user.click(await screen.findByRole('button', { name: 'Saved emails (1)' }))
     expect(screen.getByRole('button', { name: /contact recorded/ })).toBeDisabled()
     expect(vi.mocked(followUpRequest).mock.calls.filter(([, command]) => command?.action === 'mark')).toHaveLength(1)

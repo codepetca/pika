@@ -123,7 +123,7 @@ to an opaque server-calculated identity derived from its enrollment, recipient
 address and, for guardians, roster identity. Reopening may remove targets whose
 authorization or reasons no longer apply, but never add or retarget one. Do not
 return personalized draft text after its target identity changes. Contact
-writes use a replay-safe batch ID and Undo is scoped to that teacher and batch.
+writes use a replay-safe batch ID and an atomic revision-fenced mark-and-consume RPC; Undo is scoped to that teacher and batch. Fetch final authorization and recipient facts after gradebook work. Summary reads at most 301 metadata-only drafts and displays the newest 300.
 Enrollment deletion removes drafts containing that enrollment and related contacts. Copying and saving never write contact history. Keep drafts and edits after
 transient failures and report conflicts without overwriting another revision.
 

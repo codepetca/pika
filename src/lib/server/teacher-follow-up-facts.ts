@@ -52,7 +52,29 @@ export async function loadFollowUpFacts(user: AuthenticatedUser, supabase: Clien
       grades.set(room.id, new Map(book.students.filter(student => isBelowFollowUpThreshold(student.final_percent)).map(student => [student.student_id.toLowerCase(), student.final_percent as number])))
     }))
   }
-  const facts = parsed.data.map(row => {
+  // Gradebook reads can be slow. Re-authorize scope and fetch identities only
+  // after they finish so stale roster or enrollment data is never projected.
+  const latest = await loadAuthorizedTodayRooms({ user, supabase })
+  if (latest.limited) throw unavailable()
+  const finalRooms = latest.rooms.map(room => ({ ...room, tabs: getAvailableClassroomTabs('teacher', normalizeClassroomFeatureVisibility(room.feature_visibility), false) }))
+    .filter(room => room.tabs.some(tab => ['assignments', 'tests', 'gradebook'].includes(tab)) && (!classroomIds || classroomIds.includes(room.id)))
+  const scope = (items: typeof enabled) => items.map(room => `${room.id}:${room.tabs.slice().sort().join(',')}`).sort().join('|')
+  if (scope(enabled) !== scope(finalRooms)) throw unavailable()
+  const finalResult = await supabase.rpc('teacher_follow_up_facts_v1', { p_teacher_id: user.id, p_classroom_ids: ids })
+  if (finalResult.error) throw unavailable()
+  const finalParsed = z.array(followUpFactSchema).max(15000).safeParse(finalResult.data)
+  if (!finalParsed.success) throw unavailable()
+  const finalSeen = new Set<string>()
+  for (const row of finalParsed.data) {
+    if (!ids.includes(row.classroom_id) || finalSeen.has(row.enrollment_id)) throw unavailable()
+    finalSeen.add(row.enrollment_id)
+  }
+  // Gradebook results must not be associated with a newly enrolled identity.
+  const initialIdentities = new Map(parsed.data.map(row => [row.enrollment_id, `${row.classroom_id}:${row.student_id}`]))
+  for (const row of finalParsed.data) {
+    if (initialIdentities.get(row.enrollment_id) !== `${row.classroom_id}:${row.student_id}`) throw unavailable()
+  }
+  const facts = finalParsed.data.map(row => {
     const room = enabled.find(item => item.id === row.classroom_id)!
     const reasons: FollowUpReason[] = []
     if (room.tabs.includes('assignments') && row.missing.length) reasons.push('missing')
@@ -61,5 +83,5 @@ export async function loadFollowUpFacts(user: AuthenticatedUser, supabase: Clien
     if (finalPercent !== null) reasons.push('below60')
     return { ...row, missing: room.tabs.includes('assignments') ? row.missing : [], missed: room.tabs.includes('tests') ? row.missed : [], finalPercent, reasons }
   })
-  return { facts, rooms: enabled }
+  return { facts, rooms: finalRooms }
 }
