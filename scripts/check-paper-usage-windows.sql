@@ -1,4 +1,4 @@
--- Rollback-only checks on a fresh, owned disposable replay through 364.
+-- Rollback-only checks on a fresh, owned disposable replay through 365.
 \set ON_ERROR_STOP on
 begin;
 set local statement_timeout = '10s';
@@ -27,12 +27,12 @@ begin
   end loop;
   assert not exists(select from private.paper_usage_windows);
   insert into public.users(id,email,role) values
-    (owner_a,'owner-a-364@example.invalid','teacher'),(owner_b,'owner-b-364@example.invalid','teacher');
+    (owner_a,'owner-a-365@example.invalid','teacher'),(owner_b,'owner-b-365@example.invalid','teacher');
   -- Two rooms for one owner, then another sponsor. No uploaded files.
   for i in 1..3 loop
     sponsor := case when i<3 then owner_a else owner_b end;
     insert into public.classrooms(teacher_id,title,class_code)
-      values(sponsor,'Synthetic budget contract','OBS364'||i) returning id into room;
+      values(sponsor,'Synthetic budget contract','OBS365'||i) returning id into room;
     insert into public.tests(classroom_id,title,created_by,status,documents)
       values(room,'Synthetic',sponsor,'closed','[]') returning id into exam;
     insert into public.managed_storage_objects(storage_bucket,storage_path,classroom_id,purpose,status,

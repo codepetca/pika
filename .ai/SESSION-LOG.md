@@ -11,14 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-24 — Fit Gradebook controls on one row
-
-- Show Average, Median and Reveal Grades on desktop. On phones keep the audience icon and class-wide accessible name beside the student picker, percentage button and More. Updated teacher intent and browser checks for a single row at 320 pixels.
-
-## 2026-12-24 — Keep Daily attendance actions together
-
-- Teachers can mark attendance next to a sortable student name. More keeps first and last name sorting and optional IDs. Show log completion and scan evidence in narrow rosters, including beside the open log inspector. Updated teacher intent, table guidance and Pattern Lab. Verified 96 component and 44 browser cases with local sample data and simulated QR responses.
-
 ## 2026-12-24 — Remember the teacher’s Daily name order
 
 - Daily keeps the signed-in teacher’s choice of name and direction across classes in this browser. More groups the two choices under Sort by. Student restores the saved order after a temporary sort and otherwise reverses it. Updated the Daily intent and Pattern Lab example. Verified local teacher and student views, keyboard access in a short viewport, 124 component tests and 20 Daily browser cases.
@@ -190,6 +182,16 @@ Owner also approved live periods. Stage live activation after the [lesson naviga
 
 Teacher and student Grid alternate two backgrounds by calendar month. List and Today keep their treatments. Checked the September–October split and December–January rollover with synthetic lessons in both themes on desktop and mobile. See [Calendar planning](../docs/guidance/ui/changes/calendar-planning.md).
 
+## 2026-12-29 — Share a lesson across sections
+
+[Week](../docs/guidance/ui/changes/teacher-today.md#offer-a-selective-lesson-update) and [Calendar](../docs/guidance/ui/changes/calendar-planning.md#offer-a-selective-lesson-update) offer an explicit per-section update after a confirmed linked edit. Compare and adjust local differences, dismiss, or undo against the returned revision. Calendar waits for the final edit and save. Reuse the guarded Week writer. Migration 364 advances revisions for changes including Blueprint rewrites. Apply it before release. No provider calls.
+
+Synthetic local browser checks covered both directions, unrelated same-title lessons, independent dates, preserved exit tickets, dismissals, conflicts and Undo on desktop and phone. Checked the Week writer, student denial and other-teacher denial. Keep comparisons and Undo across rotation, end offers on Calendar departure and protect ambiguous edits and uncertain writes.
+
+## 2026-12-29 — Verify restored lesson revisions
+
+The shared lesson database check now verifies that restoring content advances the revision and preserves every other field. Member visibility is compared against that verified owner row. Reproduced the stale timestamp expectation on an isolated replay through migration 364, then passed the corrected read contract, Week writer and revision guard.
+
 ## 2026-12-29 Daily paper suggestion review thresholds
 
-Added a [default-off owner and shared demand check](../docs/guidance/paper-usage-windows.md) for fresh paper grading claims. Migration 364 and the service-only observer leave authorization, cache reads and provider decisions intact. Verified full isolated replay, permissions, generated types, rollback checks and 111 mocked route and observer tests. Twenty concurrent attempts on one lease counted once. Thirty-six unique claims across three synthetic rooms counted 24 and 12 by owner, unchanged on replay. Deployment and activation remain separate decisions.
+Added a [default-off owner and shared demand check](../docs/guidance/paper-usage-windows.md) for fresh paper grading claims. Migration 365 and the service-only observer leave authorization, cache reads and provider decisions intact. Verified full isolated replay, permissions, generated types, rollback checks and 111 mocked route and observer tests. Twenty concurrent attempts on one lease counted once. Thirty-six unique claims across three synthetic rooms counted 24 and 12 by owner, unchanged on replay. Deployment and activation remain separate decisions.

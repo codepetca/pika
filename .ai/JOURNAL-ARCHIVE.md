@@ -55488,7 +55488,16 @@ Replaced the first-open dialog with inline instructions in the student editor. K
 
 Keep the resizable References panel pinned on desktop whenever a test has references. Only narrow screens offer open and close controls. Use the same layout in teacher preview. Students can filter questions by completion and review flags, jump to missing answers and review flagged work in a single confirmation. Recorded both roles' intent. Component checks cover keyboard navigation, draft retention and submission. Browser checks cover long tests, references and exam-mode focus. The calibration captures use synthetic test data.
 
-<!-- pika-session-log-archive-batch:5d378fd07deffcc55b698468c2ee221c37d624a57e875db4723f9119927d58b1 -->
+<!-- pika-session-log-archive-batch:7dc40796cdb911ae9c3fee388fe65e26f647fd83ec7c157e96f0bf750e71169d -->
 ## 2026-12-23 — Clarify Gradebook visibility
 
 - Keep “Show Grades tab to class” visible beside the shared switch when a teacher selects an individual student. Recorded the class-wide effect and a phone walkthrough in teacher screen intent. Added checks for both switch states, saving and student changes. Grade access and returned work are unchanged.
+
+## 2026-12-24 — Fit Gradebook controls on one row
+
+- Show Average, Median and Reveal Grades on desktop. On phones keep the audience icon and class-wide accessible name beside the student picker, percentage button and More. Updated teacher intent and browser checks for a single row at 320 pixels.
+
+<!-- pika-session-log-archive-batch:151523da6c8c2b67c99942ce5330bbd7a13f8d17aa52f98059bb351a358c574e -->
+## 2026-12-24 — Keep Daily attendance actions together
+
+- Teachers can mark attendance next to a sortable student name. More keeps first and last name sorting and optional IDs. Show log completion and scan evidence in narrow rosters, including beside the open log inspector. Updated teacher intent, table guidance and Pattern Lab. Verified 96 component and 44 browser cases with local sample data and simulated QR responses.

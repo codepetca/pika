@@ -28,7 +28,7 @@ service-only function. No new provider receives any data.
 ## Operating limits
 
 - Leave `PIKA_PAPER_USAGE_WINDOWS_ENABLED=false`. Before any approved
-  observation window, verify migration 364, service-only access, log retention,
+  observation window, verify migration 365, service-only access, log retention,
   the existing [handwriting pilot requirements](ai-grading-egress.md#paper-tests-handwriting-pilot)
   and the owner and shared thresholds. Deploying the code alone performs no
   observation. The migration is additive and requires separate rollout authority.

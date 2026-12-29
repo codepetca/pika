@@ -1,5 +1,13 @@
 # Calendar planning
 
+## Offer a selective lesson update
+
+**Teacher decision, 2026-12-29.** Reuse the [Week sharing interaction](./teacher-today.md#offer-a-selective-lesson-update) after a confirmed single-date edit in teacher Calendar. Place the shared strip under the toolbar above the workspace. Wait until editing ends and the latest matching save is confirmed, in either order. Starting another edit or navigating ends the offer. Leaving the Calendar tab preserves the source save and dismisses sharing, including when a response arrives after leaving. New, blank, deleted, unlinked and bulk Markdown edits do not offer sharing. Students are unaffected.
+
+**Try without hints.** In synthetic linked classrooms, edit an existing lesson in both list and grid, finish editing and find the related offer. Compare a target with its own edits, preserve its exit ticket, update and undo. Dismiss another target. Repeat on desktop and phone in light and dark with delayed saves, failure and conflict. This is an acceptance task, not a QA result.
+
+**Reuse decision.** Reuse the Week strip, Button, IconButton, DialogPanel and FormField. Extend Calendar's single-date edit lifecycle and save completion. Create no global setting or separate source editor.
+
 ## Teacher Calendar
 
 Bulk Markdown uses inclusive calendar dates independent of time zone, and weekday lessons and blank days round-trip on their original dates.
