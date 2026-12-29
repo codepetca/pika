@@ -127,6 +127,19 @@ describe('facts loader', () => {
     expect((await loading).facts[0].guardians).toEqual([])
     expect(client.rpc).toHaveBeenCalledTimes(2)
   })
+  it('excludes an enrollment removed during the gradebook read', async () => {
+    const { loadFollowUpFacts } = await vi.importActual<typeof import('@/lib/server/teacher-follow-up-facts')>('@/lib/server/teacher-follow-up-facts')
+    mocks.rooms.mockResolvedValue({ rooms: [{ id: classroom, feature_visibility: { gradebook: true } }], limited: false })
+    mocks.actor.mockResolvedValue({ mode: 'existing' })
+    let release!: () => void
+    mocks.gradebook.mockImplementation(() => new Promise(resolve => { release = () => resolve({ students: [] }) }))
+    const { reasons: _reasons, finalPercent: _finalPercent, ...raw } = fact
+    const client = { rpc: vi.fn().mockResolvedValueOnce({ data: [raw], error: null }).mockResolvedValueOnce({ data: [], error: null }) }
+    const loading = loadFollowUpFacts(user, client as never)
+    await vi.waitFor(() => expect(release).toBeDefined())
+    release()
+    expect((await loading).facts).toEqual([])
+  })
   it('applies room visibility and canonical gradebook while rejecting out-of-scope facts', async () => {
     const { loadFollowUpFacts } = await vi.importActual<typeof import('@/lib/server/teacher-follow-up-facts')>('@/lib/server/teacher-follow-up-facts')
     mocks.rooms.mockResolvedValue({ rooms: [{ id: classroom, feature_visibility: { classwork: false, tests: true, gradebook: true } }], limited: false })
