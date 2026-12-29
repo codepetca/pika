@@ -94,7 +94,7 @@ export function isRetryableTestAiGradingError(error: unknown): error is TestAiGr
 }
 
 export interface TestOpenResponseTelemetryContext {
-  feature: 'test_auto_grade' | 'test_ai_suggest'
+  feature: 'test_auto_grade' | 'test_ai_suggest' | 'paper_writing'
   requestedStrategy?: string | null
   resolvedStrategy?: string | null
   runId?: string | null
@@ -368,6 +368,7 @@ function logTestPromptTelemetry(input: {
   prepared: TestOpenResponsePreparedContext
   promptMetrics: AiPromptMetrics
   usage: OpenAIResponseUsage
+  providerRequestCount: number
   model?: string
   responseCount: number
   operation: 'reference_generation' | 'single_grade' | 'batch_grade'
@@ -377,8 +378,8 @@ function logTestPromptTelemetry(input: {
     operation: input.operation,
     model: input.model ?? input.prepared.model,
     promptProfile: input.prepared.promptProfile,
-    runId: input.telemetryContext.runId ?? null,
-    studentId: input.telemetryContext.studentId ?? null,
+    status: 'success',
+    providerRequestCount: input.providerRequestCount,
     attempt: input.telemetryContext.attempt ?? null,
     requestedStrategy: input.telemetryContext.requestedStrategy ?? null,
     resolvedStrategy: input.telemetryContext.resolvedStrategy ?? null,
@@ -517,6 +518,7 @@ async function generateReferenceAnswers(opts: {
     prepared: previewContext,
     promptMetrics,
     usage,
+    providerRequestCount: execution.providerRequestCount,
     responseCount: 0,
     operation: 'reference_generation',
   })
@@ -816,6 +818,7 @@ export async function suggestTestOpenResponseGradeWithContext(
       prepared,
       promptMetrics,
       usage,
+      providerRequestCount: execution.providerRequestCount,
       model: execution.model,
       responseCount: 1,
       operation: 'single_grade',
@@ -902,6 +905,7 @@ export async function suggestTestOpenResponseGradesBatchWithContext(
       prepared,
       promptMetrics,
       usage,
+      providerRequestCount: execution.providerRequestCount,
       model: execution.model,
       responseCount: responses.length,
       operation: 'batch_grade',

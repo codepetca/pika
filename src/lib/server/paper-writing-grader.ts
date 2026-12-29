@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
+import { extractOpenAIResponseUsage, logAiPromptTelemetry } from '@/lib/ai-prompt-metrics'
 import { sanitizeAiText } from '@/lib/ai-sanitization'
 import {
   prepareTestOpenResponseGradingContext,
@@ -152,7 +153,8 @@ async function readWriting(
     void response.body?.cancel().catch(() => {})
     throw new UnavailableReading([401, 403, 404, 408, 409, 425, 429].includes(response.status) || response.status >= 500)
   }
-  const result = responseSchema.parse(await readBoundedProviderJson(response))
+  const payload = await readBoundedProviderJson(response)
+  const result = responseSchema.parse(payload)
   const messages = result.output.filter(item => item.type === 'message')
   const parts = messages[0]?.content
   const part = parts?.[0]
@@ -164,7 +166,7 @@ async function readWriting(
   if ((reading.status === 'blank' && hasWriting) || (reading.status === 'clear' && !hasWriting)) {
     throw new UnavailableReading(true)
   }
-  return { ...reading, model: result.model }
+  return { ...reading, model: result.model, usage: extractOpenAIResponseUsage((payload as { usage?: unknown }).usage ?? {}) }
 }
 
 type CodeLine = { depth: number; tokens: string[] }
@@ -396,6 +398,22 @@ export async function suggestPaperWriting(input: {
     readWriting(apiKey, imageParts, language, 1, pythonCoding),
   ])
   const [first, second] = readings.map(result => result.status === 'fulfilled' ? result.value : null)
+  // The two reads are independent. Missing usage on either must not
+  // masquerade as a complete total, even if one transcript was usable.
+  if (process.env.PIKA_PAPER_USAGE_TELEMETRY_ENABLED === 'true') {
+    const sum = (key: 'inputTokens' | 'outputTokens' | 'totalTokens') => {
+      const a = first?.usage[key]
+      const b = second?.usage[key]
+      return a != null && b != null && Number.isSafeInteger(a) && Number.isSafeInteger(b) && a >= 0 && b >= 0
+        ? a + b : null
+    }
+    logAiPromptTelemetry({
+      feature: 'paper_writing', operation: 'read_writing', promptProfile: 'manual',
+      model: DEFAULT_OPENAI_MODEL, status: first && second ? 'success' : 'error',
+      providerRequestCount: first && second ? 2 : undefined,
+      actualInputTokens: sum('inputTokens'), actualOutputTokens: sum('outputTokens'), actualTotalTokens: sum('totalTokens'),
+    })
+  }
   const readerModel = first?.model ?? second?.model
   const source = readerModel ? { provenance: { readerModel, gradingModel: null } } : {}
   const canCheckDraft = supportsCodeComparison(input.question, language)
@@ -477,6 +495,7 @@ export async function suggestPaperWriting(input: {
       responseMonospace: question.responseMonospace ?? language !== 'other',
       scoreBuckets: question.scoreBuckets,
       promptProfile: 'manual',
+      telemetryContext: { feature: 'paper_writing' },
       sanitizationContext,
       requestTimeoutMs: REFERENCE_TIMEOUT_MS,
       deadlineMs: performance.now() + REFERENCE_TIMEOUT_MS,
@@ -484,7 +503,9 @@ export async function suggestPaperWriting(input: {
     if (!isPaperWritingAiEnabled()) return held('Handwriting suggestions are unavailable.', { ...draft, retryable: true })
 
     const deadline = performance.now() + GRADE_TIMEOUT_MS
-    const mark = (text: string) => suggestTestOpenResponseGradeWithContext(prepared, text, undefined, GRADE_TIMEOUT_MS, undefined, deadline)
+    const mark = (text: string) => suggestTestOpenResponseGradeWithContext(
+      prepared, text, { feature: 'paper_writing' }, GRADE_TIMEOUT_MS, undefined, deadline,
+    )
     const [firstResult, secondResult] = await Promise.allSettled((gradingCopies ?? [first.text, second.text]).map(mark))
     if (firstResult.status === 'rejected') throw firstResult.reason
     if (secondResult.status === 'rejected') throw secondResult.reason
