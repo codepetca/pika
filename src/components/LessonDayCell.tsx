@@ -99,7 +99,6 @@ export const LessonDayCell = memo(function LessonDayCell({
   const editActionRef = useRef<HTMLButtonElement | null>(null)
   const agendaDateRef = useRef<HTMLButtonElement | null>(null)
   const renderPlainText = plainTextOnly || !showMarkdown
-  const isEarlier = teacherPlanning && date < getTodayInToronto()
 
   useEffect(() => {
     if (!isEditing) {
@@ -182,6 +181,7 @@ export const LessonDayCell = memo(function LessonDayCell({
   })
 
   if (layout === 'agenda') {
+    const isEarlier = teacherPlanning && date < getTodayInToronto()
     const nonClassDay = isWeekend || isClassDay === false
 
     return (
@@ -317,7 +317,6 @@ export const LessonDayCell = memo(function LessonDayCell({
     )
   }
 
-  const isNonClassDay = isClassDay === false
   const lessonPreview = hasContent ? (
     renderPlainText ? (
       <div className="text-text-muted">
@@ -342,7 +341,6 @@ export const LessonDayCell = memo(function LessonDayCell({
         ${teacherPlanning ? 'teacher-calendar-grid-day' : ''} relative h-full min-w-0 overflow-hidden flex flex-col
         ${isToday ? 'ring-2 ring-inset ring-blue-500' : ''}
         ${isEditing && !isToday ? 'ring-2 ring-inset ring-primary' : ''}
-        ${isEarlier ? 'bg-surface-3' : isWeekend ? 'bg-surface-2' : isNonClassDay || (!editable && !hasContent) ? 'bg-surface-2/50' : ''}
       `}
     >
       <div ref={canEdit ? outerRef : undefined} className="relative shrink-0 transition-[height] duration-standard ease-standard motion-reduce:transition-none">
