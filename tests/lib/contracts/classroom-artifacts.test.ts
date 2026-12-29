@@ -114,6 +114,46 @@ function validArchiveManifest(): ClassroomArchiveManifest {
 }
 
 describe('classroom data inventory', () => {
+  it('tracks only the exact non-owning Follow up relationships and excludes private workflow state', () => {
+    const relationships = [
+      { child_table: 'teacher_follow_up_contacts', parent_table: 'classroom_enrollments', child_columns: ['enrollment_id'] },
+      { child_table: 'teacher_follow_up_contacts', parent_table: 'users', child_columns: ['teacher_id'] },
+      { child_table: 'teacher_follow_up_drafts', parent_table: 'users', child_columns: ['teacher_id'] },
+      { child_table: 'teacher_follow_up_test_access', parent_table: 'classroom_enrollments', child_columns: ['enrollment_id'] },
+      { child_table: 'teacher_follow_up_test_access', parent_table: 'tests', child_columns: ['test_id'] },
+    ]
+    const tables = ['teacher_follow_up_contacts', 'teacher_follow_up_drafts', 'teacher_follow_up_test_access']
+    const observed = [
+      ...contractRelationships().filter((row) => !tables.includes(row.child_table)),
+      ...relationships,
+    ]
+
+    expect(CLASSROOM_NON_OWNING_REFERENCES.filter((row) => tables.includes(row.child_table)))
+      .toEqual(relationships)
+    expect(auditClassroomResourceSchema(observed, contractPrimaryKeys()).ok).toBe(true)
+    for (const relationship of relationships) {
+      const audit = auditClassroomResourceSchema(observed.filter((row) => row !== relationship), contractPrimaryKeys())
+      expect(audit.ok).toBe(false)
+      expect(audit.stale_non_owning_references).toContain(
+        `${relationship.child_table}.${relationship.child_columns[0]}->${relationship.parent_table}`,
+      )
+    }
+    const unregistered = auditClassroomResourceSchema([
+      ...observed,
+      { child_table: 'teacher_follow_up_drafts', parent_table: 'classrooms', child_columns: ['classroom_id'] },
+    ], contractPrimaryKeys())
+    expect(unregistered.ok).toBe(false)
+    expect(unregistered.untracked_tables).toContain('teacher_follow_up_drafts')
+
+    for (const table of tables) {
+      expect(CLASSROOM_RELATIONAL_RESOURCES.some((resource) => resource.table === table)).toBe(false)
+      expect(CLASSROOM_PURGE_ONLY_RELATIONAL_RESOURCES.some((resource) => resource.table === table)).toBe(false)
+      expect(CLASSROOM_ARCHIVE_V2_RESOURCES.some((resource) => resource.table === table)).toBe(false)
+      expect(GRADEX_RESOURCE_TABLES).not.toContain(table)
+      expect(COURSE_BLUEPRINT_TRANSFER_CONTRACT.included_data).not.toContain(table)
+    }
+  })
+
   it('classifies trigger-rebuilt authoring image references outside portable classroom data', () => {
     const relation = {
       child_table: 'teacher_authoring_image_references',

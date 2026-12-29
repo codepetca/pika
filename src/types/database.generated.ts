@@ -8599,6 +8599,116 @@ export type Database = {
           },
         ]
       }
+      teacher_follow_up_contacts: {
+        Row: {
+          audience: string
+          batch_id: string
+          contacted_at: string
+          enrollment_id: string
+          id: string
+          teacher_id: string
+        }
+        Insert: {
+          audience: string
+          batch_id: string
+          contacted_at?: string
+          enrollment_id: string
+          id?: string
+          teacher_id: string
+        }
+        Update: {
+          audience?: string
+          batch_id?: string
+          contacted_at?: string
+          enrollment_id?: string
+          id?: string
+          teacher_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_follow_up_contacts_enrollment_id_fkey"
+            columns: ["enrollment_id"]
+            isOneToOne: false
+            referencedRelation: "classroom_enrollments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_follow_up_contacts_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      teacher_follow_up_drafts: {
+        Row: {
+          enrollment_ids: string[]
+          id: string
+          payload: Json
+          revision: string
+          teacher_id: string
+          updated_at: string
+        }
+        Insert: {
+          enrollment_ids: string[]
+          id?: string
+          payload: Json
+          revision: string
+          teacher_id: string
+          updated_at?: string
+        }
+        Update: {
+          enrollment_ids?: string[]
+          id?: string
+          payload?: Json
+          revision?: string
+          teacher_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_follow_up_drafts_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      teacher_follow_up_test_access: {
+        Row: {
+          enrollment_id: string
+          id: string
+          test_id: string
+        }
+        Insert: {
+          enrollment_id: string
+          id?: string
+          test_id: string
+        }
+        Update: {
+          enrollment_id?: string
+          id?: string
+          test_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_follow_up_test_access_enrollment_id_fkey"
+            columns: ["enrollment_id"]
+            isOneToOne: false
+            referencedRelation: "classroom_enrollments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_follow_up_test_access_test_id_fkey"
+            columns: ["test_id"]
+            isOneToOne: false
+            referencedRelation: "tests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       teacher_today_timetables: {
         Row: {
           config: Json | null
@@ -15522,6 +15632,19 @@ export type Database = {
           p_test_id: string
         }
         Returns: Json
+      }
+      teacher_follow_up_facts_v1: {
+        Args: { p_classroom_ids: string[]; p_teacher_id: string }
+        Returns: Json
+      }
+      teacher_follow_up_mark_v1: {
+        Args: {
+          p_batch_id: string
+          p_draft_id: string
+          p_revision: string
+          p_teacher_id: string
+        }
+        Returns: boolean
       }
       test_document_snapshot_path_is_referenced: {
         Args: { p_storage_path: string }

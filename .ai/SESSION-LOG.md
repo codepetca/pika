@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-23 Student Classwork assignment workspace
-
-Replaced the first-open dialog with inline instructions in the student editor. Keep the Toronto deadline and submission controls above the work. Offer history on demand and preserve returned status. Use the same disclosure for completed attachments as for instructions. Attachment changes and errors remain visible, including overlapping replacements. Added coverage for draft continuity, submission actions, long instructions, keyboard use and mobile history. No persistence or submission policy changes.
-
 ## 2026-12-23 Student test workspace and teacher preview
 
 Keep the resizable References panel pinned on desktop whenever a test has references. Only narrow screens offer open and close controls. Use the same layout in teacher preview. Students can filter questions by completion and review flags, jump to missing answers and review flagged work in a single confirmation. Recorded both roles' intent. Component checks cover keyboard navigation, draft retention and submission. Browser checks cover long tests, references and exam-mode focus. The calibration captures use synthetic test data.
@@ -191,3 +187,9 @@ Added month navigation, weekly phone agendas and a shared empty-weekend preferen
 [Production preview](https://github.com/codepetca/pika/actions/runs/52397252739) found 360–362 on reviewed main `ded8533d0`. The owner approved the complete set. [One production apply](https://github.com/codepetca/pika/actions/runs/52400532302) returned applied-verified with all 362 versions. Read-only checks confirmed timetable RLS, service-only privileges, owner and revision guards and separate Day and Week date checks. [Release #2048](https://github.com/codepetca/pika/pull/2048) deployed production `d4fc7fec6` with teacher Today, Week and saved timetables. Verified Vercel alias, login redirect and anonymous teacher API denials with no-store.
 
 Owner also approved live periods. Stage live activation after the [lesson navigation guard](../docs/guidance/ui/changes/teacher-today.md) ships. Local synthetic split-period testing on a wide light and phone dark screen confirmed Calendar warns for unsaved changes and a pending save, with normal navigation after save or cancellation. Disable the Live flag first for live-only rollback. Keep the additive schema.
+
+## 2026-12-28 — Teacher Follow up and school email preparation
+
+[Day and classroom intent](../docs/guidance/ui/changes/teacher-today.md#follow-up) covers classroom and reason filters, unique students, individual guardian review and copy-only email drafts. Teachers explicitly record contact after sending elsewhere and can undo it. A fresh local migration replay, isolated grants, generated types and actual browser flows with synthetic classes verified selection, contact and access boundaries. Reopening a seven-student draft in a second browser after one submission reduced it to six recipients. No email was sent.
+
+[Rollout](../docs/plans/teacher-today.md#follow-up-implementation-contract) needs separate production migration 363 and the teacher Follow up flag. Historical missed tests are not inferred. No production change in this PR.

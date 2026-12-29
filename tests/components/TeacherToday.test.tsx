@@ -10,6 +10,8 @@ const router = vi.hoisted(() => ({ refresh: vi.fn() }))
 const clock = vi.hoisted(() => ({ today: '2026-12-27' }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('@/hooks/use-toronto-today', () => ({ useTorontoToday: () => clock.today }))
+vi.mock('@/lib/teacher-follow-up-client', () => ({ loadFollowUpSummary: vi.fn().mockResolvedValue({ count: 0, drafts: [] }) }))
+vi.mock('@/app/classrooms/TeacherFollowUp', () => ({ TeacherFollowUp: ({ onClose }: { onClose: () => void }) => <button onClick={onClose}>Close follow up</button> }))
 
 const userId = '11111111-1111-4111-8111-111111111111'
 const roomId = '22222222-2222-4222-8222-222222222222'
@@ -86,6 +88,19 @@ describe('Teacher Today', () => {
     localStorage.setItem(`pika:teacher-tab:${userId}:${roomId}`, 'settings')
     fireEvent.mouseDown(link)
     expect(link).toHaveAttribute('href', `/classrooms/${roomId}?tab=daily`)
+  })
+
+  it('defers the Toronto midnight refresh while Follow up is open', async () => {
+    router.refresh.mockClear()
+    const view = render(<TooltipProvider><TeacherToday data={data([room()])} userId={userId} followUpEnabled /></TooltipProvider>)
+    fireEvent.click(screen.getByRole('button', { name: /Follow up/ }))
+    vi.setSystemTime(new Date('2026-12-28T05:01:00Z'))
+    clock.today = '2026-12-28'
+    view.rerender(<TooltipProvider><TeacherToday data={data([room()])} userId={userId} followUpEnabled /></TooltipProvider>)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(router.refresh).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Close follow up' }))
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
   })
 
   it('shows the dated snapshot during clock skew and retries refresh only a bounded number of times', () => {
