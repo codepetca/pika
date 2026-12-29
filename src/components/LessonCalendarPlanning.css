@@ -1,3 +1,7 @@
+.calendar-month-tint {
+  background-color: color-mix(in srgb, var(--color-text-muted) 10%, var(--color-surface));
+}
+
 /* Teacher planning presentation. Student calendars retain the existing density. */
 .teacher-calendar-planning {
   --calendar-today: color-mix(in srgb, var(--color-info-bg) 54%, var(--color-surface));
