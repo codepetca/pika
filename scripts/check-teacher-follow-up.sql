@@ -23,6 +23,7 @@ begin
       then raise exception 'Follow up table access'; end if;
     end loop;
     if has_function_privilege(client,'public.teacher_follow_up_facts_v1(uuid,uuid[])','execute')
+       or has_function_privilege(client,'public.teacher_follow_up_mark_v1(uuid,uuid,uuid,uuid)','execute')
     then raise exception 'Follow up function access'; end if;
   end loop;
 end;
@@ -38,6 +39,9 @@ declare
   task uuid:=gen_random_uuid();
   target uuid:=gen_random_uuid();
   batch uuid:=gen_random_uuid();
+  late_student uuid:=gen_random_uuid();
+  draft uuid:=gen_random_uuid();
+  rev uuid:=gen_random_uuid();
   facts jsonb;
 begin
   insert into public.users(id,email,role) values (actor,'f363teacher@example.test','teacher'),
@@ -71,6 +75,15 @@ begin
   update public.tests set status='closed' where id=exam;
   if jsonb_array_length(jsonb_path_query_array(public.teacher_follow_up_facts_v1(actor,array[room]),'$[*].missed[*]'))<>2
     then raise exception 'whole-class access'; end if;
+  reset role;
+  update public.tests set status='active' where id=exam;
+  insert into public.users(id,email,role) values(late_student,'f363late@example.test','student');
+  insert into public.classroom_enrollments(classroom_id,student_id) values(room,late_student);
+  update public.tests set status='closed' where id=exam;
+  set local role service_role;
+  if not exists(select 1 from jsonb_array_elements(public.teacher_follow_up_facts_v1(actor,array[room]))
+      where value->>'student_id'=late_student::text and jsonb_array_length(value->'missed')=1)
+    then raise exception 'late enrollment access'; end if;
   insert into public.test_attempts(test_id,student_id) values(exam,learner);
   insert into public.assignment_docs(assignment_id,student_id,returned_at) values(task,learner,now());
   begin
@@ -78,8 +91,18 @@ begin
       values(other_teacher,target,batch,'student');
     raise exception 'foreign target';
   exception when sqlstate 'PT409' then null; end;
-  insert into public.teacher_follow_up_contacts(teacher_id,enrollment_id,batch_id,audience)
-    values(actor,target,batch,'student');
+  insert into public.teacher_follow_up_drafts(id,teacher_id,enrollment_ids,revision,payload)
+    values(draft,actor,array[target],rev,'{"selection":{"audience":"student"}}');
+  if public.teacher_follow_up_mark_v1(actor,draft,gen_random_uuid(),batch)
+    or public.teacher_follow_up_mark_v1(other_teacher,draft,rev,batch)
+    then raise exception 'incorrect version or teacher'; end if;
+  if not public.teacher_follow_up_mark_v1(actor,draft,rev,batch)
+    then raise exception 'contact not recorded'; end if;
+  if not public.teacher_follow_up_mark_v1(actor,draft,rev,batch)
+    then raise exception 'lost response retry'; end if;
+  if exists(select 1 from public.teacher_follow_up_drafts where id=draft)
+    or (select count(*) from public.teacher_follow_up_contacts where batch_id=batch)<>1
+    then raise exception 'contact consumption'; end if;
   insert into public.teacher_follow_up_drafts(teacher_id,enrollment_ids,revision,payload)
     values(actor,array[target],gen_random_uuid(),'{}');
   select value into facts from jsonb_array_elements(public.teacher_follow_up_facts_v1(actor,array[room]))

@@ -15637,6 +15637,15 @@ export type Database = {
         Args: { p_classroom_ids: string[]; p_teacher_id: string }
         Returns: Json
       }
+      teacher_follow_up_mark_v1: {
+        Args: {
+          p_batch_id: string
+          p_draft_id: string
+          p_revision: string
+          p_teacher_id: string
+        }
+        Returns: boolean
+      }
       test_document_snapshot_path_is_referenced: {
         Args: { p_storage_path: string }
         Returns: boolean

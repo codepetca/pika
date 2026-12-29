@@ -105,6 +105,15 @@ begin
           where a.test_id=new.id and a.student_id=e.student_id and a.state='closed')
         on conflict do nothing;
     end if;
+  elsif tg_table_name = 'classroom_enrollments' then
+    -- Joining an already-open sitting gives the new enrollment access too.
+    insert into public.teacher_follow_up_test_access(test_id,enrollment_id)
+      select t.id,new.id from public.tests t
+      join public.classrooms c on c.id=t.classroom_id and c.archived_at is null
+      left join public.test_student_availability a on a.test_id=t.id and a.student_id=new.student_id
+      where t.classroom_id=new.classroom_id and t.status<>'draft' and t.blueprint_archived_at is null
+        and coalesce(a.state,case when t.status='active' then 'open' else 'closed' end)='open'
+      on conflict do nothing;
   else
     insert into public.teacher_follow_up_test_access(test_id,enrollment_id)
       select t.id,e.id from public.tests t
@@ -122,6 +131,41 @@ create trigger follow_up_class_access after update of status on public.tests
   execute function private.remember_follow_up_test_access_v1();
 create trigger follow_up_selected_access after insert or update of state on public.test_student_availability
   for each row when (new.state='open') execute function private.remember_follow_up_test_access_v1();
+
+create trigger follow_up_join_access after insert on public.classroom_enrollments
+  for each row execute function private.remember_follow_up_test_access_v1();
+
+-- Lock the exact reviewed revision and consume it with the contact writes.
+-- The service derives the batch from teacher, draft and revision. A retry after
+-- a lost response can acknowledge the committed batch without recreating it.
+create function public.teacher_follow_up_mark_v1(
+  p_teacher_id uuid, p_draft_id uuid, p_revision uuid, p_batch_id uuid
+) returns boolean language plpgsql volatile security invoker set search_path=''
+set statement_timeout='5s' set lock_timeout='1s' as $$
+declare
+  targets uuid[];
+  recipient_kind text;
+begin
+  select d.enrollment_ids,d.payload#>>'{selection,audience}'
+    into targets,recipient_kind from public.teacher_follow_up_drafts d
+    where d.teacher_id=p_teacher_id and d.id=p_draft_id and d.revision=p_revision
+    for update;
+  if not found then
+    return exists(select 1 from public.teacher_follow_up_contacts h
+      where h.teacher_id=p_teacher_id and h.batch_id=p_batch_id);
+  end if;
+  if recipient_kind is null or recipient_kind not in ('guardian','student') or
+     (recipient_kind='guardian' and cardinality(targets)<>1) then return false; end if;
+  insert into public.teacher_follow_up_contacts(teacher_id,enrollment_id,batch_id,audience)
+    select p_teacher_id,target,p_batch_id,recipient_kind from unnest(targets) as target order by target;
+  delete from public.teacher_follow_up_drafts d
+    where d.teacher_id=p_teacher_id and d.id=p_draft_id and d.revision=p_revision;
+  if not found then raise exception using errcode='PT409',message='follow_up_revision_changed'; end if;
+  return true;
+end;
+$$;
+revoke all on function public.teacher_follow_up_mark_v1(uuid,uuid,uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.teacher_follow_up_mark_v1(uuid,uuid,uuid,uuid) to service_role;
 
 -- Service-only bounded roster facts. Never read answers, document content or files.
 create function public.teacher_follow_up_facts_v1(p_teacher_id uuid, p_classroom_ids uuid[])
