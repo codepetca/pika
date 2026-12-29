@@ -66,7 +66,7 @@ Move assignments and tests within their own classroom using drag or the chip dat
 
 Match existing lessons by the same source Blueprint, immutable version and lesson artifact. Both classrooms must be active, owned by the teacher, have Calendar available and have overlapping terms. Both lessons need an in-term class day and Markdown that round-trips. Offer only target dates from today onward in Toronto. Unlinked or legacy entries stay local. A matching title or shared period alone never implies a link.
 
-Recheck the source and target on each request. The existing Week writer guards the target revision in its transaction. This is a copy of the reviewed text, so a later edit to the source does not follow it. Reuse that guarded write for Undo. No new migration, provider call or change to the Blueprint or Course Plan is needed.
+Recheck the source and target on each request. The existing Week writer guards the target revision in its transaction. This is a copy of the reviewed text, so a later edit to the source does not follow it. Reuse that guarded write for Undo. Apply migration 364 before deploying sharing. It advances the lesson revision when a writer such as Blueprint reapplication changes lesson content or identity without advancing the timestamp. That makes stale Apply and Undo attempts fail inside the Week transaction. Existing records require no backfill. No provider call or change to the Blueprint or Course Plan is needed.
 
 Compare sections using a common immutable Blueprint base, source Artifact IDs, reusable projections and each section's edits. Show legacy or missing lineage as unknown and require review of conflicts. Respect authority, package compatibility and unrelated Draft changes.
 

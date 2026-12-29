@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { LessonSharing } from '@/components/LessonSharing'
+import type { LessonShareOffer } from '@/lib/lesson-sharing-client'
 import { Button } from '@/ui'
 import { CalendarDayTarget, CalendarMoves, type CalendarMoveHandle } from '@/components/CalendarMoves'
 import { TeacherCalendarChip } from '@/components/TeacherCalendarChip'
@@ -22,8 +24,11 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
   scrollRequest?: number
   onLesson: (room: TeacherWeekRoom, day: TeacherWeekDay) => void
   onMoveBusyChange?: (busy: boolean) => void
-  share?: { roomId: string; date: string; content: React.ReactNode } | null
+  share?: { offer: LessonShareOffer; onChange: () => void; onEmpty: () => void } | null
 }) {
+  // Keep the session and dialog mounted when the responsive row host changes.
+  const [stripHost, setStripHost] = useState<HTMLDivElement | null>(null)
+  const source = share?.offer.source
   const moves = useRef<CalendarMoveHandle>(null)
   const todayRef = useRef<HTMLElement>(null)
   const [desktop, setDesktop] = useState<boolean | null>(null)
@@ -76,12 +81,13 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
       {lesson ? editable ? <Button type="button" variant="ghost" size="sm" className="w-full justify-start whitespace-normal break-words p-0 text-left font-normal text-text-default hover:bg-transparent hover:underline" onClick={() => onLesson(room, day)}>{lesson}</Button> : <p className="break-words text-sm">{lesson}</p>
         : editable ? <Button type="button" variant="ghost" size="sm" className="justify-start p-0 text-left font-normal text-primary hover:bg-transparent hover:text-primary hover:underline" onClick={() => onLesson(room, day)}>+ Add lesson</Button>
           : day.classDay === false && ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay()) && inTerm(room, date) ? <span className="text-sm text-text-muted">No class</span> : null}
-      {share?.roomId === room.id && share.date === date && <span className="block text-xs text-text-muted">Saved</span>}
+      {source?.classroom_id === room.id && source.date === date && <span className="block text-xs text-text-muted">Saved</span>}
       {[...day.assignments, ...day.tests].map(item => <TeacherCalendarChip key={`${'due_at' in item ? 'a' : 't'}:${item.id}`} item={item} onClick={() => moves.current?.open(item)} />)}
     </>
   }
   const targetClass = (date: string) => date === today ? 'bg-info-bg' : [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay()) ? 'bg-surface-hover' : 'bg-surface'
   return <CalendarMoves rooms={rooms} ref={moves} onBusyChange={onMoveBusyChange}>
+    {share && <LessonSharing teacherId={userId} {...share} stripHost={stripHost} />}
     {desktop === true && <div className="space-y-6">
       {[0, 1].map(week => {
         const weekDates = dates.slice(week * 7, week * 7 + 7).filter(visible)
@@ -96,7 +102,7 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
           <div className="grid min-h-24 border-t border-border" style={{ gridTemplateColumns: columns }}>
             <div className="classroom-theme min-w-0 bg-[var(--classroom-accent-soft)] p-3" data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)}><a href={`/classrooms/${encodeURIComponent(room.id)}?tab=calendar`} className="inline-flex min-h-11 items-center break-words text-sm font-semibold text-[var(--classroom-accent-text)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{roomTitle(room, period)}</a>{times && <div className="text-xs text-text-muted">{formatPeriodRange(times.start, times.end)}</div>}</div>
             {weekDates.map(date => <CalendarDayTarget key={date} data-calendar-date={inTerm(room, date) ? date : undefined} data-calendar-room={room.id} className={`min-w-0 space-y-1 border-l border-border p-2 ${date !== today && room.days.find(day => day.date === date)?.classDay === false ? 'bg-surface-hover' : targetClass(date)}`}>{cell(room, date)}</CalendarDayTarget>)}
-          </div>{share?.roomId === room.id && weekDates.includes(share.date) && share.content}</div>)}
+          </div>{source?.classroom_id === room.id && weekDates.includes(source.date) && <div ref={setStripHost} />}</div>)}
         </section>
       })}
     </div>}
@@ -114,7 +120,7 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
           {!emptyWeekend && ordered.map(({ room, period }) => <div key={room.id}><CalendarDayTarget data-calendar-date={inTerm(room, date) ? date : undefined} data-calendar-room={room.id} className="flex min-w-0 items-start gap-2 border-t border-border px-3 py-1">
             <a href={`/classrooms/${encodeURIComponent(room.id)}?tab=calendar`} data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)} className="classroom-theme inline-flex min-h-11 w-20 shrink-0 items-center rounded-control bg-[var(--classroom-accent-soft)] px-2 text-xs font-semibold text-[var(--classroom-accent-text)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{roomTitle(room, period)}</a>
             <div className="min-w-0 flex-1 space-y-1">{cell(room, date)}</div>
-          </CalendarDayTarget>{share?.roomId === room.id && share.date === date && share.content}</div>)}
+          </CalendarDayTarget>{source?.classroom_id === room.id && source.date === date && <div ref={setStripHost} />}</div>)}
         </section>
       })}
     </div>}

@@ -86,7 +86,7 @@ The compact comparison names the target and date, shows the source before and af
 
 **Reference and reuse.** Reuse Week and Calendar planning, the Pattern Lab controls, Button, IconButton, DialogPanel and FormField. Extend existing save completion and create a feature-local shared strip and controller for these two adopters. Use semantic tokens, Lucide X and 44px controls. No student changes, global settings, inferred links, automatic AI or bulk propagation.
 
-**Try without hints.** With synthetic linked sections P3 and P5, edit P3, find and apply the P5 offer, undo it, then edit a divergent P5 through comparison and dismiss another offer. Repeat on desktop and phone in light and dark. Check loading, empty, pending, preview failure, conflict, failed write, navigation and keyboard focus. Keep the target date visible through Undo.
+**Try without hints.** With synthetic linked sections P3 and P5, edit P3, find and apply the P5 offer, undo it, then edit a divergent P5 through comparison and dismiss another offer. Repeat on desktop and phone in light and dark. Check loading, empty, pending, preview failure, conflict, failed write, navigation and keyboard focus. Keep the target date visible through Undo. Rotate the device during a comparison and after Apply. Preserve the draft and Undo without checking again. A stale or unconfirmed write preserves any draft and asks for a fresh lesson before retrying. Verify repeated instructions in the source never suggest changing an unrelated line in the target.
 
 **Role and goal** — Teacher, Today. See two weeks of classroom plans by period and make a local change without leaving the planning context. This is proposed and unshipped.
 

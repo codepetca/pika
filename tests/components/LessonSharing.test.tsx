@@ -62,6 +62,22 @@ describe('lesson sharing', () => {
     expect(apply).toBeDisabled()
   })
 
+  it('blocks blind retries after an unconfirmed write and preserves the draft', async () => {
+    vi.mocked(client.previewLessonSharing).mockResolvedValue([{ ...target, markdown: 'Local notes' }])
+    vi.mocked(client.writeLessonSharing).mockRejectedValue(new Error('Update could not be confirmed. Re-open the lesson to continue.'))
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Compare changes' }))
+    const draft = screen.getByRole('textbox')
+    fireEvent.change(draft, { target: { value: 'Revised notes' } })
+    const update = screen.getByRole('button', { name: 'Update lesson' })
+    fireEvent.click(update)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Re-open')
+    expect(draft).toHaveValue('Revised notes')
+    expect(update).toBeDisabled()
+    fireEvent.click(update)
+    expect(client.writeLessonSharing).toHaveBeenCalledTimes(1)
+  })
+
   it('preserves the comparison draft when an update fails', async () => {
     vi.mocked(client.previewLessonSharing).mockResolvedValue([{ ...target, markdown: 'Before\nExit ticket' }])
     vi.mocked(client.writeLessonSharing).mockRejectedValue(new Error('Could not update the lesson. Your draft is preserved.'))

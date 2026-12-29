@@ -9,7 +9,6 @@ import { includeWeekend, teacherWeekDates, teacherWeekStart, type TeacherWeek, t
 import { TeacherWorkSurfaceIconMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
 import { TeacherWeekSchedule } from './TeacherWeekSchedule'
 import { TeacherWeekLesson } from './TeacherWeekLesson'
-import { LessonSharing } from '@/components/LessonSharing'
 import type { LessonShareOffer } from '@/lib/lesson-sharing-client'
 import './TeacherWeek.css'
 
@@ -107,7 +106,7 @@ export function TeacherTodayWeek({ userId, today, initialDate = today, account, 
       {current && <>
         {(current.partial || current.limited || current.rooms.some(room => room.partial)) && <p role="status" className="mb-3 text-sm text-text-muted">Some classrooms or items may be missing. Open a classroom for details.</p>}
         {!current.rooms.length && !current.partial && !current.limited && <p className="text-sm text-text-muted">No classrooms yet.</p>}
-        <TeacherWeekSchedule scrollRequest={scrollRequest} data={current} userId={userId} today={today} showWeekends={showWeekends} account={account} periodsEnabled={periodsEnabled} onMoveBusyChange={setMoveBusy} onLesson={(room, day) => { setShare(null); setLesson({ room, day }) }} share={share?.teacher === userId && share.start === start ? { roomId: share.offer.source.classroom_id, date: share.offer.source.date, content: <LessonSharing teacherId={userId} offer={share.offer} onChange={refresh} onEmpty={() => setShare(null)} /> } : null} />
+        <TeacherWeekSchedule scrollRequest={scrollRequest} data={current} userId={userId} today={today} showWeekends={showWeekends} account={account} periodsEnabled={periodsEnabled} onMoveBusyChange={setMoveBusy} onLesson={(room, day) => { setShare(null); setLesson({ room, day }) }} share={share?.teacher === userId && share.start === start ? { offer: share.offer, onChange: refresh, onEmpty: () => setShare(null) } : null} />
       </>}
       {lesson && <TeacherWeekLesson key={`${userId}:${lesson.room.id}:${lesson.day.date}`} userId={userId} room={lesson.room} day={lesson.day} onClose={(saved, offer) => { setLesson(null); if (saved) { if (offer) setShare({ teacher: userId, start, offer }); refresh() } }} />}
     </PageContent>

@@ -27,13 +27,16 @@ export function proposeLessonEdit(before: string, after: string, target: string)
 
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const expression = new RegExp(escape(left + oldPart + right), 'giu');
-  const matches = [...target.matchAll(expression)].filter((match) => {
+  const findMatches = (value: string) => [...value.matchAll(expression)].filter((match) => {
     const index = match.index;
     const end = index + match[0].length;
     const isWord = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character);
-    return !(isWord(left[0]) && isWord(target[index - 1])) &&
-      !(isWord((right || oldPart).at(-1)) && isWord(target[end]));
+    return !(isWord(left[0]) && isWord(value[index - 1])) &&
+      !(isWord((right || oldPart).at(-1)) && isWord(value[end]));
   });
+  const anchors = findMatches(before);
+  if (anchors.length !== 1 || anchors[0].index !== lineStart) return target;
+  const matches = findMatches(target);
   if (matches.length !== 1) return target;
 
   const editStart = matches[0].index + left.length;

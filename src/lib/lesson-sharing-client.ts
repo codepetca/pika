@@ -78,13 +78,14 @@ export async function writeLessonSharing(teacher: string, source: LessonShareSou
       invalidateTeacherLessonPlansForClassroom(identity.classroom_id)
       throw new Error('Update could not be confirmed. Re-open the lesson to continue.')
     }
+    // A stale revision or an unconfirmed write must not reuse a cached snapshot.
+    invalidateTeacherLessonPlansForClassroom(identity.classroom_id)
+    if (response.status >= 500) throw new Error('Update could not be confirmed. Re-open the lesson to continue.')
     if (response.status === 409) throw new Error('Lesson changed elsewhere. Re-open the lesson to continue.')
     if (!response.ok) throw new Error('Could not update the lesson. Your draft is preserved.')
-    // A successful write may have committed even if its response is malformed.
-    invalidateTeacherLessonPlansForClassroom(identity.classroom_id)
     let saved: LessonShareTarget
     try { saved = writeResponseSchema.parse(await response.json()).target } catch { throw new Error('Update could not be confirmed. Re-open the lesson to continue.') }
-    if (saved.classroom_id !== identity.classroom_id || saved.id !== identity.id || saved.date !== identity.date || saved.title !== validatedTarget.title || Date.parse(saved.updated_at) <= Date.parse(identity.updated_at) || saved.markdown !== markdown.replace(/\r\n?/g, '\n')) throw new Error('Update could not be confirmed. Re-open the lesson to continue.')
+    if (saved.classroom_id !== identity.classroom_id || saved.id !== identity.id || saved.date !== identity.date || Date.parse(saved.updated_at) <= Date.parse(identity.updated_at) || saved.markdown !== markdown.replace(/\r\n?/g, '\n')) throw new Error('Update could not be confirmed. Re-open the lesson to continue.')
     return saved
   })
 }

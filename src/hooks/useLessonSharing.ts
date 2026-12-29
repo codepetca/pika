@@ -39,7 +39,7 @@ export function useLessonSharing(teacherId: string, offer: LessonShareOffer, onC
     }).catch(() => {
       if (generation.current === current && currentIdentity.current === identity) setError('Lesson saved, but related lessons could not be checked.')
     })
-    return () => { generation.current++ }
+    return () => { generation.current = current + 1 }
     // Identity captures every relevant offer field and avoids fetching on rerenders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [identity])

@@ -1,5 +1,6 @@
 'use client'
 
+import { createPortal } from 'react-dom'
 import { useId } from 'react'
 import { ArrowRight, Check, X } from 'lucide-react'
 import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
@@ -15,19 +16,19 @@ function LessonDate({ date }: { date: string }) {
   return <time className="text-text-muted" dateTime={date}>{dateLabel.format(new Date(`${date}T12:00:00Z`))}</time>
 }
 
-type Props = { teacherId: string; offer: LessonShareOffer; onChange: () => void; onEmpty?: () => void }
+type Props = { stripHost?: HTMLElement | null; teacherId: string; offer: LessonShareOffer; onChange: () => void; onEmpty?: () => void }
 
 export function LessonSharing(props: Props) {
   const { teacherId, offer } = props
   return <SharingSession key={`${teacherId}:${offer.source.id}:${offer.source.updated_at}`} {...props} />
 }
 
-function SharingSession({ teacherId, offer, onChange, onEmpty }: Props) {
+function SharingSession({ stripHost, teacherId, offer, onChange, onEmpty }: Props) {
   const state = useLessonSharing(teacherId, offer, onChange, onEmpty)
   const titleId = useId()
   const comparing = state.comparison
   const change = comparing && lessonShareChangedLines(offer.before, offer.after)
-  return <>
+  const strip = <>
     {state.rows.map(row => {
       const { title, date, classroom_id } = row.target
       const matches = row.original === offer.before
@@ -50,6 +51,9 @@ function SharingSession({ teacherId, offer, onChange, onEmpty }: Props) {
       <p role="alert" className="text-danger">{state.error}</p>
       <IconButton label="Dismiss error" tooltip="Dismiss" icon={X} variant="ghost" onClick={() => { state.setError(''); if (!state.rows.length) onEmpty?.() }} />
     </div>}
+  </>
+  return <>
+    {stripHost === undefined ? strip : stripHost && createPortal(strip, stripHost)}
     {comparing && change && (
       <DialogPanel isOpen onClose={() => state.setComparison(null)} closeDisabled={state.busy} ariaLabelledBy={titleId} maxWidth="max-w-lg">
         <div className="break-words pr-8">

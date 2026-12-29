@@ -1,3 +1,4 @@
+import { fetchTeacherLessonPlansForRange, invalidateTeacherLessonPlansForClassroom } from '@/lib/teacher-lesson-plans-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { acknowledgeCalendarShare, changeCalendarShare, finishCalendarShare, lessonShareOfferFromSave, previewLessonSharing, takeCalendarShare, writeLessonSharing, type CalendarShareSession } from '@/lib/lesson-sharing-client'
 
@@ -53,7 +54,7 @@ describe('lesson sharing client', () => {
   })
 
   it('sends only target identity and validates the returned revision and content', async () => {
-    const updated = { ...target, markdown: 'After', updated_at: '2026-12-29T12:01:00Z' }
+    const updated = { ...target, title: 'Renamed P5', markdown: 'After', updated_at: '2026-12-29T12:01:00Z' }
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ target: updated })))
     vi.stubGlobal('fetch', fetchMock)
     expect(await writeLessonSharing(teacher, source, target, 'After')).toEqual(updated)
@@ -63,10 +64,20 @@ describe('lesson sharing client', () => {
     await expect(writeLessonSharing(teacher, source, target, 'After')).rejects.toThrow()
   })
 
-  it('reports conflicts without retrying', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 409 }))
+  it.each([409, 503])('invalidates cached lessons and avoids retrying after HTTP %i', async status => {
+    const read = () => fetchTeacherLessonPlansForRange(target.classroom_id, target.date, target.date)
+    invalidateTeacherLessonPlansForClassroom(target.classroom_id)
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ lesson_plans: [target] }))
+      .mockResolvedValueOnce(new Response(null, { status }))
+      .mockResolvedValueOnce(Response.json({ lesson_plans: [] }))
     vi.stubGlobal('fetch', fetchMock)
-    await expect(writeLessonSharing(teacher, source, target, 'After')).rejects.toThrow(/re-open/i)
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(await read()).toEqual([target])
+    expect(await read()).toEqual([target])
+    await expect(writeLessonSharing(teacher, source, target, 'After')).rejects.toThrow(status === 503 ? /could not be confirmed.*re-open/i : /changed.*re-open/i)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(await read()).toEqual([])
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    invalidateTeacherLessonPlansForClassroom(target.classroom_id)
   })
 })

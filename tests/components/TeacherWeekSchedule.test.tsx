@@ -1,9 +1,16 @@
+import { TooltipProvider } from '@/ui'
+import * as sharing from '@/lib/lesson-sharing-client'
 import { forwardRef, useImperativeHandle, type ReactNode } from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeacherWeekSchedule } from '@/app/classrooms/TeacherWeekSchedule'
 import type { TeacherWeek, TeacherWeekDay } from '@/lib/teacher-week'
+
+vi.mock('@/lib/lesson-sharing-client', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/lesson-sharing-client')>()),
+  previewLessonSharing: vi.fn(), writeLessonSharing: vi.fn(),
+}))
 
 const { open, captured, timetable } = vi.hoisted(() => ({ open: vi.fn(), captured: vi.fn(), timetable: { config: null as any } }))
 vi.mock('@/hooks/use-teacher-timetable', () => ({ useTeacherTimetable: () => timetable }))
@@ -32,6 +39,34 @@ beforeEach(() => {
 })
 
 describe('TeacherWeekSchedule', () => {
+  it('keeps a comparison draft and Undo across layout changes with one lookup', async () => {
+    const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+    window.matchMedia = vi.fn().mockReturnValue(media)
+    const resize = (desktop: boolean) => act(() => {
+      media.matches = desktop
+      media.addEventListener.mock.calls[0][1]()
+    })
+    const source = { id: 'lesson', classroom_id: 'one', date: props.today, updated_at: 'v1', source_artifact_id: 'a', source_blueprint_version_id: 'b' }
+    const target = { id: 'other', classroom_id: 'two', title: 'Course B', date: '2026-12-29', updated_at: 'v2', markdown: 'Different' }
+    const saved = { ...target, updated_at: 'v3', markdown: 'Revised' }
+    vi.mocked(sharing.previewLessonSharing).mockResolvedValue([target])
+    vi.mocked(sharing.writeLessonSharing).mockResolvedValue(saved)
+    const share = { offer: { source, before: 'First', after: 'Second' }, onChange: vi.fn(), onEmpty: vi.fn() }
+    render(<TooltipProvider><TeacherWeekSchedule {...props} share={share} /></TooltipProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Compare changes' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: saved.markdown } })
+    resize(false)
+    expect(screen.getByRole('textbox')).toHaveValue(saved.markdown)
+    fireEvent.click(screen.getByRole('button', { name: 'Update lesson' }))
+    await screen.findByRole('button', { name: 'Undo' })
+    resize(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(sharing.writeLessonSharing).toHaveBeenLastCalledWith(props.userId, source, saved, target.markdown)
+    expect(sharing.previewLessonSharing).toHaveBeenCalledTimes(1)
+    await act(async () => {})
+    expect(share.onChange).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps classroom rows distinct, guards partial lessons and preserves item identity', async () => {
     render(<TeacherWeekSchedule {...props} />)
     const firstWeek = screen.getByRole('region', { name: 'This week' })

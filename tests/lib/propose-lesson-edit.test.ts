@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { proposeLessonEdit } from '../../src/lib/propose-lesson-edit';
 
 describe('proposeLessonEdit', () => {
+  it('does not move a repeated warm-up edit into the only remaining exit ticket', () => {
+    const target = 'Exit ticket\nSolve challenges 1–3.';
+    const before = 'Warm-up\nSolve challenges 1–3.\n' + target;
+    expect(proposeLessonEdit(before, before.replace('1–3', '1–4'), target)).toBe(target);
+  });
+
   it('uses the revised lesson when the section is unchanged', () => {
     expect(proposeLessonEdit('Old lesson', 'New lesson', 'Old lesson')).toBe('New lesson');
   });

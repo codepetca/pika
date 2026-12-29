@@ -129,6 +129,7 @@ export interface CalendarSidebarState {
 }
 
 interface Props {
+  isActive?: boolean
   classroom: Classroom
   showTests?: boolean
   onNavigateToTests?: (testId: string) => void
@@ -141,6 +142,7 @@ interface Props {
 }
 
 export function TeacherLessonCalendarTab({
+  isActive = true,
   classroom,
   showTests = true,
   onNavigateToTests = () => {},
@@ -153,13 +155,13 @@ export function TeacherLessonCalendarTab({
 }: Props) {
   const [share, setShare] = useState<{ teacher: string; room: string; offer: LessonShareOffer } | null>(null)
   const shareSession = useRef<CalendarShareSession | null>(null)
-  const sharingScope = useRef({ teacher: classroom.teacher_id, room: classroom.id })
-  sharingScope.current = { teacher: classroom.teacher_id, room: classroom.id }
+  const sharingScope = useRef({ isActive, teacher: classroom.teacher_id, room: classroom.id })
+  sharingScope.current = { isActive, teacher: classroom.teacher_id, room: classroom.id }
   const clearSharing = useCallback(() => { shareSession.current = null; setShare(null) }, [])
-  useEffect(() => { clearSharing() }, [classroom.id, classroom.teacher_id, clearSharing])
+  useEffect(() => { clearSharing() }, [classroom.id, classroom.teacher_id, isActive, clearSharing])
   const publishShare = useCallback(() => {
     const session = shareSession.current
-    if (!session || session.teacher !== sharingScope.current.teacher || session.room !== sharingScope.current.room) return
+    if (!sharingScope.current.isActive || !session || session.teacher !== sharingScope.current.teacher || session.room !== sharingScope.current.room) return
     const offer = takeCalendarShare(session)
     if (offer) setShare({ teacher: session.teacher, room: session.room, offer })
   }, [])
@@ -1357,7 +1359,7 @@ export function TeacherLessonCalendarTab({
           ] : []),
         ]}
       />
-      {share?.teacher === classroom.teacher_id && share.room === classroom.id && <LessonSharing teacherId={classroom.teacher_id} offer={share.offer} onChange={() => { needsRefreshRef.current = true }} onEmpty={clearSharing} />}
+      {isActive && share?.teacher === classroom.teacher_id && share.room === classroom.id && <LessonSharing teacherId={classroom.teacher_id} offer={share.offer} onChange={() => { needsRefreshRef.current = true }} onEmpty={clearSharing} />}
       <PageContent className="flex min-h-0 flex-1 flex-col px-0 pb-0 pt-1">
         <div ref={calendarWorkspaceRef} role="region" aria-label="Calendar workspace" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
           {isRefreshing ? <RefreshingIndicator label="Refreshing calendar" className="mb-2" /> : null}
