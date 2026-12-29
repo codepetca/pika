@@ -2,6 +2,7 @@ import { createDeepSeekChatProvider } from '@/lib/grading/providers/deepseek-cha
 import { createOpenAiResponsesProvider, OpenAiSpendLimitError } from '@/lib/grading/providers/openai-responses'
 import { DEFAULT_OPENAI_MODEL, DEFAULT_OPENAI_REASONING_EFFORT } from '@/lib/openai-defaults'
 import { GradingProviderError, type StructuredOutputProvider, type StructuredOutputRequest } from '@/lib/grading/providers/types'
+import { paperDispatchFetch } from '@/lib/server/paper-dispatch-watch'
 import { assertAIOutboundEnabled } from '@/lib/grading/providers/ai-outbound-gate'
 
 function providerMode(): 'openai' | 'deepseek' {
@@ -46,7 +47,9 @@ export function createGradingProvider(
       const mode = providerMode()
       const deepseekModel = getDeepSeekGradingModel()
       if (mode === 'deepseek') {
-        const result = await createDeepSeekChatProvider({ apiKey: key('DEEPSEEK_API_KEY') }).generate({ ...request, model: deepseekModel })
+        const result = await createDeepSeekChatProvider({
+          apiKey: key('DEEPSEEK_API_KEY'), fetchImpl: paperDispatchFetch('deepSeekText'),
+        }).generate({ ...request, model: deepseekModel })
         return { ...result, providerUsed: 'deepseek', modelUsed: deepseekModel }
       }
       const openaiModel = getOpenAiGradingModel()
@@ -54,7 +57,9 @@ export function createGradingProvider(
         openaiModel === DEFAULT_OPENAI_MODEL ? DEFAULT_OPENAI_REASONING_EFFORT : request.reasoningEffort
       )
       try {
-        const result = await createOpenAiResponsesProvider({ apiKey: key('OPENAI_API_KEY') }).generate({
+        const result = await createOpenAiResponsesProvider({
+          apiKey: key('OPENAI_API_KEY'), fetchImpl: paperDispatchFetch('openAiText'),
+        }).generate({
           ...request,
           model: openaiModel,
           reasoningEffort,
@@ -63,7 +68,9 @@ export function createGradingProvider(
       } catch (error) {
         if (!(error instanceof OpenAiSpendLimitError)) throw error
         if (scope === 'repo-review' && error.spendLimitCode === 'credit_balance_exhausted') throw error
-        const result = await createDeepSeekChatProvider({ apiKey: key('DEEPSEEK_API_KEY') }).generate({ ...request, model: deepseekModel })
+        const result = await createDeepSeekChatProvider({
+          apiKey: key('DEEPSEEK_API_KEY'), fetchImpl: paperDispatchFetch('deepSeekText'),
+        }).generate({ ...request, model: deepseekModel })
         // The rejected OpenAI request reports no usage, so the cross-provider
         // total is unknown even if earlier and fallback responses were metered.
         // Provenance's provider/model name the successful output, not the source

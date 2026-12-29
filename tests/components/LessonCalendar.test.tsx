@@ -90,6 +90,21 @@ describe('LessonCalendar', () => {
   const neighboringPlan = { ...allModeLessonPlan, id: 'neighbor-plan', date: '2026-03-17',
     content_markdown: 'Neighboring long preview\n\nA second paragraph that should keep its compact density.' }
 
+  it.each([false, true])('alternates whole months across split weeks and New Year (teacher planning: %s)', teacherPlanning => {
+    const classroom = { ...mockClassroom, start_date: '2026-11-29', end_date: '2027-01-03' }
+    const { container } = render(<LessonCalendar classroom={classroom} lessonPlans={[]}
+      viewMode="grid" currentDate={new Date(2026, 11, 1)} editable={teacherPlanning} teacherPlanning={teacherPlanning}
+      showEmptyWeekends onDateChange={vi.fn()} onViewModeChange={vi.fn()} />, { wrapper: Wrapper })
+    const cells = container.querySelectorAll('[data-calendar-date]')
+    expect(cells).toHaveLength(36)
+    for (const cell of cells) {
+      const december = cell.getAttribute('data-calendar-date')!.startsWith('2026-12')
+      expect(cell).toHaveClass(december ? 'calendar-month-tint' : 'bg-surface')
+      expect(cell.className).not.toContain('border-strong')
+      expect(cell.firstElementChild?.className).not.toContain('bg-surface')
+    }
+  })
+
   it.each(['list', 'grid'] as const)('uses one workspace scroller for the full %s term', viewMode => {
     const { container } = render(<LessonCalendar classroom={mockClassroom} lessonPlans={[]}
       viewMode={viewMode} currentDate={new Date('2026-03-15T12:00:00')} editable={false}

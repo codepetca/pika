@@ -464,6 +464,118 @@ describe('paper writing grader', () => {
     expect(request).toHaveBeenCalledTimes(4)
   })
 
+  describe('paper dispatch watch', () => {
+    const watch = () => {
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+      return () => info.mock.calls.filter(([tag]) => tag === '[paper-dispatch-watch]')
+        .map(([, value]) => JSON.parse(value))
+    }
+
+    beforeEach(() => {
+      vi.stubEnv('PIKA_PAPER_USAGE_TELEMETRY_ENABLED', 'true')
+      vi.stubEnv('PIKA_PAPER_DISPATCH_REVIEW_LIMIT', '4')
+    })
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('counts both image reads and both marks without publishing content or identifiers', async () => {
+      const events = watch()
+      request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+        .mockResolvedValueOnce(grade(4)).mockResolvedValueOnce(grade(4))
+      expect((await suggestPaperWriting(input)).score).toBe(4)
+      expect(request).toHaveBeenCalledTimes(4)
+      expect(events()).toEqual([{
+        openAiImage: 2, openAiText: 2, deepSeekText: 0, attempts: 4, limit: 4,
+        httpFailures: 0, transportFailures: 0, overLimit: false,
+      }])
+    })
+
+    it('observes attempts even when no draft can be saved and does not retry', async () => {
+      const events = watch()
+      vi.stubEnv('PIKA_PAPER_DISPATCH_REVIEW_LIMIT', '1')
+      request.mockRejectedValueOnce(new Error('private student text'))
+        .mockResolvedValueOnce(new Response('private diagnostics', { status: 503 }))
+      expect(await suggestPaperWriting(input)).toMatchObject({ score: null, retryable: true })
+      expect(request).toHaveBeenCalledTimes(2)
+      expect(events()).toEqual([{
+        openAiImage: 2, openAiText: 0, deepSeekText: 0, attempts: 2, limit: 1,
+        httpFailures: 1, transportFailures: 1, overLimit: true,
+      }])
+    })
+
+    it('reports the actual fallback and incomplete response retry without changing the grade', async () => {
+      const events = watch()
+      vi.stubEnv('DEEPSEEK_API_KEY', 'mock-only')
+      const fallbackGrade = { score: 4, feedback: 'The function doubles its input.' }
+      function queueResponses() {
+        request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+          .mockResolvedValueOnce(Response.json({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } }))
+          .mockResolvedValueOnce(grade(4))
+          .mockResolvedValueOnce(Response.json({ error: { code: 'project_spend_limit_exceeded' } }, { status: 429 }))
+          .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(fallbackGrade) } }] }))
+      }
+      vi.stubEnv('PIKA_PAPER_DISPATCH_REVIEW_LIMIT', '')
+      queueResponses()
+      const unobserved = await suggestPaperWriting(input)
+      expect(events()).toEqual([])
+      expect(request).toHaveBeenCalledTimes(6)
+      request.mockClear()
+      vi.stubEnv('PIKA_PAPER_DISPATCH_REVIEW_LIMIT', '4')
+      queueResponses()
+      const result = await suggestPaperWriting(input)
+      expect(request).toHaveBeenCalledTimes(6)
+      expect(events()).toEqual([{
+        openAiImage: 2, openAiText: 3, deepSeekText: 1, attempts: 6, limit: 4,
+        httpFailures: 1, transportFailures: 0, overLimit: true,
+      }])
+      expect(result).toEqual(unobserved)
+    })
+
+    it('counts only dispatched requests when the stop changes before a retry', async () => {
+      const events = watch()
+      request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+        .mockImplementationOnce(async () => {
+          const response = Response.json({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } })
+          await Promise.resolve()
+          vi.stubEnv('PIKA_AI_API_ENABLED', 'false')
+          return response
+        })
+        .mockResolvedValueOnce(grade(4))
+      expect((await suggestPaperWriting(input)).score).toBeNull()
+      expect(request).toHaveBeenCalledTimes(4)
+      expect(events()).toEqual([{
+        openAiImage: 2, openAiText: 2, deepSeekText: 0, attempts: 4, limit: 4,
+        httpFailures: 0, transportFailures: 0, overLimit: false,
+      }])
+    })
+
+    it('distinguishes direct DeepSeek grading from image reads', async () => {
+      const events = watch()
+      vi.stubEnv('PIKA_AI_GRADING_PROVIDER', 'deepseek')
+      vi.stubEnv('DEEPSEEK_API_KEY', 'mock-only')
+      const mark = () => Response.json({ choices: [{
+        finish_reason: 'stop',
+        message: { content: JSON.stringify({ score: 4, feedback: 'The function doubles its input.' }) },
+      }] })
+      request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+        .mockResolvedValueOnce(mark()).mockResolvedValueOnce(mark())
+      await suggestPaperWriting(input)
+      expect(request).toHaveBeenCalledTimes(4)
+      expect(events()).toEqual([{
+        openAiImage: 2, openAiText: 0, deepSeekText: 2, attempts: 4, limit: 4,
+        httpFailures: 0, transportFailures: 0, overLimit: false,
+      }])
+    })
+
+    it('keeps the global stop and input checks ahead of dispatch', async () => {
+      const events = watch()
+      await suggestPaperWriting({ ...input, images: [] })
+      vi.stubEnv('PIKA_AI_API_ENABLED', 'false')
+      await suggestPaperWriting(input)
+      expect(request).not.toHaveBeenCalled()
+      expect(events()).toEqual([])
+    })
+  })
+
   it('reports transient partial failures without forwarding provider diagnostics', async () => {
     request.mockResolvedValueOnce(read(answer))
       .mockResolvedValueOnce(new Response('private provider error', { status: 503 }))

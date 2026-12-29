@@ -1,9 +1,16 @@
+import { TooltipProvider } from '@/ui'
+import * as sharing from '@/lib/lesson-sharing-client'
 import { forwardRef, useImperativeHandle, type ReactNode } from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeacherWeekSchedule } from '@/app/classrooms/TeacherWeekSchedule'
 import type { TeacherWeek, TeacherWeekDay } from '@/lib/teacher-week'
+
+vi.mock('@/lib/lesson-sharing-client', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/lesson-sharing-client')>()),
+  previewLessonSharing: vi.fn(), writeLessonSharing: vi.fn(),
+}))
 
 const { open, captured, timetable } = vi.hoisted(() => ({ open: vi.fn(), captured: vi.fn(), timetable: { config: null as any } }))
 vi.mock('@/hooks/use-teacher-timetable', () => ({ useTeacherTimetable: () => timetable }))
@@ -32,6 +39,77 @@ beforeEach(() => {
 })
 
 describe('TeacherWeekSchedule', () => {
+  it('returns focus to the new opener after rotating and to the source after Keep original', async () => {
+    const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+    window.matchMedia = vi.fn().mockReturnValue(media)
+    const source = { id: 'lesson', classroom_id: 'one', date: props.today, updated_at: 'v1', source_artifact_id: 'a', source_blueprint_version_id: 'b' }
+    const target = { id: 'other', classroom_id: 'two', title: 'Course B', date: '2026-12-29', updated_at: 'v2', markdown: 'Different' }
+    vi.mocked(sharing.previewLessonSharing).mockResolvedValue([target])
+    const share = { offer: { source, before: 'First', after: 'Second' }, onChange: vi.fn(), onEmpty: vi.fn() }
+    render(<TooltipProvider><TeacherWeekSchedule {...props} share={share} /></TooltipProvider>)
+    await userEvent.click(await screen.findByRole('button', { name: /^Compare changes — / }))
+    act(() => { media.matches = false; media.addEventListener.mock.calls[0][1]() })
+    await userEvent.keyboard('{Escape}')
+    const compare = screen.getByRole('button', { name: /^Compare changes — / })
+    await waitFor(() => expect(compare).toHaveFocus())
+    await userEvent.keyboard('{Enter}')
+    await userEvent.click(screen.getByRole('button', { name: 'Keep original' }))
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Course A' })[0]).toHaveFocus())
+  })
+
+  it.each(['pending rotation', 'stale revision'])('finds a usable focus target after %s', async scenario => {
+    const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+    window.matchMedia = vi.fn().mockReturnValue(media)
+    const source = { id: 'lesson', classroom_id: 'one', date: props.today, updated_at: 'v1', source_artifact_id: 'a', source_blueprint_version_id: 'b' }
+    const target = { id: 'other', classroom_id: 'two', title: 'Course B', date: '2026-12-29', updated_at: 'v2', markdown: 'Different' }
+    vi.mocked(sharing.previewLessonSharing).mockResolvedValue([target])
+    let resolve!: (value: typeof target) => void
+    let reject!: (cause: Error) => void
+    vi.mocked(sharing.writeLessonSharing).mockReturnValue(new Promise((done, fail) => { resolve = done; reject = fail }))
+    const share = { offer: { source, before: 'First', after: 'Second' }, onChange: vi.fn(), onEmpty: vi.fn() }
+    render(<TooltipProvider><TeacherWeekSchedule {...props} share={share} /></TooltipProvider>)
+    await userEvent.click(await screen.findByRole('button', { name: /^Compare changes — Course B/ }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'New text' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Update lesson' }))
+    if (scenario === 'pending rotation') {
+      act(() => { media.matches = false; media.addEventListener.mock.calls[0][1]() })
+      await act(async () => { resolve({ ...target, updated_at: 'v3', markdown: 'New text' }) })
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Undo — Course B/ })).toHaveFocus())
+    } else {
+      await act(async () => { reject(new Error('Re-open the lesson to continue.')) })
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(screen.getAllByRole('link', { name: 'Course A' })[0]).toHaveFocus())
+    }
+  })
+
+  it('keeps a comparison draft and Undo across layout changes with one lookup', async () => {
+    const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+    window.matchMedia = vi.fn().mockReturnValue(media)
+    const resize = (desktop: boolean) => act(() => {
+      media.matches = desktop
+      media.addEventListener.mock.calls[0][1]()
+    })
+    const source = { id: 'lesson', classroom_id: 'one', date: props.today, updated_at: 'v1', source_artifact_id: 'a', source_blueprint_version_id: 'b' }
+    const target = { id: 'other', classroom_id: 'two', title: 'Course B', date: '2026-12-29', updated_at: 'v2', markdown: 'Different' }
+    const saved = { ...target, updated_at: 'v3', markdown: 'Revised' }
+    vi.mocked(sharing.previewLessonSharing).mockResolvedValue([target])
+    vi.mocked(sharing.writeLessonSharing).mockResolvedValue(saved)
+    const share = { offer: { source, before: 'First', after: 'Second' }, onChange: vi.fn(), onEmpty: vi.fn() }
+    render(<TooltipProvider><TeacherWeekSchedule {...props} share={share} /></TooltipProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: /^Compare changes — / }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: saved.markdown } })
+    resize(false)
+    expect(screen.getByRole('textbox')).toHaveValue(saved.markdown)
+    fireEvent.click(screen.getByRole('button', { name: 'Update lesson' }))
+    await screen.findByRole('button', { name: /^Undo — / })
+    resize(true)
+    fireEvent.click(screen.getByRole('button', { name: /^Undo — / }))
+    expect(sharing.writeLessonSharing).toHaveBeenLastCalledWith(props.userId, source, saved, target.markdown)
+    expect(sharing.previewLessonSharing).toHaveBeenCalledTimes(1)
+    await act(async () => {})
+    expect(share.onChange).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps classroom rows distinct, guards partial lessons and preserves item identity', async () => {
     render(<TeacherWeekSchedule {...props} />)
     const firstWeek = screen.getByRole('region', { name: 'This week' })
