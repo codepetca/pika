@@ -74,14 +74,31 @@ export async function readFollowUpSummary(user: AuthenticatedUser, client: Clien
 export async function runFollowUpCommand(user: AuthenticatedUser, client: Client, command: FollowUpCommand, signal?: AbortSignal) {
   const teacher = user.id.toLowerCase()
   if (command.action === 'delete') {
-    await readDraft(client, teacher, command.id)
     const result = await client.from('teacher_follow_up_drafts').delete().eq('teacher_id', teacher).eq('id', command.id).eq('revision', command.revision).select('id').maybeSingle()
     if (result.error) throw unavailable()
     if (!result.data) throw conflict()
     return { deleted: true }
   }
   const { facts, rooms } = await loadFollowUpFacts(user, client, signal)
-  if (command.action === 'details') return { classrooms: rooms.map(room => ({ id: room.id, title: room.title })), enrollments: facts.filter(row => row.reasons.length).sort((a, b) => (a.last_contact ? Date.parse(a.last_contact.contacted_at) : -Infinity) - (b.last_contact ? Date.parse(b.last_contact.contacted_at) : -Infinity)).map(row => ({ enrollmentId: row.enrollment_id, classroomId: row.classroom_id, studentId: row.student_id, firstName: row.first_name, lastName: row.last_name, reasons: row.reasons, missing: row.missing, missed: row.missed, finalPercent: row.finalPercent, guardianAvailable: !!resolveFollowUpRecipient(row, 'guardian'), lastContact: row.last_contact })) }
+  if (command.action === 'details') return {
+    classrooms: rooms.map(room => ({ id: room.id, title: room.title })),
+    enrollments: facts
+      .filter(row => row.reasons.length)
+      .sort((a, b) => (a.last_contact ? Date.parse(a.last_contact.contacted_at) : -Infinity) - (b.last_contact ? Date.parse(b.last_contact.contacted_at) : -Infinity))
+      .map(row => ({
+        enrollmentId: row.enrollment_id,
+        classroomId: row.classroom_id,
+        studentId: row.student_id,
+        firstName: row.first_name,
+        lastName: row.last_name,
+        reasons: row.reasons,
+        missing: row.missing,
+        missed: row.missed,
+        finalPercent: row.finalPercent,
+        guardianAvailable: !!resolveFollowUpRecipient(row, 'guardian'),
+        lastContact: row.last_contact,
+      })),
+  }
   if (command.action === 'prepare') {
     const resolved = targets(facts, command.selection)
     await recheckRooms(user, client, select(facts, command.selection))
@@ -139,7 +156,7 @@ export async function runFollowUpCommand(user: AuthenticatedUser, client: Client
     if (!retained.length || (draft.payload.personalized && (stale || new Set(retained.map(row => row.fact.student_id)).size !== 1))) throw new ApiError(409, 'Draft identities changed; delete this draft')
     await recheckRooms(user, client, retained.map(row => row.fact))
     const payload = { ...draft.payload, selection: { ...selection, enrollmentIds: retained.map(row => row.fact.enrollment_id) }, targets: retained.map(row => ({ enrollmentId: row.fact.enrollment_id, binding: row.binding })) }
-    return { id: draft.id, revision: draft.revision, payload, stale, removedCount: selection.enrollmentIds.length - retained.length }
+    return { id: draft.id, revision: draft.revision, payload, stale, removedCount: selection.enrollmentIds.length - retained.length, addresses: deduplicateFollowUpAddresses(retained.map(row => row.email)) }
   }
   const resolved = targets(facts, draft.payload.selection)
   verifyTargets(resolved, draft.payload.targets)
