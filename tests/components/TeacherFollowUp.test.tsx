@@ -36,6 +36,35 @@ describe('TeacherFollowUp', () => {
     expect(screen.getByText('Address unavailable')).toBeVisible()
   })
 
+  it('clears group addresses after failed verification and copies only after a fresh match', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator.clipboard, { writeText })
+    const targets = [{ enrollmentId: 'enrollment', binding: 'binding' }, { enrollmentId: 'second', binding: 'second-binding' }]
+    vi.mocked(loadFollowUpDetails).mockResolvedValue({ classrooms: [{ id: 'class', title: 'Example class' }], enrollments: [row, { ...row, enrollmentId: 'second', studentId: 'second', firstName: 'Blair' }] })
+    vi.mocked(prepareFollowUp)
+      .mockResolvedValueOnce({ targets, addresses: ['student@example.test', 'blair@example.test'] })
+      .mockRejectedValueOnce(new Error('Verification failed'))
+      .mockResolvedValueOnce({ targets, addresses: ['fresh@example.test'] })
+    render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Alex Example' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Blair Example' }))
+    await user.click(screen.getByRole('button', { name: 'Prepare email' }))
+    await user.click(await screen.findByText('2 students'))
+    expect(screen.getByText('student@example.test')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Copy BCC' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Verification failed')
+    expect(screen.getByText('Addresses unavailable')).toBeVisible()
+    expect(screen.queryByText('0 students')).not.toBeInTheDocument()
+    expect(screen.queryByText('student@example.test')).not.toBeInTheDocument()
+    expect(screen.queryByText('blair@example.test')).not.toBeInTheDocument()
+    expect(writeText).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Copy BCC' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('fresh@example.test'))
+    expect(prepareFollowUp).toHaveBeenCalledTimes(3)
+    expect(screen.getByText('1 student')).toBeVisible()
+  })
+
   it('keeps edits on revision conflict and offers verified save as new after refresh', async () => {
     const user = userEvent.setup()
     const selection = { enrollmentIds: ['enrollment'], classroomId: 'class', reason: 'missing' as const, audience: 'student' as const }
