@@ -13639,6 +13639,16 @@ export type Database = {
         Args: { p_operation_id: string; p_row: Json; p_table_name: string }
         Returns: Json
       }
+      observe_paper_usage_v1: {
+        Args: {
+          p_batch_id: string
+          p_fingerprint: string
+          p_lease: string
+          p_test_id: string
+          p_version: number
+        }
+        Returns: Json
+      }
       open_assignment_doc_for_member_v1: {
         Args: {
           p_actor_id: string
