@@ -4,3 +4,7 @@
 window.addEventListener('popstate', (event: PopStateEvent) => {
   window.dispatchEvent(new CustomEvent<PopStateEvent>('pika:follow-up-popstate', { detail: event }))
 })
+import { installLegacyHistoryPositions } from '@/lib/follow-up-history'
+
+installLegacyHistoryPositions()
+

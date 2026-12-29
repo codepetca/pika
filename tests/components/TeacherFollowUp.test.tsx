@@ -275,7 +275,7 @@ describe('Follow up browser history', () => {
   it('protects repeated Back while confirmation is open and clears the guard after discard', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
-    window.history.pushState({ page: 'previous' }, '', '?repeat-previous')
+    window.history.pushState({ __NA: true, page: 'previous' }, '', '?repeat-previous')
     window.history.pushState({ __NA: true, tree: 'synthetic' }, '', '?repeat-classroom')
     render(<TeacherFollowUp userId="teacher" onClose={onClose} />)
     await user.click(await screen.findByRole('button', { name: /Alex Example/ }))
@@ -307,6 +307,7 @@ describe('Follow up browser history', () => {
   it('retains edits after cancel and asks again before discarding on Back', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
+    window.history.pushState({ __NA: true, page: 'previous' }, '', '?follow-up-previous')
     window.history.pushState({ __NA: true, tree: 'synthetic' }, '', '?follow-up-test')
     render(<TeacherFollowUp userId="teacher" initialClassroomId="class" onClose={onClose} />)
     await user.click(await screen.findByRole('button', { name: /Alex Example/ }))
@@ -347,11 +348,11 @@ describe('Follow up browser history', () => {
     expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument()
   })
 
-  it('preserves both directions and restores the original entry with Navigation API keys', async () => {
+  it.each([false, true])('preserves both directions with Navigation API available: %s', async (modern) => {
     const user = userEvent.setup()
     const onClose = vi.fn()
     const pages = ['?nav-prior', '?nav-classroom', '?nav-later']
-    for (const page of pages) window.history.pushState({ page }, '', page)
+    for (const page of pages) window.history.pushState({ __NA: true, page, tree: 'synthetic' }, '', page)
     window.history.back()
     await waitFor(() => expect(window.location.search).toBe(pages[1]))
     router.mockClear()
@@ -363,7 +364,7 @@ describe('Follow up browser history', () => {
         return { finished: Promise.resolve() }
       },
     }
-    Object.defineProperty(window, 'navigation', { configurable: true, value: navigation })
+    if (modern) Object.defineProperty(window, 'navigation', { configurable: true, value: navigation })
     try {
       const view = render(<TeacherFollowUp userId="teacher" onClose={onClose} />)
       await user.click(await screen.findByRole('button', { name: /Alex Example/ }))
@@ -379,6 +380,7 @@ describe('Follow up browser history', () => {
       await screen.findByText('Discard unsaved changes?')
       await waitFor(() => expect(window.location.search).toBe(pages[1]))
       expect(body).toHaveValue('Synthetic edit')
+      expect(window.history.state).toMatchObject({ __NA: true, page: pages[1], tree: 'synthetic' })
       expect(router).not.toHaveBeenCalled()
       await user.click(screen.getByRole('button', { name: 'Discard' }))
       expect(onClose).toHaveBeenCalledTimes(1)
@@ -398,6 +400,52 @@ describe('Follow up browser history', () => {
     } finally {
       delete (window as Window & { navigation?: unknown }).navigation
     }
+  })
+
+  it('stamps Next copies by position while leaving unrelated states untouched', async () => {
+    const input = { __NA: true, tree: { synthetic: true } }
+    window.history.replaceState(input, '', '?same-position')
+    const first = window.history.state.__pikaHistoryPosition
+    expect(input).toEqual({ __NA: true, tree: { synthetic: true } })
+    window.history.pushState(window.history.state, '', '?same-position')
+    const length = window.history.length
+    expect(window.history.state.__pikaHistoryPosition).toBe(first + 1)
+    window.history.replaceState({ __NA: true, fresh: 'value' }, '', '?same-position')
+    expect(window.history.state).toMatchObject({ __NA: true, fresh: 'value', __pikaHistoryPosition: first + 1 })
+    window.history.back()
+    await waitFor(() => expect(window.history.state.__pikaHistoryPosition).toBe(first))
+    window.history.pushState({ ...input, __pikaHistoryPosition: 999 }, '', '?same-position')
+    expect(window.history.state.__pikaHistoryPosition).toBe(first + 1)
+    expect(window.history.length).toBe(length)
+    window.history.replaceState({ foreign: true }, '', '?foreign')
+    expect(window.history.state).toEqual({ foreign: true })
+    window.history.replaceState(null, '', '?foreign')
+    expect(window.history.state).toBeNull()
+  })
+
+  it('restores a dirty same-URL entry by position and lets unknown entries through', async () => {
+    const user = userEvent.setup()
+    window.history.pushState({ foreign: true }, '', '?foreign-before')
+    window.history.pushState({ __NA: true, page: 'prior' }, '', '?same-guard')
+    window.history.pushState({ __NA: true, page: 'classroom' }, '', '?same-guard')
+    const length = window.history.length
+    render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
+    await user.click(await screen.findByRole('button', { name: /Alex Example/ }))
+    await user.click(screen.getByRole('button', { name: 'Email student' }))
+    const body = await screen.findByRole('textbox', { name: /message/i })
+    await user.clear(body)
+    await user.type(body, 'Synthetic edit')
+    window.history.back()
+    await screen.findByText('Discard unsaved changes?')
+    expect(window.history.state.page).toBe('classroom')
+    expect(window.history.length).toBe(length)
+    expect(router).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(body).toHaveValue('Synthetic edit')
+    window.history.go(-2)
+    await waitFor(() => expect(window.history.state).toEqual({ foreign: true }))
+    await waitFor(() => expect(router).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument()
   })
 
   it('keeps the explicit composer Back action returning to the list after discard', async () => {

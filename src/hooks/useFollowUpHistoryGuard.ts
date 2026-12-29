@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { historyPosition } from '@/lib/follow-up-history'
 
 type NavigationHistory = {
   currentEntry: { key: string } | null
@@ -14,14 +15,14 @@ export function useFollowUpHistoryGuard(dirty: boolean, onBack: () => void) {
   useEffect(() => {
     if (!dirty) return
     const navigation = (window as Window & { navigation?: NavigationHistory }).navigation
-    const originalKey = navigation?.currentEntry?.key
+    const originalKey = typeof navigation?.traverseTo === 'function' ? navigation.currentEntry?.key : undefined
+    const originalPosition = originalKey ? undefined : historyPosition(window.history.state)
     let restoring = false
 
     const pop = (notification: Event) => {
       const event = (notification as CustomEvent<PopStateEvent>).detail
-      // The router must never process either the attempted traversal or its restoration.
-      event.stopImmediatePropagation()
       if (navigation && originalKey) {
+        event.stopImmediatePropagation()
         if (navigation.currentEntry?.key === originalKey) {
           if (restoring) { restoring = false; onBackRef.current() }
           return
@@ -36,16 +37,24 @@ export function useFollowUpHistoryGuard(dirty: boolean, onBack: () => void) {
           onBackRef.current()
         }
         return
-      } else if (restoring) {
-        restoring = false
-        onBackRef.current()
-        return
       } else {
-        // Without entry keys the direction is unknowable. Restore a Back without
-        // inserting an entry; Forward is best effort on these older engines.
+        const destination = historyPosition(event.state)
+        if (originalPosition === undefined || destination === undefined) {
+          restoring = false
+          return
+        }
+        if (destination === originalPosition) {
+          if (restoring) {
+            event.stopImmediatePropagation()
+            restoring = false
+            onBackRef.current()
+          }
+          return
+        }
+        event.stopImmediatePropagation()
         restoring = true
         try {
-          window.history.go(1)
+          window.history.go(originalPosition - destination)
         } catch {
           restoring = false
           onBackRef.current()
