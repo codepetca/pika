@@ -10,8 +10,24 @@ export function followUpDate(value: string) {
   return Number.isFinite(date.getTime()) ? formatInTimeZone(date, 'America/Toronto', 'MMM d, yyyy') : 'Date unavailable'
 }
 
+export function followUpDateTime(value: string) {
+  const date = new Date(value)
+  return Number.isFinite(date.getTime())
+    ? formatInTimeZone(date, 'America/Toronto', 'MMM d, yyyy, h:mm a')
+    : 'Date unavailable'
+}
+
 export function emailTemplate(selection: FollowUpDraftPayload['selection'], personalized: boolean) {
-  const greeting = personalized && selection.audience === 'guardian' ? 'Hello,' : 'Hi,'
+  if (selection.audience === 'guardian') {
+    const topic = selection.reason === 'missing' ? 'missing work'
+      : selection.reason === 'missed' ? 'a missed test' : 'progress in class'
+    return {
+      subject: `Your child's ${topic}`,
+      body: `Hello,\n\nI’m checking in about your child's ${topic}. Please let me know a good time to talk.\n\nThank you!`,
+    }
+  }
+  const greeting = 'Hi,'
+  void personalized
   const topic = selection.reason === 'missing' ? 'missing work' : selection.reason === 'missed' ? 'missed tests' : selection.reason === 'below60' ? 'progress' : 'schoolwork'
   const content = selection.reason === 'missed'
     ? 'Please check Tests in Pika and ask me about a make-up.'

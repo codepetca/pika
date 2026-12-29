@@ -92,6 +92,42 @@ describe('TeacherFollowUp', () => {
     expect(progress).not.toMatch(/missing work|submit/i)
   })
 
+  it('uses guardian language for each reason without names or grades', () => {
+    const base = { enrollmentIds: ['enrollment'], classroomId: 'class', audience: 'guardian' as const }
+    for (const reason of [null, 'missing', 'missed', 'below60'] as const) {
+      const template = emailTemplate({ ...base, reason }, true)
+      expect(template.body).toMatch(/your child.s/)
+      expect(template.body).not.toMatch(/your schoolwork|Alex|65/)
+    }
+    expect(emailTemplate({ ...base, reason: 'missing' }, true).body).toMatch(/missing work/)
+    expect(emailTemplate({ ...base, reason: 'missed' }, true).body).toMatch(/missed test/)
+  })
+
+  it('separates reason counts and hides the skip note when everyone is eligible', async () => {
+    render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
+    const button = await screen.findByRole('button', { name: /Missing work 1/ })
+    expect(button.lastElementChild).toHaveTextContent('1')
+    expect(button).toHaveClass('gap-1')
+    expect(screen.queryByText(/last 7 days skipped/)).not.toBeInTheDocument()
+  })
+
+  it('keeps a saved draft in the list and ignores later launch prop changes', async () => {
+    const user = userEvent.setup()
+    const selection = { enrollmentIds: ['enrollment'], classroomId: 'class', reason: 'missing' as const, audience: 'student' as const }
+    const payload = { selection, targets: [{ enrollmentId: 'enrollment', binding: 'binding' }], personalized: true, subject: 'Saved subject', body: 'Saved message' }
+    vi.mocked(followUpRequest).mockResolvedValueOnce({ id: 'draft', revision: 'old', removedCount: 0, addresses: ['student@example.test'], payload })
+      .mockResolvedValueOnce({ id: 'draft', revision: 'new', updatedAt: '2026-12-01T12:45:00Z' })
+    const { rerender } = render(<TeacherFollowUp userId="teacher" onClose={() => {}} initialSummary={{ count: 1, drafts: [] }} initialDraftId="draft" />)
+    await screen.findByDisplayValue('Saved subject')
+    await user.click(screen.getByRole('button', { name: 'Save for school' }))
+    await screen.findByText('Saved for school.')
+    rerender(<TeacherFollowUp userId="teacher" onClose={() => {}} initialSummary={{ count: 1, drafts: [] }} initialDraftId="another" />)
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('button', { name: /Open saved email.*7:45 AM/ })).toBeVisible()
+    expect(vi.mocked(followUpRequest).mock.calls.filter(([, command]) => command?.action === 'open')).toHaveLength(1)
+    expect(loadFollowUpSummary).not.toHaveBeenCalled()
+  })
+
   it('marks a saved draft once even when deleting it fails', async () => {
     const user = userEvent.setup()
     const draft = { id: 'draft', revision: 'revision', updatedAt: '2026-12-01T12:00:00Z', stale: false }

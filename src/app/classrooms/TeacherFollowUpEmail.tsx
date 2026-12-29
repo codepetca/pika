@@ -17,14 +17,12 @@ export function TeacherFollowUpEmail({ payload, addresses, classroom, busy, onCh
   )
   return <div className="space-y-4 p-4">
     <div className="rounded-control bg-surface-selected p-3 text-sm">
-      <div className="flex items-start justify-between gap-1">
-        <div className="min-w-0 flex-1">
-          {payload.personalized ? <p className="break-all">{addresses[0] ?? 'Address unavailable'}</p> : <details>
-            <summary className="flex cursor-pointer items-center gap-1 font-semibold">{addresses.length} students <ChevronDown className="h-4 w-4" aria-hidden="true" /></summary>
-            <ul className="mt-2 break-all text-xs">{addresses.map(address => <li key={address}>{address}</li>)}</ul>
-          </details>}
-          <p className="mt-1 text-xs text-text-muted">{classroom} · {payload.selection.reason ? ({ missing: 'Missing work', missed: 'Missed tests', below60: 'Below 60%' } as const)[payload.selection.reason] : 'All reasons'}</p>
-        </div>
+      {payload.personalized ? <p className="break-all">{addresses[0] ?? 'Address unavailable'}</p> : <details>
+        <summary className="flex cursor-pointer items-center gap-1 font-semibold">{addresses.length} students <ChevronDown className="h-4 w-4" aria-hidden="true" /></summary>
+        <ul className="mt-2 break-all text-xs">{addresses.map(address => <li key={address}>{address}</li>)}</ul>
+      </details>}
+      <div className="flex items-center justify-between gap-1">
+        <p className="min-w-0 text-xs text-text-muted">{classroom}{payload.selection.reason && ` · ${{ missing: 'Missing work', missed: 'Missed tests', below60: 'Below 60%' }[payload.selection.reason]}`}</p>
         {copyButton('addresses', payload.personalized ? 'Copy address' : 'Copy BCC')}
       </div>
     </div>

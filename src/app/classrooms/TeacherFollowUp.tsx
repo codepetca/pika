@@ -5,17 +5,21 @@ import { ArrowLeft, Bookmark, Mail } from 'lucide-react'
 import { TeacherFollowUpList, FollowUpFilters } from './TeacherFollowUpList'
 import { TeacherFollowUpDetail } from './TeacherFollowUpDetail'
 import { TeacherFollowUpEmail } from './TeacherFollowUpEmail'
-import { emailTemplate, followUpDate, followUpName } from '@/lib/teacher-follow-up-email'
+import { emailTemplate, followUpDateTime, followUpName } from '@/lib/teacher-follow-up-email'
 import { Button, ConfirmDialog, DialogPanel, Select } from '@/ui'
 import { followUpRequest, loadFollowUpDetails, loadFollowUpSummary, prepareFollowUp } from '@/lib/teacher-follow-up-client'
 import { groupFollowUpStudents, type FollowUpDetails, type FollowUpPrepared, type FollowUpReason, type FollowUpSummary } from '@/lib/teacher-follow-up'
 import type { FollowUpDraftPayload, FollowUpSelection } from '@/lib/validations/teacher-follow-up'
 
 type Draft = { id: string; revision: string; payload: FollowUpDraftPayload; removedCount: number; addresses: string[]; stale?: boolean }
-type Saved = { id: string; revision: string }
+type Saved = { id: string; revision: string; updatedAt?: string }
 const message = (error: unknown) => error instanceof Error ? `${error.message}. Please retry or refresh the list.` : 'Something went wrong. Please retry.'
 
-export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged, initialSummary, initialDraftId, showSavedInitially = false }: { userId: string; initialClassroomId?: string; onClose: () => void; onChanged?: () => void; initialSummary?: FollowUpSummary | null; initialDraftId?: string; showSavedInitially?: boolean }) {
+export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged, initialSummary,
+  initialDraftId, showSavedInitially = false }: {
+  userId: string; initialClassroomId?: string; onClose: () => void; onChanged?: () => void
+  initialSummary?: FollowUpSummary | null; initialDraftId?: string; showSavedInitially?: boolean
+}) {
   const titleId = useId()
   const alive = useRef(true)
   const operation = useRef(0)
@@ -40,6 +44,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
   const [addresses, setAddresses] = useState<string[]>([])
   const [showSaved, setShowSaved] = useState(showSavedInitially)
   const initialSummaryRef = useRef(initialSummary)
+  const initialDraftRef = useRef(initialDraftId)
   const loadVersion = useRef(0)
   useEffect(() => { alive.current = true; return () => { alive.current = false; pending.current = false } }, [])
   const run = useCallback(async (action: () => Promise<void>) => {
@@ -56,7 +61,12 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
     const load = async () => {
       try {
         const [d, s] = await Promise.all([loadFollowUpDetails(userId), initialSummaryRef.current ? Promise.resolve(initialSummaryRef.current) : loadFollowUpSummary(userId)])
-        if (active && version === loadVersion.current) { setDetails(d); setSummary(s) }
+        if (active && version === loadVersion.current) {
+          setDetails(d)
+          setSummary(previous => previous ? {
+            ...s, drafts: [...previous.drafts, ...s.drafts.filter(draft => !previous.drafts.some(item => item.id === draft.id))],
+          } : s)
+        }
       } catch (e) { if (active && version === loadVersion.current) setError(message(e)) }
     }
     void load()
@@ -75,7 +85,18 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
   }, [dirty])
   const enrollments = useMemo(() => details?.enrollments ?? [], [details])
   const mapped = useMemo(() => enrollments.map(e => ({...e, lastContactAt: e.lastContact?.contacted_at ?? null})), [enrollments])
-  const grouped = useMemo(() => groupFollowUpStudents(mapped, room, reason), [mapped, room, reason])
+  const grouped = useMemo(() => {
+    const students = groupFollowUpStudents(mapped, room, reason)
+    const sortKey = (student: typeof students[number]) => {
+      const contact = student.enrollments.map(e => e.lastContactAt).filter(Boolean).sort().at(-1)
+      const row = enrollments.find(e => e.studentId === student.studentId)
+      return { contact: contact ?? '', name: row ? followUpName(row) : '' }
+    }
+    return students.sort((a, b) => {
+      const left = sortKey(a); const right = sortKey(b)
+      return left.contact.localeCompare(right.contact) || left.name.localeCompare(right.name)
+    })
+  }, [mapped, room, reason, enrollments])
   const counts = (r: FollowUpReason | null, classroom = room) => groupFollowUpStudents(mapped, classroom, r).length
   const roomTitle = (id: string) => details?.classrooms?.find(c => c.id === id)?.title ?? 'Classroom'
   const rowsFor = (student: string) => enrollments.filter(e => e.studentId === student && (!room || e.classroomId === room) && e.reasons.length && (!reason || e.reasons.includes(reason)))
@@ -89,18 +110,30 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
   })
   const verify = async (p: FollowUpDraftPayload): Promise<FollowUpPrepared> => {
     const current = await prepareFollowUp(userId, p.selection)
-    if (current.targets.length !== p.targets.length || current.targets.some(t => !p.targets.some(old => old.enrollmentId === t.enrollmentId && old.binding === t.binding))) throw new Error('Recipients changed; return to the list and prepare a new email')
+    const changed = current.targets.length !== p.targets.length || current.targets.some(target =>
+      !p.targets.some(old => old.enrollmentId === target.enrollmentId && old.binding === target.binding))
+    if (changed) throw new Error('Recipients changed; return to the list and prepare a new email')
     if (!current.addresses.length) throw new Error('No recipients are available')
     return current
   }
   const save = async (p: FollowUpDraftPayload) => {
     await verify(p)
     const result = await followUpRequest<Saved>(userId, {action:'save', id:saved?.id ?? null, revision:saved?.revision ?? null, payload:p})
-    if (alive.current) { setSaved(result); setDirty(false); setNotice('Saved for school.'); onChanged?.() }
+    if (alive.current) {
+      setSaved(result)
+      setSummary(previous => {
+        const entry = { id: result.id, revision: result.revision, updatedAt: result.updatedAt ?? new Date().toISOString(), stale: false }
+        const drafts = previous?.drafts ?? []
+        return { count: previous?.count ?? 0, drafts: drafts.some(d => d.id === result.id)
+          ? drafts.map(d => d.id === result.id ? entry : d) : [entry, ...drafts] }
+      })
+      setDirty(false); setNotice('Saved for school.'); onChanged?.()
+    }
     return result
   }
   const copy = (kind: 'addresses' | 'subject' | 'body') => run(async () => {
     if (!payload) return
+    setNotice('')
     // Never expose addresses until the current bindings have been checked.
     const text = kind === 'addresses' ? (await verify(payload)).addresses.join('; ') : payload[kind]
     if (!alive.current) return
@@ -113,9 +146,13 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
     if (!alive.current) return
     setAddresses([...new Set(result.addresses)])
     setPayload(result.payload); setSaved({id:result.id, revision:result.revision}); setDirty(Boolean(result.stale)); setDetail(null)
-    setNotice(result.removedCount ? `${result.removedCount} resolved or unavailable recipient(s) removed.` : result.stale ? 'Some recipients are no longer eligible and were removed.' : 'Draft opened.')
+    const removed = result.removedCount === 1
+      ? '1 student no longer needs a reminder and was removed.'
+      : `${result.removedCount} students no longer need a reminder and were removed.`
+    setNotice(result.removedCount ? removed
+      : result.stale ? 'Some recipients are no longer eligible and were removed.' : 'Draft opened.')
   }), [run, userId])
-  useEffect(() => { if (initialDraftId) openDraft(initialDraftId) }, [initialDraftId, openDraft])
+  useEffect(() => { if (initialDraftRef.current) openDraft(initialDraftRef.current) }, [openDraft])
   const mark = () => { setConfirm(null); void run(async () => {
     if (!payload) return
     const current = dirty || !saved ? await save(payload) : saved
@@ -127,7 +164,17 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
     catch { if (alive.current) setNotice('Contact recorded, but the saved draft could not be deleted. Delete it from saved emails.') }
     await refresh(); onChanged?.()
   }) }
-  const remove = () => { setConfirm(null); void run(async () => { if (!saved) return; await followUpRequest(userId, {action:'delete', id:saved.id, revision:saved.revision}); if (!alive.current) return; if (payload) setPayload(null); setSaved(null); setDirty(false); setAddresses([]); setFallback(''); setNotice('Draft deleted.'); await refresh(); onChanged?.() }) }
+  const remove = () => {
+    setConfirm(null)
+    void run(async () => {
+      if (!saved) return
+      await followUpRequest(userId, { action: 'delete', id: saved.id, revision: saved.revision })
+      if (!alive.current) return
+      setPayload(null); setSaved(null); setDirty(false); setAddresses([]); setFallback('')
+      setNotice('Draft deleted.')
+      await refresh(); onChanged?.()
+    })
+  }
   const change = (patch: Partial<FollowUpDraftPayload>) => { setPayload(p => p && ({...p,...patch})); setDirty(true); setNotice('') }
   const back = () => {
     setFallback(''); setError(''); setNotice('')
@@ -163,14 +210,14 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
           })}>Undo contact</Button>}
         </div>}
         {fallback && <div className="px-3 text-sm"><p>Copy manually</p><pre aria-label="Copy manually" tabIndex={0} className="whitespace-pre-wrap break-all rounded-control border border-border bg-surface p-2">{fallback}</pre></div>}
-        {busy && <p role="status" className="px-3 text-sm text-text-muted">Working…</p>}
+        {(busy || (!details && !error)) && <p role="status" className="px-3 text-sm text-text-muted">Working…</p>}
         {!payload && !detail && !showSaved && details && <>
           {Boolean(summary?.drafts.length) && <Button type="button" variant="ghost" size="sm" className="text-primary underline" onClick={() => { setFallback(''); setError(''); setShowSaved(true) }}>Saved emails ({summary?.drafts.length})</Button>}
           <TeacherFollowUpList grouped={grouped} rowsFor={rowsFor} room={room} roomTitle={roomTitle} selected={selected} busy={busy} onSelect={setSelected} onDetail={setDetail} />
         </>}
         {showSaved && !payload && <div className="divide-y divide-border">{summary?.drafts.map(d => <div key={d.id} className="flex items-center gap-2 px-3">
           <Button type="button" variant="ghost" size="sm" className="min-w-0 flex-1 justify-start text-left" disabled={busy || markedDrafts.current.has(d.id)} onClick={() => { setFallback(''); openDraft(d.id) }}>
-            Open saved email · {followUpDate(d.updatedAt)}{markedDrafts.current.has(d.id) ? ' · contact recorded' : d.stale ? ' · review needed' : ''}
+            Open saved email · {followUpDateTime(d.updatedAt)}{markedDrafts.current.has(d.id) ? ' · contact recorded' : d.stale ? ' · review needed' : ''}
           </Button>
           <Button type="button" variant="ghost" size="sm" className="text-danger" disabled={busy} onClick={() => { setSaved({ id: d.id, revision: d.revision }); setConfirm('delete') }}>Delete</Button>
         </div>)}</div>}
@@ -180,7 +227,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
       <div className="flex shrink-0 items-center justify-between gap-1 border-t border-border px-2 py-2">
         {payload ? <>
           <Button type="button" variant="ghost" size="sm" disabled={busy} className="whitespace-nowrap px-1 text-sm underline" onClick={() => setConfirm('mark')}>Mark contacted</Button>
-          <Button size="sm" className="whitespace-nowrap px-2 text-sm" disabled={busy} onClick={() => void run(async () => { await save(payload); await refresh() })}>
+          <Button size="sm" className="whitespace-nowrap px-2 text-sm" disabled={busy} onClick={() => void run(async () => { await save(payload) })}>
             <Bookmark className="hidden h-4 w-4 sm:block" aria-hidden="true" />Save for school
           </Button>
         </> : !detail && !showSaved && <>
@@ -192,6 +239,23 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
         </>}
       </div>
     </DialogPanel>
-    <ConfirmDialog isOpen={confirm !== null} title={confirm === 'mark' ? 'Mark contacted?' : confirm === 'delete' ? 'Delete saved email?' : 'Discard unsaved changes?'} description={confirm === 'mark' ? 'Confirm that you sent this email outside Pika. This records contact for the selected recipients.' : confirm === 'delete' ? 'This removes the saved email.' : 'Your unsaved changes will be lost.'} confirmLabel={confirm === 'mark' ? 'Yes, I sent it' : confirm === 'delete' ? 'Delete' : 'Discard'} onCancel={() => setConfirm(null)} onConfirm={() => {if (confirm === 'mark') mark(); else if (confirm === 'delete') remove(); else {setConfirm(null); setDirty(false); setFallback(''); setError(''); if (closeDialog) onClose(); else {setPayload(null); setSaved(null)}} }} />
+    <ConfirmDialog
+      isOpen={confirm !== null}
+      title={confirm === 'mark' ? 'Mark contacted?' : confirm === 'delete' ? 'Delete saved email?' : 'Discard unsaved changes?'}
+      description={confirm === 'mark'
+        ? 'Confirm that you sent this email outside Pika. This records contact for the selected recipients.'
+        : confirm === 'delete' ? 'This removes the saved email.' : 'Your unsaved changes will be lost.'}
+      confirmLabel={confirm === 'mark' ? 'Yes, I sent it' : confirm === 'delete' ? 'Delete' : 'Discard'}
+      onCancel={() => setConfirm(null)}
+      onConfirm={() => {
+        if (confirm === 'mark') mark()
+        else if (confirm === 'delete') remove()
+        else {
+          setConfirm(null); setDirty(false); setFallback(''); setError('')
+          if (closeDialog) onClose()
+          else { setPayload(null); setSaved(null) }
+        }
+      }}
+    />
   </>
 }
