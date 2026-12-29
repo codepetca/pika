@@ -1,0 +1,67 @@
+# Read-only resource report
+
+Run on demand with trusted operator access. There is no web route, automatic
+schedule, billing change or enforcement. The SQL reads allocated table sizes,
+file metadata and classroom date counts. It never selects file names, account
+identifiers, submissions or answers. Keep input and output outside the repository.
+
+## Local check
+
+Use a private limits file with independently verified allowances in bytes.
+This example uses **synthetic** limits and omits both transfer observations.
+
+```sh
+set -o pipefail
+umask 077
+limits=$(mktemp)
+printf '%s\n' '{"databaseLimitBytes":100000000,"storageLimitBytes":500000000}' > "$limits"
+docker exec -i supabase_db_pika psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d postgres \
+  < scripts/resource-snapshot.sql | pnpm exec tsx scripts/resource-report.ts "$limits"
+```
+
+Exit 1 is expected with missing transfer evidence. For an authorized operator
+sample, run the same SQL on the verified target using a read-only transaction and
+an operator with complete visibility. Never use browser credentials. Keep the
+single JSON row and matching limits file together privately. Supply the JSON
+row on stdin. The command reads no application configuration and makes no
+network requests. Do not invoke cleanup routes for monitoring.
+
+## Optional transfer inputs
+
+Add separate `uncached` and `cached` objects to the limits file for actual
+organization usage. Each has this shape with its own observation time, measured
+bytes, allowance and exact provider period. The following example is synthetic.
+
+```json
+{
+  "observedAt": "2026-11-15T12:00:00Z",
+  "usedBytes": 35000000,
+  "limitBytes": 50000000,
+  "cycle": { "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z" }
+}
+```
+
+Use [provider usage](https://supabase.com/docs/guides/platform/manage-your-usage/egress),
+including other projects in the organization. Do not substitute HTTP response
+lengths. A simple linear forecast uses elapsed time at observation after one
+full day. It is a warning, not a prediction of school-day demand. Database and
+file totals have no transfer cycle. Project files divided by the shared limit
+are only this project's contribution. Unknown object sizes invalidate that ratio.
+Database size includes indexes and system data. Selected table sizes are a
+partial breakdown. The report does not measure available disk, AI, hosting cost
+or billable dollars. Dates alone do not establish classroom inactivity.
+
+## Response
+
+- Exit 0 covers normal and watch (at least 50%). Watch the next sample.
+- Exit 1 means review. Check missing or stale observations first. Inputs older
+  than 24 hours and completed periods are stale. Review starts at 80% or a
+  forecast reaching the limit. At 90% (high) and 95% (critical), investigate
+  the largest contributors and prepare a scoped pause of optional work.
+- Exit 2 means invalid evidence or failed input handling. Verify target, schema,
+  limits, clock and cycle before retrying. Never append private input to errors.
+
+Confirm provider totals and investigate classroom impact before taking action.
+Do not automatically shut down production, restrict student saves or change
+plans. [Cost control coverage](https://supabase.com/docs/guides/platform/cost-control)
+and [Vercel budgets](https://vercel.com/docs/spend-management) are independent.

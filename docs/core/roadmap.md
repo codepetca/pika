@@ -11,6 +11,7 @@ Use [the epic inventory](../../.ai/features.json) for pass/fail status and
 A passed capability does not establish current production rollout controls;
 a failing epic may contain already-shipped slices.
 
+[Sustainable subscriptions](../plans/subscription-readiness.md) tracks the cost controls required before wider adoption.
 Active access/onboarding/monetization gates are in
 [Classroom access and entitlements](../guidance/classroom-access-and-entitlements-roadmap.md).
 Attendance pilot gates are in [Native attendance](../integrations/pika-bara-native-attendance-roadmap.md).

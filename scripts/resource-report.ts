@@ -1,0 +1,64 @@
+import { readFileSync } from 'node:fs'
+import { z } from 'zod'
+import { reportPressure } from '../src/lib/server/resource-pressure'
+
+const count = z.int().nonnegative()
+const bytes = count
+const fileGroup = z.strictObject({ objects: count, missing: count, knownBytes: bytes })
+  .refine(group => group.missing <= group.objects)
+const snapshot = z.strictObject({
+  observedAt: z.iso.datetime({ offset: true }),
+  databaseBytes: bytes,
+  tableBytes: z.strictObject({
+    assignmentHistory: bytes, testHistory: bytes, archiveStaging: bytes, attendanceInbox: bytes,
+  }),
+  files: z.partialRecord(z.enum(['submissionImages', 'paperScans', 'testDocuments', 'archives', 'other']), fileGroup),
+  classrooms: z.strictObject({ archived: count, unarchived: count, withoutEnd: count, endedOver30Days: count }),
+})
+const transfer = z.strictObject({
+  observedAt: z.string(), usedBytes: bytes, limitBytes: z.int().positive(),
+  cycle: z.strictObject({ start: z.string(), end: z.string() }),
+})
+const settings = z.strictObject({
+  databaseLimitBytes: z.int().positive(),
+  storageLimitBytes: z.int().positive(),
+  uncached: transfer.optional(),
+  cached: transfer.optional(),
+})
+
+try {
+  if (process.argv.length !== 3) throw new Error()
+  const limits = settings.parse(JSON.parse(readFileSync(process.argv[2], 'utf8')))
+  const data = snapshot.parse(JSON.parse(readFileSync(0, 'utf8')))
+  const now = Date.now()
+  const { observedAt } = data
+  const groups = Object.values(data.files)
+  const missing = groups.some(group => group.missing > 0)
+  const knownBytes = groups.reduce((sum, group) => sum + group.knownBytes, 0)
+  const pressure = {
+    database: reportPressure({ observedAt, usedBytes: data.databaseBytes, limitBytes: limits.databaseLimitBytes }, now),
+    projectFilesAgainstSharedLimit: reportPressure(missing ? null : {
+      observedAt, usedBytes: knownBytes, limitBytes: limits.storageLimitBytes,
+    }, now),
+    organizationUncached: reportPressure(limits.uncached, now),
+    organizationCached: reportPressure(limits.cached, now),
+  }
+  const transferWindow = (value?: z.infer<typeof transfer>) => value
+    ? { observedAt: value.observedAt, cycle: value.cycle }
+    : null
+  console.log(JSON.stringify({
+    project: data,
+    projectFileBytesKnown: knownBytes,
+    pressure,
+    transferWindows: {
+      organizationUncached: transferWindow(limits.uncached),
+      organizationCached: transferWindow(limits.cached),
+    },
+  }, null, 2))
+  if (Object.values(pressure).some(metric => metric.status === 'invalid')) process.exitCode = 2
+  else if (Object.values(pressure).some(metric => !['normal', 'watch'].includes(metric.status))) process.exitCode = 1
+} catch {
+  // Never echo paths, raw JSON, validation errors or database output.
+  console.error('Expected a limits file argument and an aggregate resource snapshot on stdin.')
+  process.exitCode = 2
+}
