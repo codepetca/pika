@@ -55482,3 +55482,8 @@ Owner agreed to the local workspace direction. Turn in can fold after validation
 ## 2026-12-23 Student Classwork assignment workspace
 
 Replaced the first-open dialog with inline instructions in the student editor. Keep the Toronto deadline and submission controls above the work. Offer history on demand and preserve returned status. Use the same disclosure for completed attachments as for instructions. Attachment changes and errors remain visible, including overlapping replacements. Added coverage for draft continuity, submission actions, long instructions, keyboard use and mobile history. No persistence or submission policy changes.
+
+<!-- pika-session-log-archive-batch:02a6fd3c1e4abcbd442b36be7d4c172d77b689eaad1ee0bde57244da27038959 -->
+## 2026-12-23 Student test workspace and teacher preview
+
+Keep the resizable References panel pinned on desktop whenever a test has references. Only narrow screens offer open and close controls. Use the same layout in teacher preview. Students can filter questions by completion and review flags, jump to missing answers and review flagged work in a single confirmation. Recorded both roles' intent. Component checks cover keyboard navigation, draft retention and submission. Browser checks cover long tests, references and exam-mode focus. The calibration captures use synthetic test data.
