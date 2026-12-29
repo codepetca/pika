@@ -8,6 +8,8 @@ import { CalendarMoves, type CalendarMoveHandle } from '@/components/CalendarMov
 import { CalendarActionBar } from '@/components/CalendarActionBar'
 import { CalendarSourceErrors, type CalendarSourceFailure } from '@/components/CalendarSourceErrors'
 import { LessonCalendar, CalendarViewMode } from '@/components/LessonCalendar'
+import { LessonSharing } from '@/components/LessonSharing'
+import { acknowledgeCalendarShare, changeCalendarShare, finishCalendarShare, takeCalendarShare, type CalendarShareSession, type LessonShareOffer } from '@/lib/lesson-sharing-client'
 import { PageContent, PageLayout } from '@/components/PageLayout'
 import { useRightSidebar } from '@/components/layout'
 import { applyPendingLessonPlanChanges, lessonPlansToMarkdown, markdownToLessonPlans } from '@/lib/lesson-plan-markdown'
@@ -149,6 +151,29 @@ export function TeacherLessonCalendarTab({
   onNavigateToMaterial = () => {},
   onNavigateToAnnouncements = () => {},
 }: Props) {
+  const [share, setShare] = useState<{ teacher: string; room: string; offer: LessonShareOffer } | null>(null)
+  const shareSession = useRef<CalendarShareSession | null>(null)
+  const sharingScope = useRef({ teacher: classroom.teacher_id, room: classroom.id })
+  sharingScope.current = { teacher: classroom.teacher_id, room: classroom.id }
+  const clearSharing = useCallback(() => { shareSession.current = null; setShare(null) }, [])
+  useEffect(() => { clearSharing() }, [classroom.id, classroom.teacher_id, clearSharing])
+  const publishShare = useCallback(() => {
+    const session = shareSession.current
+    if (!session || session.teacher !== sharingScope.current.teacher || session.room !== sharingScope.current.room) return
+    const offer = takeCalendarShare(session)
+    if (offer) setShare({ teacher: session.teacher, room: session.room, offer })
+  }, [])
+  useEffect(() => () => { shareSession.current = null }, [])
+  const startShareEdit = useCallback((date: string, markdown: string, plan: LessonPlan | null) => {
+    setShare(null)
+    shareSession.current = { teacher: classroom.teacher_id, room: classroom.id, date, id: plan?.id ?? null, before: markdown, draft: markdown, generation: null, finished: false, acknowledged: null, offered: false }
+  }, [classroom.id, classroom.teacher_id])
+  const finishShareEdit = useCallback((date: string, markdown: string) => {
+    const session = shareSession.current
+    if (!session || session.date !== date || session.room !== sharingScope.current.room || session.teacher !== sharingScope.current.teacher || session.draft !== markdown) return
+    finishCalendarShare(session, markdown)
+    publishShare()
+  }, [publishShare])
   const [lessonPlans, setLessonPlans] = useState<LessonPlan[]>([])
   const [lessonPlansClassroomId, setLessonPlansClassroomId] = useState(classroom.id)
   // Track last-seen markdown per date to suppress duplicate autosave emissions.
@@ -701,6 +726,11 @@ export function TeacherLessonCalendarTab({
         if (editGeneration !== undefined) {
           if (currentEdit?.generation !== editGeneration || currentEdit.content !== contentMarkdown) return
           currentEdit.acknowledged = true
+          const session = shareSession.current
+          if (session && session.room === requestedClassroomId && session.teacher === sharingScope.current.teacher && session.room === sharingScope.current.room && session.date === date) {
+            acknowledgeCalendarShare(session, editGeneration, contentMarkdown, data.applied === true, data.lesson_plan)
+            publishShare()
+          }
         }
         setLessonPlansClassroomId(requestedClassroomId)
         setLessonPlans((prev) => {
@@ -718,7 +748,7 @@ export function TeacherLessonCalendarTab({
         })
       })
     },
-    []
+    [publishShare]
   )
 
   // Flush pending saves
@@ -803,6 +833,10 @@ export function TeacherLessonCalendarTab({
       }
       lastSeenContentRef.current.set(date, contentStr)
       lessonEditGenerationRef.current += 1
+      const session = shareSession.current
+      if (session && session.room === classroom.id && session.teacher === classroom.teacher_id && session.date === date) {
+        changeCalendarShare(session, contentMarkdown, lessonEditGenerationRef.current)
+      }
       lessonEditsRef.current.set(date, {
         acknowledged: false,
         content: contentMarkdown,
@@ -820,7 +854,7 @@ export function TeacherLessonCalendarTab({
       })
       scheduleSave()
     },
-    [applyLocalLessonPlanChange, classroom.id, lessonPlansStatus.hasLoadedSnapshot, scheduleSave]
+    [applyLocalLessonPlanChange, classroom.id, classroom.teacher_id, lessonPlansStatus.hasLoadedSnapshot, scheduleSave]
   )
 
   // Flush on unmount and handle page close
@@ -1299,10 +1333,10 @@ export function TeacherLessonCalendarTab({
         currentDate={currentDate}
         rangeStart={classroom.start_date}
         rangeEnd={classroom.end_date}
-        onPrev={handlePreviousDate}
-        onNext={handleNextDate}
-        onToday={handleToday}
-        onViewModeChange={handleViewModeChange}
+        onPrev={() => { clearSharing(); handlePreviousDate() }}
+        onNext={() => { clearSharing(); handleNextDate() }}
+        onToday={() => { clearSharing(); handleToday() }}
+        onViewModeChange={mode => { clearSharing(); handleViewModeChange(mode) }}
         context={saving ? <span className="hidden text-sm text-text-muted sm:inline">Saving...</span> : null}
         moreActions={[
           { id: 'show-empty-weekends', label: 'Show empty weekends', checked: showWeekends, icon: <Square aria-hidden="true" className="h-4 w-4 text-text-muted" />, checkedRole: 'menuitemcheckbox' as const, onSelect: toggleWeekends },
@@ -1318,11 +1352,12 @@ export function TeacherLessonCalendarTab({
               checkedRole: 'menuitemcheckbox' as const,
               dividerBefore: true,
               disabled: Boolean(classroom.archived_at),
-              onSelect: handleMarkdownToggle,
+              onSelect: () => { clearSharing(); handleMarkdownToggle() },
             },
           ] : []),
         ]}
       />
+      {share?.teacher === classroom.teacher_id && share.room === classroom.id && <LessonSharing teacherId={classroom.teacher_id} offer={share.offer} onChange={() => { needsRefreshRef.current = true }} onEmpty={clearSharing} />}
       <PageContent className="flex min-h-0 flex-1 flex-col px-0 pb-0 pt-1">
         <div ref={calendarWorkspaceRef} role="region" aria-label="Calendar workspace" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
           {isRefreshing ? <RefreshingIndicator label="Refreshing calendar" className="mb-2" /> : null}
@@ -1352,9 +1387,11 @@ export function TeacherLessonCalendarTab({
                 editable={!classroom.archived_at}
                 showHeader={false}
                 constrainToWorkspace
-                onDateChange={setCurrentDate}
-                onViewModeChange={handleViewModeChange}
+                onDateChange={date => { clearSharing(); setCurrentDate(date) }}
+                onViewModeChange={mode => { clearSharing(); handleViewModeChange(mode) }}
                 onContentChange={handleContentChange}
+                onEditStart={startShareEdit}
+                onEditEnd={finishShareEdit}
                 onAssignmentClick={handleAssignmentClick}
                 onMaterialClick={material => onNavigateToMaterial(material.id)}
                 onAnnouncementClick={handleAnnouncementClick}
