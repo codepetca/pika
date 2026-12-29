@@ -24,6 +24,56 @@ Phase 1 is in development behind an optional gate and is unshipped. A named less
 
 **Try without hints** — A teacher with two sections in period 3 and another in period 5 finds the active period, checks the next work, enters a class and returns to the prior tab without losing an edit. Repeat on a phone.
 
+## Follow up
+
+**Teacher decision, 2026-12-28.** This feature is approved for implementation;
+it is not evidence of a release. On Today Day, below the periods, show one
+quiet full-width row with ListChecks, Follow up, a unique student count and a
+chevron. Do not put names, grades or notifications on the launcher. A saved
+email may have a separate quiet resume row. Week and student views stay as they
+are. Classroom entry is described in the [teacher screen intent](./teacher-screen-intent.md#follow-up-from-a-classroom).
+
+**Goal and hierarchy.** Review concerns across classrooms, choose whom to
+contact and prepare an email without sending it from Pika. The dialog puts the
+classroom picker beside its title, then compact reason filters with counts.
+Each student appears once with all applicable classroom concerns; selecting a
+classroom removes the repeated classroom label. A row opens details, while its
+checkbox selects separately. Show the selection count and Prepare email in a
+sticky footer. Select all excludes contacts from the last seven days, but a
+teacher can select them manually. Changing scope keeps the reason and clears
+selection. Back preserves the review state.
+
+**Safety and recovery.** Details show only selected-scope work, Toronto due
+dates, missed tests labelled No attempt and applicable grades. A guardian
+action requires one explicit classroom and an unambiguous active binding;
+explain missing or ambiguous contacts in terms of the Roster. Individual
+emails have one reviewed recipient. Group emails use a generic identical
+message, deduplicated student BCC recipients and no names or marks. Subject and
+message are plain editable text. Copying and saving never mark anyone contacted;
+marking requires explicit confirmation that the email was sent elsewhere, with
+batch Undo. A saved draft can be edited or deleted and resumes across devices.
+On reopening, revalidate its original targets; explain removed recipients,
+never add new ones or silently retarget an individual. Preserve dirty edits
+through failures and require an intentional close. Explain loading, partial
+reads, conflicts and retry without calling an unknown count zero.
+
+**Reference and reuse decisions.** Reuse Today Day and TeacherTodayWeek for
+the launcher and scope controls, teacher operational tables for row rhythm,
+GradebookToolbar for compact controls, and `@/ui` DialogPanel, Menu/Select,
+Button, Tooltip and SegmentedControl where their contracts fit. Extend the
+existing classroom navigation with an optional action. Create only feature-local
+dialog composition and state. Use semantic theme tokens, Lucide icons and 44px
+keyboard targets. Check desktop and narrow phones, light and dark, focus return,
+empty, loading, partial, error, conflict, dirty and success states. Students
+are not applicable because the feature is teacher-only.
+
+**Try without hints.** Starting with two synthetic classrooms, find the
+students with missing work, inspect a student appearing in both, exclude a
+recently contacted student, and prepare a generic email for the rest. Save it,
+reopen it on another device after one issue is resolved, and verify the removed
+recipient is explained. Confirm that no message was sent or contact marked.
+Repeat with a missing guardian, a conflicting draft edit, keyboard and phone.
+
 ## Plan the week
 
 **Role and goal** — Teacher, Today. See two weeks of classroom plans by period and make a local change without leaving the planning context. This is proposed and unshipped.

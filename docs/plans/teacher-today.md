@@ -92,6 +92,49 @@ Use synthetic fixtures throughout. Before each phase, run focused unit, API and 
 
 Release each phase behind an appropriate teacher-only gate after local verification and review. Monitor availability, latency and partial failures without recording classroom content. Turning off the first gate restores Classrooms. Write phases require their own rollback and data recovery plan. Main risks are misleading schedule fallbacks, incorrect grouping, lost edits, stale changes, excess reads and unintended cross-section effects. Explicit unknowns, proven lineage, navigation guards, bounded queries and revision checks address them.
 
+### Follow up implementation contract
+
+Approved for implementation 2026-12-28; no deployment is authorized. The
+[screen intent](../guidance/ui/changes/teacher-today.md#follow-up) governs the
+teacher experience. Both `PIKA_TEACHER_TODAY_ENABLED` and the separate
+`PIKA_TEACHER_FOLLOW_UP_ENABLED` server flag must be enabled; each defaults off.
+Disabling Follow up removes its entry points and denies its API while retaining
+drafts and contacts for a later authorized re-enable. Do not use URLs, browser
+storage or logs for teacher or student data.
+
+Apply migration 363 through the separately authorized manual production
+migration procedure before enabling the feature. Its facts RPC and draft and
+contact tables are service-only; verify grants and migration state before
+enabling application access. Disabling the feature is the application rollback;
+schema rollback and deletion of saved data need their own review and authority.
+
+Every request authenticates the teacher, validates strict bounded input and
+resolves currently authorized active classrooms. The facts RPC supplies active
+enrollments and facts, while the server applies normalized tab visibility and
+the canonical gradebook result, including overrides. A missing or failed room
+is reported as incomplete rather than treated as no concerns. Recheck actor,
+ownership, enrollment, reason and target immediately before releasing contact
+addresses or writing. The browser receives no guardian array and no address in
+summary or list responses. Group targets are student-only, deduplicated by
+case-insensitive address, and derived from matching classroom enrollments.
+
+Saved drafts are teacher-scoped and revision-fenced. Bind each original target
+to an opaque server-calculated identity derived from its enrollment, recipient
+address and, for guardians, roster identity. Reopening may remove targets whose
+authorization or reasons no longer apply, but never add or retarget one. Do not
+return personalized draft text after its target identity changes. Contact
+writes use a replay-safe batch ID and Undo is scoped to that teacher and batch.
+Copying and saving never write contact history. Keep drafts and edits after
+transient failures and report conflicts without overwriting another revision.
+
+Acceptance requires synthetic role and access tests, filtered-selection and
+grade-boundary tests, guardian ambiguity and identity-change tests, draft
+revision and batch replay tests, clipboard failures and race checks. Verify the
+UI on teacher desktop and phone in both themes, including unaided tasks; check
+that students, archived classrooms, exams and Week are unchanged. The assigned
+writer does not run migrations, database checks or browser verification; the
+coordinator owns those checks and final integration.
+
 ### Account timetable consumer
 
 Both `PIKA_TEACHER_TODAY_ENABLED` and `PIKA_TEACHER_TIMETABLE_ENABLED` must be true on the server; both default off. Account persistence supersedes the independent development-only device preview without reading or migrating its data. The consumer sends the current teacher UUID in `X-Pika-Teacher` on GET and PUT, validates the revision and configuration, and sends the Toronto agenda date with each revision-fenced save. Reads refresh on mount and foreground return, without replacing an open draft. Failed reads leave the agenda usable; failed writes retain the draft, and a conflict requires explicit reload. Clearing removes visible entries; hidden assignments remain saved until accessible again. Expired date overrides are normalized to null. Server authorization, endpoint behavior, integration and visual acceptance remain separate checks.
