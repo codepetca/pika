@@ -65,3 +65,33 @@ Confirm provider totals and investigate classroom impact before taking action.
 Do not automatically shut down production, restrict student saves or change
 plans. [Cost control coverage](https://supabase.com/docs/guides/platform/cost-control)
 and [Vercel budgets](https://vercel.com/docs/spend-management) are independent.
+
+## Investigate activity without collecting new events
+
+Run the companion query using the same private access and output handling.
+
+```sh
+docker exec -i supabase_db_pika psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d postgres \
+  < scripts/resource-activity.sql
+```
+
+It compares two adjacent seven-day windows ending at today's Toronto midnight.
+Counts include only retained assignment and test revisions, new journal entries
+and test focus events. A change in retention can affect the comparison. A save
+may produce multiple records or none. These are neither request counts nor a
+measure of misconduct. Compare the same kinds of school days before investigating
+a spike. A holiday can make the comparison misleading.
+
+- Totals include every matching record. The unattributed subset has no classroom
+  key. A missing key does not create another classroom.
+- The first ten classrooms by combined current record count include a previous
+  period comparison. Rank is local to the result. Never join separate reports
+  by rank. Archive status is the status at observation.
+- No recorded events means only that these sources show no retained events.
+  Do not infer inactivity, identify students or change anyone's access.
+- This on-demand scan has a timeout and can still incur database reads. Do not
+  poll it. The output is sensitive even without names. Keep it out of logs and Git.
+
+To exercise the contract, run `bash scripts/check-resource-activity.sh` with
+Postgres tools and Node on PATH. The harness creates and retires an isolated,
+Unix-socket-only test cluster. It uses synthetic rows and no configured app database.

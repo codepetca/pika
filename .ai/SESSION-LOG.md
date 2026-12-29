@@ -192,4 +192,4 @@ Owner also approved live periods. Stage live activation after the [lesson naviga
 
 ## 2026-12-29 — Cost controls before wider admission
 
-[Subscription readiness](../docs/plans/subscription-readiness.md) keeps Free ownership at zero. Added an offline [resource report](../docs/guidance/resource-report.md). Local read-only SQL and synthetic pressure and privacy checks passed. Transfer figures still require current provider evidence. No rollout or account changes.
+[Subscription readiness](../docs/plans/subscription-readiness.md) keeps Free ownership at zero. Added an offline [resource report](../docs/guidance/resource-report.md). Local read-only SQL, isolated activity comparisons and synthetic pressure and privacy checks passed. Transfer figures still require current provider evidence. No rollout or account changes.
