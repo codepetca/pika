@@ -55487,3 +55487,12 @@ Replaced the first-open dialog with inline instructions in the student editor. K
 ## 2026-12-23 Student test workspace and teacher preview
 
 Keep the resizable References panel pinned on desktop whenever a test has references. Only narrow screens offer open and close controls. Use the same layout in teacher preview. Students can filter questions by completion and review flags, jump to missing answers and review flagged work in a single confirmation. Recorded both roles' intent. Component checks cover keyboard navigation, draft retention and submission. Browser checks cover long tests, references and exam-mode focus. The calibration captures use synthetic test data.
+
+<!-- pika-session-log-archive-batch:7dc40796cdb911ae9c3fee388fe65e26f647fd83ec7c157e96f0bf750e71169d -->
+## 2026-12-23 — Clarify Gradebook visibility
+
+- Keep “Show Grades tab to class” visible beside the shared switch when a teacher selects an individual student. Recorded the class-wide effect and a phone walkthrough in teacher screen intent. Added checks for both switch states, saving and student changes. Grade access and returned work are unchanged.
+
+## 2026-12-24 — Fit Gradebook controls on one row
+
+- Show Average, Median and Reveal Grades on desktop. On phones keep the audience icon and class-wide accessible name beside the student picker, percentage button and More. Updated teacher intent and browser checks for a single row at 320 pixels.
