@@ -1,0 +1,76 @@
+-- Operator-only snapshot. Group work inside Postgres. Never export identities.
+begin read only;
+set local statement_timeout = '8s';
+set local lock_timeout = '1s';
+set local timezone = 'UTC';
+set local row_security = off;
+
+with bounds as (
+  select statement_timestamp() as at_time
+), items as (
+  select 'assignments' as feature, i.assignment_id as task, i.student_id as target,
+         i.created_at, i.updated_at, i.attempt_count, r.worker_contract_version = 1 as metered
+    from public.assignment_ai_grading_run_items i
+    join public.assignment_ai_grading_runs r on r.id = i.run_id
+  union all
+  select 'tests', i.test_id, i.response_id, i.created_at, i.updated_at, i.attempt_count, false
+    from public.test_ai_grading_run_items i
+), cohorts as (
+  select feature, task, target, attempt_count, metered,
+         created_at >= at_time - interval '1 hour' and created_at < at_time as recent,
+         created_at >= at_time - interval '169 hours' and created_at < at_time - interval '168 hours' as prior,
+         updated_at >= at_time - interval '1 hour' and updated_at < at_time as touched
+    from items cross join bounds
+    where (created_at >= at_time - interval '1 hour' and created_at < at_time)
+       or (created_at >= at_time - interval '169 hours' and created_at < at_time - interval '168 hours')
+       or (updated_at >= at_time - interval '1 hour' and updated_at < at_time)
+), per_target as (
+  select feature, task, target,
+         count(*) filter (where recent) as created,
+         count(*) filter (where prior) as comparison,
+         count(*) filter (where recent and metered is not true) as outside_meter,
+         count(*) filter (where touched) as touched_items,
+         sum(attempt_count) filter (where touched) as attempts
+    from cohorts group by feature, task, target
+), queues as (
+  select f.feature, jsonb_build_object(
+    'created', coalesce(sum(created), 0),
+    'comparison', coalesce(sum(comparison), 0),
+    'outsideMeter', coalesce(sum(outside_meter), 0),
+    'touchedItems', coalesce(sum(touched_items), 0),
+    'attempts', coalesce(sum(attempts), 0),
+    'peakAttemptsPerTarget', coalesce(max(attempts), 0),
+    'repeatedTargets', count(*) filter (where attempts >= 5)
+  ) as metrics
+    from (values ('assignments'), ('tests')) f(feature)
+    left join per_target using (feature) group by f.feature
+), reserved as (
+  -- Mirror the live admission calculation across entitlement revisions.
+  -- Expired holds are reported separately. Observation never releases them.
+  select subject_user_id,
+    sum(units) filter (where status = 'settled' or (status = 'reserved' and expires_at > at_time)) as used,
+    count(*) filter (where status = 'reserved' and expires_at <= at_time) as expired
+  from public.feature_usage_reservations cross join bounds
+  where feature_key = 'grading.ai' group by subject_user_id
+), eligible as (
+  select subject_user_id, quota_limit
+    from public.effective_feature_entitlements cross join bounds
+    where feature_key = 'grading.ai' and enabled and starts_at <= at_time
+      and (expires_at is null or expires_at > at_time)
+), owners as (
+  select e.subject_user_id is not null as active, e.quota_limit,
+         coalesce(r.used,0) as used, coalesce(r.expired,0) as expired
+    from eligible e full join reserved r using (subject_user_id)
+), ledger as (
+  select jsonb_build_object(
+    'limitedOwners', count(*) filter (where quota_limit > 0),
+    'uncappedOwners', count(*) filter (where active and quota_limit is null),
+    'zeroLimitWithUsage', count(*) filter (where quota_limit = 0 and used > 0),
+    'expiredHolds', coalesce(sum(expired),0),
+    'peakBasisPoints', max(floor(10000::numeric * used / nullif(quota_limit,0)))
+  ) as metrics from owners
+)
+select jsonb_build_object('observedAt', at_time, 'ledger', ledger.metrics,
+  'queues', (select jsonb_object_agg(feature,metrics) from queues))
+from bounds cross join ledger;
+rollback;

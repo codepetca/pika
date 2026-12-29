@@ -1,0 +1,90 @@
+# Grading queue and quota alerts
+
+Use this private operator check on demand when processing or spend appears
+unusual. It reads the existing Assignment and Test grading queues and the
+`grading.ai` reservation ledger. It never calls providers, changes access,
+releases reservations, sends notifications or starts workers. It adds no
+schedule, web route, storage, grants or migrations.
+
+## Run privately
+
+Use a verified, authorized operator session with full visibility, including
+the existing metering schema through migration 204. The query uses a read-only
+transaction, one-second lock timeout and eight-second statement timeout.
+Postgres refuses results filtered by row-level security. Do not grant
+application users access or interpret errors as zero activity.
+
+For a local Supabase database, run from the checkout root:
+
+```sh
+set -o pipefail
+umask 077
+docker exec -i supabase_db_pika psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+  < scripts/grading-watch.sql | pnpm exec tsx scripts/grading-watch.ts
+```
+
+Only feed the single line of JSON from the SQL to the CLI. Two lines, older
+first, from the same target give a comparison for samples at most one hour
+apart. The CLI cannot verify that the operator selected the same target.
+Do not pipe pretty-printed CLI results back into it. Keep snapshots outside
+Git in an owner-only directory and discard them after investigation.
+
+- Exit 0 means no current signal or coverage gap in these checks.
+- Exit 1 means investigate a signal, missing coverage or stale evidence.
+  Observations at least 15 minutes old suppress all conclusions. A watch
+  level alone does not require action.
+- Exit 2 means malformed input, invalid ordering or a future observation.
+  Verify the source, clock, access and schema before relying on any result.
+
+## Interpreting a signal
+
+Queue windows end at the observation instant, exclusive. The comparison
+uses an equal hour exactly 168 hours earlier. This can differ from the local
+hour around daylight saving changes. Compare school schedules, exams and
+holidays before attributing a change to abuse.
+
+| Signal | Meaning and first response |
+|---|---|
+| `volumeChange` | At least 100 newly queued items, at least triple a comparison hour with 10 or more. Check for a planned assessment or a teacher regrading a class. |
+| `repeatWork` | At least five recorded attempts for one assignment and learner, or one test and response, summed across items last updated within the hour. Compare retry and worker health before considering a scoped pause. |
+| `quotaPressure` | The highest utilization across active owners with a positive limit has reached 80%. Investigate at 80%, prepare a scoped response at 90% and escalate at 95%. Watch starts at 50%. |
+| `expiredHolds` | Reserved rows passed expiry. Check recovery workers. Do not release holds manually from a report. |
+| `zeroLimitWithUsage` | An active zero limit coexists with reserved or settled usage. Check entitlement changes and existing grants. |
+
+Attempt counts are stored lifetime counts for recently touched items.
+They can include attempts before the window. Fresh items and touched items
+overlap. A single provider request can cover many items. Repeated work can be
+legitimate. The thresholds are initial review rules, never abuse determinations.
+A signal that disappeared may have aged out, been deleted or lost coverage.
+Recheck before closing an incident. No persistent incident state is stored.
+
+Quota pressure combines settled and unexpired reserved units across classrooms
+and entitlement revisions for each subject, following the existing reservation
+contract. It does not reset at a presumed billing boundary. Peak utilization
+is reported in basis points, rounded down. Check explicit coverage gaps for
+uncapped owners, absence of positive limits and newly queued work outside
+the Assignment version-1 metering contract. All Test queue items are outside
+that contract. A metered worker version does not prove each item incurred a
+charge or completed successfully.
+
+This check cannot establish total spend. It excludes direct suggestions,
+handwriting, summaries, file delivery, general database demand and other
+provider costs. Check provider totals and remaining project budgets separately.
+Before intervening, confirm the affected workflow and preserve student saves,
+started tests, releases, manual grading, recovery, export and reconciliation.
+Keep evidence private and obtain separate approval for operational changes.
+
+## Synthetic verification
+
+```sh
+set -o pipefail
+node scripts/check-grading-watch.mjs | docker exec -i supabase_db_pika \
+  psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1
+pnpm exec vitest run tests/lib/server/grading-watch.test.ts
+```
+
+The SQL fixture uses invented rows and expects a single 1. It covers window
+edges, a normal class, repeat work across runs, mixed metering coverage,
+entitlement changes, expiry and quota pressure. Also check that both anonymous
+and authenticated application roles fail without rows on a verified local
+schema. Never change role permissions to make this check pass.

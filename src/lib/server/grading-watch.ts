@@ -1,0 +1,85 @@
+import { z } from 'zod'
+
+const count = z.int().nonnegative()
+const queue = z.strictObject({
+  created: count,
+  comparison: count,
+  outsideMeter: count,
+  touchedItems: count,
+  attempts: count,
+  peakAttemptsPerTarget: count,
+  repeatedTargets: count,
+}).refine(q => q.outsideMeter <= q.created
+  && q.peakAttemptsPerTarget <= q.attempts
+  && (q.attempts === 0 || (q.touchedItems > 0 && q.peakAttemptsPerTarget > 0))
+  && q.repeatedTargets <= q.touchedItems
+  && q.repeatedTargets * 5 <= q.attempts
+  && (q.peakAttemptsPerTarget >= 5) === (q.repeatedTargets > 0))
+
+const snapshot = z.strictObject({
+  observedAt: z.iso.datetime({ offset: true }).transform(s => Date.parse(s)).pipe(z.number().finite()),
+  queues: z.strictObject({ assignments: queue, tests: queue }),
+  ledger: z.strictObject({
+    limitedOwners: count,
+    uncappedOwners: count,
+    zeroLimitWithUsage: count,
+    expiredHolds: count,
+    peakBasisPoints: count.nullable(),
+  }).refine(l => (l.limitedOwners === 0) === (l.peakBasisPoints === null)),
+})
+
+const minute = 60_000
+
+function evaluate(input: z.infer<typeof snapshot>) {
+  const { queues, ledger } = input
+  const signals: string[] = []
+  const gaps: string[] = []
+  for (const feature of ['assignments', 'tests'] as const) {
+    const q = queues[feature]
+    // A large first class with no meaningful baseline is not a spike.
+    if (q.comparison >= 10 && q.created >= 100 && q.created >= 3 * q.comparison) {
+      signals.push(feature + '.volumeChange')
+    }
+    if (q.repeatedTargets > 0) signals.push(feature + '.repeatWork')
+    if (q.outsideMeter > 0) gaps.push(feature + '.outsideMeter')
+  }
+
+  const peak = ledger.peakBasisPoints
+  const pressure = peak === null ? 'unknown'
+    : peak >= 9500 ? 'critical'
+    : peak >= 9000 ? 'high'
+    : peak >= 8000 ? 'review'
+    : peak >= 5000 ? 'watch' : 'normal'
+  if (peak === null) gaps.push('ledger.noPositiveLimits')
+  else if (peak >= 8000) signals.push('ledger.quotaPressure')
+  if (ledger.zeroLimitWithUsage) signals.push('ledger.zeroLimitWithUsage')
+  if (ledger.expiredHolds) signals.push('ledger.expiredHolds')
+  if (ledger.uncappedOwners) gaps.push('ledger.uncappedOwners')
+  return { signals, gaps, pressure }
+}
+
+/** Local operator review only. Neither queue counters nor reservations are provider bills. */
+export function gradingWatch(current: unknown, previous: unknown, now: number) {
+  const latest = snapshot.parse(current)
+  const prior = previous === undefined ? undefined : snapshot.parse(previous)
+  if (!Number.isFinite(now) || latest.observedAt > now || (prior && prior.observedAt >= latest.observedAt)) {
+    throw new Error('Invalid snapshot ordering')
+  }
+  const observedAt = new Date(latest.observedAt).toISOString()
+  if (now - latest.observedAt >= 15 * minute) {
+    return { observedAt, status: 'stale', review: true } as const
+  }
+  const result = evaluate(latest)
+  const before = prior && latest.observedAt - prior.observedAt <= 60 * minute ? evaluate(prior) : null
+  const changes = before ? {
+    newSignals: result.signals.filter(code => !before.signals.includes(code)),
+    noLongerObserved: before.signals.filter(code => !result.signals.includes(code)),
+    previousPressure: before.pressure,
+  } : null
+
+  return {
+    observedAt, status: 'fresh',
+    review: result.signals.length > 0 || result.gaps.length > 0,
+    ...result, changes, queues: latest.queues, ledger: latest.ledger,
+  } as const
+}
