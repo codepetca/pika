@@ -55496,3 +55496,8 @@ Keep the resizable References panel pinned on desktop whenever a test has refere
 ## 2026-12-24 — Fit Gradebook controls on one row
 
 - Show Average, Median and Reveal Grades on desktop. On phones keep the audience icon and class-wide accessible name beside the student picker, percentage button and More. Updated teacher intent and browser checks for a single row at 320 pixels.
+
+<!-- pika-session-log-archive-batch:dcc4b40f2410244404605da8d9a3045a60ca8fc3e75566003d728e3a46859070 -->
+## 2026-12-24 — Keep Daily attendance actions together
+
+- Teachers can mark attendance next to a sortable student name. More keeps first and last name sorting and optional IDs. Show log completion and scan evidence in narrow rosters, including beside the open log inspector. Updated teacher intent, table guidance and Pattern Lab. Verified 96 component and 44 browser cases with local sample data and simulated QR responses.
