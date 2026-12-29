@@ -229,6 +229,35 @@ export const CLASSROOM_NON_OWNING_REFERENCES = [
     parent_table: 'users',
     child_columns: ['subject_user_id'],
   },
+  // Follow up contacts, drafts and test access records stay private to the
+  // teacher. Exclude them from archives, imports, GradeX and Blueprints.
+  // Deleting an enrollment removes its contacts and test access records. A
+  // trigger deletes drafts targeting it. Deleting a test removes its access records.
+  {
+    child_table: 'teacher_follow_up_contacts',
+    parent_table: 'classroom_enrollments',
+    child_columns: ['enrollment_id'],
+  },
+  {
+    child_table: 'teacher_follow_up_contacts',
+    parent_table: 'users',
+    child_columns: ['teacher_id'],
+  },
+  {
+    child_table: 'teacher_follow_up_drafts',
+    parent_table: 'users',
+    child_columns: ['teacher_id'],
+  },
+  {
+    child_table: 'teacher_follow_up_test_access',
+    parent_table: 'classroom_enrollments',
+    child_columns: ['enrollment_id'],
+  },
+  {
+    child_table: 'teacher_follow_up_test_access',
+    parent_table: 'tests',
+    child_columns: ['test_id'],
+  },
   {
     child_table: 'course_blueprint_change_proposals',
     parent_table: 'classrooms',

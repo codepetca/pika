@@ -1,11 +1,11 @@
 'use client'
 
 import { useCallback, useMemo } from 'react'
-import { type LucideIcon } from 'lucide-react'
+import { ListChecks, type LucideIcon } from 'lucide-react'
 import { useLeftSidebar, useMobileDrawer } from './ThreePanelProvider'
 import { CLASSROOM_NAV_ITEMS } from './classroom-nav-items'
 import { useStudentNotifications } from '@/components/StudentNotificationsProvider'
-import { Tooltip } from '@/ui'
+import { Button, Tooltip } from '@/ui'
 import { writeCookie } from '@/lib/cookies'
 import { TEACHER_ASSIGNMENTS_SELECTION_EVENT } from '@/lib/events'
 import {
@@ -69,6 +69,7 @@ function NavIconWithDot({ Icon, showDot }: NavIconWithDotProps) {
 export interface NavItemsProps {
   /** Fixed presentation for the mobile drawer, including its passive exit. */
   expanded?: boolean
+  onFollowUp?: () => void
   classroomId: string
   role: 'student' | 'teacher'
   activeTab: string
@@ -81,6 +82,7 @@ export interface NavItemsProps {
 
 export function NavItems({
   expanded,
+  onFollowUp,
   classroomId,
   role,
   activeTab,
@@ -225,6 +227,7 @@ export function NavItems({
           </span>
         )
       })}
+      {onFollowUp && (() => { const button = <Button type="button" variant="ghost" aria-label="Follow up" onClick={() => { onNavigate(); onFollowUp() }} className={`flex items-center text-base font-medium ${itemRadiusClass} ${getLayoutClass(!showLabels)} ${inactiveItemClass}`}><ListChecks className="h-6 w-6 shrink-0" aria-hidden="true"/>{showLabels && <span>Follow up</span>}</Button>; return showLabels ? button : <Tooltip content="Follow up">{button}</Tooltip> })()}
     </nav>
   )
 }

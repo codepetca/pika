@@ -55477,3 +55477,8 @@ Local design exploration from 059cd5fb3 in codex/student-assignment-workspace. A
 ## 2026-12-23 Student Turn in disclosure
 
 Owner agreed to the local workspace direction. Turn in can fold after validation, keeps the completed count, and reopens for review or replacement. Incomplete or failed uploads remain visible. Updated student intent. All 24 checklist tests and both design policies passed. Classroom Playwright probes using mock file requests covered keyboard, retained response, failure recovery and replacement at 320, 390 and 1152 px in light and dark. Screens in the student-workspace calibration folder. Prototype only.
+
+<!-- pika-session-log-archive-batch:b851deb2c460db743427519dea845c9023e0d46ab8aa48cc3a0eae44fb6e547e -->
+## 2026-12-23 Student Classwork assignment workspace
+
+Replaced the first-open dialog with inline instructions in the student editor. Keep the Toronto deadline and submission controls above the work. Offer history on demand and preserve returned status. Use the same disclosure for completed attachments as for instructions. Attachment changes and errors remain visible, including overlapping replacements. Added coverage for draft continuity, submission actions, long instructions, keyboard use and mobile history. No persistence or submission policy changes.

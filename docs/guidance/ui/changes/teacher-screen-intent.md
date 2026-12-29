@@ -3,6 +3,20 @@
 The assignment and attendance notes began in the 2026-12-22 design discussion.
 The tasks below are review scenarios. They do not establish what has shipped.
 
+## Follow up from a classroom
+
+**Agreed 2026-12-28.** From an active classroom's teacher navigation, open the
+same [Follow up](./teacher-today.md#follow-up) dialog with that classroom
+selected. Offer it in Roster, Gradebook, Classwork and Tests on desktop and
+phone, without changing the current tab or losing work. It is unavailable to
+students, in archived classrooms and during exams. Both Today and Follow up
+must be enabled. Returning focus and closing the phone drawer follow the
+existing navigation behavior.
+
+**Try without hints.** With an unsaved classroom edit, find students needing a
+reminder in this classroom, inspect one and return to the edit. Check that the
+edit and current tab remain intact. Repeat by keyboard and on a phone.
+
 ## Authoring layout
 
 **Agreed 2026-12-23.** Apply the [authoring principle](../../../../DESIGN.md#layers-and-overlays)
