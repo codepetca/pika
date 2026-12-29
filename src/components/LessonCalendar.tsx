@@ -523,9 +523,10 @@ export function LessonCalendar({
               const dateString = format(day, 'yyyy-MM-dd')
               const inTerm = day >= termStart && day <= termEnd
               const isWeekendDay = isWeekend(day)
-              const sameMonth = (other: Date | undefined) => other && other.getMonth() === day.getMonth() && other.getFullYear() === day.getFullYear()
+              // Anchor the two shades to the date even when the term starts mid-month.
+              const tintedMonth = day.getMonth() % 2 === 1
               return <CalendarDayTarget key={dateString} data-calendar-date={inTerm ? dateString : undefined}
-                className={`overflow-hidden border-b border-r border-border ${teacherPlanning && isWeekendDay ? 'bg-surface-3' : ''} ${!sameMonth(weeks[weekIdx - 1]?.[dayIdx]) ? 'border-t border-t-border-strong' : ''} ${!sameMonth(weeks[weekIdx + 1]?.[dayIdx]) ? 'border-b-border-strong' : ''} ${dayIdx === 0 || !sameMonth(week[dayIdx - 1]) ? 'border-l border-l-border-strong' : ''} ${dayIdx === 6 || !sameMonth(week[dayIdx + 1]) ? 'border-r-border-strong' : ''}`}
+                className={`overflow-hidden border-b border-r border-border ${tintedMonth ? 'calendar-month-tint' : 'bg-surface'}`}
                 style={{ gridColumn: teacherPlanning ? visibleWeekdays.indexOf(dayIdx) + 1 : dayIdx + 2, gridRow: weekIdx + 2 }}>
                 {inTerm && <LessonDayCell teacherPlanning={teacherPlanning} showMonth={day.getDate() === 1 || isSameDay(day, termStart)} showAddLesson={dateString === nextEmptyClassDate} date={dateString} day={day} lessonPlan={plansByDate.get(dateString) || null}
                   tests={testsByDate.get(dateString) || []} assignments={assignmentsByDate.get(dateString) || []}
