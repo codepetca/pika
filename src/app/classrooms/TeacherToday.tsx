@@ -9,6 +9,7 @@ import { useTorontoToday } from '@/hooks/use-toronto-today'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
 import { readTeacherClassroomTab } from '@/lib/teacher-today'
 import { TeacherFollowUp } from './TeacherFollowUp'
+import type { FollowUpSummary } from '@/lib/teacher-follow-up'
 import { loadFollowUpSummary } from '@/lib/teacher-follow-up-client'
 import { TeacherTodayPeriods } from './TeacherTodayPeriods'
 import { TeacherTodayWeek } from './TeacherTodayWeek'
@@ -36,9 +37,11 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
   const router = useRouter()
   const today = useTorontoToday()
   const [followOpen, setFollowOpen] = useState(false)
-  const [followCount, setFollowCount] = useState<number | null>(null)
+  const [followSummary, setFollowSummary] = useState<FollowUpSummary | null>(null)
+  const [followFailed, setFollowFailed] = useState(false)
+  const [followSaved, setFollowSaved] = useState(false)
   const [followRefresh, setFollowRefresh] = useState(0)
-  useEffect(() => { if (!followUpEnabled) return; let active = true; loadFollowUpSummary(userId).then(s => { if (active) setFollowCount(s.count) }).catch(() => { if (active) setFollowCount(null) }); return () => { active = false } }, [followUpEnabled, userId, followRefresh])
+  useEffect(() => { if (!followUpEnabled) return; let active = true; loadFollowUpSummary(userId).then(s => { if (active) { setFollowSummary(s); setFollowFailed(false) } }).catch(() => { if (active) { setFollowSummary(null); setFollowFailed(true) } }); return () => { active = false } }, [followUpEnabled, userId, followRefresh])
   const [periodDialogOpen, setPeriodDialogOpen] = useState(false)
   const [view, setView] = useState<'day' | 'week'>('day')
   const [savedTabs, setSavedTabs] = useState<Record<string, string>>({})
@@ -154,7 +157,12 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
           <p className="mb-3 text-sm text-text-muted">Some class days are unavailable.</p>
         )}
         {periodsEnabled ? <TeacherTodayPeriods key={`${userId}:${data.date}:${accountTimetable}`} account={accountTimetable} liveEnabled={accountTimetable && liveEnabled} onDialogChange={setPeriodDialogOpen} viewControl={viewControl} userId={userId} date={data.date} rooms={rooms} renderRoom={renderRoom} /> : null}
-        {followUpEnabled && <><button type="button" className="mt-3 flex min-h-11 w-full items-center gap-3 rounded-card bg-surface px-4 py-3 text-left shadow-elevated hover:bg-surface-hover" onClick={() => setFollowOpen(true)}><ListChecks className="h-5 w-5" aria-hidden="true"/><span className="flex-1 font-medium">Follow up</span><span className="text-sm text-text-muted">{followCount === null ? 'Open' : `${followCount} students`}</span><ChevronRight className="h-4 w-4" aria-hidden="true"/></button>{followOpen && <TeacherFollowUp key={userId} userId={userId} onClose={() => setFollowOpen(false)} onChanged={() => setFollowRefresh(n => n + 1)} />}</>}
+        {followUpEnabled && <>
+          <button type="button" className="mt-3 flex min-h-11 w-full items-center gap-3 rounded-card bg-surface px-4 py-3 text-left shadow-elevated hover:bg-surface-hover" onClick={() => { setFollowSaved(false); setFollowOpen(true) }}><ListChecks className="h-5 w-5" aria-hidden="true" /><span className="flex-1 font-medium">Follow up</span><span className="text-sm text-text-muted">{followSummary ? `${followSummary.count} students` : 'Open'}</span><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
+          {followFailed && <button type="button" className="min-h-11 text-sm text-primary underline" onClick={() => setFollowRefresh(n => n + 1)}>Retry follow up</button>}
+          {Boolean(followSummary?.drafts.length) && <button type="button" className="mt-2 flex min-h-11 w-full items-center gap-3 rounded-card bg-surface px-4 py-2 text-left text-sm shadow-elevated hover:bg-surface-hover" onClick={() => { setFollowSaved(true); setFollowOpen(true) }}><span className="flex-1">Saved email{followSummary!.drafts.length === 1 ? '' : 's'} ({followSummary!.drafts.length})</span><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>}
+          {followOpen && <TeacherFollowUp key={userId} userId={userId} initialSummary={followSummary} initialDraftId={followSaved && followSummary?.drafts.length === 1 ? followSummary.drafts[0].id : undefined} showSavedInitially={followSaved && (followSummary?.drafts.length ?? 0) > 1} onClose={() => setFollowOpen(false)} onChanged={() => setFollowRefresh(n => n + 1)} />}
+        </>}
         {!rooms.length ? (
           data.partial || data.limited ? null : <PageState kind="empty" title="No classrooms yet" description="Your classrooms will appear here." />
         ) : !periodsEnabled ? (

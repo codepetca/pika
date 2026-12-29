@@ -16,7 +16,7 @@ describe('TeacherFollowUp', () => {
   it('shows scoped details and blocks an unavailable guardian', async () => {
     const user = userEvent.setup(); render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
     await user.click(await screen.findByRole('button', {name:/Alex Example/}))
-    expect(screen.getByText(/Missing: Practice/)).toBeVisible()
+    expect(screen.getByText('Practice')).toBeVisible()
     expect(screen.getByRole('button', {name:'Email guardian'})).toBeDisabled()
     expect(screen.getByText(/Review it in Roster/)).toBeVisible()
   })
@@ -30,6 +30,33 @@ describe('TeacherFollowUp', () => {
     await user.click(screen.getByRole('button', {name:'Copy address'}))
     expect(await screen.findByRole('alert')).toHaveTextContent('Recipients changed')
     expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it('keeps the reason when changing classroom and clears selection', async () => {
+    const user = userEvent.setup()
+    render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
+    await screen.findByRole('checkbox', { name: 'Select Alex Example' })
+    await user.click(screen.getByRole('button', { name: /Missing work/, pressed: false }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Alex Example' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Classroom' }), 'class')
+    expect(screen.getByRole('button', { name: /Missing work/, pressed: true })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('checkbox', { name: 'Select Alex Example' })).not.toBeChecked()
+  })
+  it('offers manual copy when the clipboard fails', async () => {
+    const user = userEvent.setup()
+    Object.assign(navigator.clipboard, { writeText: vi.fn().mockRejectedValue(new Error('blocked')) })
+    render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Alex Example' }))
+    await user.click(screen.getByRole('button', { name: 'Prepare email' }))
+    await user.click(await screen.findByRole('button', { name: 'Copy address' }))
+    expect(await screen.findByLabelText('Copy manually')).toHaveValue('student@example.test')
+  })
+  it('reopens a saved email and shows its reviewed address', async () => {
+    const selection = { enrollmentIds: ['enrollment'], classroomId: 'class', reason: 'missing' as const, audience: 'student' as const }
+    vi.mocked(followUpRequest).mockResolvedValueOnce({ id: 'draft', revision: 'revision', removedCount: 0, payload: { selection, targets: [{ enrollmentId: 'enrollment', binding: 'binding' }], personalized: true, subject: 'Saved subject', body: 'Saved message' } })
+    render(<TeacherFollowUp userId="teacher" onClose={() => {}} initialDraftId="draft" />)
+    expect(await screen.findByDisplayValue('Saved subject')).toBeVisible()
+    expect(screen.getByText('student@example.test')).toBeVisible()
   })
   it('requires confirmation before saving and marking contact', async () => {
     const user = userEvent.setup(); render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
