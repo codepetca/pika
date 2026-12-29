@@ -273,9 +273,9 @@ describe('Follow up browser history', () => {
     await user.type(body, 'Synthetic edit')
     window.history.back()
     await screen.findByText('Discard unsaved changes?')
-    const popped = new Promise<void>(resolve => window.addEventListener('popstate', () => resolve(), { once: true }))
+    await waitFor(() => expect(window.location.search).toBe('?repeat-classroom'))
     window.history.back()
-    await popped
+    await waitFor(() => expect(window.location.search).toBe('?repeat-classroom'))
     expect(screen.getByText('Discard unsaved changes?')).toBeVisible()
     expect(body).toHaveValue('Synthetic edit')
     expect(onClose).not.toHaveBeenCalled()
@@ -302,11 +302,13 @@ describe('Follow up browser history', () => {
     expect(window.location.search).toBe('?follow-up-test')
     window.history.back()
     await screen.findByText('Discard unsaved changes?')
+    await waitFor(() => expect(window.location.search).toBe('?follow-up-test'))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(body).toHaveValue('Synthetic edit')
     expect(onClose).not.toHaveBeenCalled()
     window.history.back()
     await screen.findByText('Discard unsaved changes?')
+    await waitFor(() => expect(window.location.search).toBe('?follow-up-test'))
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(window.location.search).toBe('?follow-up-test')
@@ -327,6 +329,56 @@ describe('Follow up browser history', () => {
     window.history.back()
     await waitFor(() => expect(window.location.search).toBe('?previous'))
     expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument()
+  })
+
+  it('preserves both directions and restores the original entry with Navigation API keys', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    const pages = ['?nav-prior', '?nav-classroom', '?nav-later']
+    for (const page of pages) window.history.pushState({ page }, '', page)
+    window.history.back()
+    await waitFor(() => expect(window.location.search).toBe(pages[1]))
+    const navigation = {
+      get currentEntry() { return { key: window.location.search } },
+      traverseTo(key: string) {
+        const delta = pages.indexOf(key) - pages.indexOf(window.location.search)
+        window.history.go(delta)
+        return { finished: Promise.resolve() }
+      },
+    }
+    Object.defineProperty(window, 'navigation', { configurable: true, value: navigation })
+    try {
+      const view = render(<TeacherFollowUp userId="teacher" onClose={onClose} />)
+      await user.click(await screen.findByRole('button', { name: /Alex Example/ }))
+      await user.click(screen.getByRole('button', { name: 'Email student' }))
+      const body = await screen.findByRole('textbox', { name: /message/i })
+      await user.clear(body)
+      await user.type(body, 'Synthetic edit')
+      window.history.back()
+      await screen.findByText('Discard unsaved changes?')
+      await waitFor(() => expect(window.location.search).toBe(pages[1]))
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      window.history.forward()
+      await screen.findByText('Discard unsaved changes?')
+      await waitFor(() => expect(window.location.search).toBe(pages[1]))
+      expect(body).toHaveValue('Synthetic edit')
+      await user.click(screen.getByRole('button', { name: 'Discard' }))
+      expect(onClose).toHaveBeenCalledTimes(1)
+      view.unmount()
+      window.history.forward()
+      await waitFor(() => expect(window.location.search).toBe(pages[2]))
+      window.history.back()
+      await waitFor(() => expect(window.location.search).toBe(pages[1]))
+      render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
+      await user.click(await screen.findByRole('button', { name: /Alex Example/ }))
+      await user.click(screen.getByRole('button', { name: 'Email student' }))
+      await screen.findByRole('textbox', { name: /message/i })
+      window.history.back()
+      await screen.findByText('Discard unsaved changes?')
+      await waitFor(() => expect(window.location.search).toBe(pages[1]))
+    } finally {
+      delete (window as Window & { navigation?: unknown }).navigation
+    }
   })
 
   it('keeps the explicit composer Back action returning to the list after discard', async () => {

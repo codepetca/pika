@@ -54,7 +54,7 @@ marking requires explicit confirmation that the email was sent elsewhere, with
 batch Undo. A saved draft can be edited or deleted and resumes across devices.
 On reopening, revalidate its original targets; explain removed recipients,
 never add new ones or silently retarget an individual. Preserve dirty edits
-through failures and require an intentional close. Browser Back or swipe-back asks before discarding; Cancel or Escape retains the exact edit and classroom, and Discard closes Follow up. Explain loading, partial
+through failures and require an intentional close. Browser Back, Forward or swipe-back asks before discarding; Cancel or Escape retains the exact edit and classroom, and Discard closes Follow up on the original page. Preserve ordinary Back and Forward history after closing or saving. Explain loading, partial
 reads, conflicts and retry without calling an unknown count zero.
 
 **Recovery and limits.** Refresh saved metadata in the panel without replacing an open revision or edits. When a saved revision changes, allow a verified Save as new or discard and reopen. Clear displayed addresses after verification fails. Show the newest 300 saved emails with an explanation when older ones exist; limit preparation to 300 classroom selections. Keep an open Follow up panel through Toronto midnight.
