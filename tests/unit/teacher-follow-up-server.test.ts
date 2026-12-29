@@ -1,0 +1,125 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AuthenticatedUser } from '@/types'
+import type { FollowUpFact } from '@/lib/server/teacher-follow-up-facts'
+
+const mocks = vi.hoisted(() => ({ load: vi.fn(), enabled: vi.fn(() => true), rooms: vi.fn(), actor: vi.fn(), gradebook: vi.fn() }))
+vi.mock('@/lib/server/teacher-follow-up-facts', () => ({ loadFollowUpFacts: mocks.load }))
+vi.mock('@/lib/server/teacher-today', () => ({ isTeacherTodayEnabled: mocks.enabled, loadAuthorizedTodayRooms: mocks.rooms }))
+vi.mock('@/lib/server/contextual-gradebook', () => ({ authorizeSharedGradebookActor: mocks.actor, readContextualGradebookOwner: mocks.gradebook }))
+vi.mock('@/lib/server/gradebook', () => ({ loadTeacherGradebook: mocks.gradebook }))
+import { checkTeacherFollowUpAccess, runFollowUpCommand } from '@/lib/server/teacher-follow-up'
+import { resolveFollowUpRecipient } from '@/lib/server/teacher-follow-up-email'
+import { followUpCommandSchema } from '@/lib/validations/teacher-follow-up'
+
+const teacher = '00000000-0000-4000-8000-000000000001'
+const enrollment = '00000000-0000-4000-8000-000000000002'
+const classroom = '00000000-0000-4000-8000-000000000003'
+const student = '00000000-0000-4000-8000-000000000004'
+const roster = '00000000-0000-4000-8000-000000000005'
+const user = { id: teacher, role: 'teacher' } as AuthenticatedUser
+const fact: FollowUpFact = { enrollment_id: enrollment, classroom_id: classroom, student_id: student, first_name: 'Example', last_name: null, email: 'Student@example.test', guardians: [{ roster_id: roster, counselor_email: 'Guardian@example.test' }], missing: [], missed: [], last_contact: null, reasons: ['missing'] }
+const selection = { enrollmentIds: [enrollment], classroomId: classroom, reason: 'missing' as const, audience: 'guardian' as const }
+
+describe('follow-up server safety', () => {
+  beforeEach(() => { mocks.load.mockReset(); mocks.load.mockResolvedValue({ facts: [fact], rooms: [] }) })
+  it('requires matching authenticated teacher header', () => {
+    vi.stubEnv('PIKA_TEACHER_FOLLOW_UP_ENABLED', 'true')
+    expect(() => checkTeacherFollowUpAccess(user, teacher)).not.toThrow()
+    expect(() => checkTeacherFollowUpAccess(user, student)).toThrow('Account changed')
+    vi.unstubAllEnvs()
+  })
+  it('requires one valid guardian binding and changes binding when identity changes', () => {
+    const recipient = resolveFollowUpRecipient(fact, 'guardian')!
+    expect(recipient.email).toBe('Guardian@example.test')
+    expect(resolveFollowUpRecipient({ ...fact, guardians: [] }, 'guardian')).toBeNull()
+    expect(resolveFollowUpRecipient({ ...fact, guardians: [...fact.guardians, fact.guardians[0]] }, 'guardian')).toBeNull()
+    expect(resolveFollowUpRecipient({ ...fact, email: 'a@example.test,b@example.test' }, 'student')).toBeNull()
+    expect(resolveFollowUpRecipient({ ...fact, guardians: [{ ...fact.guardians[0], counselor_email: 'other@example.test' }] }, 'guardian')!.binding).not.toBe(recipient.binding)
+  })
+  it('prepares only current matching enrollment and rechecks authorization before returning addresses', async () => {
+    const result = await runFollowUpCommand(user, {} as never, { action: 'prepare', selection })
+    expect(result).toMatchObject({ addresses: ['Guardian@example.test'] })
+    expect(mocks.load).toHaveBeenCalledTimes(2)
+    mocks.load.mockResolvedValueOnce({ facts: [fact] }).mockResolvedValueOnce({ facts: [] })
+    await expect(runFollowUpCommand(user, {} as never, { action: 'prepare', selection })).rejects.toThrow('changed')
+    await expect(runFollowUpCommand(user, {} as never, { action: 'prepare', selection: { ...selection, reason: 'missed' } })).rejects.toThrow('changed')
+  })
+  it('rejects unrecognized fields and duplicate target identifiers', () => {
+    expect(followUpCommandSchema.safeParse({ action: 'prepare', selection: { ...selection, enrollmentIds: [enrollment, enrollment] } }).success).toBe(false)
+    expect(followUpCommandSchema.safeParse({ action: 'details', teacherId: teacher }).success).toBe(false)
+  })
+})
+
+describe('manual contacts', () => {
+  it('scopes writes and undo to the teacher and makes repeated marks idempotent', async () => {
+    mocks.load.mockResolvedValue({ facts: [fact], rooms: [] })
+    const id = '00000000-0000-4000-8000-000000000006'
+    const revision = '00000000-0000-4000-8000-000000000007'
+    const binding = resolveFollowUpRecipient(fact, 'guardian')!.binding
+    const draft = { id, teacher_id: teacher, revision, enrollment_ids: [enrollment], payload: { selection, targets: [{ enrollmentId: enrollment, binding }], subject: 'Hello', body: 'Example', personalized: false }, updated_at: '2026-12-28T12:00:00Z' }
+    let contacts: Array<{ teacher_id: string; enrollment_id: string; batch_id: string; audience: string }> = []
+    const filters: Array<[string, string]> = []
+    const client = { from(table: string) {
+      let action = 'select'
+      const query = {
+        select() { return query },
+        eq(key: string, value: string) { filters.push([key, value]); return query },
+        maybeSingle: async () => ({ data: table === 'teacher_follow_up_drafts' ? draft : null, error: null }),
+        insert: async (rows: typeof contacts) => { contacts = [...contacts, ...rows]; return { error: null } },
+        delete() { action = 'delete'; return query },
+        then(resolve: (value: unknown) => void) {
+          if (action === 'delete') { contacts = []; resolve({ error: null }); return }
+          resolve({ data: contacts, error: null })
+        },
+      }
+      return query
+    } }
+    const command = { action: 'mark' as const, id, revision }
+    const first = await runFollowUpCommand(user, client as never, command) as { batchId: string }
+    const second = await runFollowUpCommand(user, client as never, command) as { batchId: string }
+    expect(first.batchId).toBe(second.batchId)
+    expect(contacts).toHaveLength(1)
+    expect(contacts[0]).toMatchObject({ teacher_id: teacher, enrollment_id: enrollment, audience: 'guardian' })
+    await runFollowUpCommand(user, client as never, { action: 'undo', batchId: first.batchId })
+    expect(contacts).toHaveLength(0)
+    expect(filters).toContainEqual(['teacher_id', teacher])
+    expect(filters).toContainEqual(['batch_id', first.batchId])
+  })
+})
+
+
+describe('facts loader', () => {
+  it('applies room visibility and canonical gradebook while rejecting out-of-scope facts', async () => {
+    const { loadFollowUpFacts } = await vi.importActual<typeof import('@/lib/server/teacher-follow-up-facts')>('@/lib/server/teacher-follow-up-facts')
+    mocks.rooms.mockResolvedValue({ rooms: [{ id: classroom, feature_visibility: { classwork: false, tests: true, gradebook: true } }], limited: false })
+    mocks.actor.mockResolvedValue({ mode: 'existing' })
+    mocks.gradebook.mockResolvedValue({ students: [{ student_id: student, final_percent: 59.9 }] })
+    const raw = { ...fact, missing: [{ id: roster, title: 'Example', due_at: '2026-12-28T12:00:00Z' }], missed: [{ id: roster, title: 'Test' }] }
+    const { reasons: _reasons, ...rpcFact } = raw
+    const client = { rpc: vi.fn(async () => ({ data: [rpcFact], error: null })) }
+    const result = await loadFollowUpFacts(user, client as never)
+    expect(result.facts[0].reasons).toEqual(['missed', 'below60'])
+    expect(result.facts[0].missing).toEqual([])
+    expect(mocks.gradebook).toHaveBeenCalledWith({ teacherId: teacher, classroomId: classroom, selectedStudentId: null })
+    client.rpc.mockResolvedValueOnce({ data: [{ ...rpcFact, classroom_id: student }], error: null })
+    await expect(loadFollowUpFacts(user, client as never)).rejects.toThrow('unavailable')
+    mocks.rooms.mockResolvedValueOnce({ rooms: [], limited: true })
+    await expect(loadFollowUpFacts(user, client as never)).rejects.toThrow('unavailable')
+  })
+})
+
+describe('stale drafts', () => {
+  it('narrows non-personalized drafts but blocks personalized drafts after a recipient changes', async () => {
+    const second = '00000000-0000-4000-8000-000000000008'
+    const other = { ...fact, enrollment_id: second }
+    const original = [fact, other]
+    const draft = { id: '00000000-0000-4000-8000-000000000006', teacher_id: teacher, revision: '00000000-0000-4000-8000-000000000007', enrollment_ids: [enrollment, second], payload: { selection: { ...selection, enrollmentIds: [enrollment, second] }, targets: original.map(row => ({ enrollmentId: row.enrollment_id, binding: resolveFollowUpRecipient(row, 'guardian')!.binding })), subject: '', body: '', personalized: false }, updated_at: '2026-12-28T12:00:00Z' }
+    const client = { from: () => { const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: draft, error: null }) }; return query } }
+    mocks.load.mockResolvedValue({ facts: [fact], rooms: [] })
+    const result = await runFollowUpCommand(user, client as never, { action: 'open', id: draft.id }) as { stale: boolean; payload: { selection: { enrollmentIds: string[] } } }
+    expect(result.stale).toBe(true)
+    expect(result.payload.selection.enrollmentIds).toEqual([enrollment])
+    draft.payload.personalized = true
+    await expect(runFollowUpCommand(user, client as never, { action: 'open', id: draft.id })).rejects.toThrow('delete this draft')
+  })
+})

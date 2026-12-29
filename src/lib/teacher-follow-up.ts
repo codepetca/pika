@@ -56,3 +56,22 @@ export function selectNotRecentlyContacted(students: FollowUpStudent[], now: num
     return Number.isFinite(timestamp) && timestamp < cutoff;
   })).map(({ studentId }) => studentId);
 }
+
+/** Launcher data contains counts and draft metadata only. */
+export interface FollowUpSummary {
+  count: number
+  drafts: Array<{ id: string; revision: string; updatedAt: string; stale: boolean }>
+}
+export interface FollowUpDetails {
+  enrollments: Array<{
+    enrollmentId: string; classroomId: string; studentId: string
+    firstName: string | null; lastName: string | null; reasons: FollowUpReason[]
+    missing: Array<{ id: string; title: string; due_at: string }>
+    missed: Array<{ id: string; title: string }>
+    lastContact: { contacted_at: string; audience: 'student' | 'guardian' } | null
+  }>
+}
+export interface FollowUpPrepared {
+  targets: Array<{ enrollmentId: string; binding: string }>
+  addresses: string[]
+}
