@@ -110,12 +110,21 @@ describe('AssignmentModal Instructions preview lifecycle with the real editor', 
     )
     await advance(40)
     rerender(<AssignmentModal isOpen classroomId="classroom-1" assignment={{ ...assignment, id: 'second-session', title: 'Second title' }} onClose={onClose} onSuccess={onSuccess} />)
-    const editor = screen.getByRole('textbox', { name: 'Instructions' })
-    editor.focus()
+    // Leave the new dialog untouched so only the second timer may focus its title.
+    const panel = screen.getByRole('dialog')
+    expect(panel).toHaveFocus()
     await advance(60)
-    expect(editor).toHaveFocus()
+    expect(panel).toHaveFocus()
     await advance(40)
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus()
+  })
+
+  it('leaves focus in Instructions when the teacher chooses it before title autofocus', async () => {
+    mount()
+    const editor = screen.getByRole('textbox', { name: 'Instructions' })
+    editor.focus()
+    await advance(100)
+    expect(editor).toHaveFocus()
   })
 
   it('dismisses the previous preview when another assignment replaces an open owner', async () => {

@@ -59,21 +59,28 @@ function editInstructions(value = after) {
   fireEvent.change(screen.getByRole('textbox', { name: 'Instructions Markdown' }), { target: { value } })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('sharing posted assignment edits', () => {
   it('preserves the active editor and cursor through a late section preview', async () => {
+    vi.useFakeTimers()
     let finish!: (response: Response) => void
-    mount([target], ({ body }) => {
-      if (body.action === 'preview') return new Promise(resolve => { finish = resolve })
+    await act(async () => {
+      mount([target], ({ body }) => {
+        if (body.action === 'preview') return new Promise(resolve => { finish = resolve })
+      })
     })
-    await waitFor(() => expect(finish).toBeTypeOf('function'))
     editInstructions()
     const field = screen.getByRole('textbox', { name: 'Instructions Markdown' }) as HTMLTextAreaElement
     field.focus()
     field.setSelectionRange(4, 9)
     await act(async () => finish(json({ section: 'P3 ICS3U', targets: [target] })))
-    await loaded()
+    // Exercise the delayed title autofocus even on a fast machine.
+    await act(async () => { await vi.advanceTimersByTimeAsync(150) })
+    expect(screen.getByRole('button', { name: 'Apply to P3' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Instructions Markdown' })).toBe(field)
     expect(field).toHaveFocus()
     expect([field.selectionStart, field.selectionEnd]).toEqual([4, 9])

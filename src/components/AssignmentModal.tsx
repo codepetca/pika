@@ -283,8 +283,11 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     titleFocusTimeoutRef.current = setTimeout(() => {
       if (editorSessionRef.current !== session || !titleFocusAllowedRef.current) return
       titleFocusTimeoutRef.current = null
-      titleInputRef.current?.focus()
-      if (select) titleInputRef.current?.select()
+      // Initial focus belongs to the panel only until the teacher picks a control.
+      const input = titleInputRef.current
+      if (!input || document.activeElement !== input.closest('[role="dialog"]')) return
+      input.focus()
+      if (select) input.select()
     }, 100)
   }, [cancelTitleFocus])
 
