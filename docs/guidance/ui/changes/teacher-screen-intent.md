@@ -144,7 +144,9 @@ teacher keep the other section as is. Inclusion prepares a choice without
 saving. Changing the source content clears that choice. Protect private edits
 and recheck both assignments at Apply. A conflict leaves both live versions
 alone and keeps the teacher’s draft available. A delayed check for related
-sections must preserve focus and undo history. If a save response is lost,
+sections must preserve focus and undo history. When the parent replaces the
+assignment, reset focus to the new title unless the teacher has already
+chosen a control in the new editor. If a save response is lost,
 check every selected assignment before reporting success.
 
 **After submission.** Show the protected section as unchanged with its count

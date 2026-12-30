@@ -269,6 +269,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   const ownsSession = useCallback((session: number) => editorSessionRef.current === session, [])
   const createStartedSessionRef = useRef<number | null>(null)
   const titleFocusAllowedRef = useRef(false)
+  const titleFocusOwner = useRef(requirementsOwner)
 
   const cancelTitleFocus = useCallback(() => {
     if (titleFocusTimeoutRef.current !== null) {
@@ -523,7 +524,15 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
 
     pendingValuesRef.current = null
 
-    // Focus the title input when modal opens
+    // A refreshed assignment can reuse the old controls, or remove a focused
+    // drag handle. Reset once so a later choice within this session wins.
+    if (titleFocusOwner.current !== requirementsOwner) {
+      titleFocusOwner.current = requirementsOwner
+      const panel = titleInputRef.current?.closest<HTMLElement>('[role="dialog"]')
+      if (panel && (panel.contains(document.activeElement) || document.activeElement === document.body)) {
+        panel.focus({ preventScroll: true })
+      }
+    }
     scheduleTitleFocus(session, !!assignment)
 
     // Cleanup timeouts on close/change
