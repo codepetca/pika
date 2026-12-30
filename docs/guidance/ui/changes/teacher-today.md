@@ -118,11 +118,15 @@ Check that the teacher can recover their draft without overwriting that edit.
 
 **Decisions** — Day is the default and Week is available behind the Today flag independently of live-period and timetable flags. Navigate by week and show a two-week calendar grouped by period with a separate row for each classroom. On phones lead with the date. More → Show empty weekends uses teacher-scoped localStorage, defaulting on for desktop and off for phone when no preference exists. An explicit preference overrides those defaults. Never hide today or a weekend with classes or work. Shade empty weekends and keep them narrow on desktop and compact on mobile when shown.
 
+**Decision, 2026-12-30.** A teacher checking what comes next should see today's sections and the nearest deadlines without scrolling past earlier lessons. On desktop label the full two-week span, quieten past dates without disabling them and highlight today's column. Pair Today and Tomorrow with weekdays where space allows.
+
+On phones open the current week at today. Keep week navigation and the selected week's visible dates just below the app header. A date jump or Today places focus on that day's card, clear of both headers. Keep earlier days and the following week reachable by scrolling. Leave the teacher in place on a background refresh. Show missing-data notices on entry. Fit the lesson and assessment side by side when they fit, wrap longer content and keep Toronto due times and Draft visible. Tapping a chip opens Move date without a tooltip covering it.
+
 Add or edit each section’s Week lesson directly on an in-term class day with explicit Save. Move each section’s assignments and tests only within their own classroom by dragging or using a chip date picker. Preserve the existing Calendar safeguards, Toronto due times, draft status and publication. No carryover, automatic propagation, completion tracking, AI prompts, separate maintenance or student changes belong to this slice.
 
 **Hierarchy and reference** — Reuse Calendar, Today and `@/ui` controls with Lucide icons and semantic theme tokens. Extend the existing planning composition for two weeks. Keep actions keyboard accessible with 44px targets and clear focus.
 
-**Try without hints** — In a synthetic split period, find each classroom's plan, add a lesson to one eligible day and save it, then move its draft work to another date without changing the other classroom. Repeat on a phone and with a keyboard. Check empty, loading, unavailable, blocked storage, edit, cancel, save, conflict, failure and focus-return states.
+**Try without hints** — Open Week on Wednesday with two P3 classrooms and a later P5. Find Thursday's due work and Friday's draft test, jump back to an earlier day, then return to Today from another week. Check both themes, keyboard focus under the toolbar and all seven dates at 320px. In a synthetic split period, find each classroom's plan, add a lesson to one eligible day and save it, then move its draft work to another date without changing the other classroom. Repeat on a phone and with a keyboard. Check empty, loading, unavailable, blocked storage, edit, cancel, save, conflict, failure and focus-return states.
 
 ### Offer a selective lesson update
 
