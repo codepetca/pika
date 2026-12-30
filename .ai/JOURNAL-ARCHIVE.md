@@ -55531,3 +55531,8 @@ Student Daily keeps the dated, outlined editor inline with the lesson. Past logs
 ## 2026-12-24 Student Tests list
 
 [Up next](../docs/guidance/ui/changes/student-screen-intent.md#tests-list) puts open tests and individual make-ups ahead of today's locked tests. Test history keeps submitted, returned and closed rows compact. The visible list refreshes access without starting an attempt. Check Toronto midnight, keyboard return, touch and individual overrides.
+
+<!-- pika-session-log-archive-batch:e092a5f63b3b17e439e6820fe88ba6f5df8b9cf4a3e7221d0ad25969354fdef3 -->
+## 2026-12-25 Teacher Tests list
+
+[Tests list intent](../docs/guidance/ui/changes/teacher-screen-intent.md#tests-list) distinguishes whole-class access, individual make-ups and future publication. Teachers can open the workspace from the title, count or badge and still preview separately. Check a make-up beside a class test, scheduled publication at Toronto midnight, and pending statistics on phones.

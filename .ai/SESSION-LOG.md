@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-25 Teacher Tests list
-
-[Tests list intent](../docs/guidance/ui/changes/teacher-screen-intent.md#tests-list) distinguishes whole-class access, individual make-ups and future publication. Teachers can open the workspace from the title, count or badge and still preview separately. Check a make-up beside a class test, scheduled publication at Toronto midnight, and pending statistics on phones.
-
 ## 2026-12-25 Teacher Classwork assessment symbols
 
 Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols) and [Classwork list task](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list). Checked the local teacher list, the sample prototype and Pattern Lab. The current list counts work awaiting return, so it cannot distinguish an empty inbox from an assignment with no submissions. The new counts remain a design target.
@@ -195,3 +191,11 @@ Reproduced the delayed title focus failure in the shared assignment editor with 
 
 - Added fixed billing help links on Login and in notices. Non-teachers reaching billing get generic help before configuration checks. No new billing permissions or provider actions.
 - Verified 51 focused cases, UI and design policy, plus synthetic signed-out, teacher and student journeys on disposable local 001–366. [Support rehearsal](../docs/guidance/billing-recovery.md) and named coverage still gate sales.
+
+## 2026-12-30 — Shared assignments and reviewed returns in production
+
+The owner approved the Pika-only migration credential renewal and migrations 365–367. The credential expires March 30, 2027. The [preview](https://github.com/codepetca/pika/actions/runs/52777067292) at reviewed main `a00d2c0fc` matched the complete pending set. [One apply](https://github.com/codepetca/pika/actions/runs/52777376784) verified history through 367. Read-only checks confirmed all six routine bodies, execution privileges, security modes and the restricted paper counter table, unique index and lease column.
+
+[Release #2078](https://github.com/codepetca/pika/pull/2078) passed [CI](https://github.com/codepetca/pika/actions/runs/52777768211) and shipped #2060, #2061, [reviewed returns](../docs/guidance/ui/changes/teacher-screen-intent.md#review-before-returning) and [shared assignment edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits). No paper flags changed. Vercel served production `cbe8aadb1` at pika.codepet.ca. Login returned 200. Signed-out sharing returned 401 with no-store. The existing return route rejected signed-out POSTs with 401 and only an error. It uses public, max-age=0, must-revalidate on that response. No live grading or student writes were exercised.
+
+Recovery must retain the reviewed grade return handler, its validation and migrations 365–367. Reverting to `b5a96c08b` could return old marks because that handler ignores edits and revisions from newer browser tabs. Prefer a forward fix. Verify ordinary and reviewed returns, including stale revisions, before serving a recovery build.
