@@ -346,8 +346,8 @@ describe('CI workflow', () => {
     const repeated = light.filter(row => dark.includes(row))
     expect(repeated.sort()).toEqual(full.filter(row => JSON.parse(row)[0] === 'setup').sort())
     expect(patternDark.filter(row => light.includes(row) || dark.includes(row))).toEqual([])
-    expect(full).toHaveLength(686)
-    expect(light.length + dark.length + patternDark.length).toBe(688)
+    expect(full).toHaveLength(690)
+    expect(light.length + dark.length + patternDark.length).toBe(692)
     expect(commands.flat().every(flag => /^--project=[a-z-]+$/.test(flag))).toBe(true)
   }, 180_000)
 
