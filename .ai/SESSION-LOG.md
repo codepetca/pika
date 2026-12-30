@@ -205,4 +205,4 @@ Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#sp
 Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-week) for the two-week desktop grid and pinned phone dates. Reproduced Wednesday opening below the fold, checked both themes and exercised a P3 lesson save and restore with P5 unchanged on local Supabase. Browser coverage includes keyboard jumps, the move dialog and weekend visibility.
 
 ## 2026-12-30 Grading alert integration (#2058)
-- Count distinct classrooms with repeated targets per queue and owners at or above each quota threshold. Keep older exports readable and reject inconsistent reports. Manual, read-only and aggregate only.
+- Count distinct classrooms with repeated targets per queue and owners at or above each quota threshold. Group repeated targets by task before looking up classrooms. Keep older exports readable and reject inconsistent reports. Manual, read-only and aggregate only.

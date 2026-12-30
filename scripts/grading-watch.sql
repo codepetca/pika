@@ -33,6 +33,17 @@ with bounds as (
          count(*) filter (where touched and metered is not true) as touched_outside_meter,
          sum(attempt_count) filter (where touched) as attempts
     from cohorts group by feature, task, target
+), per_task as (
+  -- Count attempts per target before collapsing them. Only tasks with a
+  -- repeated target need a classroom lookup. Pool the rest in one null group.
+  select feature, case when attempts >= 5 then task end as repeated_task,
+         sum(created) as created, sum(comparison) as comparison,
+         sum(outside_meter) as outside_meter, sum(touched_items) as touched_items,
+         sum(touched_outside_meter) as touched_outside_meter,
+         sum(attempts) as attempts, max(attempts) as peak,
+         count(*) filter (where attempts >= 5) as repeats
+    from per_target
+   group by feature, case when attempts >= 5 then task end
 ), queues as (
   select f.feature, jsonb_build_object(
     'created', coalesce(sum(created), 0),
@@ -41,15 +52,14 @@ with bounds as (
     'touchedOutsideMeter', coalesce(sum(touched_outside_meter), 0),
     'touchedItems', coalesce(sum(touched_items), 0),
     'attempts', coalesce(sum(attempts), 0),
-    'peakAttemptsPerTarget', coalesce(max(attempts), 0),
-    'repeatedTargets', count(*) filter (where attempts >= 5),
+    'peakAttemptsPerTarget', coalesce(max(peak), 0),
+    'repeatedTargets', coalesce(sum(repeats), 0),
     'repeatedClassrooms', count(distinct coalesce(a.classroom_id, t.classroom_id))
   ) as metrics
     from (values ('assignments'), ('tests')) f(feature)
-    left join per_target p using (feature)
-    -- Resolve the class only for repeated targets. Never export the task or class.
-    left join public.assignments a on p.feature = 'assignments' and p.attempts >= 5 and a.id = p.task
-    left join public.tests t on p.feature = 'tests' and p.attempts >= 5 and t.id = p.task
+    left join per_task p using (feature)
+    left join public.assignments a on a.id = case when p.feature = 'assignments' then p.repeated_task end
+    left join public.tests t on t.id = case when p.feature = 'tests' then p.repeated_task end
    group by f.feature
 ), reserved as (
   -- Mirror the live admission calculation across entitlement revisions.
