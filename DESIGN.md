@@ -165,17 +165,19 @@ Classwork, Tests, grading and Gradebook. Reuse
 [work status display helpers](src/components/AssessmentStatusIndicator.tsx).
 Keep the existing distinctions for drafts, late work and work in progress.
 
-| State | Symbol | Teacher Classwork example |
+| State | Symbol | Individual work example |
 |---|---|---|
 | Submitted | Green circle | 5 to review |
 | Graded, awaiting return | Green check | 3 to return |
 | Returned to the student | Blue reply arrow | 28 returned |
 | Submitted again after return | Amber circular arrow | 1 resubmitted |
 
-Adapt the wording to the task and available space. In a summary, pair the
-symbol with a short label so teachers can tell “to return” from “returned”
-at a glance. Keep the submission fraction plain. It measures participation
-across several states. See the [Classwork decision of 2026-12-25](docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list).
+In [teacher Classwork](docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list),
+use a separate action button with a fraction of the class. The inbox combines
+submissions and resubmissions awaiting grading. Use neutral ink before the
+deadline and primary ink afterwards. When grading is complete, a green reply
+arrow opens the return dialog. Give each button an accessible action name.
+Leave the action column empty when nothing needs attention.
 
 ### Typography
 

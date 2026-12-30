@@ -11,31 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-24 — Keep Daily attendance actions together
-
-- Teachers can mark attendance next to a sortable student name. More keeps first and last name sorting and optional IDs. Show log completion and scan evidence in narrow rosters, including beside the open log inspector. Updated teacher intent, table guidance and Pattern Lab. Verified 96 component and 44 browser cases with local sample data and simulated QR responses.
-
-## 2026-12-24 — Remember the teacher’s Daily name order
-
-- Daily keeps the signed-in teacher’s choice of name and direction across classes in this browser. More groups the two choices under Sort by. Student restores the saved order after a temporary sort and otherwise reverses it. Updated the Daily intent and Pattern Lab example. Verified local teacher and student views, keyboard access in a short viewport, 124 component tests and 20 Daily browser cases.
-
-## 2026-12-24 Daily alphabetical name switch and log cells
-- Leave missing logs visually blank. Keep the accessible status, desktop previews and compact completion checks.
-- Tap the name heading to alternate first and last name A–Z. Remember the field per teacher in this browser and ignore legacy directions. Removed name choices from More and aligned the Daily example and intent.
-- Checked the local classroom, mobile and desktop in both themes, keyboard navigation, reloads and temporary sorts. No changes to attendance data or Bara.
-
-## 2026-12-24 Student Daily Log save feedback
-- Promoted #1997 through #2008 in #2009 and verified production c724c1ffe and the public login page.
-- Student Daily now reserves Saved for confirmed text. Empty logs stay quiet and pending changes, failed clears and retry actions remain visible. Added the Daily Log intent and regression checks. The writing layout and autosave logic are unchanged.
-
-## 2026-12-24 Student Daily writing field
-
-Student Daily keeps the dated, outlined editor inline with the lesson. Past logs opens beneath the editor on phones. Both layouts label the current lesson Today and earlier lessons by date. [Intent and first-tap task](../docs/guidance/ui/changes/student-screen-intent.md#daily-log). Exercise field-edge focus, autosave recovery and separate history controls in the local classroom.
-
-## 2026-12-24 Student Classwork views
-
-[Classwork intent](../docs/guidance/ui/changes/student-screen-intent.md#classwork-list) puts unfinished work in deadline order by default. View also offers the newest-first feed and remembers each student's choice across classes in this browser. Check Toronto midnight, compact materials, returned work, keyboard focus and reload in both themes.
-
 ## 2026-12-24 Student Tests list
 
 [Up next](../docs/guidance/ui/changes/student-screen-intent.md#tests-list) puts open tests and individual make-ups ahead of today's locked tests. Test history keeps submitted, returned and closed rows compact. The visible list refreshes access without starting an attempt. Check Toronto midnight, keyboard return, touch and individual overrides.
@@ -195,3 +170,27 @@ Synthetic local browser checks covered both directions, unrelated same-title les
 ## 2026-12-29 — Verify restored lesson revisions
 
 The shared lesson database check now verifies that restoring content advances the revision and preserves every other field. Member visibility is compared against that verified owner row. Reproduced the stale timestamp expectation on an isolated replay through migration 364, then passed the corrected read contract, Week writer and revision guard.
+
+## 2026-12-29 Paper grading request diagnostics
+
+Added a default-off [per-answer request diagnostic](../docs/guidance/paper-dispatch-watch.md) for handwriting reads, grading, retries, fallback and failed transport. Only numeric counters and a threshold flag are emitted. The four targeted suites passed 259 mocked tests covering concurrency, the outbound stop, fallback parity and unavailable logging. No live providers or activation.
+
+## 2026-12-29 Daily paper suggestion review thresholds
+
+Added a [default-off owner and shared demand check](../docs/guidance/paper-usage-windows.md) for fresh paper grading claims. Migration 365 and the service-only observer leave authorization, cache reads and provider decisions intact. Verified full isolated replay, permissions, generated types, rollback checks and 111 mocked route and observer tests. Twenty concurrent attempts on one lease counted once. Thirty-six unique claims across three synthetic rooms counted 24 and 12 by owner, unchanged on replay. Deployment and activation remain separate decisions.
+
+## 2026-12-29 Classwork grading and reviewed returns
+
+Teacher [Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) prioritizes the combined inbox, switches to a graded return count and shows Toronto deadlines separately. The inbox opens a filtered selection with eligible AI grading. The return dialog stages rubric and feedback edits until a revision-checked return. Migration 366 adds the guarded owner RPC and rollback contract. Publication to production and production migration application remain separate.
+
+## 2026-12-29 Shared assignment editing
+
+Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits) for posted assignments with matching Blueprint lineage. Preserve section dates, private edits and submission history. A protected section can receive a separate private follow-up. Verified migration 367 on an isolated replay, rollback and grants checks, desktop and phone edits, a submission during review and student access. Production migration and deployment are separate.
+
+## 2026-12-30 Classwork action snapshots
+
+Refreshed the eight teacher Pattern Lab contract snapshots for the [Classwork actions](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) example after reviewing its 156-pixel addition. The screenshot and [review before returning](../docs/guidance/ui/changes/teacher-screen-intent.md#review-before-returning) flows passed on macOS and Linux ARM64 in both themes at desktop and mobile sizes. Comparison settings are unchanged.
+
+## 2026-12-30 Preserve assignment editor focus
+
+Reproduced the delayed title focus failure in the shared assignment editor with a controlled timer. Limit initial title focus to an untouched dialog so a teacher’s instruction selection survives a delayed preview. On an external replacement, reset the old control once and respect subsequent input. Retire any old preview before resetting and wait for the editable title after loading. Verified 80 component tests and 16 editor retirement browser cases across both themes, both motion settings and both viewport sizes.

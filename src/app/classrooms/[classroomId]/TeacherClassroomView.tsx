@@ -64,6 +64,8 @@ import { formatDateInToronto } from '@/lib/timezone'
 import { AssignmentModal } from '@/components/AssignmentModal'
 import { BlueprintDraftButton } from './BlueprintDraftButton'
 import { ClassroomBlueprintDraftDialog } from '@/components/ClassroomBlueprintDraftDialog'
+import { isInboxSubmission } from '@/lib/reviewed-return'
+import { AssignmentReturnReviewDialog } from '@/components/assignment-workspace/AssignmentReturnReviewDialog'
 import { SortableAssignmentCard } from '@/components/SortableAssignmentCard'
 import { SortableSurveyCard } from '@/components/surveys/SortableSurveyCard'
 import { CreationModalShell } from '@/components/creation/CreationModalShell'
@@ -140,7 +142,7 @@ import {
 } from '@/lib/events'
 import { applyDirection, compareByNameFields, toggleSort as toggleSortState } from '@/lib/table-sort'
 import type { SortDirection } from '@/lib/table-sort'
-import { fetchCachedJSON, fetchJSON, fetchJSONWithCache, invalidateCachedJSON, peekCachedJSON, peekPendingCachedJSON, primeCachedJSON, beginCachedJSONRead, endCachedJSONRead } from '@/lib/request-cache'
+import { fetchCachedJSON, fetchJSON, fetchJSONWithCache, invalidateCachedJSON, invalidateCachedJSONMatching, peekCachedJSON, peekPendingCachedJSON, primeCachedJSON, beginCachedJSONRead, endCachedJSONRead } from '@/lib/request-cache'
 import { ApiError } from '@/lib/api-error'
 import { useClassDays } from '@/hooks/useClassDays'
 import { CLASSWORK_MATERIALS_UPDATED_EVENT } from '@/lib/events'
@@ -206,6 +208,7 @@ function formatRepoLightReset(resetsAt: string) {
 
 
 interface Props {
+  canAiGrade?: boolean
   classroom: Classroom
   recoveryUserId?: string
   onSelectAssignment?: (assignment: { title: string; instructions: TiptapContent | string | null } | null) => void
@@ -869,6 +872,7 @@ function formatAssignmentAiGradingRunMessage(run: AssignmentAiGradingRunSummary)
 }
 
 export function TeacherClassroomView({
+  canAiGrade = true,
   classroom,
   recoveryUserId,
   onSelectAssignment,
@@ -884,6 +888,9 @@ export function TeacherClassroomView({
   updateSearchParams,
 }: Props) {
   const classworkToday = useTorontoToday()
+  const [classworkNow, setClassworkNow] = useState(Date.now)
+  const [inbox, setInbox] = useState<{ classroom: string; assignment: string; ids?: Set<string> } | null>(null)
+  const [returnId, setReturnId] = useState<string | null>(null)
   const isReadOnly = !!classroom.archived_at
   const isUrlSelectionControlled =
     selectedAssignmentIdProp !== undefined || selectedSurveyIdProp !== undefined
@@ -1604,6 +1611,20 @@ export function TeacherClassroomView({
     ? assessmentLabel(selectedAssignmentSummary.title, codes.get(selectedAssignmentSummary.id))
     : undefined
   const selectedAssignmentIdentity = selection.mode === 'assignment' ? selection.assignmentId : null
+  useEffect(() => {
+    if (!isActive || selection.mode !== 'summary') return
+    // A single timer covers every visible card, including deadlines later today.
+    let timer: number | undefined
+    function updateClock() {
+      const now = Date.now()
+      setClassworkNow(now)
+      const next = Math.min(...currentAssignments.map(row => Date.parse(row.due_at)).filter(time => time >= now))
+      if (Number.isFinite(next)) timer = window.setTimeout(updateClock, Math.min(86400000, next - now + 1))
+    }
+    updateClock()
+    return () => window.clearTimeout(timer)
+  }, [isActive, selection.mode, currentAssignments])
+
   const selectedAssignmentBelongsToCurrentClassroom =
     selection.mode === 'assignment' &&
     hasCurrentClassroomData &&
@@ -1919,10 +1940,19 @@ export function TeacherClassroomView({
     return rows
   }, [selectedAssignmentData, sortColumn, sortDirection])
 
-  const currentStudentRows = useMemo(
-    () => (activeSelectedAssignmentData ? sortedStudents : []),
-    [activeSelectedAssignmentData, sortedStudents],
-  )
+  const inboxScope = inbox && inbox.assignment === selectedAssignmentIdentity &&
+    inbox.classroom === classroom.id && !isReadOnly ? inbox : null
+  useEffect(() => {
+    if (!inboxScope) setInbox(null)
+  }, [inboxScope])
+
+  // Keep the first roster stable while grades save. Only work still awaiting
+  // a mark is eligible for an AI grading request.
+  const currentStudentRows = useMemo(() => {
+    if (!activeSelectedAssignmentData) return []
+    if (!inboxScope) return sortedStudents
+    return sortedStudents.filter(row => inboxScope.ids?.has(row.student_id) ?? isInboxSubmission(row.doc))
+  }, [activeSelectedAssignmentData, sortedStudents, inboxScope])
 
   const studentRowIds = useMemo(() => currentStudentRows.map((s) => s.student_id), [currentStudentRows])
   const dueAtMs = useMemo(
@@ -1940,7 +1970,7 @@ export function TeacherClassroomView({
   const splitPaneViewSessionKey = selectedAssignmentId
     ? getAssignmentSplitPaneViewSessionKey(classroom.id, selectedAssignmentId)
     : null
-  const splitPaneView = splitPaneViewState.key === splitPaneViewSessionKey
+  const splitPaneView = inboxScope ? 'students-grading' : splitPaneViewState.key === splitPaneViewSessionKey
     ? splitPaneViewState.view
     : getDefaultAssignmentSplitPaneView()
 
@@ -1964,9 +1994,6 @@ export function TeacherClassroomView({
   const rosterGroup = reviewGroups.review.length ? 'review'
     : reviewGroups.resubmitted.length ? 'resubmitted'
     : reviewGroups.batch.length ? 'batch' : 'return'
-  const actionGroup = isIndividualStudentView ? reviewGroup : rosterGroup
-  const actionRows = reviewGroups[actionGroup]
-  const targets = useMemo(() => reviewTargets(actionRows, getStudentDisplayName), [actionRows])
   // Keep the open paper on screen after a save. Only the live group can
   // receive a batch action, even while the teacher finishes feedback.
   const navigationRows = useMemo(() => {
@@ -1993,6 +2020,11 @@ export function TeacherClassroomView({
       : tableSelectedIds,
     [activeSelectedStudentId, isIndividualStudentView, tableSelectedIds],
   )
+  const actionGroup = inboxScope ? 'all' : isIndividualStudentView ? reviewGroup : rosterGroup
+  const actionRows = reviewGroups[actionGroup]
+  const targets = useMemo(() => reviewTargets(inboxScope
+    ? actionRows.filter(row => tableSelectedIds.has(row.student_id) && isInboxSubmission(row.doc))
+    : actionRows, getStudentDisplayName), [actionRows, inboxScope, tableSelectedIds])
   const batchSelectedCount = batchSelectedIds.size
   const gradeCopyOwnerKey = JSON.stringify([classroom.id, selectedAssignmentId, selectedStudentId])
   const activeGradeCopyDialog = gradeCopyDialog?.ownerKey === gradeCopyOwnerKey &&
@@ -2165,7 +2197,7 @@ export function TeacherClassroomView({
   }, [activeAssignmentAiRun, classroom.id, hasActiveAssignmentAiRun, selectedStudentId])
 
   async function handleBatchAutoGrade(confirmation?: ReviewConfirmation) {
-    if (!activeSelectedAssignmentData || selectedStudentActionsBusy) return
+    if (!canAiGrade || !activeSelectedAssignmentData || selectedStudentActionsBusy) return
     if (confirmation && (confirmation.owner !== reviewOwner || groupGradeDisabled)) return
     const ids = confirmation ? Object.keys(confirmation.targets.revisions) : Array.from(batchSelectedIds)
     if (!ids.length || ids.length > ASSIGNMENT_GRADING_BATCH_LIMIT) return
@@ -2581,6 +2613,19 @@ export function TeacherClassroomView({
   useEffect(() => {
     if (selection.mode !== 'assignment') return
     if (!activeSelectedAssignmentData || selectedAssignmentLoading) return
+    if (inboxScope) {
+      if (inboxScope.ids) return
+      if (!studentRowIds.length) {
+        setInfo('No submissions are waiting for a mark.')
+        setInbox(null)
+        return
+      }
+      setInbox({ ...inboxScope, ids: new Set(studentRowIds) })
+      batchSetSelection(studentRowIds)
+      defaultedWorkspaceKeyRef.current = selection.assignmentId
+      setSelectedStudentAndNavigate(studentRowIds[0], { replace: true })
+      return
+    }
     const workspaceKey = selection.assignmentId
     if (defaultedWorkspaceKeyRef.current === workspaceKey) return
 
@@ -2597,6 +2642,9 @@ export function TeacherClassroomView({
   }, [
     activeSelectedAssignmentData,
     activeSelectedStudentId,
+    batchSetSelection,
+    inboxScope,
+    studentRowIds,
     resolveDetailsStudentId,
     selectedAssignmentLoading,
     setSelectedStudentAndNavigate,
@@ -2830,7 +2878,7 @@ export function TeacherClassroomView({
   )
 
   const selectedStudentActions: TeacherWorkSurfaceActionItem[] = [
-    {
+    ...(canAiGrade ? [{
       id: 'ai-grade-selected',
       label: isIndividualStudentView
         ? `AI Grade ${selectedStudentDisplayName ?? 'student'}`
@@ -2838,7 +2886,7 @@ export function TeacherClassroomView({
       icon: <Sparkles className="h-4 w-4" aria-hidden="true" />,
       onSelect: () => setShowBatchAutoGradeConfirm(true),
       disabled: selectedStudentActionsBusy,
-    },
+    }] : []),
     ...(!repoDeferredCount && repoApproval?.key === repoApprovalKey && repoApproval.ready ? [{
       id: 'repolight-analyze-selected',
       label: `Analyze repo${batchSelectedCount === 1 ? '' : 's'} for ${batchSelectedCount} student${batchSelectedCount === 1 ? '' : 's'}`,
@@ -2987,25 +3035,34 @@ export function TeacherClassroomView({
       className="flex min-w-0 items-center justify-center gap-2"
     >
       <div role="toolbar" aria-label="Assignment grading actions" className="flex max-w-full items-center justify-center gap-1 sm:gap-2">
-        <TeacherWorkSurfaceActionCluster>
-          {assignmentLayoutToggle}
-        </TeacherWorkSurfaceActionCluster>
+        {inboxScope ? (
+          <Button size="sm" variant="surface" disabled={workspaceGradeBusy} onClick={() => {
+            batchClearSelection()
+            setInbox(null)
+            setReviewGroup('all')
+            setPersistedSplitPaneView('students-grading')
+          }}>All students</Button>
+        ) : (
+          <TeacherWorkSurfaceActionCluster>
+            {assignmentLayoutToggle}
+          </TeacherWorkSurfaceActionCluster>
+        )}
         {isIndividualStudentView && (
           <>
             <ReviewGroupMenu narrow={narrowReview} disabled={workspaceGradeBusy} group={reviewGroup} groups={reviewGroups} onChoose={chooseReviewGroup} />
             {!compactReview && pager}
           </>
         )}
-        {!isIndividualStudentView && (batchSelectedCount || !actionRows.length) ? studentMenu : (
+        {!inboxScope && !isIndividualStudentView && (batchSelectedCount || !actionRows.length) ? studentMenu : (
           <ReviewActions
             narrow={narrowReview}
-            aiCount={isReadOnly || (!isIndividualStudentView && (actionGroup === 'return' || actionGroup === 'batch'))
+            aiCount={!canAiGrade || isReadOnly || (!isIndividualStudentView && (actionGroup === 'return' || actionGroup === 'batch'))
               ? 0 : targets.names.length}
             reviewDisabled={workspaceGradeBusy || !canCycleSplitPaneView}
             reviewCount={actionRows.length}
             disabled={groupGradeDisabled}
-            onGrade={() => setReviewConfirm({ owner: reviewOwner, group: actionGroup, targets })}
-            onReview={isIndividualStudentView ? undefined : () => chooseReviewGroup(rosterGroup, true)}
+            onGrade={() => setReviewConfirm({ owner: reviewOwner, group: actionGroup, targets, inbox: !!inboxScope })}
+            onReview={inboxScope || isIndividualStudentView ? undefined : () => chooseReviewGroup(rosterGroup, true)}
           />
         )}
       </div>
@@ -3367,6 +3424,16 @@ export function TeacherClassroomView({
                 key={assignment.id}
                 assignment={assignment}
                 today={classworkToday}
+                now={classworkNow}
+                onShortcut={isReadOnly || assignmentEditMode || !completeClasswork ? undefined : action => {
+                  if (action === 'return') {
+                    setReturnId(assignment.id)
+                    return
+                  }
+                  invalidateCachedJSONMatching(`teacher-assignment-detail:${assignment.id}:`)
+                  setInbox({ classroom: classroom.id, assignment: assignment.id })
+                  setSelectionAndPersist({ mode: 'assignment', assignmentId: assignment.id })
+                }}
                 code={codes.get(assignment.id)}
                 pending={!completeClasswork}
                 countsUnavailable={classworkLoadError}
@@ -3397,6 +3464,7 @@ export function TeacherClassroomView({
       assignmentId={selectedAssignmentId}
       studentId={activeSelectedStudentId}
       mode="workspace"
+      showInboxWork={!!inboxScope}
       workspaceInspectorOnly={splitPaneView !== 'content-grading'}
       classPane={classPane}
       splitPaneView={splitPaneView}
@@ -3466,6 +3534,32 @@ export function TeacherClassroomView({
           workspaceRef={workspaceContainerRef}
         />
       </div>
+
+      {returnId && !isReadOnly &&
+        currentAssignments.some(row => row.id === returnId && row.classroom_id === classroom.id) && (
+        <AssignmentReturnReviewDialog
+          key={returnId}
+          visible={isActive && completeClasswork && selection.mode === 'summary'}
+          assignmentId={returnId}
+          classroomId={classroom.id}
+          onClose={() => setReturnId(null)}
+          onReturned={count => {
+            invalidateAssignmentLists('teacher', classroom.id)
+            invalidateAssignmentLists('student', classroom.id)
+            invalidateCachedJSONMatching(`teacher-assignment-detail:${returnId}:`)
+            invalidateGradebookForClassroom(classroom.id)
+            if (currentClassroomIdRef.current !== classroom.id) return
+            setReturnId(id => id === returnId ? null : id)
+            // The final return removes its opener. Keep focus inside Classwork.
+            setInfo(`Returned work to ${count} ${count === 1 ? 'student' : 'students'}.`)
+            void loadAssignments().then(() => {
+              requestAnimationFrame(() => {
+                if (document.activeElement === document.body) classworkRegionRef.current?.focus({ preventScroll: true })
+              })
+            })
+          }}
+        />
+      )}
 
       {exceedsGradingLimit && (
         <ConfirmDialog

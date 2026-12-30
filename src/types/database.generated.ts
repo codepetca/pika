@@ -13639,6 +13639,16 @@ export type Database = {
         Args: { p_operation_id: string; p_row: Json; p_table_name: string }
         Returns: Json
       }
+      observe_paper_usage_v1: {
+        Args: {
+          p_batch_id: string
+          p_fingerprint: string
+          p_lease: string
+          p_test_id: string
+          p_version: number
+        }
+        Returns: Json
+      }
       open_assignment_doc_for_member_v1: {
         Args: {
           p_actor_id: string
@@ -14753,6 +14763,17 @@ export type Database = {
         }
         Returns: Json
       }
+      return_reviewed_assignment_docs_for_owner_v1: {
+        Args: {
+          p_actor_id: string
+          p_assignment_id: string
+          p_edits: Json
+          p_now: string
+          p_revisions: Json
+          p_student_ids: string[]
+        }
+        Returns: Json
+      }
       return_test_attempts_atomic: {
         Args: {
           p_returned_by: string
@@ -15305,6 +15326,10 @@ export type Database = {
           p_source_course_blueprint_id: string
         }
         Returns: boolean
+      }
+      share_assignment_edit: {
+        Args: { p_actor_id: string; p_input: Json; p_source_id: string }
+        Returns: Json
       }
       skip_assignment_ai_grading_item_and_release_usage_v1: {
         Args: {

@@ -6,6 +6,7 @@ import {
   assignmentFeedbackReturnResultSchema,
   assignmentReturnResultSchema,
   type AssignmentReturnResult,
+  type ReviewedAssignmentReturn,
 } from '@/lib/validations/assignment-returns'
 
 function parseRpcResult<T>(opts: {
@@ -114,7 +115,7 @@ function mapContextualReturnError(error: { code?: string; message?: string }): n
   if (error.code === '55000' && error.message === 'assignment_feedback_return_archived') {
     throw new ApiError(403, 'Assignment is archived')
   }
-  if (error.code === '40001' || isRetryableDatabaseContention(error)) {
+  if (error.code === 'PT409' || isRetryableDatabaseContention(error)) {
     throw new ApiError(409, 'Assignment document changed; retry return')
   }
   if (error.code === '22023') throw apiErrors.badRequest(error.message ?? 'Invalid assignment return request')
@@ -185,6 +186,45 @@ export async function returnAssignmentsForOwner(opts: {
     errorMessage: 'Invalid assignment return result',
     statusCode: 503,
   })
+  validateOwnerAssignmentReturnResult(result, studentIds)
+  return result
+}
+
+export async function returnReviewedAssignmentsForOwner(opts: ReviewedAssignmentReturn & {
+  assignmentId: string
+  actorId: string
+  mode: 'contextual' | 'legacy'
+}): Promise<AssignmentReturnResult> {
+  const { assignmentId, actorId, mode, studentIds, revisions, edits } = opts
+  const supabase = getServiceRoleClient()
+  if (mode === 'legacy') {
+    await loadTeacherOwnedAssignment({ supabase, assignmentId, teacherId: actorId })
+  }
+
+  const { data, error } = await supabase.rpc('return_reviewed_assignment_docs_for_owner_v1', {
+    p_actor_id: actorId,
+    p_assignment_id: assignmentId,
+    p_student_ids: studentIds,
+    p_revisions: revisions,
+    p_edits: edits ?? {},
+    p_now: new Date().toISOString(),
+  })
+  if (error) mapContextualReturnError(error)
+
+  const result = parseRpcResult({
+    value: data,
+    schema: assignmentReturnResultSchema,
+    errorMessage: 'Invalid assignment return result',
+    statusCode: 503,
+  })
+  validateOwnerAssignmentReturnResult(result, studentIds)
+  if (result.updated_count !== studentIds.length) {
+    throw new ApiError(503, 'Invalid assignment return result')
+  }
+  return result
+}
+
+function validateOwnerAssignmentReturnResult(result: AssignmentReturnResult, studentIds: string[]): void {
   const requested = new Set(studentIds)
   const sameSet = (left: string[], right: string[]) => (
     left.length === right.length && left.every((id) => right.includes(id))
@@ -212,5 +252,4 @@ export async function returnAssignmentsForOwner(opts: {
     && new Set(flattened).size === requested.size
     && flattened.every((id) => requested.has(id))
   if (!valid) throw new ApiError(503, 'Invalid assignment return result')
-  return result
 }

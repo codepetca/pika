@@ -53,7 +53,7 @@ function AuthenticitySummary({ score, flags }: { score: number | null; flags: Au
   )
 }
 
-function ScoreInput({
+export function ScoreInput({
   label,
   value,
   onChange,
@@ -341,7 +341,8 @@ function ScoreTotalBox({ value, total }: { value: number | null; total: number }
   )
 }
 
-function AutoGrowFeedbackTextarea({
+export function AutoGrowFeedbackTextarea({
+  ariaLabel,
   value,
   onChange,
   onFocus,
@@ -350,6 +351,7 @@ function AutoGrowFeedbackTextarea({
 }: {
   value: string
   onChange: (value: string) => void
+  ariaLabel?: string
   onFocus: () => void
   hasFreshAIDraft: boolean
   disabled?: boolean
@@ -363,6 +365,7 @@ function AutoGrowFeedbackTextarea({
   return (
     <textarea
       ref={textareaRef}
+      aria-label={ariaLabel}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onFocus={onFocus}
