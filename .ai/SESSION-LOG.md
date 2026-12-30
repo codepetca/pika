@@ -11,6 +11,12 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
+## 2026-12-25 Teacher Classwork production rollout
+
+The [preview](https://github.com/codepetca/pika/actions/runs/51794490626) identified only migration 358 from [reviewed main](https://github.com/codepetca/pika/commit/480e4c8e0de02c11418c57c4d9cc199dad645a5d). The [production rollout](https://github.com/codepetca/pika/actions/runs/51806777870) applied 358 once and verified history 001–358. Read-only checks matched the v2 owner summary body to the reviewed SQL, confirmed service role access, denied anonymous and authenticated execution, checked rejection of a missing owner and confirmed v1 remains installed.
+
+[Production PR #2019](https://github.com/codepetca/pika/pull/2019) shipped #2013–#2017 at [973ea4648](https://github.com/codepetca/pika/commit/973ea4648166ffaa29bafe268cdba5e641c04e68). Hosting reported success for that commit. The public login page served the new deployment and its JavaScript bundle returned HTTP 200. Classroom recovery #2018 remains on main.
+
 ## 2026-12-25 — Teacher assignment grading
 
 Added [assignment grading intent](../docs/guidance/ui/changes/teacher-screen-intent.md#assignment-grading), group review and counted AI grading. Reuse Classwork classification, preserve the open response after a save and keep manual checkboxes separate. Protect group creation against stale, missing and blank work. Blank rubric cells autosave as draft values. No migration.
@@ -189,6 +195,10 @@ Added [product and role intent](../docs/product-intent.md) and mapped [Today](..
 ## 2026-12-30 Review daily paper demand
 
 Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-todays-totals-privately) over migration 365. Count owners above the review limit once across classrooms and keep shared demand separate. Missing and inconsistent readings cannot establish recovery. The socket-only contract covers thresholds, Toronto rollover, incomplete evidence and application role rejection. Observation remains off pending separate approval.
+
+## 2026-12-30 — Today split-class attendance
+
+Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#split-class-attendance) with pinned classroom shortcuts, Done and aligned P/L/A totals. Verified jumping, marking, correcting and reopening with two local 14-student sections. Browser coverage includes both themes and both layouts. Manual saves used local Supabase. Bara remains simulated.
 
 ## 2026-12-30 — Limit first live billing admission to reviewed teachers
 
