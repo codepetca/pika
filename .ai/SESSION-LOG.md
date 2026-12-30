@@ -11,14 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-24 Student Daily writing field
-
-Student Daily keeps the dated, outlined editor inline with the lesson. Past logs opens beneath the editor on phones. Both layouts label the current lesson Today and earlier lessons by date. [Intent and first-tap task](../docs/guidance/ui/changes/student-screen-intent.md#daily-log). Exercise field-edge focus, autosave recovery and separate history controls in the local classroom.
-
-## 2026-12-24 Student Classwork views
-
-[Classwork intent](../docs/guidance/ui/changes/student-screen-intent.md#classwork-list) puts unfinished work in deadline order by default. View also offers the newest-first feed and remembers each student's choice across classes in this browser. Check Toronto midnight, compact materials, returned work, keyboard focus and reload in both themes.
-
 ## 2026-12-24 Student Tests list
 
 [Up next](../docs/guidance/ui/changes/student-screen-intent.md#tests-list) puts open tests and individual make-ups ahead of today's locked tests. Test history keeps submitted, returned and closed rows compact. The visible list refreshes access without starting an attempt. Check Toronto midnight, keyboard return, touch and individual overrides.
@@ -187,9 +179,17 @@ Added a default-off [per-answer request diagnostic](../docs/guidance/paper-dispa
 
 Added a [default-off owner and shared demand check](../docs/guidance/paper-usage-windows.md) for fresh paper grading claims. Migration 365 and the service-only observer leave authorization, cache reads and provider decisions intact. Verified full isolated replay, permissions, generated types, rollback checks and 111 mocked route and observer tests. Twenty concurrent attempts on one lease counted once. Thirty-six unique claims across three synthetic rooms counted 24 and 12 by owner, unchanged on replay. Deployment and activation remain separate decisions.
 
+## 2026-12-29 Classwork grading and reviewed returns
+
+Teacher [Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) prioritizes the combined inbox, switches to a graded return count and shows Toronto deadlines separately. The inbox opens a filtered selection with eligible AI grading. The return dialog stages rubric and feedback edits until a revision-checked return. Migration 366 adds the guarded owner RPC and rollback contract. Publication to production and production migration application remain separate.
+
 ## 2026-12-29 Shared assignment editing
 
-Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits) for posted assignments with matching Blueprint lineage. Preserve section dates, private edits and submission history. A protected section can receive a separate private follow-up. Verified migration 366 on an isolated replay, rollback and grants checks, desktop and phone edits, a submission during review and student access. Production migration and deployment are separate.
+Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits) for posted assignments with matching Blueprint lineage. Preserve section dates, private edits and submission history. A protected section can receive a separate private follow-up. Verified migration 367 on an isolated replay, rollback and grants checks, desktop and phone edits, a submission during review and student access. Production migration and deployment are separate.
+
+## 2026-12-30 Classwork action snapshots
+
+Refreshed the eight teacher Pattern Lab contract snapshots for the [Classwork actions](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) example after reviewing its 156-pixel addition. The screenshot and [review before returning](../docs/guidance/ui/changes/teacher-screen-intent.md#review-before-returning) flows passed on macOS and Linux ARM64 in both themes at desktop and mobile sizes. Comparison settings are unchanged.
 
 ## 2026-12-30 Preserve assignment editor focus
 

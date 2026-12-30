@@ -1006,7 +1006,7 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
 
   const { data: docs, error: docsError } = await supabase
     .from('assignment_docs')
-    .select('id, student_id, content, updated_at, is_submitted, submitted_at, returned_at, teacher_cleared_at, graded_at')
+    .select('id, student_id, content, updated_at, is_submitted, submitted_at, returned_at, teacher_cleared_at, graded_at, score_completion, score_thinking, score_workflow')
     .eq('assignment_id', opts.assignmentId)
     .in('student_id', normalizedStudentIds)
 
@@ -1024,6 +1024,9 @@ export async function createOrResumeAssignmentAiGradingRun(opts: {
     returned_at: string | null
     teacher_cleared_at: string | null
     graded_at: string | null
+    score_completion: number | null
+    score_thinking: number | null
+    score_workflow: number | null
   }
   const docByStudentId = new Map(((docs as Submission[] | null) ?? []).map(doc => [doc.student_id, doc]))
   const docIds = Array.from(docByStudentId.values()).map((doc) => doc.id)

@@ -12,6 +12,12 @@ const docId = '30000000-0000-4000-8000-000000000001'
 const entryId = '40000000-0000-4000-8000-000000000001'
 const teacherId = '50000000-0000-4000-8000-000000000001'
 const now = '2026-07-14T12:00:00.000Z'
+const reviewedEdit = {
+  score_completion: 0,
+  score_thinking: 7,
+  score_workflow: 10,
+  feedback: 'Updated feedback',
+}
 
 describe('assignment return request contracts', () => {
   it('normalizes an explicit feedback return without changing the student id', () => {
@@ -85,6 +91,50 @@ describe('assignment return request contracts', () => {
     })).toEqual({
       studentIds: [studentId, student2],
     })
+  })
+
+  it('normalizes the exact reviewed selection, revisions, and grade edits', () => {
+    const lowercase = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const uppercase = lowercase.toUpperCase()
+    const revision = '2026-07-14T12:00:00.123456+00:00'
+    expect(returnAssignmentsSchema.parse({
+      student_ids: [studentId, uppercase],
+      revisions: { [uppercase]: revision, [studentId]: now },
+      edits: { [uppercase]: reviewedEdit },
+    })).toEqual({
+      studentIds: [studentId, lowercase],
+      revisions: { [lowercase]: revision, [studentId]: now },
+      edits: { [lowercase]: reviewedEdit },
+    })
+  })
+
+  it.each([
+    { student_ids: [] },
+    { student_ids: [studentId, studentId] },
+    { student_ids: [studentId, 42] },
+    { student_ids: Array.from({ length: 101 }, () => studentId) },
+    { revisions: null },
+    { revisions: {} },
+    { revisions: { [studentId]: now, [assignmentId]: now } },
+    { revisions: { [studentId]: now, ['__proto__']: now } },
+    { revisions: { [studentId]: null } },
+    { revisions: { [studentId]: 'not a timestamp' } },
+    { revisions: undefined, edits: {} },
+    { edits: null },
+    { edits: { [assignmentId]: reviewedEdit } },
+    { edits: { ['__proto__']: reviewedEdit } },
+    { edits: { [studentId]: { ...reviewedEdit, score_thinking: '7' } } },
+    { edits: { [studentId]: { ...reviewedEdit, score_completion: 10.5 } } },
+    { edits: { [studentId]: { ...reviewedEdit, score_workflow: 11 } } },
+    { edits: { [studentId]: { ...reviewedEdit, feedback: null } } },
+    { edits: { [studentId]: { ...reviewedEdit, save_mode: 'graded' } } },
+    { unexpected: true },
+  ])('rejects a malformed reviewed request %j', (fields) => {
+    expect(returnAssignmentsSchema.safeParse({
+      student_ids: [studentId],
+      revisions: { [studentId]: now },
+      ...fields,
+    }).success).toBe(false)
   })
 
   it.each([{}, null, [], 'invalid', { student_ids: [] }])(

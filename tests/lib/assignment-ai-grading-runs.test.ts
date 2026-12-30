@@ -82,19 +82,26 @@ function buildAssignmentDocsTable(docs: Array<{
   content: unknown
   updated_at: string
   graded_at?: string | null
+  score_completion?: number | null
+  score_thinking?: number | null
+  score_workflow?: number | null
   is_submitted?: boolean
   submitted_at?: string | null
   returned_at?: string | null
   teacher_cleared_at?: string | null
 }> = []) {
   return {
-    select: vi.fn(() => ({
-      eq: vi.fn().mockReturnThis(),
-      in: vi.fn(async () => ({
-        data: docs,
-        error: null,
-      })),
-    })),
+    select: vi.fn((columns: string) => {
+      // Project the requested fields so omitted scores cannot leak in from fixtures.
+      const fields = new Set(columns.split(/,\s*/))
+      return {
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn(async () => ({
+          data: docs.map(doc => Object.fromEntries(Object.entries(doc).filter(([key]) => fields.has(key)))),
+          error: null,
+        })),
+      }
+    }),
   }
 }
 
@@ -746,9 +753,21 @@ describe('createOrResumeAssignmentAiGradingRun', () => {
       ...groupDoc,
       returned_at: reviewGroup === 'resubmitted' ? '2026-04-20T12:00:00.000Z' : null,
       graded_at: reviewGroup === 'return' ? groupStamp : null,
+      ...(reviewGroup === 'return' && { score_completion: 8, score_thinking: 0, score_workflow: 7 }),
     }])
     await expect(createOrResumeAssignmentAiGradingRun({ assignmentId: 'assignment-1', teacherId: 'teacher-1', studentIds: ['student-1'], reviewGroup, revisions: { 'student-1': groupStamp } })).resolves.toMatchObject({ kind: 'created' })
     expect(mockSupabaseClient.rpc).toHaveBeenCalledWith('create_assignment_ai_grading_run_atomic', expect.objectContaining({ p_gradable_count: 1, p_skipped_missing_count: 0, p_skipped_empty_count: 0 }))
+  })
+
+  it.each(['review', 'resubmitted'] as const)('keeps a partial rubric in the %s group despite a grade timestamp', async reviewGroup => {
+    setupGroup([{
+      ...groupDoc, graded_at: groupStamp, score_completion: 8, score_thinking: null, score_workflow: 7,
+      returned_at: reviewGroup === 'resubmitted' ? '2026-04-20T12:00:00.000Z' : null,
+    }])
+    await expect(createOrResumeAssignmentAiGradingRun({
+      assignmentId: 'assignment-1', teacherId: 'teacher-1', studentIds: ['student-1'],
+      reviewGroup, revisions: { 'student-1': groupStamp },
+    })).resolves.toMatchObject({ kind: 'created' })
   })
 
   it('rejects a mismatched review group even for a matching revision', async () => {

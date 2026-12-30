@@ -2110,6 +2110,7 @@ function ClassroomPageContent({
                   {mountedTabs.assignments && (
                     <TabContentTransition isActive={activeTab === 'assignments'}>
                       <TeacherClassroomView
+                        canAiGrade={user.role === 'teacher'}
                         classroom={classroom}
                         recoveryUserId={user.id}
                         onSelectAssignment={handleSelectAssignment}

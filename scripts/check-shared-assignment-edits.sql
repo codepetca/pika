@@ -45,7 +45,7 @@ begin
   assert not has_function_privilege('authenticated', fn, 'execute');
 
   insert into public.users(id,email,role) values
-    (owner_id,'owner-366@example.invalid','teacher'),(learner,'student-366@example.invalid','student');
+    (owner_id,'owner-367@example.invalid','teacher'),(learner,'student-367@example.invalid','student');
   perform public.set_effective_feature_entitlement_v1(gen_random_uuid(),owner_id,'classrooms.create','manual',
     true,clock_timestamp(),null,10,'test:share','assignment_rollback',coalesce((
       select revision from public.effective_feature_entitlements
@@ -55,7 +55,7 @@ begin
     select version_id,id,1,content_revision,'{}',repeat('a',64),teacher_id from public.course_blueprints where id = blueprint;
   insert into public.classrooms(id,teacher_id,title,class_code,start_date,end_date,source_blueprint_id,source_blueprint_version_id)
     select room,owner_id,label,code,'2030-01-01','2030-06-30',blueprint,version_id
-    from (values (room3,'P3','SEC3663'),(room5,'P5','SEC3665'),(room6,'P6','SEC3666')) as rooms(room,label,code);
+    from (values (room3,'P3','SEC3673'),(room5,'P5','SEC3675'),(room6,'P6','SEC3676')) as rooms(room,label,code);
   insert into public.assignments(id,classroom_id,created_by,title,description,due_at,is_draft,source_artifact_id,source_blueprint_version_id)
     values (a3,room3,owner_id,'Original','','2030-02-01T14:00Z',false,artifact,version_id),
       (a5,room5,owner_id,'Original','','2030-02-02T14:00Z',false,artifact,version_id),
@@ -86,7 +86,7 @@ begin
   assert snapshot#>>'{source,hasDraft}' = 'true' and snapshot#>>'{source,locked}' = 'false';
   assert snapshot#>>'{targets,0,item,id}' = a5::text and snapshot#>>'{targets,1,item,id}' = a6::text;
   assert snapshot#>>'{targets,0,total}' = '1' and snapshot#>>'{targets,0,submitted}' = '0';
-  assert snapshot::text !~ 'student_id|private student work|example.invalid|SEC366|Edited';
+  assert snapshot::text !~ 'student_id|private student work|example.invalid|SEC367|Edited';
   assert position(learner::text in snapshot::text) = 0;
   original := snapshot#>'{targets,0,item}';
   request := jsonb_build_object('action','apply','sourceRevision',snapshot#>>'{source,sourceRevision}',
