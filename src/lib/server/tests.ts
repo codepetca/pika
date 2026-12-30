@@ -230,22 +230,31 @@ export function isMissingTestResponseAiColumnsError(error: {
   return error.code === '42703' || error.code === 'PGRST204' || combined.includes('column')
 }
 
+type TestResultsAccess = Pick<TestAccessRecord, 'id' | 'classroom_id' | 'title' | 'status' | 'show_results' | 'classrooms'>
+
+export function assertTeacherOwnsTest(
+  teacherId: string,
+  testId: string,
+  opts: { projection: 'results'; checkArchived?: boolean }
+): Promise<AccessResult<TestResultsAccess>>
+export function assertTeacherOwnsTest(
+  teacherId: string,
+  testId: string,
+  opts?: { checkArchived?: boolean; projection?: never }
+): Promise<AccessResult<TestAccessRecord>>
 export async function assertTeacherOwnsTest(
   teacherId: string,
   testId: string,
-  opts?: { checkArchived?: boolean }
-): Promise<AccessResult<TestAccessRecord>> {
+  opts?: { checkArchived?: boolean; projection?: 'results' }
+): Promise<AccessResult<TestResultsAccess>> {
   const supabase = getServiceRoleClient()
-  const { data: test, error } = await supabase
-    .from('tests')
-    .select(`
-      *,
-      classrooms!inner (
-        id,
-        teacher_id,
-        archived_at
-      )
-    `)
+  // Results refresh frequently. Keep the ownership join but skip the test handouts.
+  const tests = supabase.from('tests')
+  const owner = 'classrooms!inner(id, teacher_id, archived_at)'
+  const query = opts?.projection === 'results'
+    ? tests.select(`id, classroom_id, title, status, show_results, ${owner}`)
+    : tests.select(`*, ${owner}`)
+  const { data: test, error } = await query
     .eq('id', testId)
     .single()
 
@@ -261,7 +270,7 @@ export async function assertTeacherOwnsTest(
     return { ok: false, status: 403, error: 'Classroom is archived' }
   }
 
-  return { ok: true, test: test as TestAccessRecord }
+  return { ok: true, test: test as TestResultsAccess }
 }
 
 export async function assertStudentCanAccessTest(

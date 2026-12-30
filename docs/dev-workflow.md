@@ -221,6 +221,13 @@ waiting; partial measurements do not establish total PR effort or cost. A prior
 rewriting the append-only log. Never record prompts, source, secrets, personal
 identifiers, or environment values.
 
+For product changes, follow [product intent](product-intent.md) before editing.
+The focused preview also reports likely task notes for changed paths. Check
+shared entry points and any roles the hints missed. Include the intent links,
+decision or unchanged rationale, and evidence in the draft. Give the independent
+reviewer those links to compare against the complete diff. Resolve any conflict
+with approved intent or explicitly identify an unresolved proposal before merge.
+
 1. Run risk-matched checks before publishing changes. The default is local.
    ```bash
    pnpm check:focused -- --base origin/main

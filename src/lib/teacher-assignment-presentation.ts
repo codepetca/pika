@@ -1,27 +1,27 @@
-import { addDays, format, parseISO } from 'date-fns'
+import { addDays, format, parseISO, subDays } from 'date-fns'
+import { formatInTimeZone } from 'date-fns-tz'
 import { formatDueDate } from '@/lib/assignments'
-import { formatDateInToronto, formatShortDateInToronto } from '@/lib/timezone'
+import { formatDateInToronto } from '@/lib/timezone'
 import type { AssignmentStats } from '@/types'
 
-export function teacherAssignmentDueLabel(dueAt: string | null, today: string) {
-  if (!dueAt) return { label: 'No due date' }
+export function teacherAssignmentDueLabel(dueAt: string | null, today: string, now = Date.now()) {
+  if (!dueAt) return { label: 'No due date', past: false }
   const date = formatDateInToronto(new Date(dueAt))
-  if (date === today) return { label: 'Due today' }
-  if (date === format(addDays(parseISO(today), 1), 'yyyy-MM-dd')) return { label: 'Due tomorrow' }
-  return { label: `Due ${formatDueDate(dueAt)}`, compact: `Due ${formatShortDateInToronto(dueAt)}` }
+  const past = new Date(dueAt).getTime() < now
+  const relative = date === today ? 'today'
+    : date === format(addDays(parseISO(today), 1), 'yyyy-MM-dd') ? 'tomorrow'
+    : date === format(subDays(parseISO(today), 1), 'yyyy-MM-dd') ? 'yesterday'
+    : formatDueDate(dueAt)
+  const time = formatInTimeZone(new Date(dueAt), 'America/Toronto', 'h:mm a')
+  return { label: `${past ? 'Was due' : 'Due'} ${relative} at ${time}`, past }
 }
 
-type Stage = { state: 'submitted' | 'resubmitted' | 'graded' | 'returned'; label: string }
-
 export function teacherAssignmentCounts(stats: AssignmentStats | undefined, unavailable: boolean) {
-  const stages: Stage[] = []
-  if (!stats) return { stages, countLabel: unavailable ? 'Count unavailable' : 'Loading count' }
-  const { progress } = stats
-  if (!progress) return { stages, countLabel: `${stats.submitted} awaiting return` }
-
-  if (progress.review) stages.push({ state: 'submitted', label: `${progress.review} to review` })
-  if (progress.resubmitted) stages.push({ state: 'resubmitted', label: `${progress.resubmitted} resubmitted` })
-  if (progress.ready) stages.push({ state: 'graded', label: `${progress.ready} to return` })
-  if (progress.returned && !stages.length) stages.push({ state: 'returned', label: `${progress.returned} returned` })
-  return { stages, countLabel: `${progress.submitted}/${stats.total_students} submitted` }
+  if (!stats) return { countLabel: unavailable ? 'Count unavailable' : 'Loading count', action: null }
+  if (!stats.progress) return { countLabel: `${stats.submitted} awaiting return`, action: null }
+  const review = stats.progress.review + stats.progress.resubmitted
+  const ready = stats.progress.ready
+  const action = review > 0 ? { type: 'inbox' as const, count: review, total: stats.total_students }
+    : ready > 0 ? { type: 'return' as const, count: ready, total: stats.total_students } : null
+  return { countLabel: '', action }
 }

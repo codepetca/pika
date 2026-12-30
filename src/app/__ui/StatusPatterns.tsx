@@ -12,6 +12,7 @@ import {
   getAssignmentWorkStatusDisplay,
   getTestGradingWorkStatusDisplay,
 } from '@/components/AssessmentStatusIndicator'
+import { ClassworkShortcut } from '@/components/SortableAssignmentCard'
 import { AssessmentStatusIcon } from '@/components/AssessmentStatusIcon'
 import type { TeacherAttendanceStatus } from '@/lib/teacher-attendance'
 import {
@@ -48,6 +49,7 @@ const TEST_GRADING_SORT_GROUP_EXAMPLES = [
 ] as const
 
 export function StatusPatterns() {
+  const [task, setTask] = useState('Choose a Classwork action.')
   const [rows, setRows] = useState(SAMPLE_ROWS)
   const [sortStatus, setSortStatus] = useState<Mark | null>(null)
   const [testSortIndex, setTestSortIndex] = useState(0)
@@ -64,6 +66,18 @@ export function StatusPatterns() {
         <h3 className="font-semibold">Status colors &amp; count chips</h3>
         <p className="mt-1 text-sm text-text-muted">Attendance uses number-only chips. Test grading shows one status icon and count at a time.</p>
       </div>
+      <Card tone="panel" padding="md">
+        <h4 className="text-sm font-semibold">Classwork actions</h4>
+        <div className="my-2 flex flex-wrap items-center gap-2">
+          <ClassworkShortcut title="Upcoming work" past={false} action={{ type: 'inbox', count: 1, total: 20 }}
+            onClick={() => setTask('Review one early submission.')} />
+          <ClassworkShortcut title="Past deadline" past action={{ type: 'inbox', count: 4, total: 20 }}
+            onClick={() => setTask('Review four submissions, including resubmissions.')} />
+          <ClassworkShortcut title="Graded work" past action={{ type: 'return', count: 6, total: 20 }}
+            onClick={() => setTask('Check six recipients before returning work.')} />
+        </div>
+        <p aria-live="polite" className="text-sm text-text-muted">{task}</p>
+      </Card>
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Card tone="panel" padding="md">
           <div className="flex items-center justify-between gap-3">
