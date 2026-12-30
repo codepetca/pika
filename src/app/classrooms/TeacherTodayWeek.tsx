@@ -86,6 +86,12 @@ export function TeacherTodayWeek({ userId, today, initialDate = today, account, 
     setScrollRequest(null)
     setStart(value => shiftWeek(value, weeks))
   }
+  function goToToday() {
+    setShare(null)
+    setStart(teacherWeekStart(today))
+    // A desktop click may finish loading after rotation. Only phone jumps move focus.
+    setScrollRequest(window.matchMedia('(width >= 768px)').matches ? null : { date: today })
+  }
   const firstDate = dates[0] ?? start
   const lastDate = dates[dates.length - 1] ?? start
   const navigationDisabled = !!lesson || moveBusy
@@ -98,7 +104,7 @@ export function TeacherTodayWeek({ userId, today, initialDate = today, account, 
             <IconButton label="Previous week" icon={ChevronLeft} variant="ghost" className="text-text-default" disabled={navigationDisabled} onClick={() => navigate(-1)} />
             <span className="teacher-week-date whitespace-nowrap text-xs font-semibold text-text-default md:hidden"><span className="teacher-week-date-full">{weekLabel(firstDate, lastDate)}</span><span className="teacher-week-date-short">{new Date(`${firstDate}T12:00:00Z`).toLocaleString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span></span>
             <IconButton label="Next week" icon={ChevronRight} variant="ghost" className="text-text-default" disabled={navigationDisabled} onClick={() => navigate(1)} />
-            <Button variant="ghost" size="sm" className="teacher-week-today min-h-11 px-1 sm:px-3" disabled={navigationDisabled} aria-label="Today" title="Today" onClick={() => { setShare(null); setStart(teacherWeekStart(today)); setScrollRequest({ date: today }) }}><CalendarDays className="teacher-week-today-icon h-4 w-4" aria-hidden="true" /><span className="teacher-week-today-label">Today</span></Button>
+            <Button variant="ghost" size="sm" className="teacher-week-today min-h-11 px-1 sm:px-3" disabled={navigationDisabled} aria-label="Today" title="Today" onClick={goToToday}><CalendarDays className="teacher-week-today-icon h-4 w-4" aria-hidden="true" /><span className="teacher-week-today-label">Today</span></Button>
           </div>
           <div className="flex items-center">
             <SegmentedControl ariaLabel="Today view" value="week" onChange={value => { if (value === 'day' && !navigationDisabled) { setShare(null); onDay() } }} options={[{ value: 'day', label: 'Day', disabled: navigationDisabled, className: 'px-1.5 sm:px-3' }, { value: 'week', label: 'Week', className: 'px-1.5 sm:px-3' }]} />

@@ -43,6 +43,27 @@ export async function verifyTodayWeek(page: Page, info: TestInfo) {
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.getByRole('region', { name: 'Wed Dec 30' })).toBeVisible()
     await expect(button('Next week')).toBeFocused({ timeout: 2000 })
+    // The same protection must survive a delayed response that remounts the agenda.
+    await page.setViewportSize({ width: 900, height: 768 })
+    await button('Next week').click()
+    await expect(page.getByRole('heading', { name: 'Jan 3–16' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Next week' })).toBeVisible()
+    let release!: () => void
+    const wait = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/teacher/today/week?start=2026-12-27', async route => {
+      await wait
+      await route.fallback()
+    })
+    try {
+      await toolbar.getByRole('button', { name: 'Today' }).click()
+      await expect(page.getByText('Loading week…')).toBeVisible()
+      await button('Next week').focus()
+      await page.setViewportSize({ width: 390, height: 844 })
+    } finally {
+      release()
+    }
+    await expect(page.getByRole('region', { name: 'Wed Dec 30' })).toBeVisible()
+    await expect(button('Next week')).toBeFocused({ timeout: 2000 })
     return
   }
   const aligned = async (date: string) => {
