@@ -27,7 +27,7 @@ describe('Teacher Today week', () => {
     const onDay = vi.fn()
     render(<TooltipProvider><TeacherTodayWeek userId="teacher" today="2026-02-10" account={false} periodsEnabled={false} onDay={onDay} /></TooltipProvider>)
     await screen.findByText('Schedule 2026-02-08 weekdays')
-    const buttons = ['Day', 'Today', 'Previous week', 'Next week'].map(name => screen.getByRole('button', { name, exact: true }))
+    const buttons = ['Day', 'Today', 'Previous week', 'Next week', 'Jump to Tue Feb 10'].map(name => screen.getByRole('button', { name, exact: true }))
     fireEvent.click(screen.getByText('Start move'))
     buttons.forEach(button => { expect(button).toBeDisabled(); fireEvent.click(button) })
     expect(onDay).not.toHaveBeenCalled()

@@ -1,3 +1,4 @@
+import { verifyTodayWeek } from './helpers/today-week'
 import { verifySplitAttendance } from './helpers/today-split-attendance'
 import { verifyAssignmentReturnRefresh } from './helpers/assignment-return-refresh'
 import { verifyRepoLightQuotaResume } from './helpers/repolight-quota-resume'
@@ -70,6 +71,13 @@ const rolloverBlueprint = {
 
 test.setTimeout(90_000)
 test.use({ video: process.env.MOTION_RECORD_VIDEO === 'true' ? 'on' : 'off' })
+
+test.describe('Today Week', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('opens at today and keeps date jumps clear of both headers', async ({ page }, info) => {
+    await verifyTodayWeek(page, info)
+  })
+})
 
 test.describe('Today split attendance', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
