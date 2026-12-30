@@ -55526,3 +55526,8 @@ Student Daily keeps the dated, outlined editor inline with the lesson. Past logs
 ## 2026-12-24 Student Classwork views
 
 [Classwork intent](../docs/guidance/ui/changes/student-screen-intent.md#classwork-list) puts unfinished work in deadline order by default. View also offers the newest-first feed and remembers each student's choice across classes in this browser. Check Toronto midnight, compact materials, returned work, keyboard focus and reload in both themes.
+
+<!-- pika-session-log-archive-batch:a14b8827e10cdfd4b1c1bea6dddf7509f49fdf5795c132374f7e1f60c09bbb29 -->
+## 2026-12-24 Student Tests list
+
+[Up next](../docs/guidance/ui/changes/student-screen-intent.md#tests-list) puts open tests and individual make-ups ahead of today's locked tests. Test history keeps submitted, returned and closed rows compact. The visible list refreshes access without starting an attempt. Check Toronto midnight, keyboard return, touch and individual overrides.
