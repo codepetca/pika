@@ -554,6 +554,10 @@ describe('assignment utilities', () => {
       const released = '2026-10-01T15:00:00.000Z'
       const second = '2026-10-02T13:00:00.000Z'
       const doc = { is_submitted: true, submitted_at: first, graded_at: marked, returned_at: null, teacher_cleared_at: null }
+      const partial = { ...doc, score_completion: 0, score_thinking: 7, score_workflow: null }
+      expect(calculateAssignmentStats(second, [partial], 1).progress).toMatchObject({ review: 1, ready: 0 })
+      expect(calculateAssignmentStats(second, [{ ...partial, score_workflow: 0 }], 1).progress)
+        .toMatchObject({ review: 0, ready: 1 })
       const returned = { ...doc, is_submitted: false, returned_at: released, teacher_cleared_at: released }
       const missing = { ...returned, submitted_at: null }
       const again = { ...returned, is_submitted: true, submitted_at: second }

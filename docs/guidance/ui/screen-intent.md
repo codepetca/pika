@@ -10,6 +10,8 @@ Keep the reason for a design decision here even when its controls change.
 | Teacher or member | Classrooms → Active | [Start or join a class](./changes/classroom-onboarding.md#teaching-and-joining-from-classrooms) |
 | Student or member | Classrooms → Join | [Enter a classroom code](./changes/classroom-onboarding.md#student-code-entry) |
 | Invite recipient | Join → Error | [Correct a code](./changes/classroom-onboarding.md#join-recovery) |
+| Signed-out customer | Login and billing notices | [Find billing support](./changes/billing-help.md#finding-support) |
+| Any visitor | Billing help | [Request help after losing account access](./changes/billing-help.md#requesting-help) |
 | Student | Daily → Daily Log | [Write today’s log and tell whether it saved](./changes/student-screen-intent.md#daily-log) |
 | Student | Classwork | [Find the next task or the latest post](./changes/student-screen-intent.md#classwork-list) |
 | Student | Classwork → Assignment | [Read the task and begin work](./changes/student-screen-intent.md#assignment-workspace) |
@@ -23,7 +25,9 @@ Keep the reason for a design decision here even when its controls change.
 | Teacher | Announcements | [Resume a draft, check the next release or revise a post](./changes/teacher-screen-intent.md#announcements) |
 | Teacher | Classwork | [Find work to review or return](./changes/teacher-screen-intent.md#classwork-list) |
 | Teacher | Classwork → Assignment | [Review a group or choose students to grade](./changes/teacher-screen-intent.md#assignment-grading) |
+| Teacher | Classwork → Return | [Check recipients and edit marks and feedback](./changes/teacher-screen-intent.md#review-before-returning) |
 | Teacher | Classwork → New Assignment | [Write or paste instructions and check the draft](./changes/teacher-screen-intent.md#new-assignment) |
+| Teacher | Classwork → Edit assignment | [Choose a linked section or draft a follow-up](./changes/teacher-screen-intent.md#shared-assignment-edits) |
 | Teacher | Tests → List | [Distinguish class access, make-ups and publication](./changes/teacher-screen-intent.md#tests-list) |
 | Teacher | Tests → Selected test | [Check access and submissions](./changes/teacher-screen-intent.md#test-workspace) |
 | Teacher | Tests → Selected test → Review | [Review new and earlier exits](./changes/teacher-screen-intent.md#test-exits) |
