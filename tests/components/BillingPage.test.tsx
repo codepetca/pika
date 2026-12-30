@@ -246,6 +246,39 @@ describe('BillingPage', () => {
     expect(fetch).toHaveBeenCalledWith(`/api/billing/checkout/${pendingAttempt}`, { cache: 'no-store' })
   })
 
+  it.each(['manual', 'paid on focus'])('rechecks a held purchase after recovery (%s)', async trigger => {
+    const attemptId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    history.replaceState({}, '', `/billing?checkout=${attemptId}&result=success`)
+    vi.useFakeTimers()
+    try {
+      const status = vi.fn()
+        .mockImplementationOnce(() => json({ attemptId, status: 'attention', checkoutUrl: null }))
+        .mockImplementationOnce(() => json({ attemptId, status: 'synchronizing', checkoutUrl: null }))
+        .mockImplementation(() => json({ attemptId, status: 'active', checkoutUrl: null }))
+      let paid = false
+      vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/subscription') ? json(paid ? paidMax : free)
+        : url.endsWith('/catalog') ? json({ items: [] }) : status()))
+      render(<BillingPage userId="teacher" />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(screen.getByText(/Checkout needs attention/)).toBeInTheDocument()
+      await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
+      expect(status).toHaveBeenCalledTimes(1)
+      if (trigger === 'manual') {
+        fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
+      } else {
+        paid = true
+        fireEvent.focus(window)
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(screen.getByText('Payment or plan access is being checked.')).toBeInTheDocument()
+      paid = true
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(screen.getByText('Payment and plan access confirmed.')).toBeInTheDocument()
+      await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
+      expect(status).toHaveBeenCalledTimes(3)
+    } finally { vi.useRealTimers() }
+  })
+
   it('polls a success return whose server status is still open', async () => {
     const attemptId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     history.replaceState({}, '', `/billing?checkout=${attemptId}&result=success`)
