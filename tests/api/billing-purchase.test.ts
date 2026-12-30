@@ -2,9 +2,10 @@ import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mock = vi.hoisted(() => ({
-  config: vi.fn(), liveConfig: vi.fn(), authenticate: vi.fn(), runtime: vi.fn(), listCatalog: vi.fn(),
+  admitted: vi.fn(), config: vi.fn(), liveConfig: vi.fn(), authenticate: vi.fn(), runtime: vi.fn(), listCatalog: vi.fn(),
   startCheckout: vi.fn(), getCheckout: vi.fn(),
 }))
+vi.mock('@/lib/server/billing/pilot-admission', () => ({ canStartLiveBilling: mock.admitted }))
 vi.mock('@/lib/auth', () => ({ requireRole: mock.authenticate }))
 vi.mock('@/lib/server/billing/purchase-config', () => ({ readBillingPurchaseConfig: mock.config }))
 vi.mock('@/lib/server/billing/purchase-runtime', () => ({ createBillingPurchaseRuntime: mock.runtime }))
@@ -55,6 +56,23 @@ describe('purchase API wiring', () => {
   it('returns404 for another account’s purchase instead of leaking status', async () => {
     const response = await status(new NextRequest(`${origin}/api/billing/checkout/${attemptId}`), context)
     expect(response.status).toBe(404)
+    expect(mock.getCheckout).toHaveBeenCalledWith({ subjectUserId: subject, attemptId })
+  })
+  it('rechecks admission for new checkout after catalog and skips it for existing status', async () => {
+    const live = { appOrigin: origin, providerMode: 'live', supabaseOrigin: 'https://billing.example.invalid',
+      checkoutAdmissionEnabled: true, providerWritesEnabled: true }
+    mock.liveConfig.mockReturnValue(live)
+    mock.admitted.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    await catalog(new NextRequest(`${origin}/api/billing/catalog`), context)
+    await checkout(new NextRequest(`${origin}/api/billing/checkout?invited=true`, {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ offeringVersionId: versionId, operationId: attemptId }),
+    }), context)
+    await status(new NextRequest(`${origin}/api/billing/checkout/${attemptId}`), context)
+    expect(mock.admitted.mock.calls).toEqual([[subject, live.supabaseOrigin], [subject, live.supabaseOrigin]])
+    const closed = { ...live, checkoutAdmissionEnabled: false }
+    expect(mock.runtime.mock.calls).toEqual([[live], [closed], [closed]])
+    expect(mock.startCheckout).toHaveBeenCalledWith({ subjectUserId: subject, offeringVersionId: versionId, operationId: attemptId })
     expect(mock.getCheckout).toHaveBeenCalledWith({ subjectUserId: subject, attemptId })
   })
   it('routes new checkout and owned recovery through the live runtime at the trusted origin', async () => {
