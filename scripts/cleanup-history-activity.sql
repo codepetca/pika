@@ -25,7 +25,7 @@ with days as (
     count(*) filter (where invocation_source = 'vercel_cron') as scheduled_runs,
     count(*) filter (where invocation_source = 'vercel_cron' and status = 'failed') as failures,
     count(*) filter (where invocation_source = 'vercel_cron' and status = 'running') as running,
-    count(*) filter (where invocation_source = 'vercel_cron' and status = 'skipped_overlap') as overlaps,
+    count(*) filter (where invocation_source = 'vercel_cron' and status = 'skipped_overlap') as overlap_count,
     max(scanned) filter (where invocation_source = 'vercel_cron') as scanned,
     max(assignments) filter (where invocation_source = 'vercel_cron') as assignments,
     max(tests) filter (where invocation_source = 'vercel_cron') as tests,
@@ -38,7 +38,7 @@ with days as (
     when scheduled_runs > 1 then 'multiple'
     when failures > 0 then 'failed'
     when running > 0 then 'running'
-    when overlaps > 0 then 'overlap'
+    when overlap_count > 0 then 'overlap'
     when scanned is null or (assignments + tests = total) is not true
       or (scanned = 0 and total <> 0) then 'incomplete'
     when scanned = 0 then 'no_expired'
@@ -52,7 +52,7 @@ select json_build_object(
   'through', current_date - 1,
   'days', json_agg(json_build_object(
     'day', day, 'outcome', outcome, 'scheduled', scheduled_runs, 'manual', manual_runs,
-    'failed', failures, 'running', running, 'overlaps', overlaps,
+    'failed', failures, 'running', running, 'overlaps', overlap_count,
     'scanned', case when outcome in ('no_expired', 'empty_scan', 'removed') then scanned end,
     'assignments', case when outcome in ('no_expired', 'empty_scan', 'removed') then assignments end,
     'tests', case when outcome in ('no_expired', 'empty_scan', 'removed') then tests end
