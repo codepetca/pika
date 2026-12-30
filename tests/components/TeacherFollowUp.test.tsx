@@ -37,7 +37,9 @@ describe('TeacherFollowUp', () => {
     expect(screen.getByRole('heading', { name: 'One concern (1)' })).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Recently contacted (1)' })).toBeVisible()
     const recent = () => screen.getByRole('checkbox', { name: 'Select Cam Example' })
-    await user.click(screen.getByRole('checkbox', { name: 'Select all eligible students' }))
+    const selectAll = screen.getByRole('checkbox', { name: 'Select all eligible students' })
+    expect(selectAll).toHaveAccessibleDescription('3 eligible. 1 recent contact excluded from Select all for seven days')
+    await user.click(selectAll)
     expect(screen.getByText('3 selected')).toBeVisible()
     expect(recent()).not.toBeChecked()
     await user.click(recent())
@@ -251,6 +253,7 @@ describe('TeacherFollowUp', () => {
     const button = await screen.findByRole('button', { name: /Missing work 1/ })
     expect(button.lastElementChild).toHaveTextContent('1')
     expect(screen.getByRole('button', { name: 'Missed tests 0' })).toBeVisible()
+    expect(screen.getByRole('checkbox', { name: 'Select all eligible students' })).toHaveAccessibleDescription('1 eligible.')
     expect(screen.queryByText(/recent contacts? excluded/)).not.toBeInTheDocument()
   })
 

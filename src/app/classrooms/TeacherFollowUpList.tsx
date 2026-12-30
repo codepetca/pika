@@ -1,5 +1,6 @@
 'use client'
 
+import { useId } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { followUpSections, type FollowUpDetails, type FollowUpReason, type FollowUpStudent } from '@/lib/teacher-follow-up'
 import { followUpDate, followUpName } from '@/lib/teacher-follow-up-email'
@@ -33,6 +34,8 @@ export function TeacherFollowUpList({ grouped, rowsFor, room, roomTitle, selecte
   onSelect: (ids: string[]) => void; onDetail: (id: string) => void
 }) {
   const { eligible, multiple, single, recent } = followUpSections(grouped, Date.now())
+  const countId = useId()
+  const recentId = useId()
   const allSelected = eligible.length > 0 && eligible.every(id => selected.includes(id))
   const sections = [
     { title: 'Multiple concerns', students: multiple, highlight: true },
@@ -41,10 +44,13 @@ export function TeacherFollowUpList({ grouped, rowsFor, room, roomTitle, selecte
   ]
   return <>
     <label className="flex min-h-11 items-center gap-2 px-3.5 py-1 text-sm">
-      <TableSelectionCheckbox ariaLabel="Select all eligible students" disabled={busy || !eligible.length} checked={allSelected}
+      <TableSelectionCheckbox ariaLabel="Select all eligible students"
+        aria-describedby={recent.length ? `${countId} ${recentId}` : countId}
+        disabled={busy || !eligible.length} checked={allSelected}
         onChange={checked => onSelect(checked ? eligible : selected.filter(id => !eligible.includes(id)))} />
+      <span id={countId} className="sr-only">{eligible.length} eligible.</span>
       <span className="shrink-0">Select all ({eligible.length})</span>
-      {recent.length > 0 && <span className="ml-auto text-right text-xs text-text-muted">
+      {recent.length > 0 && <span id={recentId} className="ml-auto text-right text-xs text-text-muted">
         {recent.length} recent {recent.length === 1 ? 'contact' : 'contacts'} excluded<span className="sr-only"> from Select all for seven days</span>
       </span>}
     </label>
