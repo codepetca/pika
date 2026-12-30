@@ -55532,11 +55532,27 @@ Student Daily keeps the dated, outlined editor inline with the lesson. Past logs
 
 [Up next](../docs/guidance/ui/changes/student-screen-intent.md#tests-list) puts open tests and individual make-ups ahead of today's locked tests. Test history keeps submitted, returned and closed rows compact. The visible list refreshes access without starting an attempt. Check Toronto midnight, keyboard return, touch and individual overrides.
 
-<!-- pika-session-log-archive-batch:717916e7e732a17f816968812773af5b51760c3827034cba8671d89858582b9d -->
+<!-- pika-session-log-archive-batch:e092a5f63b3b17e439e6820fe88ba6f5df8b9cf4a3e7221d0ad25969354fdef3 -->
 ## 2026-12-25 Teacher Tests list
 
 [Tests list intent](../docs/guidance/ui/changes/teacher-screen-intent.md#tests-list) distinguishes whole-class access, individual make-ups and future publication. Teachers can open the workspace from the title, count or badge and still preview separately. Check a make-up beside a class test, scheduled publication at Toronto midnight, and pending statistics on phones.
 
+<!-- pika-session-log-archive-batch:74558719d28c620ebe223442d9d9bdfd29f4e1e836791724c481aa27ae53e922 -->
 ## 2026-12-25 Teacher Classwork assessment symbols
 
 Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols) and [Classwork list task](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list). Checked the local teacher list, the sample prototype and Pattern Lab. The current list counts work awaiting return, so it cannot distinguish an empty inbox from an assignment with no submissions. The new counts remain a design target.
+
+<!-- pika-session-log-archive-batch:1f2045ced20ba42d1005ec46fe3d7c2e8b31de1db52a3250e6d7c75d37ce6527 -->
+## 2026-12-25 Teacher Classwork participation and next actions
+
+Implemented the [teacher Classwork list](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) with shared symbols, separate participation and grading queues, and a refresh on return from grading. Migration 358 adds an owner summary alongside v1. The existing awaiting-return metric and student list remain intact. Verified local phone and expanded desktop layouts, loading and retry, and the disposable database progress contract. Production migration and promotion remain separate.
+
+<!-- pika-session-log-archive-batch:9fe91282c0502f6c59b0836703a4fb2064de1e069a06f626fa8a9791040f159c -->
+## 2026-12-25 Teacher archive recovery
+
+[Archive intent](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms). Reject unreadable lists before caching. Keep check-only recovery beside the classroom until status is confirmed. Synthetic component and desktop/mobile browser checks covered lookup after a failed refresh without a second restore. Local only. No database or production changes.
+
+<!-- pika-session-log-archive-batch:392ca229eb7f39929ce5399f663ac9d40dd983b9890f88f9c4f81bf63f229456 -->
+## 2026-12-25 Archive recovery browser rehearsal
+
+Added an [isolated local browser rehearsal](../docs/guidance/classroom-lifecycle-archives.md#non-production-recovery-rehearsal) for a lost restore response, a read-only status check, preserved graded work and student access through explicit unarchive. Match the visual assertion to the confirmation that the classroom stays archived and no data is removed.

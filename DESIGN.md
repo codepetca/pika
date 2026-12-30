@@ -115,6 +115,11 @@ capture sets must be refreshed before they can prove current conformance:
 
 ## Authority Model
 
+[Product intent](docs/product-intent.md) defines the outcomes for each role.
+This contract owns design and styling across Pika. Apply it through the
+[screen index](docs/guidance/ui/screen-intent.md) to individual workflows,
+including their dialogs. Keep component values and behavior in their owners.
+
 Use this order when sources conflict:
 
 1. `DESIGN.md` owns cross-system design principles, ownership, invariants, and
