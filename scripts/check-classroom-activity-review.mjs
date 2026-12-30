@@ -35,8 +35,35 @@ const cases = [
   ['released', 'recentChange', { classwork_materials: { ...room, released_at: 'today-2' } }],
   ['feedback draft since return', 'scheduledOrPending', {
     assignments: { ...room, id },
-    assignment_docs: { assignment_id: id, is_submitted: 'true', returned_at: 'today-90', teacher_feedback_draft_updated_at: 'today-85' },
+    assignment_docs: {
+      assignment_id: id, is_submitted: 'true', submitted_at: 'today-91',
+      returned_at: 'today-90', teacher_feedback_draft_updated_at: 'today-85',
+    },
   }],
+  ...[
+    ['resubmitted after return', 'scheduledOrPending', { submitted_at: 'today-80' }],
+    ['reviewed resubmission', 'scheduledOrPending', { submitted_at: 'today-80', graded_at: 'today-79' }],
+    ['feedback alone after resubmission', 'scheduledOrPending', {
+      submitted_at: 'today-80', feedback_returned_at: 'today-79',
+    }],
+    ['unknown submission date', 'scheduledOrPending', { submitted_at: 'null' }],
+    ['resubmitted after teacher clearance', 'scheduledOrPending', {
+      submitted_at: 'today-75', teacher_cleared_at: 'today-80',
+    }],
+    ['cleared after resubmission', 'review60', { submitted_at: 'today-80', teacher_cleared_at: 'today-75' }],
+    ['returned after resubmission', 'review60', { submitted_at: 'today-80', returned_at: 'today-75' }],
+    ['same time as return', 'review60', { submitted_at: 'today-90' }],
+    ['same millisecond as return', 'review60', { submitted_at: "today-90 + interval '999 microseconds'" }],
+    ['next millisecond after return', 'scheduledOrPending', { submitted_at: "today-90 + interval '1 millisecond'" }],
+    ['invalid submission time', 'scheduledOrPending', { submitted_at: "'-infinity'::timestamptz" }],
+    ['cleared without a recorded return', 'scheduledOrPending', {
+      submitted_at: 'today-80', returned_at: 'null', teacher_cleared_at: 'today-75',
+    }],
+    ['recent resubmission', 'recentChange', { submitted_at: 'today-1' }],
+  ].map(([label, expected, fields]) => [label, expected, {
+    assignments: { ...room, id },
+    assignment_docs: { assignment_id: id, is_submitted: 'true', returned_at: 'today-90', ...fields },
+  }]),
   ['recent deletion', 'recentChange', { classroom_archive_revisions: { updated_at: 'today' } }],
   ['recent edit', 'recentChange', { entries: { updated_at: 'today-13' } }],
   ['two weeks', 'review14', { entries: { updated_at: 'today-14' } }],

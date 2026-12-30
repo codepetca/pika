@@ -203,4 +203,4 @@ Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-we
 Added a [read-only operator report](../docs/guidance/classroom-activity-review.md) with Toronto calendar boundaries, draft and paper checks, and aggregate counts only. The local 365-migration rehearsal passed 48 fixture checks, including independent material calendar dates. App roles and the service role received no report. One unresolved candidate can still trigger full activity scans. Use on demand only. No scheduler, classroom access, retention or billing changes.
 
 ## 2026-12-30 Quiet classroom review (#2071)
-- Retained the quiet classroom report and main journal through #2085. Diagnostics remain private, manual and read-only.
+- Protected resubmissions awaiting a full return in the private, read-only report. Verified 61 SQL cases across 10 Toronto clock boundaries and compared five return stages against the assignment list on 350 synthetic documents through migration 367. Automatic pauses remain zero.

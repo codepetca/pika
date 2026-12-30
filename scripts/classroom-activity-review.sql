@@ -87,6 +87,12 @@ events as (
     where state = 'pending' or (state = 'suppressed' and owner_resolved_at is null)
   union all select a.classroom_id from public.assignment_docs d join public.assignments a on a.id = d.assignment_id
     where d.is_submitted is not true or d.returned_at is null
+      -- A prior return can survive resubmission. Compare the latest full
+      -- return at the same precision as the assignment list (migration 366).
+      or d.submitted_at is null or not isfinite(d.submitted_at)
+      or not isfinite(d.returned_at) or not isfinite(d.teacher_cleared_at) or not isfinite(d.graded_at)
+      or date_trunc('milliseconds', d.submitted_at)
+        > date_trunc('milliseconds', greatest(d.returned_at, d.teacher_cleared_at))
       or d.teacher_feedback_draft_updated_at > greatest(d.returned_at, d.feedback_returned_at)
   union all select classroom_id from public.tests where status in ('active', 'draft')
   union all select t.classroom_id from public.test_attempts a join public.tests t on a.test_id = t.id

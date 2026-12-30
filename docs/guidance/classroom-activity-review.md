@@ -32,6 +32,13 @@ Missing revisions never establish inactivity. The report checks private
 Classwork drafts and paper work separately. It only tests whether draft content
 exists and returns no text, names, keys, timestamps per room or raw records.
 
+A student can submit again after a return. When checking for pending work,
+compare the submission time with the later of the recorded return and teacher
+clearance, to millisecond precision as in the [assignment list](../../supabase/migrations/366_reviewed_assignment_return.sql).
+Grading or sending feedback alone leaves a newer submission pending. Keep
+the room out of both review counts if the submission time is missing or
+invalid, or if there is no recorded return, even with a teacher clearance.
+
 ## Running and testing
 
 Use a fresh standalone connection to an explicitly authorized, schema-matched
@@ -52,7 +59,7 @@ node scripts/check-classroom-activity-review.mjs | psql -XqAt -v ON_ERROR_STOP=1
 psql -XqAt -v ON_ERROR_STOP=1 -f scripts/classroom-activity-review.sql
 ```
 
-Tested with migrations through 365. No rollout, grant or cron change is
+Tested with migrations through 367. No rollout, grant or cron change is
 required by this report. Incompatible schema, denied access, timeouts or
 partial results mean unknown. Discard the output. Do not remove checks to
 make the query succeed. Keep even aggregate results private.
