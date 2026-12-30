@@ -72,17 +72,65 @@ function leaders(group: z.infer<typeof ranked>, limit: number) {
   return { alerts, additionalAlertsPossible: Boolean(group.others) && alerts.length === ranks.length }
 }
 
-/** Trusted operator input only. Recorded assignments describe neither current access nor billing. */
-export function revisionUsage(input: unknown, budgets: unknown, now: number) {
+const day = 86_400_000
+const hour = 3_600_000
+
+function readSnapshot(input: unknown) {
   const { observedAt, historyRows, report: data } = snapshot.parse(input)
-  const thresholds = limits.parse(budgets)
-  if (!Number.isFinite(now) || observedAt > now
-      || ('project' in data ? data.project.all.rows !== historyRows : historyRows !== 0)) {
+  if (('project' in data ? data.project.all.rows : 0) !== historyRows) {
     throw new Error('Invalid revision snapshot')
   }
+  return { observedAt, data: 'project' in data ? data : null }
+}
+
+// Compare only project totals. Rank 1 can be a different owner in every export.
+function compare(current: ReturnType<typeof readSnapshot>, previous: ReturnType<typeof readSnapshot>, limit: number) {
+  const elapsedMs = current.observedAt - previous.observedAt
+  if (elapsedMs <= 0) throw new Error('Invalid observation order')
+  const latest = current.data?.project.all
+  const prior = previous.data?.project.all
+  if (!latest || !prior || latest.missingRows || prior.missingRows || latest.invalidTimes || prior.invalidTimes) {
+    return { status: 'incomplete' } as const
+  }
+  // Allow a Toronto daylight-saving transition in a one-to-four-week interval.
+  if (elapsedMs < 7 * day - hour || elapsedMs > 28 * day + hour) return { status: 'window' } as const
+
+  const changeBytes = latest.bytes - prior.bytes
+  const assignmentChangeBytes = latest.assignmentBytes - prior.assignmentBytes
+  const net = { elapsedMs, changeBytes, assignmentChangeBytes, testChangeBytes: changeBytes - assignmentChangeBytes }
+  if (latest.bytes >= limit) return { ...net, status: 'reached', daysToBudget: 0 } as const
+  if (changeBytes <= 0) return { ...net, status: 'flatOrFalling' } as const
+
+  // Keep the threshold exact, even when bytes times milliseconds exceed safe integers.
+  const remaining = BigInt(limit - latest.bytes) * BigInt(elapsedMs)
+  const daily = BigInt(changeBytes) * BigInt(day)
+  if (remaining > BigInt(30) * daily) return { ...net, status: 'beyond30Days' } as const
+  return { ...net, status: 'within30Days', daysToBudget: Number((remaining + daily - BigInt(1)) / daily) } as const
+}
+
+/** Accept the original single JSON export or two single-line SQL results, older first. */
+export function parseRevisionInput(text: string): { current: unknown, previous?: unknown } {
+  if (text.length > 65_536) throw new Error('Input too large')
+  const lines = text.trim().split(/\r?\n/)
+  if (lines.length === 2 && lines.every(line => line.trim().startsWith('{') && line.trim().endsWith('}'))) {
+    if (lines.some(line => line.length > 32_768)) throw new Error('Snapshot too large')
+    return { previous: JSON.parse(lines[0]), current: JSON.parse(lines[1]) }
+  }
+  if (text.length > 32_768) throw new Error('Snapshot too large')
+  return { current: JSON.parse(text) }
+}
+
+/** Trusted operator input only. Recorded assignments describe neither current access nor billing. */
+export function revisionUsage(input: unknown, budgets: unknown, now: number, previous?: unknown) {
+  const current = readSnapshot(input)
+  const { observedAt, data } = current
+  const thresholds = limits.parse(budgets)
+  if (!Number.isFinite(now) || observedAt > now) throw new Error('Invalid observation time')
+  const trend = previous === undefined ? undefined : compare(current, readSnapshot(previous), thresholds.project)
   const base = { observedAt: new Date(observedAt).toISOString(), thresholds }
-  if (now - observedAt >= 86_400_000) return { ...base, status: 'stale', review: true } as const
-  if (!('project' in data)) return { ...base, status: 'empty', review: false } as const
+  if (now - observedAt >= day) return { ...base, status: 'stale', review: true } as const
+  const trendReview = trend?.status === 'within30Days' || trend?.status === 'incomplete' || trend?.status === 'window'
+  if (!data) return { ...base, status: 'empty', ...(trend && { trend }), review: trendReview } as const
   const total = data.project.all
   const project = pressure(total.bytes, thresholds.project)
   const owners = leaders(data.owners, thresholds.owner)
@@ -95,8 +143,8 @@ export function revisionUsage(input: unknown, budgets: unknown, now: number) {
   }
   if (data.plans.unassigned || data.plans.unknown) gaps.push('missingPlan')
   return {
-    ...base, status: 'current', project, owners, rooms, gaps,
+    ...base, status: 'current', project, owners, rooms, gaps, ...(trend && { trend }),
     total: { ...total, testBytes: total.bytes - total.assignmentBytes },
-    review: gaps.length > 0 || project !== 'below' || owners.alerts.length > 0 || rooms.alerts.length > 0,
+    review: trendReview || gaps.length > 0 || project !== 'below' || owners.alerts.length > 0 || rooms.alerts.length > 0,
   } as const
 }

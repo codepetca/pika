@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { revisionUsage } from '@/lib/server/revision-usage'
+import { parseRevisionInput, revisionUsage } from '@/lib/server/revision-usage'
 
 const now = Date.parse('2026-12-29T16:00:00Z')
 const observedAt = new Date(now).toISOString()
@@ -97,6 +97,117 @@ describe('revision storage observation', () => {
       expect(r.status).toBe(2)
       expect(r.stdout).toBe('')
       expect(r.stderr).not.toContain('sensitive')
+    }
+  }, 20_000)
+})
+
+describe('project revision trend', () => {
+  const day = 86_400_000
+  const limits = { project: 1000, owner: 1000, room: 1000 }
+  function capture(bytes: number, age: number, assignmentBytes = bytes, missingRows = 0) {
+    const time = new Date(now - age).toISOString()
+    if (bytes === 0) return { observedAt: time, historyRows: 0, report: {} }
+    const all = { ...metric(bytes, 2), assignmentBytes, recentBytes: 0, priorBytes: 0, missingRows }
+    return { observedAt: time, historyRows: 2, report: {
+      project: { all }, owners: { rank1: all }, rooms: { rank1: all },
+      states: { archived: all }, plans: { billing_pro: all },
+    } }
+  }
+
+  it('warns before 80% from net retained growth, even if one feature shrank', () => {
+    const current = capture(700, 0, 600)
+    const prior = capture(630, 7 * day, 500)
+    expect(revisionUsage(current, limits, now)).toMatchObject({ review: false })
+    const result = revisionUsage(current, limits, now, prior)
+    expect(result).toMatchObject({
+      project: 'below', review: true,
+      trend: { status: 'within30Days', daysToBudget: 30, changeBytes: 70, assignmentChangeBytes: 100, testChangeBytes: -30 },
+    })
+    expect(result).not.toHaveProperty('trend.owners')
+    expect(result).not.toHaveProperty('trend.rooms')
+    expect(revisionUsage(current, limits, now, capture(631, 7 * day)))
+      .toMatchObject({ review: false, trend: { status: 'beyond30Days' } })
+  })
+
+  it('rounds up only after comparing the full interval and keeps existing pressure', () => {
+    expect(revisionUsage(capture(799, 0), limits, now, capture(599, 7 * day)))
+      .toMatchObject({ review: true, trend: { status: 'within30Days', daysToBudget: 8 } })
+    expect(revisionUsage(capture(1000, 0), limits, now, capture(1010, 7 * day)))
+      .toMatchObject({ project: 'reached', review: true, trend: { status: 'reached', daysToBudget: 0 } })
+    for (const bytes of [500, 510]) {
+      const r = revisionUsage(capture(500, 0), limits, now, capture(bytes, 14 * day))
+      expect(r).toMatchObject({ review: false, trend: { status: 'flatOrFalling' } })
+      expect(r).not.toHaveProperty('trend.daysToBudget')
+    }
+  })
+
+  it('suppresses extrapolation on empty or incomplete evidence and outside the sampling window', () => {
+    const h = day / 24
+    for (const age of [167 * h, 673 * h]) {
+      expect(revisionUsage(capture(700, 0), limits, now, capture(300, age)))
+        .toMatchObject({ trend: { status: 'within30Days' } })
+    }
+    for (const age of [167 * h - 1, 673 * h + 1]) {
+      expect(revisionUsage(capture(700, 0), limits, now, capture(300, age)))
+        .toMatchObject({ review: true, trend: { status: 'window' } })
+    }
+    for (const [current, prior] of [
+      [capture(500, 0), capture(0, 7 * day)], [capture(0, 0), capture(300, 7 * day)],
+      [capture(500, 0), capture(300, 7 * day, 200, 1)], [capture(500, 0, 400, 1), capture(300, 7 * day)],
+    ]) {
+      const r = revisionUsage(current, limits, now, prior)
+      expect(r).toMatchObject({ review: true, trend: { status: 'incomplete' } })
+      expect(r).not.toHaveProperty('trend.daysToBudget')
+    }
+  })
+
+  it('validates both inputs, rejects out-of-order reports and suppresses stale trends', () => {
+    const prior = capture(500, 7 * day)
+    const current = capture(700, 0)
+    for (const older of [current, { ...prior, historyRows: 5 }, { ...prior, private: 'hidden' }]) {
+      expect(() => revisionUsage(current, limits, now, older)).toThrow()
+    }
+    expect(() => revisionUsage(prior, limits, now, current)).toThrow()
+    expect(revisionUsage(current, limits, now + day, prior)).not.toHaveProperty('trend')
+  })
+
+  it('keeps the exact cutoff with large values and checks dates on both sides', () => {
+    const scale = 8_000_000_000_000
+    const big = { project: 1000 * scale, room: 1000 * scale, owner: 1000 * scale }
+    const current = capture(700 * scale, 0)
+    const prior = capture(630 * scale, 7 * day)
+    expect(revisionUsage(current, big, now, prior)).toMatchObject({ review: true })
+    expect(revisionUsage(current, { ...big, project: big.project + 1 }, now, prior)).toMatchObject({ review: false })
+    const data = capture(700, 0)
+    if (!data.report.project) throw new Error('Expected data')
+    data.report.project.all.invalidTimes = 1
+    expect(revisionUsage(data, limits, now, prior)).toMatchObject({ trend: { status: 'incomplete' } })
+    expect(revisionUsage(current, big, now, { ...data, observedAt: prior.observedAt }))
+      .toMatchObject({ review: true, trend: { status: 'incomplete' } })
+  })
+
+  it('bounds single exports and each line in a pair', () => {
+    const pad = '{"x":"' + 'x'.repeat(32_761) + '"}'
+    expect(() => parseRevisionInput(pad)).toThrow()
+    expect(() => parseRevisionInput(pad + '\n{}')).toThrow()
+    expect(() => parseRevisionInput('{}\n' + pad)).toThrow()
+    expect(() => parseRevisionInput('{}\n{}\n{}')).toThrow()
+    expect(() => parseRevisionInput(' '.repeat(65_536) + '{}')).toThrow()
+  })
+
+  it('handles either pretty-printed JSON or an ordered pair of SQL lines without leaking input', () => {
+    const current = JSON.stringify({ ...capture(700, 0), observedAt: new Date().toISOString() })
+    const older = JSON.stringify({ ...capture(500, 0), observedAt: new Date(Date.now() - 10 * day).toISOString() })
+    const args = ['1000', '1000', '1000']
+    expect(cli(JSON.stringify(JSON.parse(current), null, 2), args).status).toBe(0)
+    const r = cli(older + '\r\n' + current + '\n', args)
+    expect(r.status).toBe(1)
+    expect(JSON.parse(r.stdout).trend.status).toBe('within30Days')
+    for (const invalid of [current + '\n' + older, older + '\n' + current + '\n' + current, 'sensitive\n' + current]) {
+      const bad = cli(invalid, args)
+      expect(bad.status).toBe(2)
+      expect(bad.stdout).toBe('')
+      expect(bad.stderr).not.toContain('sensitive')
     }
   }, 20_000)
 })

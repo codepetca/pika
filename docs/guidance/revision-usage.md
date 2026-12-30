@@ -35,10 +35,44 @@ docker exec -i supabase_db_pika psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d pos
   with the owner. Review gaps before drawing conclusions. Snapshots expire at
   24 hours. No estimate here supports deleting work or interrupting student
   saves, submissions, grading, ongoing tests or recovery.
-- The CLI reads one snapshot on stdin. To inspect every group, run the same
+- The CLI reads one snapshot or an ordered pair on stdin. To inspect every group, run the same
   SQL separately or inspect the original JSON locally. Keep names, content,
   credentials, paths and durable identifiers out of tickets and logs.
   Do not automate this full scan without a measured database budget.
+
+## Check for growth before the warning threshold
+
+Keep two private results from the same project and query version. Confirm the
+source and scope manually. These anonymous exports contain no identifier to
+verify a match. Pipe the two single-line JSON objects in chronological order,
+one per line. Each snapshot is capped at 32,768 characters. One pretty-printed
+JSON document still works. Keep the current reading under 24 hours old.
+
+```sh
+set -o pipefail
+earlier=$(cat earlier.json) && latest=$(cat latest.json) &&
+  test -n "$earlier" && test -n "$latest" &&
+  printf '%s\n' "$earlier" "$latest" |
+  pnpm exec tsx scripts/revision-usage.ts 100000000 40000000 20000000
+```
+
+- Compare samples roughly one to four weeks apart (167–673 hours, allowing
+  for a Toronto clock change). The rate uses actual elapsed time. A comparison
+  outside this interval, an empty sample, missing payloads or invalid revision
+  dates leave the trend unavailable and request review. Reversed or equal
+  timestamps and broken totals are invalid. A stale latest reading suppresses
+  both the trend and all current conclusions.
+- Subtract earlier retained bytes from current bytes across the whole project,
+  including archives. Signed assignment and test changes explain the net
+  change. A drop in one can offset growth in the other. Never match ranks.
+- A positive net rate that would reach the operator's project budget within
+  30 days triggers review even below 80%. For example, 63 MB then 70 MB a
+  week later would reach 100 MB in 30 days at that rate. Remaining days
+  round up only for display. The current pressure checks still apply when
+  growth slows or stops.
+- This straight-line scenario cannot predict assessment bursts, retention
+  changes, full database capacity or charges. Check comparable teaching weeks
+  before acting. Keep both exports private and discard after the comparison.
 
 ## Interpret the snapshot
 
