@@ -196,3 +196,5 @@ Added a [default-off owner and shared demand check](../docs/guidance/paper-usage
 [Subscription readiness](../docs/plans/subscription-readiness.md) keeps Free ownership at zero. Added an offline [resource report](../docs/guidance/resource-report.md). Local read-only SQL, isolated activity comparisons and synthetic pressure and privacy checks passed. Transfer figures still require current provider evidence. No rollout or account changes.
 
 Reconciled with main 6d2283800. Added optional same-cycle transfer comparisons, retaining separate cached and uncached readings. A synthetic 40% reading projected to 60% on average and 120% at the recent pace. Either reaching the limit prompts review. All 23 targeted tests, the isolated PostgreSQL activity check and ShellCheck passed. No hosted query, recurring monitoring, access or provider changes.
+
+Independent review requested explicit signal cleanup for the disposable activity harness. SIGTERM, SIGINT and SIGHUP now exit through cleanup with 143, 130 and 129. Verified the server stopped and temporary files were removed, including on a second signal during shutdown.

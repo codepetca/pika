@@ -5,12 +5,17 @@ unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGOPTIONS PGPORT PGDATABASE PGUSER PGHO
 cd "$(dirname "$0")/.."
 work=$(mktemp -d /tmp/pika-resource.XXXXXXXX)
 cleanup() {
+  # A second cancellation must not interrupt shutdown of the owned cluster.
+  trap '' HUP INT TERM
   if [[ -f "$work/db/postmaster.pid" ]]; then
     pg_ctl -D "$work/db" -m fast -w stop >/dev/null || return 1
   fi
   rm -rf -- "$work"
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 initdb -D "$work/db" -A trust --no-locale -E UTF8 -U postgres >/dev/null
 pg_ctl -D "$work/db" -o "-c listen_addresses='' -k $work" -l "$work/log" -w start >/dev/null
 local_psql() {
