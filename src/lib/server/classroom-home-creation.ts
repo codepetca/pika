@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { LegacyTeacherCreationState } from '@/lib/contracts/classroom-home'
 import { ApiError } from '@/lib/api-error'
 import { requireAuth, requireRole } from '@/lib/auth'
 import { getServiceRoleClient } from '@/lib/supabase'
@@ -59,6 +60,20 @@ async function readCreationAccess(actorId: string, supabase: CreationClient) {
   if (!parsed.success || parsed.data.data.subject_user_id !== actor.data
     || parsed.data.data.reason === 'unavailable') throw unavailable()
   return parsed.data.data
+}
+
+// Only the teacher-only home honors the writer's unmanaged legacy allowance.
+// An unreadable grant must not suppress an otherwise usable classroom list.
+export async function loadLegacyTeacherCreationState(
+  actorId: string,
+  supabase: CreationClient,
+): Promise<LegacyTeacherCreationState> {
+  try {
+    const access = await readCreationAccess(actorId, supabase)
+    return access.allowed ? 'allowed' : 'restricted'
+  } catch {
+    return 'unavailable'
+  }
 }
 
 /** A display hint only: the installed writer rechecks live entitlement and capacity. */

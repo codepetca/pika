@@ -14,6 +14,34 @@ Try without hints — You teach Grade 8 Science. Prepare a new section up
 to the point where you choose its dates. If you have a code for another
 teacher’s course, find how you would join it.
 
+## Creation access on the teacher list
+
+December 29, 2026 · Teacher · /classrooms
+
+Show the first-class prompt and creation actions only when the teacher
+can start a classroom. If access is restricted, explain that directly
+without assuming a plan or offering a join flow the account cannot use.
+Keep existing classrooms available when the permission check fails.
+Let the teacher retry. The server still checks every creation request.
+
+Try without hints — Find out whether you can create another class.
+Check archived work and return. With creation access, start a section
+and reach the date step. Without it, avoid a form that can only fail.
+
+Use the approved [classroom list](../classrooms-live-adoption.md) and
+[Pattern Lab page states](/src/app/__ui/UiGallery.tsx). Check legacy and
+shared teachers and members at 1440 × 900 and 390 × 844 in both themes.
+Cover empty, populated, restricted and failed checks, keyboard and menu
+use, and the eligible creation path. The heading and existing primary
+action carry the signal. Keep existing styling and composite controls.
+No new widget, plan link, purchase, role change or admission grant.
+
+| Need | Existing candidate | Decision | Reason |
+|---|---|---|---|
+| Empty and failed checks | PageState | reuse | Preserve the established icon, heading and retry treatment. |
+| Available actions | Classroom actions menu | extend | Agree with the first-class prompt. |
+| Access evidence | Classroom creation reader | extend | Preserve authorized legacy creation without sharing plan or quota details. |
+
 ## Student code entry
 
 December 26, 2026 · Student or join-only member · /classrooms and /join

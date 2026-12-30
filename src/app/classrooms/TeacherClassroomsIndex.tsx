@@ -3,7 +3,7 @@
 import { readTeacherClassroomTab } from '@/lib/teacher-today'
 import { getAvailableClassroomTabs, normalizeClassroomFeatureVisibility } from '@/lib/classroom-feature-visibility'
 
-import { useCallback, useMemo, useState, useEffect, useRef } from 'react'
+import { useCallback, useMemo, useState, useEffect, useRef, useTransition } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -66,7 +66,7 @@ import { formatClassroomDateRange } from '@/lib/classroom-date-range'
 import { getClassroomThemeDefinition, getClassroomThemeStyle } from '@/lib/classroom-theme'
 import { classroomArchiveOperationId } from '@/lib/classroom-archive-operation-id'
 import { APP_HOME_SELECTED_EVENT } from '@/lib/events'
-import type { ClassroomHomePresentation } from '@/lib/contracts/classroom-home'
+import type { ClassroomHomePresentation, LegacyTeacherCreationState } from '@/lib/contracts/classroom-home'
 import { setJoinedClassroomHidden } from '@/lib/classroom-home-client'
 import { JoinedHomeClassrooms } from './JoinedHomeClassrooms'
 import type { AttendanceScannerPilot } from './StudentAttendanceScanner'
@@ -76,6 +76,7 @@ interface Props {
   initialClassrooms: Classroom[]
   initialReadError?: boolean
   contextualHome?: ClassroomHomePresentation
+  legacyCreationState?: LegacyTeacherCreationState
   attendanceScannerPilot?: AttendanceScannerPilot
 }
 
@@ -113,7 +114,7 @@ function hotArchiveRecoveryActionLabel(
   return 'Create recovery copy'
 }
 
-export function TeacherClassroomsIndex({ teacherHomeUserId, initialClassrooms, initialReadError = false, contextualHome, attendanceScannerPilot }: Props) {
+export function TeacherClassroomsIndex({ teacherHomeUserId, initialClassrooms, initialReadError = false, contextualHome, legacyCreationState = 'unavailable', attendanceScannerPilot }: Props) {
   const router = useRouter()
   const pathname = usePathname()
   const lastPathRef = useRef(pathname)
@@ -159,7 +160,10 @@ export function TeacherClassroomsIndex({ teacherHomeUserId, initialClassrooms, i
   const [joinedHome, setJoinedHome] = useState(contextualHome)
   const [isSavingVisibility, setIsSavingVisibility] = useState(false)
   const [visibilityMessage, setVisibilityMessage] = useState('')
-  const canCreate = contextualHome?.canCreate ?? true
+  const [checkingCreation, startCreationCheck] = useTransition()
+  const retryCreation = () => startCreationCheck(() => router.refresh())
+  const creationUnavailable = !contextualHome && legacyCreationState === 'unavailable'
+  const canCreate = !initialReadError && (contextualHome ? contextualHome.canCreate : legacyCreationState === 'allowed')
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
@@ -422,7 +426,7 @@ export function TeacherClassroomsIndex({ teacherHomeUserId, initialClassrooms, i
       invalidateTeacherClassrooms()
       setActiveClassrooms((prev) => prev.filter((c) => c.id !== classroom.id))
       setArchivedClassrooms((prev) => [updated, ...prev.filter((c) => c.id !== classroom.id)])
-      if (contextualHome) router.refresh()
+      router.refresh()
     } catch (err: any) {
       setError(err.message || 'Failed to archive classroom')
     } finally {
@@ -449,7 +453,7 @@ export function TeacherClassroomsIndex({ teacherHomeUserId, initialClassrooms, i
       clearFeedback(classroom.id)
       setArchivedClassrooms((prev) => prev.filter((c) => c.id !== classroom.id))
       setActiveClassrooms((prev) => [updated, ...prev.filter((c) => c.id !== classroom.id)])
-      if (contextualHome) router.refresh()
+      router.refresh()
     } catch (err: any) {
       setError(err.message || 'Failed to restore classroom')
     } finally {
@@ -682,6 +686,13 @@ export function TeacherClassroomsIndex({ teacherHomeUserId, initialClassrooms, i
       icon: <Plus className="h-4 w-4" aria-hidden="true" />,
       onSelect: () => setShowCreate(true),
     }] : []),
+    ...(creationUnavailable ? [{
+      id: 'retry-creation',
+      label: 'Retry classroom creation check',
+      icon: <RotateCw className="h-4 w-4" aria-hidden="true" />,
+      onSelect: retryCreation,
+      disabled: checkingCreation,
+    }] : []),
     ...(contextualHome ? [{ id: 'join', label: 'Join classroom', icon: <LogIn className="h-4 w-4" aria-hidden="true" />, onSelect: () => router.push('/join?mode=code') }] : []),
     {
       id: 'edit',
@@ -820,8 +831,21 @@ export function TeacherClassroomsIndex({ teacherHomeUserId, initialClassrooms, i
                     </div>
                   }
                 />
-              ) : (
+              ) : contextualHome ? (
                 <ClassroomJoinPrompt codeOnly />
+              ) : creationUnavailable ? (
+                <PageState
+                  kind="error"
+                  title="Could not check classroom creation"
+                  description="Try again to see whether you can create a classroom."
+                  action={<IconButton icon={RotateCw} label="Retry classroom creation check" disabled={checkingCreation} onClick={retryCreation} />}
+                />
+              ) : (
+                <PageState
+                  kind="empty"
+                  title="No active classrooms"
+                  description="Your current access does not include classroom creation."
+                />
               )
             ) : (
               <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -999,12 +1023,12 @@ export function TeacherClassroomsIndex({ teacherHomeUserId, initialClassrooms, i
                             disabled={staleList || isProcessing || openingClassroomId !== null || reusingClassroomId !== null}
                             buttonProps={{ 'aria-busy': reusingClassroomId === c.id || undefined }}
                             items={[
-                              {
+                              ...(canCreate ? [{
                                 id: 'reuse',
                                 label: 'Reuse',
                                 icon: <CopyPlus className="h-4 w-4" aria-hidden="true" />,
                                 onSelect: () => void prepareArchivedClassroomAgain(c),
-                              },
+                              }] : []),
                               {
                                 id: 'unarchive',
                                 label: 'Unarchive',

@@ -8,7 +8,7 @@ import type { ReactElement } from 'react'
 
 const mocks = vi.hoisted(() => ({
   user: vi.fn(), teacher: vi.fn(), from: vi.fn(), redirect: vi.fn(), display: vi.fn(),
-  homeAdmission: vi.fn(), experienceAdmission: vi.fn(), home: vi.fn(), visibility: vi.fn(), creation: vi.fn(),
+  homeAdmission: vi.fn(), experienceAdmission: vi.fn(), home: vi.fn(), visibility: vi.fn(), creation: vi.fn(), legacyCreation: vi.fn(),
   autoEnabled: vi.fn(), registryConfigured: vi.fn(), eligibility: vi.fn(), billingAvailable: vi.fn(),
   cookies: vi.fn(), cookieGet: vi.fn(),
 }))
@@ -34,7 +34,7 @@ vi.mock('@/lib/server/contextual-classroom-home', () => ({ isContextualClassroom
 vi.mock('@/lib/server/classroom-experience-admission', () => ({ resolveClassroomExperienceAdmission: mocks.experienceAdmission, isClassroomExperienceRegistryConfigured: mocks.registryConfigured }))
 vi.mock('@/lib/server/verified-classroom-auto-admission', () => ({ isVerifiedClassroomAutoAdmissionEnabled: mocks.autoEnabled, canRequestVerifiedClassroomAdmission: mocks.eligibility }))
 vi.mock('@/lib/server/classroom-home-visibility', () => ({ readClassroomHomeVisibility: mocks.visibility }))
-vi.mock('@/lib/server/classroom-home-creation', () => ({ loadClassroomHomeCreationAccess: mocks.creation }))
+vi.mock('@/lib/server/classroom-home-creation', () => ({ loadClassroomHomeCreationAccess: mocks.creation, loadLegacyTeacherCreationState: mocks.legacyCreation }))
 
 const failure = { data: null, error: { message: 'PRIVATE DATABASE DETAIL' } }
 const success = (data: unknown[]) => ({ data, error: null })
@@ -58,6 +58,7 @@ describe('classroom index required server reads', () => {
     mocks.redirect.mockImplementation(() => { throw new Error('REDIRECT') })
     mocks.homeAdmission.mockReturnValue(false)
     mocks.experienceAdmission.mockReturnValue({ status: 'not-admitted' })
+    mocks.legacyCreation.mockResolvedValue('allowed')
     mocks.autoEnabled.mockReturnValue(false)
     mocks.billingAvailable.mockReturnValue(false)
     mocks.registryConfigured.mockReturnValue(true)
@@ -76,6 +77,15 @@ describe('classroom index required server reads', () => {
     })
 
     afterEach(() => vi.unstubAllEnvs())
+
+    it('loads creation evidence for the signed-in legacy teacher without losing their list', async () => {
+      const rooms = [{ id: 'kept' }]
+      mocks.teacher.mockResolvedValue(success(rooms))
+      mocks.legacyCreation.mockResolvedValue('unavailable')
+      expect(await indexProps()).toMatchObject({ initialClassrooms: rooms, legacyCreationState: 'unavailable', initialReadError: false })
+      expect(mocks.legacyCreation).toHaveBeenCalledExactlyOnceWith(teacherId, expect.anything())
+      expect(mocks.creation).not.toHaveBeenCalled()
+    })
 
     it('defaults an enabled teacher to Classrooms', async () => {
       const shell = await ClassroomsIndexPage({}) as ReactElement<{ teacherHomeView?: string }>
@@ -127,7 +137,7 @@ describe('classroom index required server reads', () => {
   it('passes a generic failure status for a failed teacher list', async () => {
     mocks.user.mockResolvedValue({ id: 'owner-id', role: 'teacher' })
     mocks.teacher.mockResolvedValue(failure)
-    expect(await indexProps()).toEqual({ initialClassrooms: [], initialReadError: true })
+    expect(await indexProps()).toEqual({ initialClassrooms: [], initialReadError: true, legacyCreationState: 'allowed' })
     expect(mocks.teacher).toHaveBeenCalledWith(expect.anything(), 'owner-id')
   })
 
@@ -180,7 +190,7 @@ describe('classroom index required server reads', () => {
     mocks.user.mockResolvedValue({ id: 'owner-id', role: 'teacher' })
     mocks.teacher.mockResolvedValueOnce(success([{ id: 'classroom-id' }])).mockResolvedValueOnce(success([]))
     expect((await indexProps()).initialClassrooms).toEqual([{ id: 'classroom-id' }])
-    expect(await indexProps()).toEqual({ initialClassrooms: [], initialReadError: false })
+    expect(await indexProps()).toEqual({ initialClassrooms: [], initialReadError: false, legacyCreationState: 'allowed' })
   })
 
   it('offers explicit admission only for a server-eligible actor and retains the existing Home', async () => {

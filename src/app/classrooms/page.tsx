@@ -22,7 +22,7 @@ import { isClassroomExperienceRegistryConfigured, resolveClassroomExperienceAdmi
 import { canRequestVerifiedClassroomAdmission, isVerifiedClassroomAutoAdmissionEnabled } from '@/lib/server/verified-classroom-auto-admission'
 import { ClassroomAdmissionOffer, ClassroomAdmissionOfferUnavailable } from './ClassroomAdmissionOffer'
 import { readClassroomHomeVisibility } from '@/lib/server/classroom-home-visibility'
-import { loadClassroomHomeCreationAccess } from '@/lib/server/classroom-home-creation'
+import { loadClassroomHomeCreationAccess, loadLegacyTeacherCreationState } from '@/lib/server/classroom-home-creation'
 import { getAttendanceScannerPilot } from '@/lib/server/attendance-scanner-pilot'
 import type { ClassroomHomePresentation } from '@/lib/contracts/classroom-home'
 import type { Classroom } from '@/types'
@@ -128,9 +128,10 @@ export default async function ClassroomsIndexPage(props: { searchParams?: Promis
     : admissionOffer === 'unavailable' ? <ClassroomAdmissionOfferUnavailable density={user.role} /> : null
 
   if (user.role === 'teacher') {
-    const [{ data: classrooms, error }, displayInfo] = await Promise.all([
+    const [{ data: classrooms, error }, displayInfo, legacyCreationState] = await Promise.all([
       listActiveTeacherClassrooms(supabase, user.id),
       getUserDisplayInfo(user, supabase),
+      loadLegacyTeacherCreationState(user.id, supabase),
     ])
 
     return (
@@ -141,6 +142,7 @@ export default async function ClassroomsIndexPage(props: { searchParams?: Promis
           teacherHomeUserId={todayEnabled ? user.id : undefined}
           initialClassrooms={error ? [] : hydrateClassroomRecords((classrooms || []) as Record<string, any>[])}
           initialReadError={Boolean(error)}
+          legacyCreationState={legacyCreationState}
         />
       </AppShell>
     )
