@@ -7,7 +7,9 @@ The tasks below are review scenarios. They do not establish what has shipped.
 
 **Agreed 2026-12-28.** From an active classroom's teacher navigation, open the
 same [Follow up](./teacher-today.md#follow-up) dialog with that classroom
-selected. Offer it in Roster, Gradebook, Classwork and Tests on desktop and
+selected. Apply the same concern groups and recent-contact exclusions within
+that classroom. Hide redundant classroom names until the teacher switches to
+all classrooms. Offer it in Roster, Gradebook, Classwork and Tests on desktop and
 phone, without changing the current tab or losing work. It is unavailable to
 students, in archived classrooms and during exams. Both Today and Follow up
 must be enabled. Returning focus and closing the phone drawer follow the

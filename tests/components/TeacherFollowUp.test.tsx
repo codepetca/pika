@@ -16,6 +16,41 @@ beforeEach(() => {
   vi.mocked(prepareFollowUp).mockResolvedValue({targets:[{enrollmentId:'enrollment',binding:'binding'}],addresses:['student@example.test']})
 })
 describe('TeacherFollowUp', () => {
+  it('groups distinct concerns within scope and keeps recent contacts out of bulk selection', async () => {
+    const user = userEvent.setup()
+    const recently = { contacted_at: new Date().toISOString(), audience: 'student' as const }
+    vi.mocked(loadFollowUpDetails).mockResolvedValue({
+      classrooms: [{ id: 'class', title: 'P3' }, { id: 'other', title: 'P5' }],
+      enrollments: [
+        row,
+        { ...row, enrollmentId: 'a2', classroomId: 'other' },
+        { ...row, enrollmentId: 'b', studentId: 'b', firstName: 'Blair', reasons: ['missed'] },
+        { ...row, enrollmentId: 'b2', studentId: 'b', firstName: 'Blair', classroomId: 'other' },
+        { ...row, enrollmentId: 'c', studentId: 'c', firstName: 'Cam', lastContact: recently, reasons: ['missing', 'missed'] },
+        { ...row, enrollmentId: 'z', studentId: 'z', firstName: 'Zoe', reasons: ['missing', 'below60', 'missed'], finalPercent: 55 },
+      ],
+    })
+    render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
+    await screen.findByRole('heading', { name: 'Multiple concerns (2)' })
+    const students = () => screen.getAllByRole('checkbox').slice(1).map(box => box.getAttribute('aria-label'))
+    expect(students()).toEqual(['Select Zoe Example', 'Select Blair Example', 'Select Alex Example', 'Select Cam Example'])
+    expect(screen.getByRole('heading', { name: 'One concern (1)' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Recently contacted (1)' })).toBeVisible()
+    const recent = () => screen.getByRole('checkbox', { name: 'Select Cam Example' })
+    await user.click(screen.getByRole('checkbox', { name: 'Select all eligible students' }))
+    expect(screen.getByText('3 selected')).toBeVisible()
+    expect(recent()).not.toBeChecked()
+    await user.click(recent())
+    expect(screen.getByText('4 selected')).toBeVisible()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Classroom' }), 'class')
+    expect(screen.getByText('0 selected')).toBeVisible()
+    expect(students()).toEqual(['Select Zoe Example', 'Select Alex Example', 'Select Blair Example', 'Select Cam Example'])
+    expect(screen.getByRole('heading', { name: 'Multiple concerns (1)' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Missing work 3' }))
+    expect(students()).toEqual(['Select Zoe Example', 'Select Alex Example', 'Select Cam Example'])
+    expect(screen.getByRole('button', { name: /Zoe Example/ })).not.toHaveTextContent('P3')
+  })
+
   it('shows scoped details and blocks an unavailable guardian', async () => {
     const user = userEvent.setup(); render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
     await user.click(await screen.findByRole('button', {name:/Alex Example/}))
@@ -215,8 +250,8 @@ describe('TeacherFollowUp', () => {
     render(<TeacherFollowUp userId="teacher" onClose={() => {}} />)
     const button = await screen.findByRole('button', { name: /Missing work 1/ })
     expect(button.lastElementChild).toHaveTextContent('1')
-    expect(button).toHaveClass('gap-1')
-    expect(screen.queryByText(/last 7 days skipped/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Missed tests 0' })).toBeVisible()
+    expect(screen.queryByText(/recent contacts? excluded/)).not.toBeInTheDocument()
   })
 
   it('keeps a saved draft in the list and ignores later launch prop changes', async () => {

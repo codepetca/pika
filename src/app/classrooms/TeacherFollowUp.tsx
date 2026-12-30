@@ -216,21 +216,22 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
   }
   const selectedEnrollmentIds = grouped.filter(student => selected.includes(student.studentId)).flatMap(student => student.enrollments.map(enrollment => enrollment.enrollmentId))
   const detailRows = detail ? rowsFor(detail) : []
+  const reviewing = !payload && !detail && !showSaved
   const title = payload ? `${payload.selection.audience === 'guardian' ? 'Guardian' : 'Student'} email` : detailRows[0] ? followUpName(detailRows[0]) : showSaved ? 'Saved emails' : 'Follow up'
   return <>
     <DialogPanel isOpen onClose={close} ariaLabelledBy={titleId} closeDisabled={busy}
-      viewportPaddingClassName="p-2" className="!p-0 !max-w-lg !w-full">
-      <div className="flex h-14 shrink-0 items-center gap-1 pl-2 pr-14">
+      viewportPaddingClassName="p-2" className={`!p-0 !w-full ${reviewing ? '!max-w-xl' : '!max-w-lg'}`}>
+      <div className={`flex h-14 shrink-0 items-center pl-2 pr-14 ${reviewing ? 'gap-2 max-sm:pr-12 [@media(width<=360px)]:gap-1 [@media(width<=360px)]:pl-1' : 'gap-1'}`}>
         {(payload || detail || showSaved) && <Button type="button" variant="ghost" size="sm" aria-label="Back" disabled={busy} onClick={back} className="shrink-0 px-1"><ArrowLeft className="h-5 w-5" aria-hidden="true" /></Button>}
         <h2 id={titleId} className="min-w-0 truncate pl-2 text-lg font-semibold">{title}</h2>
-        {!payload && !detail && !showSaved && <Select
-          aria-label="Classroom" disabled={busy || !details} className="ml-auto min-w-0 flex-1 truncate px-1 text-sm"
+        {reviewing && <Select
+          aria-label="Classroom" disabled={busy || !details} className="ml-auto min-w-0 max-w-48 flex-1 truncate px-1 text-sm [@media(width<=360px)]:text-xs sm:max-w-56 sm:px-2"
           value={room ?? ''} onChange={event => { setRoom(event.target.value || null); setSelected([]) }}
           options={[{ value: '', label: `All classrooms${counts(null, null) ? ` (${counts(null, null)})` : ''}` }, ...(details?.classrooms ?? []).map(c => ({ value: c.id, label: `${c.title}${counts(null, c.id) ? ` (${counts(null, c.id)})` : ''}` }))]}
         />}
       </div>
-      {!payload && !detail && !showSaved && details && <FollowUpFilters reason={reason} counts={counts} busy={busy} onChange={value => { setReason(value); setSelected([]) }} />}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {reviewing && details && <FollowUpFilters reason={reason} counts={counts} busy={busy} onChange={value => { setReason(value); setSelected([]) }} />}
+      <div key={JSON.stringify([room, reason])} className="min-h-0 flex-1 overflow-y-auto">
         {error && <p role="alert" className="px-3 py-2 text-sm text-danger">{error} <Button variant="ghost" size="sm" disabled={busy} className="underline" onClick={() => void run(() => refresh(true))}>{details ? "Refresh list" : "Retry"}</Button></p>}
         {payload && draftChanged && <div className="px-3 py-2 text-sm text-text-muted">
           This saved email changed or is no longer in the list. Your edits are retained.
@@ -249,7 +250,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
         </div>}
         {fallback && <div className="px-3 text-sm"><p>Copy manually</p><pre aria-label="Copy manually" tabIndex={0} className="whitespace-pre-wrap break-all rounded-control border border-border bg-surface p-2">{fallback}</pre></div>}
         {(busy || (!details && !error)) && <p role="status" className="px-3 text-sm text-text-muted">Working…</p>}
-        {!payload && !detail && !showSaved && details && <>
+        {reviewing && details && <>
           {Boolean(summary?.drafts.length) && <Button type="button" variant="ghost" size="sm" className="text-primary underline" onClick={() => { setFallback(''); setError(''); setShowSaved(true) }}>Saved emails ({summary?.drafts.length})</Button>}
           <TeacherFollowUpList grouped={grouped} rowsFor={rowsFor} room={room} roomTitle={roomTitle} selected={selected} busy={busy} onSelect={setSelected} onDetail={setDetail} />
         </>}
@@ -268,7 +269,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
           <Button size="sm" className="whitespace-nowrap px-2 text-sm" disabled={busy || draftChanged} onClick={() => void run(async () => { await save(payload) })}>
             <Bookmark className="hidden h-4 w-4 sm:block" aria-hidden="true" />Save for school
           </Button>
-        </> : !detail && !showSaved && <>
+        </> : reviewing && <>
           <span className="text-sm text-text-muted">{selected.length} selected{selectedEnrollmentIds.length > 300 && <span className="block" role="alert">Select at most 300 classroom selections. A student in two classrooms can count twice. Select a smaller subset or narrow the classroom.</span>}</span>
           <Button size="sm" className="whitespace-nowrap px-2 text-sm" disabled={!selected.length || selectedEnrollmentIds.length > 300 || busy} onClick={() => {
             const ids = selectedEnrollmentIds
