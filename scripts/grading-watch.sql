@@ -42,10 +42,15 @@ with bounds as (
     'touchedItems', coalesce(sum(touched_items), 0),
     'attempts', coalesce(sum(attempts), 0),
     'peakAttemptsPerTarget', coalesce(max(attempts), 0),
-    'repeatedTargets', count(*) filter (where attempts >= 5)
+    'repeatedTargets', count(*) filter (where attempts >= 5),
+    'repeatedClassrooms', count(distinct coalesce(a.classroom_id, t.classroom_id))
   ) as metrics
     from (values ('assignments'), ('tests')) f(feature)
-    left join per_target using (feature) group by f.feature
+    left join per_target p using (feature)
+    -- Resolve the class only for repeated targets. Never export the task or class.
+    left join public.assignments a on p.feature = 'assignments' and p.attempts >= 5 and a.id = p.task
+    left join public.tests t on p.feature = 'tests' and p.attempts >= 5 and t.id = p.task
+   group by f.feature
 ), reserved as (
   -- Mirror the live admission calculation across entitlement revisions.
   -- Expired holds are reported separately. Observation never releases them.
@@ -62,7 +67,8 @@ with bounds as (
       and (expires_at is null or expires_at > at_time)
 ), owners as (
   select e.subject_user_id is not null as active, e.quota_limit,
-         r.open_holds, coalesce(r.used,0) as used, coalesce(r.expired,0) as expired
+         r.open_holds, coalesce(r.used,0) as used, coalesce(r.expired,0) as expired,
+         floor(10000::numeric * coalesce(r.used,0) / nullif(e.quota_limit,0)) as basis_points
     from eligible e full join reserved r using (subject_user_id)
 ), ledger as (
   select jsonb_build_object(
@@ -71,7 +77,12 @@ with bounds as (
     'zeroLimitWithUsage', count(*) filter (where quota_limit = 0 and used > 0),
     'holdsWithoutEntitlement', coalesce(sum(open_holds) filter (where not active),0),
     'expiredHolds', coalesce(sum(expired),0),
-    'peakBasisPoints', max(floor(10000::numeric * used / nullif(quota_limit,0)))
+    'peakBasisPoints', max(basis_points),
+    'ownersAtOrAbove', jsonb_build_object(
+      'review', count(*) filter (where basis_points >= 8000),
+      'high', count(*) filter (where basis_points >= 9000),
+      'critical', count(*) filter (where basis_points >= 9500)
+    )
   ) as metrics from owners
 )
 select jsonb_build_object('observedAt', at_time, 'ledger', ledger.metrics,

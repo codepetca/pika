@@ -207,4 +207,4 @@ Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-
 Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#split-class-attendance) with pinned classroom shortcuts, Done and aligned P/L/A totals. Verified jumping, marking, correcting and reopening with two local 14-student sections. Browser coverage includes both themes and both layouts. Manual saves used local Supabase. Bara remains simulated.
 
 ## 2026-12-30 Grading alert integration (#2058)
-- Preserved the queue report and main journal through #2083. Diagnostics remain private, manual and read-only.
+- Count distinct classrooms with repeated targets per queue and owners at or above each quota threshold. Keep older exports readable and reject inconsistent reports. Manual, read-only and aggregate only.

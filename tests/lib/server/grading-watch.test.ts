@@ -18,7 +18,7 @@ describe('operator grading watch', () => {
     expect(assess(repeated)).toMatchObject({ signals: ['assignments.repeatWork'], review: true })
   })
   it('keeps an unmetered queue visible even when there is no repeat warning', () => {
-    expect(gradingWatch({ ...sample, queues: { tests: { ...batch, outsideMeter: 35 }, assignments: empty } }, undefined, now))
+    expect(gradingWatch({ ...sample, queues: { tests: { ...batch, outsideMeter: 35, touchedOutsideMeter: 35 }, assignments: empty } }, undefined, now))
       .toMatchObject({ gaps: ['tests.outsideMeter'], signals: [], review: true })
   })
   it('reviews older unmetered work even with no new items, without double counting overlapping windows', () => {
@@ -26,9 +26,59 @@ describe('operator grading watch', () => {
     expect(assess(older)).toMatchObject({ review: true, gaps: ['assignments.outsideMeter'], signals: [] })
     expect(assess({ ...batch, outsideMeter: 1, touchedOutsideMeter: 1 }))
       .toMatchObject({ gaps: ['assignments.outsideMeter'] })
-    expect(gradingWatch({ ...sample, queues: { assignments: empty, tests: older } }, undefined, now))
+    expect(gradingWatch({ ...sample, queues: { assignments: empty, tests: { ...older, touchedOutsideMeter: 35 } } }, undefined, now))
       .toMatchObject({ gaps: ['tests.outsideMeter'], review: true })
     expect(() => assess({ ...older, touchedOutsideMeter: 36 })).toThrow()
+  })
+  it('distinguishes classroom reach and cumulative owner pressure from the same peak', () => {
+    const assignments = { ...repeated, attempts: 10, repeatedTargets: 2, repeatedClassrooms: 1 }
+    const peak = { ...ledger, limitedOwners: 8, peakBasisPoints: 9500 }
+    for (const ownersAtOrAbove of [{ review: 1, high: 1, critical: 1 }, { review: 8, high: 5, critical: 3 }]) {
+      expect(gradingWatch({ ...sample, queues: { assignments, tests: empty },
+        ledger: { ...peak, ownersAtOrAbove } }, undefined, now)).toMatchObject({
+        pressure: 'critical', signals: ['assignments.repeatWork', 'ledger.quotaPressure'],
+        queues: { assignments: { repeatedTargets: 2, repeatedClassrooms: 1 } },
+        ledger: { ownersAtOrAbove },
+      })
+    }
+  })
+  it('does not infer reach from older reports and suppresses it when stale', () => {
+    const old = assess(repeated)
+    expect(old).not.toHaveProperty('queues.assignments.repeatedClassrooms')
+    expect(old).not.toHaveProperty('ledger.ownersAtOrAbove')
+    expect(gradingWatch({ ...sample, observedAt: ago(15),
+      ledger: { ...ledger, ownersAtOrAbove: { review: 0, high: 0, critical: 0 } } }, undefined, now))
+      .toEqual({ observedAt: ago(15), status: 'stale', review: true })
+  })
+  it('rejects inconsistent counts before they can hide a coverage gap or a repeated target', () => {
+    for (const invalid of [
+      { ...batch, repeatedClassrooms: 1 },
+      { ...repeated, repeatedClassrooms: 0 },
+      { ...repeated, repeatedClassrooms: 2 },
+      { ...empty, touchedItems: 1, attempts: 5, peakAttemptsPerTarget: 4 },
+      { ...repeated, attempts: 11, peakAttemptsPerTarget: 7, repeatedTargets: 2 },
+      { ...repeated, attempts: 10, peakAttemptsPerTarget: 5 },
+    ]) expect(() => assess(invalid)).toThrow()
+    for (const tests of [batch, { ...batch, outsideMeter: 35 }]) {
+      expect(() => gradingWatch({ ...sample, queues: { assignments: empty, tests } }, undefined, now)).toThrow()
+    }
+  })
+  it('checks cumulative counts against the number of limited owners and the exact peak', () => {
+    const check = (peakBasisPoints: number | null, review: number, high: number, critical: number) =>
+      gradingWatch({ ...sample, ledger: { ...ledger, limitedOwners: peakBasisPoints === null ? 0 : 4,
+        peakBasisPoints, ownersAtOrAbove: { review, high, critical } } }, undefined, now)
+    expect(check(null, 0, 0, 0)).toMatchObject({ pressure: 'unknown' })
+    expect(check(7999, 0, 0, 0)).toMatchObject({ review: false })
+    expect(check(8000, 4, 0, 0)).toMatchObject({ pressure: 'review' })
+    expect(check(9000, 3, 1, 0)).toMatchObject({ pressure: 'high' })
+    expect(() => check(null, 1, 0, 0)).toThrow()
+    expect(() => check(7999, 1, 0, 0)).toThrow()
+    expect(() => check(8000, 0, 0, 0)).toThrow()
+    expect(() => check(8999, 2, 1, 0)).toThrow()
+    expect(() => check(9500, 4, 2, 3)).toThrow()
+    expect(() => check(9500, 1, 2, 1)).toThrow()
+    expect(() => check(9500, 5, 1, 1)).toThrow()
+    expect(() => check(9500, 4, 2, 0)).toThrow()
   })
   it('reports an unmatched live hold even if the measured owners have headroom', () => {
     const unmatched = { ...sample, ledger: { ...ledger, holdsWithoutEntitlement: 2 } }

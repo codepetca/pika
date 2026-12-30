@@ -10,17 +10,33 @@ const queue = z.strictObject({
   attempts: count,
   peakAttemptsPerTarget: count,
   repeatedTargets: count,
+  repeatedClassrooms: count.optional(),
 }).refine(q => q.outsideMeter <= q.created
   && (q.touchedOutsideMeter === undefined || q.touchedOutsideMeter <= q.touchedItems)
   && q.peakAttemptsPerTarget <= q.attempts
   && (q.attempts === 0 || (q.touchedItems > 0 && q.peakAttemptsPerTarget > 0))
   && q.repeatedTargets <= q.touchedItems
-  && q.repeatedTargets * 5 <= q.attempts
-  && (q.peakAttemptsPerTarget >= 5) === (q.repeatedTargets > 0))
+  && (q.peakAttemptsPerTarget >= 5) === (q.repeatedTargets > 0)
+  && (q.repeatedClassrooms === undefined || (q.repeatedClassrooms <= q.repeatedTargets
+    && (q.repeatedClassrooms > 0) === (q.repeatedTargets > 0))))
+  .refine(q => {
+    // One target reached the peak. Each other repeated target has at least
+    // five attempts. Each remaining item can contribute at most four.
+    const peak = BigInt(q.peakAttemptsPerTarget)
+    const repeated = BigInt(q.repeatedTargets)
+    const others = BigInt(q.touchedItems) - repeated
+    const min = peak + BigInt(Math.max(0, q.repeatedTargets - 1)) * BigInt(5)
+    const max = peak * repeated + BigInt(Math.min(4, q.peakAttemptsPerTarget)) * others
+    return BigInt(q.attempts) >= min && BigInt(q.attempts) <= max
+  })
+
+// A test item cannot be covered by the assignment worker contract.
+const tests = queue.refine(q => q.outsideMeter === q.created
+  && (q.touchedOutsideMeter === undefined || q.touchedOutsideMeter === q.touchedItems))
 
 const snapshot = z.strictObject({
   observedAt: z.iso.datetime({ offset: true }).transform(s => Date.parse(s)).pipe(z.number().finite()),
-  queues: z.strictObject({ assignments: queue, tests: queue }),
+  queues: z.strictObject({ assignments: queue, tests }),
   ledger: z.strictObject({
     limitedOwners: count,
     uncappedOwners: count,
@@ -28,7 +44,17 @@ const snapshot = z.strictObject({
     expiredHolds: count,
     holdsWithoutEntitlement: count.optional(),
     peakBasisPoints: count.nullable(),
-  }).refine(l => (l.limitedOwners === 0) === (l.peakBasisPoints === null)),
+    ownersAtOrAbove: z.strictObject({ review: count, high: count, critical: count }).optional(),
+  }).refine(l => (l.limitedOwners === 0) === (l.peakBasisPoints === null))
+    .refine(l => {
+      if (!l.ownersAtOrAbove) return true
+      const { review, high, critical } = l.ownersAtOrAbove
+      const peak = l.peakBasisPoints ?? 0
+      return review <= l.limitedOwners && high <= review && critical <= high
+        && (review > 0) === (peak >= 8000)
+        && (high > 0) === (peak >= 9000)
+        && (critical > 0) === (peak >= 9500)
+    }),
 })
 
 const minute = 60_000

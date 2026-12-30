@@ -40,6 +40,24 @@ Git in an owner-only directory and discard them after investigation.
 - Exit 2 means malformed input, invalid ordering or a future observation.
   Verify the source, clock, access and schema before relying on any result.
 
+## How widespread is the warning?
+
+- For each queue, compare `repeatedTargets` with `repeatedClassrooms`. Three
+  responses with five attempts each might all come from one class. A class
+  counts once per queue, even across tasks. The two queues can include the
+  same class. Do not add their classroom counts.
+- Compare `ledger.ownersAtOrAbove` with `limitedOwners`. The counts are
+  cumulative. An owner at 95% counts toward `review` (80%), `high` (90%)
+  and `critical` (95%). A peak of 95% with one of six owners at review
+  calls for a different investigation than five of six. Compare scheduled
+  marking, worker failures and the shared budget before intervening.
+- The ledger covers all active positive limits, including owners with no
+  recent queue items. It does not link those owners to repeated targets.
+  Older snapshots without these counts cannot show reach. Missing counts
+  stay absent. Use a fresh query to compare reach.
+- Inconsistent totals, a Test item counted as metered, or a threshold count
+  that contradicts the peak cause exit 2. Re-export the original snapshot.
+
 ## Interpreting a signal
 
 Queue windows end at the observation instant, exclusive. The comparison
@@ -92,7 +110,7 @@ pnpm exec vitest run tests/lib/server/grading-watch.test.ts
 
 The SQL fixture uses invented rows and expects a single 1. It covers window
 edges, a normal class, repeat work across runs, mixed metering coverage,
-entitlement changes, unmatched open holds, older retries, expiry and quota
-pressure. Also check that both anonymous and authenticated
+entitlement changes, unmatched open holds, older retries, expiry, distinct
+classrooms and cumulative quota thresholds. Also check that both anonymous and authenticated
 application roles fail without rows on a verified local
 schema. Never change role permissions to make this check pass.
