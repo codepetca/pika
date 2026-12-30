@@ -193,4 +193,4 @@ Added a [default-off owner and shared demand check](../docs/guidance/paper-usage
 
 ## 2026-12-30 Quiet classroom review
 
-Added a [read-only operator report](../docs/guidance/classroom-activity-review.md) with Toronto calendar boundaries, draft and paper checks, and aggregate counts only. The local 365-migration rehearsal passed 43 fixture checks. App roles and the service role received no report. One unresolved candidate can still trigger full activity scans. Use on demand only. No scheduler, classroom access, retention or billing changes.
+Added a [read-only operator report](../docs/guidance/classroom-activity-review.md) with Toronto calendar boundaries, draft and paper checks, and aggregate counts only. The local 365-migration rehearsal passed 48 fixture checks, including independent material calendar dates. App roles and the service role received no report. One unresolved candidate can still trigger full activity scans. Use on demand only. No scheduler, classroom access, retention or billing changes.

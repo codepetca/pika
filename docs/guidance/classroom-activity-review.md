@@ -25,7 +25,8 @@ so a small count in one category can hide work counted under another.
 | `review60` | At least 60 calendar days have passed on the same basis. This is a review count only. |
 
 The clock includes term end, scheduled dates, deadlines and recorded changes.
-A fresh archive revision rules a room out even when a record was deleted.
+For [Classwork materials](./material-post-date.md), count both the calendar
+date and the release date. A fresh archive revision rules a room out even when a record was deleted.
 Maintenance can also advance this revision. It cannot measure engagement.
 Missing revisions never establish inactivity. The report checks private
 Classwork drafts and paper work separately. It only tests whether draft content

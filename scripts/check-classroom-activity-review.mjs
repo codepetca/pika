@@ -23,6 +23,15 @@ const cases = [
   ['class day', 'review14', { class_days: { ...room, is_class_day: 'true', date: 'today-14' } }],
   ['deadline elapsed', 'recentChange', { assignments: { ...room, due_at: 'today-1' } }],
   ['test date', 'review14', { tests: { ...test, test_date: 'today-55' } }],
+  ...[
+    ['today+1', 'scheduledOrPending'],
+    ['today-13', 'recentChange'],
+    ['today-14', 'review14'],
+    ['today-59', 'review14'],
+    ['today-60', 'review60'],
+  ].map(([day, expected]) => [`Material calendar ${day}`, expected, {
+    classwork_materials: { ...room, posted_on: day, released_at: 'today-95', is_draft: 'false' },
+  }]),
   ['released', 'recentChange', { classwork_materials: { ...room, released_at: 'today-2' } }],
   ['feedback draft since return', 'scheduledOrPending', {
     assignments: { ...room, id },

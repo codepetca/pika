@@ -73,7 +73,8 @@ events as (
     union all select classroom_id, date from public.lesson_plans
     union all select classroom_id, greatest(published_at::date, scheduled_for::date, posted_on)
       from public.announcements
-    union all select classroom_id, released_at::date from public.classwork_materials
+    -- Calendar placement is independent of when a material becomes available.
+    union all select classroom_id, greatest(released_at::date, posted_on) from public.classwork_materials
     union all select classroom_id, greatest(due_at, released_at)::date from public.assignments
     union all select classroom_id, test_date from public.tests
     union all select classroom_id, opens_at::date from public.surveys
