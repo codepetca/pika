@@ -39,6 +39,13 @@ Grading or sending feedback alone leaves a newer submission pending. Keep
 the room out of both review counts if the submission time is missing or
 invalid, or if there is no recorded return, even with a teacher clearance.
 
+A full return also makes the document editable. For these reopened documents,
+check the history since submission for a submit marker and any later draft
+save. Read the event type and time, leaving snapshots and patches alone.
+A missing marker or a new draft keeps the room out of review. So does a
+separate submission requirement, because the document history cannot rule
+out changes to a linked repository, link or image.
+
 ## Running and testing
 
 Use a fresh standalone connection to an explicitly authorized, schema-matched
@@ -69,7 +76,9 @@ make the query succeed. Keep even aggregate results private.
 Check the query plan on representative synthetic records before wider use.
 The early checks can skip detail scans if every room is excluded. Even one
 remaining room can require scanning activity across the installation. Avoid
-per-class loops, dashboard polling and job-path calls. The read-only transaction
+per-class loops, dashboard polling and job-path calls. History checks for
+reopened documents can add an indexed lookup per document in rooms that
+pass the early checks. The read-only transaction
 limits statement execution to five seconds and lock waits to one second.
 
 A snapshot misses uncommitted changes, activity outside the tracked tables,

@@ -86,7 +86,8 @@ events as (
   select classroom_id from private.billing_assignment_release_intents
     where state = 'pending' or (state = 'suppressed' and owner_resolved_at is null)
   union all select a.classroom_id from public.assignment_docs d join public.assignments a on a.id = d.assignment_id
-    where d.is_submitted is not true or d.returned_at is null
+    join rooms candidate on candidate.id = a.classroom_id and candidate.early is null
+    where d.is_submitted is null or d.returned_at is null
       -- A prior return can survive resubmission. Compare the latest full
       -- return at the same precision as the assignment list (migration 366).
       or d.submitted_at is null or not isfinite(d.submitted_at)
@@ -94,6 +95,15 @@ events as (
       or date_trunc('milliseconds', d.submitted_at)
         > date_trunc('milliseconds', greatest(d.returned_at, d.teacher_cleared_at))
       or d.teacher_feedback_draft_updated_at > greatest(d.returned_at, d.feedback_returned_at)
+      -- Full return reopens the document for editing. Require a submit marker
+      -- and no later draft saves. Document history cannot rule out file edits.
+      or (d.is_submitted is false and (
+        exists (select 1 from public.assignment_submission_requirements req where req.assignment_id = a.id)
+        or (select bool_and(h.trigger is not distinct from 'submit' and isfinite(h.created_at)
+              and date_trunc('milliseconds', h.created_at) <= date_trunc('milliseconds', greatest(d.returned_at, d.teacher_cleared_at)))
+            from public.assignment_doc_history h
+            where h.assignment_doc_id = d.id and h.created_at >= d.submitted_at) is not true
+      ))
   union all select classroom_id from public.tests where status in ('active', 'draft')
   union all select t.classroom_id from public.test_attempts a join public.tests t on a.test_id = t.id
     where a.is_submitted is not true or a.returned_at is null

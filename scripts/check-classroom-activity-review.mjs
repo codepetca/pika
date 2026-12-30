@@ -9,6 +9,8 @@ assert.ok(relations.size > 0)
 const id = "'00000000-0000-4000-8000-000000000001'::uuid"
 const room = { classroom_id: id }
 const test = { ...room, id, status: "'closed'" }
+const returnedDoc = { id, assignment_id: id, is_submitted: 'false', submitted_at: 'today-91', returned_at: 'today-90' }
+const marker = { assignment_doc_id: id, trigger: "'submit'", created_at: 'today-91' }
 const cases = [
   ['empty', null, { classrooms: null, classroom_archive_revisions: null, entries: null }],
   ['unknown term', 'insufficientEvidence', { classrooms: { end_date: 'null' } }],
@@ -64,6 +66,23 @@ const cases = [
     assignments: { ...room, id },
     assignment_docs: { assignment_id: id, is_submitted: 'true', returned_at: 'today-90', ...fields },
   }]),
+  ...[
+    ['reopened by full return', 'review60', {}],
+    ['returned with missing history', 'scheduledOrPending', { assignment_doc_history: null }],
+    ['returned with stale history', 'scheduledOrPending', {
+      assignment_doc_history: { ...marker, created_at: 'today-95' },
+    }],
+    ['returned with a later save', 'scheduledOrPending', {
+      assignment_doc_history: [marker, { ...marker, trigger: "'autosave'", created_at: 'today-81' }],
+    }],
+    ['returned with an attachment requirement', 'scheduledOrPending', {
+      assignment_submission_requirements: { assignment_id: id },
+    }],
+    ['missing work returned', 'scheduledOrPending', { assignment_docs: { ...returnedDoc, submitted_at: 'null' } }],
+    ['recently reopened', 'recentChange', { assignment_docs: { ...returnedDoc, returned_at: 'today-1' } }],
+  ].map(([label, expected, changes]) => [label, expected, {
+    assignments: { ...room, id }, assignment_docs: returnedDoc, assignment_doc_history: marker, ...changes,
+  }]),
   ['recent deletion', 'recentChange', { classroom_archive_revisions: { updated_at: 'today' } }],
   ['recent edit', 'recentChange', { entries: { updated_at: 'today-13' } }],
   ['two weeks', 'review14', { entries: { updated_at: 'today-14' } }],
@@ -103,18 +122,19 @@ for (const [label, expected, changes] of cases) {
     entries: { ...room, updated_at: 'today-90' },
   }
   for (const [name, patch] of Object.entries(changes)) {
-    rows[name] = patch && { ...rows[name], ...patch }
+    rows[name] = Array.isArray(patch) ? patch : patch && { ...rows[name], ...patch }
   }
   const fixtures = ['dates as (select (statement_timestamp() at time zone \'America/Toronto\')::date today)']
   const query = source.replace(/\b(?:public|private)\.\w+/g, relation => relation.replace('.', '_'))
   for (const relation of relations) {
     const [, table] = relation.split('.')
     const name = relation.replace('.', '_')
-    const row = rows[table]
-    const values = row && Object.entries(row).map(([k, v]) => `'${k}',${v}`).join(',')
-    fixtures.push(`${name} as (${row
-      ? `select (jsonb_populate_record(null::${relation},jsonb_build_object(${values}))).* from dates`
-      : `select * from ${relation} where false`})`)
+    const records = [rows[table]].flat().filter(Boolean)
+    const selects = records.map(row => {
+      const values = Object.entries(row).map(([k, v]) => `'${k}',${v}`).join(',')
+      return `select (jsonb_populate_record(null::${relation},jsonb_build_object(${values}))).* from dates`
+    })
+    fixtures.push(`${name} as (${selects.join(' union all ') || `select * from ${relation} where false`})`)
     delete rows[table]
   }
   assert.deepEqual(Object.keys(rows), [], label)
