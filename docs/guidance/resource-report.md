@@ -35,6 +35,7 @@ bytes, allowance and exact provider period. The following example is synthetic.
 ```json
 {
   "observedAt": "2026-11-15T12:00:00Z",
+  "previous": { "observedAt": "2026-11-14T12:00:00Z", "usedBytes": 34000000 },
   "usedBytes": 35000000,
   "limitBytes": 50000000,
   "cycle": { "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z" }
@@ -44,8 +45,29 @@ bytes, allowance and exact provider period. The following example is synthetic.
 Use [provider usage](https://supabase.com/docs/guides/platform/manage-your-usage/egress),
 including other projects in the organization. Do not substitute HTTP response
 lengths. A simple linear forecast uses elapsed time at observation after one
-full day. It is a warning, not a prediction of school-day demand. Database and
-file totals have no transfer cycle. Project files divided by the shared limit
+full day. To check a recent change in pace, include the optional `previous`
+cumulative reading from the same organization, meter and billing period.
+Check the scope yourself. These inputs have no organization identifiers.
+The earlier reading must be at or after the cycle start, strictly before the
+latest observation and no larger than its total. Investigate resets or
+corrections before comparing. Never combine cached and uncached bytes.
+
+- `projectedPercent` uses the full cycle so far. `recent.changeBytes` covers
+  the time since the previous reading. At 24 hours or more between readings,
+  `recent.projectedPercent` adds growth at that rate for the remaining time
+  to the bytes already used. Shorter gaps report only the change and elapsed
+  milliseconds. A single reading keeps the original cycle projection.
+- Example with 10 days left in a 30-day cycle and 40 of 100 GB used. A
+  full-cycle pace of 2 GB per day would end at 60%. If yesterday showed
+  32 GB, continuing at 8 GB per day would reach 120%. Either forecast
+  reaching 100% prompts review. A slower recent pace never cancels a warning.
+  Decisions use the unrounded fractions. Displayed percentages round to one
+  decimal place.
+- Confirm schedules, other projects and representative teaching days before
+  attributing a warning. These scenarios assume steady rates. They cannot
+  establish abuse, the cause of a spike or the resulting charges.
+
+Database and file totals have no transfer cycle. Project files divided by the shared limit
 are only this project's contribution. Unknown object sizes invalidate that ratio.
 Database size includes indexes and system data. Selected table sizes are a
 partial breakdown. The report does not measure available disk, AI, hosting cost
@@ -54,8 +76,8 @@ or billable dollars. Dates alone do not establish classroom inactivity.
 ## Response
 
 - Exit 0 covers normal and watch (at least 50%). Watch the next sample.
-- Exit 1 means review. Check missing or stale observations first. Inputs older
-  than 24 hours and completed periods are stale. Review starts at 80% or a
+- Exit 1 means review. Check missing or stale observations first. The latest
+  reading expires at 24 hours or at reset, whichever comes first. Review starts at 80% or a
   forecast reaching the limit. At 90% (high) and 95% (critical), investigate
   the largest contributors and prepare a scoped pause of optional work.
 - Exit 2 means invalid evidence or failed input handling. Verify target, schema,

@@ -18,6 +18,7 @@ const snapshot = z.strictObject({
 })
 const transfer = z.strictObject({
   observedAt: timestamp, usedBytes: bytes, limitBytes: z.int().positive(),
+  previous: z.strictObject({ observedAt: timestamp, usedBytes: bytes }).optional(),
   cycle: z.strictObject({ start: timestamp, end: timestamp }),
 })
 const settings = z.strictObject({
@@ -45,7 +46,7 @@ try {
     organizationCached: reportPressure(limits.cached, now),
   }
   const transferWindow = (value?: z.infer<typeof transfer>) => value
-    ? { observedAt: value.observedAt, cycle: value.cycle }
+    ? { observedAt: value.observedAt, cycle: value.cycle, previousObservedAt: value.previous?.observedAt }
     : null
   console.log(JSON.stringify({
     project: data,

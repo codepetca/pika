@@ -34,3 +34,56 @@ describe('resource pressure', () => {
       .toEqual({ status: 'stale' })
   })
 })
+
+describe('recent transfer pace', () => {
+  const day = 86_400_000
+  const iso = (days: number) => new Date(now + days * day).toISOString()
+  const sample = {
+    observedAt: iso(0), usedBytes: 40, limitBytes: 100,
+    cycle: { start: iso(-20), end: iso(10) },
+    previous: { observedAt: iso(-1), usedBytes: 32 },
+  }
+  it('catches a recent rise after a quiet start and reports both rates independently', () => {
+    expect(reportPressure(sample, now)).toEqual({
+      status: 'review', percent: 40, projectedPercent: 60,
+      recent: { elapsedMs: day, changeBytes: 8, projectedPercent: 120 },
+    })
+    expect(reportPressure({ ...sample, previous: { ...sample.previous, usedBytes: 34 } }, now))
+      .toMatchObject({ status: 'review', recent: { projectedPercent: 100 } })
+    expect(reportPressure({ ...sample, previous: { ...sample.previous, usedBytes: 35 } }, now))
+      .toMatchObject({ status: 'normal', recent: { projectedPercent: 90 } })
+  })
+  it('keeps full-cycle and current warnings even when recent use is flat', () => {
+    for (const [usedBytes, status] of [[70, 'review'], [90, 'high'], [95, 'critical']] as const) {
+      expect(reportPressure({ ...sample, usedBytes, previous: { ...sample.previous, usedBytes } }, now))
+        .toMatchObject({ status, recent: { changeBytes: 0, projectedPercent: usedBytes } })
+    }
+  })
+  it('measures short bursts without projecting, suppresses stale evidence and allows a cycle-start reading', () => {
+    const early = reportPressure({ ...sample, previous: { observedAt: iso(-0.5), usedBytes: 0 } }, now)
+    expect(early).toEqual({
+      status: 'normal', percent: 40, projectedPercent: 60, recent: { elapsedMs: day / 2, changeBytes: 40 },
+    })
+    expect(reportPressure({ ...sample, previous: { observedAt: iso(-20), usedBytes: 0 } }, now))
+      .toMatchObject({ status: 'normal', recent: { projectedPercent: 60 } })
+    expect(reportPressure(sample, now + day)).toEqual({ status: 'stale' })
+    expect(reportPressure(sample, now + day * 11)).toEqual({ status: 'stale' })
+  })
+  it('rejects cross-cycle, reversed, decreasing, private and stock comparisons', () => {
+    for (const previous of [
+      { observedAt: iso(-21), usedBytes: 31 }, { observedAt: iso(0), usedBytes: 31 },
+      { observedAt: iso(0.1), usedBytes: 31 }, { observedAt: iso(-1), usedBytes: 41 },
+      { ...sample.previous, private: 'sensitive' },
+    ]) expect(reportPressure({ ...sample, previous }, now)).toEqual({ status: 'invalid' })
+    expect(reportPressure({ ...sample, cycle: undefined }, now)).toEqual({ status: 'invalid' })
+  })
+  it('checks the exact reset boundary before rounding very large usage', () => {
+    const scale = 80_000_000_000_000
+    const exact = {
+      ...sample, limitBytes: 100 * scale, usedBytes: 40 * scale,
+      previous: { observedAt: iso(-1), usedBytes: 34 * scale },
+    }
+    expect(reportPressure(exact, now)).toMatchObject({ status: 'review' })
+    expect(reportPressure({ ...exact, limitBytes: exact.limitBytes + 1 }, now)).toMatchObject({ status: 'normal' })
+  })
+})

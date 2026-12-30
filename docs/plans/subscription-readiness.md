@@ -23,7 +23,10 @@ production reports private.
 The first deliverable is the [offline resource report](../guidance/resource-report.md).
 It distinguishes project observations from shared allowances. The billing window,
 uncached and cached transfer, external AI costs and per-classroom attribution need
-independent evidence. Missing evidence must remain visible.
+independent evidence. Missing evidence must remain visible. Compare a recent
+teaching interval with the whole cycle on each transfer meter. A quiet
+holiday can hide a rapid increase when classes resume. Check each source,
+time window and reset before attributing activity or changing a budget.
 
 ## Sequence and acceptance
 

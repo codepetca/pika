@@ -61,3 +61,25 @@ describe('offline operator report', () => {
     expect(result.stderr).not.toContain('sensitive-marker')
   })
 })
+
+describe('transfer comparison in the operator report', () => {
+  const previous = {
+    observedAt: new Date(Date.parse(observedAt) - 86_400_000).toISOString(), usedBytes: 5,
+  }
+  const recent = { ...transfer, usedBytes: 10, previous }
+  it('warns on only the affected meter and records the comparison window', () => {
+    const r = run(sample, { ...limits, uncached: recent })
+    expect(r.status).toBe(1)
+    const parsed = JSON.parse(r.stdout)
+    expect(parsed.pressure.organizationUncached).toMatchObject({ status: 'review', recent: { changeBytes: 5 } })
+    expect(parsed.transferWindows.organizationUncached.previousObservedAt).toBe(previous.observedAt)
+    expect(parsed.pressure.organizationCached).toMatchObject({ status: 'normal' })
+    expect(parsed.pressure.organizationCached).not.toHaveProperty('recent')
+  })
+  it('rejects an invalid earlier timestamp without echoing it', () => {
+    const r = run(sample, { ...limits, cached: { ...recent, previous: { ...previous, observedAt: 'sensitive-marker' } } })
+    expect(r.status).toBe(2)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).not.toContain('sensitive-marker')
+  })
+})
