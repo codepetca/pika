@@ -58,7 +58,7 @@ const coldArchive = {
 function renderTeacherClassroomsIndex(initialClassrooms: Classroom[]) {
   return render(
     <TooltipProvider>
-      <TeacherClassroomsIndex initialClassrooms={initialClassrooms} />
+      <TeacherClassroomsIndex initialClassrooms={initialClassrooms} legacyCreationState="allowed" />
     </TooltipProvider>
   )
 }
@@ -110,6 +110,57 @@ describe('TeacherClassroomsIndex', () => {
       canCreate: options.canCreate ?? false, canImportBlueprint: false,
     }} /></TooltipProvider>)
   }
+
+  it('does not assume creation access without a server result', () => {
+    render(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={[]} /></TooltipProvider>)
+    expect(screen.getByRole('button', { name: 'Retry classroom creation check' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Create classroom' })).not.toBeInTheDocument()
+  })
+
+  it.each(['restricted', 'unavailable'] as const)('keeps Unarchive but hides Reuse when creation is %s', async (state) => {
+    vi.mocked(fetchTeacherArchivedClassroomState).mockResolvedValueOnce({
+      classrooms: [createMockClassroom({ id: 'archived-1', title: 'Archived', archived_at: '2026-04-01T12:00:00Z' })],
+      coldArchives: [],
+      coldArchiveRestoreEnabled: false,
+      hotClassroomPurgeEnabledIds: [],
+    })
+    render(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={[]} legacyCreationState={state} /></TooltipProvider>)
+    selectClassroomAction('Show Archived')
+    await openArchivedClassroomSettings()
+    expect(screen.queryByRole('menuitem', { name: 'Reuse' })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Unarchive' })).toBeEnabled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('explains restricted creation without offering a dead end or a legacy teacher join', () => {
+    render(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={[]} legacyCreationState="restricted" /></TooltipProvider>)
+    expect(screen.getByText('No active classrooms')).toBeInTheDocument()
+    expect(screen.getByText(/current access does not include classroom creation/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create classroom' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Join code' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Classroom actions' }))
+    expect(screen.queryByRole('menuitem', { name: 'New Classroom' })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Show Archived' })).toBeEnabled()
+  })
+
+  it('retries a failed creation check and shows the normal action after recovery', () => {
+    const home = (state: 'unavailable' | 'allowed') =>
+      <TooltipProvider><TeacherClassroomsIndex initialClassrooms={[]} legacyCreationState={state} /></TooltipProvider>
+    const { rerender } = render(home('unavailable'))
+    expect(screen.queryByRole('button', { name: 'Create classroom' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry classroom creation check' }))
+    expect(refresh).toHaveBeenCalledOnce()
+    rerender(home('allowed'))
+    expect(screen.getByRole('button', { name: 'Create classroom' })).toBeEnabled()
+  })
+
+  it('preserves existing work during an unavailable creation check', () => {
+    render(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={[createMockClassroom({ title: 'Kept' })]}
+      legacyCreationState="unavailable" /></TooltipProvider>)
+    expect(screen.getByText('Kept')).toBeInTheDocument()
+    selectClassroomAction('Retry classroom creation check')
+    expect(refresh).toHaveBeenCalledOnce()
+  })
 
   it('shows only direct code entry when creation is unavailable and preserves code-only intent', () => {
     render(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={[]} contextualHome={{
@@ -173,8 +224,10 @@ describe('TeacherClassroomsIndex', () => {
     expect(screen.getByRole('button', { name: 'Hide Joined science' })).toBeEnabled()
   })
 
-  it('refreshes server capabilities after archiving frees a creation slot', async () => {
-    renderHome()
+  it.each(['shared', 'legacy'])('refreshes %s capabilities after archiving frees a creation slot', async (home) => {
+    if (home === 'shared') renderHome()
+    else render(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={[createMockClassroom({ title: 'Owned math' })]}
+      legacyCreationState="restricted" /></TooltipProvider>)
     selectClassroomAction('Edit classrooms', 'menuitemcheckbox')
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ classroom: createMockClassroom({ title: 'Owned math', archived_at: '2026-10-23T12:00:00Z' }) }) })
     fireEvent.click(screen.getByRole('button', { name: 'Archive Owned math' }))
@@ -214,7 +267,7 @@ describe('TeacherClassroomsIndex', () => {
   })
 
   it('suppresses the empty invitation during repeated failed reads while retaining an open dialog', () => {
-    const view = (initialReadError: boolean) => <TooltipProvider><TeacherClassroomsIndex initialClassrooms={[]} initialReadError={initialReadError} /></TooltipProvider>
+    const view = (initialReadError: boolean) => <TooltipProvider><TeacherClassroomsIndex initialClassrooms={[]} initialReadError={initialReadError} legacyCreationState="allowed" /></TooltipProvider>
     const { rerender } = render(view(false))
     expect(screen.getByText('Create your first classroom')).toBeInTheDocument()
     selectClassroomAction('New Classroom')
@@ -234,7 +287,7 @@ describe('TeacherClassroomsIndex', () => {
 
   it('retains warm classrooms and an open create dialog through read failure', () => {
     const initialClassrooms = [createMockClassroom({ title: 'Retained' })]
-    const { rerender } = render(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={initialClassrooms} /></TooltipProvider>)
+    const { rerender } = render(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={initialClassrooms} legacyCreationState="allowed" /></TooltipProvider>)
     selectClassroomAction('New Classroom')
     const dialog = screen.getByRole('dialog')
     rerender(<TooltipProvider><TeacherClassroomsIndex initialClassrooms={[]} initialReadError /></TooltipProvider>)

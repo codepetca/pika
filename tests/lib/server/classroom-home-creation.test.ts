@@ -4,6 +4,7 @@ import {
   assertManagedClassroomHomeCreationAccess,
   authorizeClassroomHomeActor,
   loadClassroomHomeCreationAccess,
+  loadLegacyTeacherCreationState,
 } from '@/lib/server/classroom-home-creation'
 
 const home = vi.hoisted(() => ({ admitted: vi.fn() }))
@@ -24,6 +25,28 @@ const client = (data: unknown = access, error: unknown = null) => ({ rpc: vi.fn(
 describe('classroom home creation capability', () => {
   beforeEach(() => { vi.clearAllMocks(); home.admitted.mockReturnValue(true) })
   afterEach(() => { vi.unstubAllEnvs() })
+
+  it('keeps legacy permission separate from managed access and releases only a display state', async () => {
+    const legacy = client({ ...access, managed: false, reason: 'legacy', source: null, starts_at: null,
+      quota_limit: null, revision: null })
+    await expect(loadLegacyTeacherCreationState(actorId, legacy as never)).resolves.toBe('allowed')
+    await expect(loadLegacyTeacherCreationState(actorId, client() as never)).resolves.toBe('allowed')
+    expect(legacy.rpc).toHaveBeenCalledExactlyOnceWith('get_classroom_creation_access_v1', { p_subject_user_id: actorId })
+  })
+
+  it.each(['disabled', 'not_started', 'expired', 'active_limit_reached'])(
+    'withholds legacy creation on %s', async reason => {
+      const denied = client({ ...access, allowed: false, reason })
+      await expect(loadLegacyTeacherCreationState(actorId, denied as never)).resolves.toBe('restricted')
+    },
+  )
+
+  it('does not infer a grant or a plan restriction from uncertain evidence', async () => {
+    for (const source of [client(null), client({ ...access, subject_user_id: otherId }), client(null, { details: 'private' }),
+      { rpc: vi.fn().mockRejectedValue(new Error('private')) }]) {
+      await expect(loadLegacyTeacherCreationState(actorId, source as never)).resolves.toBe('unavailable')
+    }
+  })
 
   it('reads only the authenticated subject and projects no quota or plan metadata', async () => {
     const supabase = client()
