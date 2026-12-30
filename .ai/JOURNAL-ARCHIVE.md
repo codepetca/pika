@@ -55537,7 +55537,12 @@ Student Daily keeps the dated, outlined editor inline with the lesson. Past logs
 
 [Tests list intent](../docs/guidance/ui/changes/teacher-screen-intent.md#tests-list) distinguishes whole-class access, individual make-ups and future publication. Teachers can open the workspace from the title, count or badge and still preview separately. Check a make-up beside a class test, scheduled publication at Toronto midnight, and pending statistics on phones.
 
-<!-- pika-session-log-archive-batch:9e7c91260d9e93c0075e5d40abc230331883a0484a5bb86d731c3ab21ca8fca6 -->
+<!-- pika-session-log-archive-batch:74558719d28c620ebe223442d9d9bdfd29f4e1e836791724c481aa27ae53e922 -->
 ## 2026-12-25 Teacher Classwork assessment symbols
 
 Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols) and [Classwork list task](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list). Checked the local teacher list, the sample prototype and Pattern Lab. The current list counts work awaiting return, so it cannot distinguish an empty inbox from an assignment with no submissions. The new counts remain a design target.
+
+<!-- pika-session-log-archive-batch:1f2045ced20ba42d1005ec46fe3d7c2e8b31de1db52a3250e6d7c75d37ce6527 -->
+## 2026-12-25 Teacher Classwork participation and next actions
+
+Implemented the [teacher Classwork list](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) with shared symbols, separate participation and grading queues, and a refresh on return from grading. Migration 358 adds an owner summary alongside v1. The existing awaiting-return metric and student list remain intact. Verified local phone and expanded desktop layouts, loading and retry, and the disposable database progress contract. Production migration and promotion remain separate.
