@@ -68,12 +68,25 @@ test('Classwork targets the inbox and reviews only selected graded work', async 
   const button = (name: RegExp | string) => page.getByRole('button', { name, exact: true })
   await expect(button(/Review 2 of 20 for/)).toBeVisible()
   await snapshot('classwork')
+  // Model entering a remembered Classwork tab from the classroom list.
+  await page.evaluate(() => {
+    const here = window.location.href
+    const state = window.history.state
+    window.history.replaceState(state, '', '/classrooms')
+    window.history.pushState(state, '', here)
+  })
   await button(/Return 2 of 20 for/).click()
   await button('Review work').click()
   await expect(page.getByText(/The narrator calls/)).toBeVisible()
   await page.getByLabel('Thinking score', { exact: true }).fill('10')
   await page.getByLabel('Feedback', { exact: true }).fill('Well supported.')
   await snapshot('edit')
+  await page.evaluate(() => window.history.back())
+  await expect(page.getByText('Discard review edits?')).toBeVisible({ timeout: 5000 })
+  await expect(page).toHaveURL(/teacher-assignment-grading/)
+  await button('Cancel').click()
+  await expect(page.getByLabel('Feedback', { exact: true })).toHaveValue('Well supported.')
+  await expect(page.getByLabel('Thinking score', { exact: true })).toHaveValue('10')
   await button('Next student').click()
   await expect(page.getByLabel('Feedback', { exact: true })).toHaveValue('Explain the metaphor.')
   await page.getByLabel('Include in return').uncheck()

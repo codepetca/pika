@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, BookOpen, Reply, Undo2 } from 'lucide-react'
 import { Button, ConfirmDialog, DialogPanel, TableSelectionCheckbox } from '@/ui'
+import { useFollowUpHistoryGuard } from '@/hooks/useFollowUpHistoryGuard'
 import { ASSIGNMENT_GRADING_BATCH_LIMIT } from '@/lib/assignment-grading-limits'
 import {
   returnDraft, returnEdit, returnRecipients, reviewedReturnRequest, type Recipient, type ReturnDraft,
@@ -44,6 +45,8 @@ export function AssignmentReturnReviewDialog({ visible = true, assignmentId, cla
   const draft = current && original ? drafts[current.id] ?? original : null
   const invalid = !!draft && !returnEdit(draft)
   const dirty = Object.keys(drafts).length > 0
+  // Same-document Back can leave the classroom without firing beforeunload.
+  useFollowUpHistoryGuard(visible && dirty, close)
   useEffect(() => {
     if (!dirty) return
     const warn = (event: BeforeUnloadEvent) => {
