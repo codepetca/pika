@@ -18,6 +18,7 @@ Keep the reason for a design decision here even when its controls change.
 | Teacher | Today and classroom navigation | [Find and resume the day](./changes/teacher-today.md#find-and-resume-the-day) |
 | Teacher | Today or classroom → Follow up | [Review concerns and prepare a private reminder](./changes/teacher-today.md#follow-up) |
 | Teacher | Today → Planning | [Adjust one section and compare](./changes/teacher-today.md#adjust-a-plan) |
+| Teacher | Today Week → related lesson | [Offer a selective lesson update](./changes/teacher-today.md#offer-a-selective-lesson-update) |
 | Teacher | Classrooms → Archived | [Check recovery without reopening student access](./changes/teacher-screen-intent.md#archived-classrooms) |
 | Teacher | Announcements | [Resume a draft, check the next release or revise a post](./changes/teacher-screen-intent.md#announcements) |
 | Teacher | Classwork | [Find work to review or return](./changes/teacher-screen-intent.md#classwork-list) |
@@ -29,6 +30,7 @@ Keep the reason for a design decision here even when its controls change.
 | Teacher | Tests → Test editor | [Revise one question and check the test draft](./changes/teacher-screen-intent.md#test-editor) |
 | Teacher | Gradebook → Visibility | [Control Grades tab visibility for the whole class](./changes/teacher-screen-intent.md#gradebook-visibility) |
 | Teacher | Calendar → Move date | [Plan and reschedule class work](./changes/calendar-planning.md#teacher-calendar) |
+| Teacher | Calendar → related lesson | [Offer a selective lesson update](./changes/calendar-planning.md#offer-a-selective-lesson-update) |
 | Student | Calendar | [Check dates and availability](./changes/calendar-planning.md#student-calendar) |
 | Teacher | Daily → Attendance | [Identify a student, mark attendance and check the log](./changes/teacher-screen-intent.md#daily-attendance) |
 | Teacher | Attendance → Schedule | [Set regular hours and change one date](./changes/teacher-screen-intent.md#attendance-schedule-dialog) |

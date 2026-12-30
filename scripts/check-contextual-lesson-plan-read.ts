@@ -141,6 +141,15 @@ async function main() {
     sql(`update public.lesson_plans set content='{"type":"doc","content":[]}'::jsonb where classroom_id='${classA}' and date='${today}';`)
     process.stdout.write('PASS actual PostgreSQL JSONB null rejected as generic503 for owner and member reads\n')
 
+    // Restoring the content advances the revision. Only updated_at should differ.
+    const originalToday = owner.lesson_plans.find(plan => plan.date === today)
+    assert(originalToday)
+    const restored = await read(ownerStudent, classA, 'owner', service, today, today)
+    assert.equal(restored.lesson_plans.length, 1)
+    const restoredToday = restored.lesson_plans[0]
+    assert(Date.parse(restoredToday.updated_at) > Date.parse(originalToday.updated_at))
+    assert.deepEqual(restoredToday, { ...originalToday, updated_at: restoredToday.updated_at })
+
     const short = instrument(memberTeacher, classA, 'member', { pageSize: 1 })
     assert.equal((await read(memberTeacher, classA, 'member', short.client, today, later)).lesson_plans.length, 3)
     assert.equal(short.pages(), 4, 'A short nonterminal page must not truncate the list')
@@ -166,7 +175,7 @@ async function main() {
     const tighten = () => { sql(`update public.classrooms set lesson_plan_visibility='current_week' where id='${classA}';`) }
     const firstTighten = instrument(memberTeacher, classA, 'member', { beforePage: 1, mutation: tighten })
     assert.deepEqual(await read(memberTeacher, classA, 'member', firstTighten.client, today, later), {
-      lesson_plans: [owner.lesson_plans.find(plan => plan.date === today)!], visibility: 'current_week', max_date: saturday,
+      lesson_plans: [restoredToday], visibility: 'current_week', max_date: saturday,
     })
     const outOfWindow = instrument(memberTeacher, classA, 'member')
     assert.deepEqual(await read(memberTeacher, classA, 'member', outOfWindow.client, nextWeek, later), {
