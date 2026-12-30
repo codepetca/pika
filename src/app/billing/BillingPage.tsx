@@ -45,6 +45,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
   const [stripeReturn, setStripeReturn] = useState<{ id: string; result: string | null } | null>(null)
   const generation = useRef(0)
   const purchaseGeneration = useRef(0)
+  const checkAgain = useRef<(() => void) | null>(null)
   const actionGeneration = useRef(0)
   const load = useCallback(async (refresh = false) => {
     const request = ++generation.current
@@ -136,6 +137,8 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
     let timer: ReturnType<typeof setTimeout>
     let remaining = 12
     async function poll() {
+      // A manual check replaces the next poll, even if its response takes longer.
+      clearTimeout(timer)
       const status = await checkPurchase(returnId)
       const waiting = ['pending', 'payment_pending', 'synchronizing'].includes(status)
         || (status === 'checkout_open' && successReturn)
@@ -143,8 +146,14 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       if (remaining-- > 0) timer = setTimeout(poll, 5000)
       else setCheckNotice({ id: returnId, text: 'Automatic updates paused. Check the status again to see if your payment was confirmed.' })
     }
+    checkAgain.current = poll
     void poll()
-    return () => { active = false; purchaseGeneration.current++; clearTimeout(timer) }
+    return () => {
+      active = false
+      checkAgain.current = null
+      purchaseGeneration.current++
+      clearTimeout(timer)
+    }
   }, [returnId, checkPurchase, successReturn, purchaseAvailable])
   async function startTrial() {
     const request = ++actionGeneration.current
@@ -268,7 +277,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
         {currentPurchase?.status === 'checkout_open' && currentPurchase.checkoutUrl && !successReturn
           ? <Button className="mt-3 mr-2" onClick={() => window.location.assign(currentPurchase.checkoutUrl!)}>Resume checkout</Button>
           : null}
-        {currentPurchase?.status !== 'active' ? <Button variant="secondary" className="mt-3" onClick={() => void checkPurchase(returnId)}>Check status</Button> : null}
+        {currentPurchase?.status !== 'active' ? <Button variant="secondary" className="mt-3" onClick={() => checkAgain.current?.()}>Check status</Button> : null}
       </Card> : null}
       {message ? <p role="status" className="text-sm text-text-default">{message}</p> : null}
     </> : null}

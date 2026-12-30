@@ -304,7 +304,35 @@ describe('BillingPage', () => {
     } finally { storage.mockRestore() }
   })
 
-  it('shows when automatic updates pause without adding more requests', async () => {
+  it.each([0, 6000])('preserves manual confirmation across a queued poll after %i ms', async delay => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const plan = vi.fn().mockImplementationOnce(() => json({ ...free, options: { ...free.options,
+      trialAvailable: false, checkoutAvailable: false, pendingCheckoutId: id } }))
+      .mockImplementation(() => json(paidMax))
+    let confirm!: (response: Response) => void
+    const manual = new Promise<Response>(resolve => { confirm = resolve })
+    const check = vi.fn().mockImplementationOnce(() => json({ attemptId: id, status: 'synchronizing', checkoutUrl: null }))
+      .mockReturnValueOnce(manual)
+      .mockImplementation(() => json({}, 503))
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/subscription') ? plan()
+        : url.endsWith('/catalog') ? json({ items: [] }) : check()))
+      render(<BillingPage userId="teacher" />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
+      await act(async () => { await vi.advanceTimersByTimeAsync(delay) })
+      await act(async () => { confirm(await json({ attemptId: id, status: 'active', checkoutUrl: null })) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(65_000) })
+      expect(check).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Payment and plan access confirmed.')).toBeInTheDocument()
+      expect(screen.getByText('Paid subscription · Max')).toBeInTheDocument()
+      expect(screen.queryByText(/Could not check your checkout/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
+    } finally { vi.useRealTimers() }
+  })
+
+  it.each([false, true])('keeps the polling limit when a manual check replaces a timer (%s)', async manual => {
     const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     const check = vi.fn(() => json({ attemptId: id, status: 'synchronizing', checkoutUrl: null }))
     vi.useFakeTimers()
@@ -314,6 +342,12 @@ describe('BillingPage', () => {
       }) : url.endsWith('/catalog') ? json({ items: [] }) : check()))
       render(<BillingPage userId="teacher" />)
       await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      if (manual) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+        fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
+        await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+        expect(check).toHaveBeenCalledTimes(2)
+      }
       await act(async () => { await vi.advanceTimersByTimeAsync(65_000) })
       expect(check).toHaveBeenCalledTimes(13)
       expect(screen.getByText(/Automatic updates paused/)).toBeInTheDocument()

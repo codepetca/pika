@@ -197,4 +197,4 @@ Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-
 
 ## 2026-12-30 Billing recovery task link
 
-Linked the reopening task to the exact heading in the billing discovery note. The teacher flow is unchanged. Keep existing payment recovery available and sales closed.
+Linked the reopening task to the exact heading in the billing discovery note. Manual payment checks now replace the next scheduled check. Both immediate and delayed confirmations survived the original timer in tests. Keep sales closed.
