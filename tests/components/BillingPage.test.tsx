@@ -286,6 +286,24 @@ describe('BillingPage', () => {
     expect(screen.queryByText(failure)).not.toBeInTheDocument()
   })
 
+  it('keeps verified payment and reloads access when browser storage is blocked', async () => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const plan = vi.fn().mockImplementationOnce(() => json({ ...free, options: { ...free.options,
+      trialAvailable: false, checkoutAvailable: false, pendingCheckoutId: id } }))
+      .mockImplementation(() => json(paidMax))
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/subscription') ? plan()
+      : url.endsWith('/catalog') ? json({ items: [] }) : json({ attemptId: id, status: 'active', checkoutUrl: null })))
+    const storage = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('Storage disabled') })
+    try {
+      render(<BillingPage userId="teacher" />)
+      await act(async () => {})
+      expect(storage).toHaveBeenCalledWith(`pika-billing-attempt:teacher:${id}`)
+      expect(screen.getByText('Payment and plan access confirmed.')).toBeInTheDocument()
+      expect(screen.getByText('Paid subscription · Max')).toBeInTheDocument()
+      expect(screen.queryByText(/Could not check your checkout/)).not.toBeInTheDocument()
+    } finally { storage.mockRestore() }
+  })
+
   it('shows when automatic updates pause without adding more requests', async () => {
     const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     const check = vi.fn(() => json({ attemptId: id, status: 'synchronizing', checkoutUrl: null }))

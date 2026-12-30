@@ -109,13 +109,17 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       setCheckNotice(null)
       setPurchase(result)
       if (result.status === 'expired' || result.status === 'active') {
-        const attemptKey = `pika-billing-attempt:${userId}:${id}`
-        const offering = sessionStorage.getItem(attemptKey)
-        if (offering) {
-          const operationKey = `pika-billing-checkout:${userId}:${offering}`
-          if (sessionStorage.getItem(operationKey) === id) sessionStorage.removeItem(operationKey)
+        try {
+          const attemptKey = `pika-billing-attempt:${userId}:${id}`
+          const offering = sessionStorage.getItem(attemptKey)
+          if (offering) {
+            const operationKey = `pika-billing-checkout:${userId}:${offering}`
+            if (sessionStorage.getItem(operationKey) === id) sessionStorage.removeItem(operationKey)
+          }
+          sessionStorage.removeItem(attemptKey)
+        } catch {
+          // Browser storage may be blocked. It cannot override verified payment status.
         }
-        sessionStorage.removeItem(attemptKey)
         void load(true)
       }
       return result.status
