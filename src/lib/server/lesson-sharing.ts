@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
 import { getAvailableClassroomTabs, normalizeClassroomFeatureVisibility } from '@/lib/classroom-feature-visibility'
 import { type LessonShareSource, type LessonShareTarget, type LessonShareWrite } from '@/lib/lesson-sharing'
-import { periodRoomTitle, validatePeriods } from '@/lib/teacher-today-periods'
+import { labelKey, labelSections } from '@/lib/server/linked-section-labels'
 import { parsePlan } from '@/lib/teacher-today-lesson'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { saveTeacherWeekLesson } from '@/lib/server/teacher-week-lesson'
@@ -27,26 +27,6 @@ const unavailable = () => new ApiError(503, 'Unable to verify shared lessons')
 
 function identityMatches(plan: { id: string; classroom_id: string; date: string; updated_at: string }, identity: { id: string; classroom_id: string; date: string; updated_at: string }) {
   return plan.id === identity.id && plan.classroom_id === identity.classroom_id && plan.date === identity.date && plan.updated_at === identity.updated_at
-}
-
-const labelKey = (title: string) => title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
-
-// Read only the owner's schedule when classroom names collide. Keep the same
-// period labels as Week and never expose join codes to identify a destination.
-async function labelSections(db: ReturnType<typeof getServiceRoleClient>, actorId: string, sections: LessonShareTarget[]) {
-  const names = sections.map(section => labelKey(section.title))
-  if (new Set(names).size === names.length || process.env.PIKA_TEACHER_TODAY_ENABLED !== 'true' ||
-      process.env.PIKA_TEACHER_TIMETABLE_ENABLED !== 'true') return sections
-  try {
-    const result = await db.from('teacher_today_timetables').select('teacher_id,config').eq('teacher_id', actorId).maybeSingle()
-    if (result.error || result.data?.teacher_id !== actorId) return sections
-    const config = validatePeriods(result.data.config)
-    if (!config.success) return sections
-    return sections.map(section => {
-      const period = config.data.periods.find(item => item.roomIds.includes(section.classroom_id))
-      return { ...section, title: periodRoomTitle(section, period) }
-    })
-  } catch { return sections }
 }
 
 async function candidates(actorId: string, source: LessonShareSource): Promise<{ source: LessonShareTarget; targets: LessonShareTarget[] }> {

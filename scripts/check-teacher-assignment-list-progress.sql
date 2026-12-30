@@ -150,9 +150,9 @@ begin
     assignment := gen_random_uuid();
     insert into public.assignments(id,classroom_id,created_by,title,description,position,is_draft,due_at)
       values (assignment,classroom,owner_id,c.label,'',1,false,t);
-    insert into public.assignment_docs(assignment_id,student_id,is_submitted,submitted_at,returned_at,teacher_cleared_at,graded_at)
+    insert into public.assignment_docs(assignment_id,student_id,is_submitted,submitted_at,returned_at,teacher_cleared_at,graded_at,score_completion,score_thinking,score_workflow)
       values (assignment,student,c.is_submitted,t + c.submitted_offset * interval '1 ms',
-        t + c.returned_offset * interval '1 ms',t + c.cleared_offset * interval '1 ms',t + c.graded_offset * interval '1 ms');
+        t + c.returned_offset * interval '1 ms',t + c.cleared_offset * interval '1 ms',t + c.graded_offset * interval '1 ms',0,8,9);
     set local role service_role;
     result := public.get_assignment_list_summary_for_owner_v2(owner_id,classroom,array[assignment]);
     legacy := public.get_assignment_list_summary_for_owner_v1(owner_id,classroom,array[assignment]);
