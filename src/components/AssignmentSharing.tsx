@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, LockKeyhole } from 'lucide-react'
+import { AssignmentSubmissionRequirementsEditor } from '@/components/AssignmentSubmissionRequirementsEditor'
 import { AssignmentRequirementIcon } from '@/components/AssignmentRequirementIcon'
 import { AutoGrowingTextarea } from '@/components/assessment/AutoGrowingTextarea'
 import { assignmentShareIdentity, requestAssignmentSharing, type AssignmentShareRow, type AssignmentShareSource } from '@/hooks/useAssignmentSharing'
@@ -81,7 +82,7 @@ export function AssignmentSharingRows({ source, after, rows, disabled, onOpenRev
   }
 
   return <>
-    <div ref={stripRef}>
+    <div ref={stripRef} className="max-h-36 overflow-y-auto">
       {rows.map(({ target, plan, selected }) => {
         const available = !target.locked && !target.hasDraft
         const checkable = available && (plan.matches || !!selected)
@@ -134,6 +135,7 @@ function CompareAssignmentChanges({ row, before, after, onClose, onSelect }: {
 }) {
   const { target, plan, selected } = row
   const [content, setContent] = useState(selected ?? plan.proposed)
+  const [editingRequirements, setEditingRequirements] = useState(false)
   const titleId = useId()
   const changedLines = lessonShareChangedLines(before.instructions_markdown, after.instructions_markdown)
   const changed = content.title.trim() !== target.title || content.instructions_markdown !== target.instructions_markdown
@@ -153,14 +155,16 @@ function CompareAssignmentChanges({ row, before, after, onClose, onSelect }: {
         <FormField label="Proposed title"><Input value={content.title} maxLength={500}
           onChange={event => setContent({ ...content, title: event.target.value })} /></FormField>
       </div>}
-      <div>
-        <p className="font-medium">Current {target.section} instructions</p>
-        <div className="mt-1 whitespace-pre-wrap rounded-control bg-surface-2 px-3 py-2">{target.instructions_markdown || 'No instructions'}</div>
-      </div>
-      <FormField label={`Proposed ${target.section} instructions`}>
-        <AutoGrowingTextarea rows={4} value={content.instructions_markdown} className={textareaClass}
-          onChange={event => setContent({ ...content, instructions_markdown: event.target.value })} />
-      </FormField>
+      {plan.instructionsChanged && <>
+        <div>
+          <p className="font-medium">Current {target.section} instructions</p>
+          <div className="mt-1 whitespace-pre-wrap rounded-control bg-surface-2 px-3 py-2">{target.instructions_markdown || 'No instructions'}</div>
+        </div>
+        <FormField label={`Proposed ${target.section} instructions`}>
+          <AutoGrowingTextarea rows={4} value={content.instructions_markdown} className={textareaClass}
+            onChange={event => setContent({ ...content, instructions_markdown: event.target.value })} />
+        </FormField>
+      </>}
       {plan.requirementsChanged && <div className="space-y-2">
         <p className="font-medium">Current requirements</p>
         <RequirementsSummary requirements={target.submission_requirements} />
@@ -168,8 +172,15 @@ function CompareAssignmentChanges({ row, before, after, onClose, onSelect }: {
           <p className="font-medium">Source requirements</p>
           <RequirementsSummary requirements={after.submission_requirements} />
         </>}
-        <p className="font-medium">Proposed requirements</p>
-        <RequirementsSummary requirements={content.submission_requirements} />
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-medium">Proposed requirements</p>
+          <Button type="button" size="sm" variant="ghost" className="min-h-11" aria-expanded={editingRequirements}
+            onClick={() => setEditingRequirements(!editingRequirements)}>{editingRequirements ? 'Done' : 'Edit'}</Button>
+        </div>
+        {editingRequirements
+          ? <AssignmentSubmissionRequirementsEditor requirements={content.submission_requirements}
+              onChange={requirements => setContent({ ...content, submission_requirements: requirements })} />
+          : <RequirementsSummary requirements={content.submission_requirements} />}
       </div>}
     </div>
     <div className="flex shrink-0 flex-wrap justify-end gap-2 pt-2">

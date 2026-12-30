@@ -35,7 +35,9 @@ const section = z.object({
     id: uuid, classroom_id: uuid, title: z.string(), is_draft: z.boolean(), due_at: z.string().datetime({ offset: true }),
     instructions_markdown: z.string().nullable(), description: z.string(),
     rich_instructions: assignmentSubmissionContentSchema.nullable(),
-    submission_requirements: z.array(assignmentSubmissionRequirementDraftSchema.strip().extend({ id: uuid })).max(50),
+    submission_requirements: z.array(assignmentSubmissionRequirementDraftSchema.strip().extend({
+      id: uuid, source_artifact_id: uuid.nullish(), source_blueprint_version_id: uuid.nullish(),
+    })).max(50),
   }),
 })
 const previewSchema = z.object({ source: section.nullable(), targets: z.array(section).max(50) })
@@ -51,10 +53,9 @@ async function call({ db, actorId, sourceId }: Context, input: unknown) {
   return data
 }
 
-async function verifyOwner(id: string, actorId?: string) {
+async function verifyOwner(id: string, actorId: string) {
   const { user } = await authorizeContextualAssignmentOwnerMutationRequest(id)
-  if (user.role !== 'teacher' || (actorId && user.id !== actorId)) throw new ApiError(403, 'Forbidden')
-  return user.id
+  if (user.id !== actorId) throw new ApiError(403, 'Forbidden')
 }
 
 async function destinations(ctx: Context, sourceRevision: string) {
@@ -78,11 +79,19 @@ async function destinations(ctx: Context, sourceRevision: string) {
     if (instructions.hasLossyConversion) continue
     // Bind the teacher's choice to both the displayed section and the stored content.
     const revision = createHash('sha256').update(JSON.stringify([row.sourceRevision, name, rows[0].title])).digest('hex')
+    const requirementLinks: Record<string, string> = {}
+    for (const row of [...source.item.submission_requirements, ...item.submission_requirements]) {
+      if (row.source_blueprint_version_id || row.source_artifact_id) {
+        requirementLinks[row.id] = row.source_blueprint_version_id && row.source_artifact_id
+          ? [row.source_blueprint_version_id, row.source_artifact_id].join(':') : row.id
+      }
+    }
     eligible.push({
       fingerprint: row.sourceRevision,
       target: {
         id: item.id, classroom_id: item.classroom_id, title: item.title, instructions_markdown: instructions.markdown,
-        submission_requirements: item.submission_requirements, section: name, due_at: item.due_at,
+        submission_requirements: item.submission_requirements.map(({ source_artifact_id: _artifact, source_blueprint_version_id: _version, ...values }) => values),
+        requirementLinks, section: name, due_at: item.due_at,
         revision, is_draft: item.is_draft, submitted, total, locked, hasDraft,
       },
     })
@@ -91,8 +100,10 @@ async function destinations(ctx: Context, sourceRevision: string) {
 }
 
 function project(values: ShareContent, target: ShareTarget, followUp: boolean) {
-  if (values.instructions_markdown.includes('/api/storage/authoring-images?object_id=') &&
-    (followUp || values.instructions_markdown !== target.instructions_markdown)) {
+  const imageIds = (markdown: string) => Array.from(
+    markdown.matchAll(/\/api\/storage\/authoring-images\?object_id=([0-9a-fA-F-]+)/g), match => match[1].toLowerCase())
+  const localImages = new Set(followUp ? [] : imageIds(target.instructions_markdown))
+  if (imageIds(values.instructions_markdown).some(id => !localImages.has(id))) {
     throw new ApiError(400, 'Upload classroom images separately in the other section.')
   }
   const requirements = values.submission_requirements
@@ -106,15 +117,25 @@ function project(values: ShareContent, target: ShareTarget, followUp: boolean) {
   return prepareClassworkContent('assignment', { ...values, fields, due_at: target.due_at }, 'apply').projection
 }
 
-export async function shareAssignment(raw: unknown) {
-  const input = request.parse(raw)
+export async function shareAssignment(load: () => Promise<unknown>) {
+  // Authentication and cohort admission precede reading the body. The contextual
+  // helper decides role compatibility, and the RPC checks actual ownership.
+  let parsed: z.infer<typeof request> | undefined
+  const read = async () => parsed ??= request.parse(await load())
+  const { user } = await authorizeContextualAssignmentOwnerMutationRequest(async () => (await read()).sourceId)
+  const input = await read()
   const { sourceId, sourceRevision } = input
-  const actorId = await verifyOwner(sourceId)
+  const actorId = user.id
   const db = getServiceRoleClient()
   const ctx = { db, actorId, sourceId }
   const { sourceRoom, section, eligible } = await destinations(ctx, sourceRevision)
   if (input.action === 'preview') {
-    return { section, targets: eligible.map(({ target }) => target) } satisfies SharePreview
+    const targets = eligible.map(({ target }) => target)
+    // A legacy pair pilot may admit a contextual owner for only some assignments.
+    if (user.role !== 'teacher') {
+      for (const target of targets) await verifyOwner(target.id, actorId)
+    }
+    return { section, targets } satisfies SharePreview
   }
 
   async function resolve(ref: z.infer<typeof reference>, values: ShareContent, followUp: boolean) {

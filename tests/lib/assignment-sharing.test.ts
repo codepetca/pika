@@ -49,6 +49,34 @@ describe('shared assignment proposals', () => {
     expect(planAssignmentShare(original, change, override).proposed.submission_requirements[0].label).toBe('Partner URL')
   })
 
+  it('removes and reorders matched requirements without dropping a local extra', () => {
+    const image = { type: 'image' as const, label: 'Screen' }
+    const source = { ...original, submission_requirements: [...original.submission_requirements, { ...image, id: 'second' }] }
+    const local = { ...target, submission_requirements: [
+      ...target.submission_requirements, { id: 'extra', type: 'link' as const }, { ...image, id: 'p5second' },
+    ] }
+    const ids = (rows: ShareContent['submission_requirements']) => planAssignmentShare(
+      source, { ...source, submission_requirements: rows }, local).proposed.submission_requirements.map(row => row.id)
+    expect(ids(source.submission_requirements.slice(1))).toEqual(['extra', 'p5second'])
+    expect(ids([...source.submission_requirements].reverse())).toEqual(['p5second', 'extra', 'p5'])
+  })
+
+  it('uses child lineage for identical labels and leaves independent replacements intact', () => {
+    const repo = original.submission_requirements[0]
+    const source = { ...original, submission_requirements: [repo, { ...repo, id: 'other' }] }
+    const change = { ...source, submission_requirements: [{ ...repo, label: 'Main' }, source.submission_requirements[1]] }
+    const local = { ...target, submission_requirements: [{ ...repo, id: 'second' }, ...target.submission_requirements],
+      requirementLinks: { p3: 'v:a', p5: 'v:a', other: 'v:b', second: 'v:b' } }
+    const result = planAssignmentShare(source, change, local)
+    expect(result.matches).toBe(false)
+    expect(result.proposed.submission_requirements).toMatchObject([
+      { id: 'second', label: 'Repository' }, { id: 'p5', label: 'Main' },
+    ])
+    const replacement = planAssignmentShare(source, change, { ...local, requirementLinks: { p3: 'v:a', other: 'v:b', second: 'v:b' } })
+    expect(replacement.matches).toBe(false)
+    expect(replacement.proposed.submission_requirements[1].label).toBe('Repository')
+  })
+
   it('maps edited requirements to destination IDs and creates new IDs only on the server', () => {
     const change: ShareContent = { ...original, submission_requirements: [
       { type: 'image', label: 'Screenshot' }, { ...original.submission_requirements[0], label: 'Project' },

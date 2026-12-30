@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({ owner: vi.fn(), create: vi.fn(), rpc: vi.fn() 
 vi.mock('@/lib/server/contextual-assignment-owner-mutation-access', () => ({ authorizeContextualAssignmentOwnerMutationRequest: mocks.owner }))
 vi.mock('@/lib/server/contextual-classwork-creation-access', () => ({ authorizeContextualClassworkCreationRequest: mocks.create }))
 vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc: mocks.rpc }) }))
+import { ApiError } from '@/lib/api-error'
 import { POST } from '@/app/api/teacher/assignment-sharing/route'
 
 const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
@@ -46,11 +47,32 @@ beforeEach(() => {
 })
 
 describe('assignment sharing', () => {
-  it('requires a teacher and rejects fields that could change another section’s schedule', async () => {
-    mocks.owner.mockResolvedValueOnce({ user: { ...user, role: 'student' } })
-    expect((await preview()).status).toBe(403)
+  it('respects admission before reading the body and rejects fields that could change another section’s schedule', async () => {
+    mocks.owner.mockRejectedValueOnce(new ApiError(403, 'Forbidden'))
+    expect((await post({})).status).toBe(403)
     expect(mocks.rpc).not.toHaveBeenCalled()
     expect((await apply({ ...await target(), content: local })).status).toBe(400)
+  })
+
+  it('uses classroom ownership for an admitted contextual user even with a historical student role', async () => {
+    mocks.owner.mockImplementation(async resolve => ({
+      user: { ...user, role: 'student' }, mode: 'contextual',
+      assignmentId: typeof resolve === 'function' ? await resolve() : resolve,
+    }))
+    expect((await apply(await target())).status).toBe(200)
+    expect(mocks.owner).toHaveBeenCalledWith(p5.item.id)
+    mocks.rpc.mockResolvedValueOnce({ data: { source: null, targets: [] } })
+    expect(await (await preview()).json()).toEqual({ section: '', targets: [] })
+  })
+
+  it('preserves an existing P5 image and rejects new references from another room', async () => {
+    const image = (n: number) => '![](/api/storage/authoring-images?object_id=' + id(n) + ')'
+    p5.item.instructions_markdown += image(9)
+    const withImage = async (n: number) => apply({ ...await target(), content: {
+      ...content, instructions_markdown: content.instructions_markdown + image(n),
+    } })
+    expect((await withImage(9)).status).toBe(200)
+    expect((await withImage(8)).status).toBe(400)
   })
 
   it('checks both owners and projects only changed fields against the saved source', async () => {

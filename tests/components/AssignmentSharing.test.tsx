@@ -11,7 +11,7 @@ vi.mock('@/components/ClassroomBlueprintDraftSource', () => ({ ClassroomBlueprin
 const before = 'Trace three guesses from one game.\nKeep the hints.'
 const after = 'Trace five guesses from one game.\nKeep the hints.'
 const source: Assignment = {
-  id: 'source-assignment', classroom_id: 'classroom-3', title: 'Loop challenges',
+  id: 'source-assignment', source_artifact_id: 'artifact', source_blueprint_version_id: 'version', classroom_id: 'classroom-3', title: 'Loop challenges',
   description: before, instructions_markdown: before, due_at: toTorontoEndOfDayIso('2027-04-08'),
   position: 0, released_at: null, track_authenticity: true, created_by: 'teacher', is_draft: false,
   created_at: '2026-09-08T13:00:00Z', updated_at: '2026-09-08T13:00:00Z',
@@ -62,6 +62,23 @@ function editInstructions(value = after) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('sharing posted assignment edits', () => {
+  it('preserves the active editor and cursor through a late section preview', async () => {
+    let finish!: (response: Response) => void
+    mount([target], ({ body }) => {
+      if (body.action === 'preview') return new Promise(resolve => { finish = resolve })
+    })
+    await waitFor(() => expect(finish).toBeTypeOf('function'))
+    editInstructions()
+    const field = screen.getByRole('textbox', { name: 'Instructions Markdown' }) as HTMLTextAreaElement
+    field.focus()
+    field.setSelectionRange(4, 9)
+    await act(async () => finish(json({ section: 'P3 ICS3U', targets: [target] })))
+    await loaded()
+    expect(screen.getByRole('textbox', { name: 'Instructions Markdown' })).toBe(field)
+    expect(field).toHaveFocus()
+    expect([field.selectionStart, field.selectionEnd]).toEqual([4, 9])
+  })
+
   it('keeps due-only changes local and leaves matching sections unchecked by default', async () => {
     const { calls, onClose } = mount()
     const apply = await loaded()
@@ -74,6 +91,31 @@ describe('sharing posted assignment edits', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
     expect(calls.find(call => call.method === 'PUT')?.body.content).toMatchObject({ instructions_markdown: after, due_at: toTorontoEndOfDayIso('2027-04-19') })
     expect(calls.at(-1)?.body).toEqual({ revision: 'edit-revision' })
+  })
+
+  it.each([true, false])('reconciles a lost response against every destination (committed: %s)', async committed => {
+    let lost = false
+    const { calls, onClose } = mount([target], ({ body, method, url }) => {
+      if (body.action === 'apply') {
+        lost = true
+        return Promise.reject(new TypeError('Network offline'))
+      }
+      if (lost && method === 'GET') {
+        const p5 = url.endsWith(target.id)
+        const item = { ...source, ...(p5 ? target : {}), instructions_markdown: p5 && !committed ? before : after }
+        return json({ item, draft: null, sourceRevision: 'changed-revision' })
+      }
+    })
+    await loaded()
+    editInstructions()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Also update P5 ICS3U' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to both' }))
+    if (committed) await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    else {
+      await screen.findByText(/Could not confirm the save/)
+      expect(onClose).not.toHaveBeenCalled()
+    }
+    expect(calls.filter(call => call.body.action === 'apply')).toHaveLength(1)
   })
 
   it('flushes privately before applying matching content to the opted-in section', async () => {

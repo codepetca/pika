@@ -20,6 +20,7 @@ export type ShareTarget = ShareContent & {
   total: number
   locked: boolean
   hasDraft: boolean
+  requirementLinks?: Record<string, string>
 }
 export type SharePreview = { section: string; targets: ShareTarget[] }
 
@@ -43,27 +44,39 @@ function withoutId(row: Requirement) {
   return copy
 }
 
-// Only transplant existing IDs through an unambiguous correspondence. If the
-// lists differ, carry edits through unique matches while preserving local extras.
-function proposeRequirements(before: Requirement[], after: Requirement[], current: Requirement[]) {
-  if (same(before, after)) return current
-  if (same(before, current)) {
-    return after.map((row, position) => {
-      const index = row.id ? before.findIndex(old => old.id === row.id && old.type === row.type) : -1
-      const id = current[index]?.id
-      return { ...withoutId(row), position, ...(id ? { id } : {}) }
-    })
-  }
-  const preserved = current.map(local => {
-    const matches = (row: Requirement) => key(row) === key(local)
-    const old = before.find(matches)
-    if (!old?.id || before.filter(matches).length !== 1 || current.filter(matches).length !== 1) return local
-    const edited = after.find(row => row.id === old.id && row.type === old.type)
-    return edited ? { ...edited, id: local.id } : local
+// An independently edited requirement stays local. Use immutable child lineage
+// first, with a unique semantic match only for rows without any lineage.
+function alignRequirements(before: Requirement[], current: Requirement[], links: Record<string, string>) {
+  const identity = (row: Requirement) => (row.id && links[row.id]) || key(row)
+  return before.map(row => {
+    const matches = (candidate: Requirement) => identity(candidate) === identity(row)
+    const local = current.filter(matches)
+    return row.id && before.filter(matches).length === 1 && local.length === 1 && key(row) === key(local[0])
+      ? local[0] : undefined
   })
-  const additions = after.filter(row => !before.some(old => old.id === row.id && !!row.id)
-    && !current.some(local => key(local) === key(row)))
-  return [...preserved, ...additions.map(withoutId)].map((row, position) => ({ ...row, position }))
+}
+
+function proposeRequirements(before: Requirement[], after: Requirement[], current: Requirement[], aligned: (Requirement | undefined)[]) {
+  if (same(before, after)) return current
+  const updated = after.flatMap(row => {
+    const index = row.id ? before.findIndex(old => old.id === row.id && old.type === row.type) : -1
+    if (index < 0) return current.some(local => !aligned.includes(local) && key(local) === key(row)) ? [] : [withoutId(row)]
+    const local = aligned[index]
+    return local ? [{ ...row, id: local.id }] : []
+  })
+  // Preserve local slots and local ordering unless the teacher actually reordered the source.
+  const previousIds = before.filter(old => after.some(row => old.id === row.id)).map(row => row.id)
+  const reordered = after.filter(row => previousIds.includes(row.id)).some((row, i) => row.id !== previousIds[i])
+  const remaining = updated.filter(row => row.id)
+  const merged = current.flatMap(local => {
+    if (!aligned.includes(local)) return [local]
+    const edit = updated.find(row => row.id === local.id)
+    if (!edit) return []
+    return [reordered ? remaining.shift()! : edit]
+  })
+  const ordered = aligned.length === current.length && aligned.every((row, i) => row === current[i])
+    ? updated : [...merged, ...updated.filter(row => !row.id)]
+  return ordered.map((row, position) => ({ ...row, position }))
 }
 
 // Preserve local notes and context. If a changed line cannot be located
@@ -97,17 +110,25 @@ function suggestText(before: string, after: string, current: string) {
   return result
 }
 
+export function matchesSharedContent(expected: ShareContent, actual: ShareContent) {
+  const wanted = clean(expected.submission_requirements)
+  const saved = clean(actual.submission_requirements)
+  return expected.title.trim() === actual.title && expected.instructions_markdown === actual.instructions_markdown
+    && same(wanted, saved) && wanted.every((row, i) => !row.id || saved[i].id === row.id)
+}
+
 export function planAssignmentShare(before: ShareContent, after: ShareContent, target: ShareTarget) {
   const old = clean(before.submission_requirements)
   const next = clean(after.submission_requirements)
   const local = clean(target.submission_requirements)
+  const aligned = alignRequirements(old, local, target.requirementLinks ?? {})
   const titleChanged = before.title !== after.title
   const instructionsChanged = before.instructions_markdown !== after.instructions_markdown
   const requirementsChanged = !same(old, next)
   const proposed: ShareContent = {
     title: titleChanged && target.title === before.title ? after.title : target.title,
     instructions_markdown: suggestText(before.instructions_markdown, after.instructions_markdown, target.instructions_markdown),
-    submission_requirements: proposeRequirements(old, next, local),
+    submission_requirements: proposeRequirements(old, next, local, aligned),
   }
   const originalLines = new Set(before.instructions_markdown.split('\n').map(line => line.trim()))
   const changedLines = after.instructions_markdown.split('\n').filter(line => line.trim() && !originalLines.has(line.trim()))
@@ -125,5 +146,6 @@ export function planAssignmentShare(before: ShareContent, after: ShareContent, t
     (instructionsChanged && target.instructions_markdown !== after.instructions_markdown) ||
     (requirementsChanged && !same(local, next))
   const matches = before.title === target.title && before.instructions_markdown === target.instructions_markdown && same(old, local)
+    && (!requirementsChanged || aligned.every((row, i) => row === local[i]))
   return { changed, matches, proposed, followUp, requirementsChanged, titleChanged, instructionsChanged }
 }

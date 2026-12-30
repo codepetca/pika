@@ -139,11 +139,13 @@ it to **Apply to both** only after selection. Keep dates, release state and
 student work local. Changing only a deadline needs no sharing decision.
 
 If the other version differs, show **Compare changes**. Keep local wording in
-the editable proposal. Show requirement differences before inclusion. Let the
+the editable proposal. Show requirement differences and let the teacher edit the proposed list. Let the
 teacher keep the other section as is. Inclusion prepares a choice without
 saving. Changing the source content clears that choice. Protect private edits
 and recheck both assignments at Apply. A conflict leaves both live versions
-alone and keeps the teacher’s draft available.
+alone and keeps the teacher’s draft available. A delayed check for related
+sections must preserve focus and undo history. If a save response is lost,
+check every selected assignment before reporting success.
 
 **After submission.** Show the protected section as unchanged with its count
 or submission history, even after withdrawal. Offer **Draft follow-up** in

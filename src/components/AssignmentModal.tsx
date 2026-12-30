@@ -30,8 +30,7 @@ import { useAssignmentScheduling, type CreateSubmitAction } from '@/hooks/useAss
 import { getFutureScheduledReleaseDueDateError } from '@/lib/assignment-schedule-validation'
 import { getAssignmentOwnerScheduleLabel, getAssignmentScheduledReleaseAt, isAssignmentLive } from '@/lib/assignments'
 import { type ShareContent } from '@/lib/assignment-sharing'
-import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
-import { assignmentShareIdentity, requestAssignmentSharing, useAssignmentSharing, type AssignmentShareSource } from '@/hooks/useAssignmentSharing'
+import { applySharedEdit, useAssignmentSharing, type AssignmentShareSource } from '@/hooks/useAssignmentSharing'
 
 // This provider stays outside ModalLayer's outgoing presentation snapshot.
 // Retained body props remain visual snapshots; context retires live descendants.
@@ -478,7 +477,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
           editRevisionRef.current = draft?.revision ?? null
           setEditRevision(editRevisionRef.current)
           setStaleEditDraft(draft?.stale === true)
-          if (!draft?.stale && isAssignmentLive(item)) {
+          if (!draft?.stale && isAssignmentLive(item) && item.source_artifact_id && item.source_blueprint_version_id) {
             setShareSource({ id: item.id, revision: sourceRevision, owner: requirementsOwner, content: assignmentShareContent(source) })
           }
           if (draft?.stale) setError('The posted assignment changed after this draft was saved.')
@@ -1175,15 +1174,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
             sharing.resetSelections()
             throw new Error('The saved edits changed. Review the related sections again.')
           }
-          const response = await requestAssignmentSharing<{ item: Assignment }>({
-            action: 'apply', sourceId: result.id, sourceRevision: activeShareSource.revision, revision: editRevisionRef.current,
-            targets: targets.map(({ target, content }) => ({ ...assignmentShareIdentity(target), content })),
-          }, 'Unable to apply changes to the selected sections')
-          item = response.item
-          for (const { target } of targets) {
-            invalidateAssignmentLists('teacher', target.classroom_id)
-            invalidateAssignmentLists('student', target.classroom_id)
-          }
+          item = await applySharedEdit(activeShareSource, classroomId, editRevisionRef.current, afterShareContent, savedValues.dueAt, targets)
         } else {
           const response = await fetchJSON<{ item: Assignment }>(`${authoringUrl}/${result.id}`, {
             init: {
@@ -1344,7 +1335,8 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   const scheduleDueDateValidationMessage = getScheduleDueDateValidationMessage(scheduleIso, dueAt, isScheduleValid)
   const draftLayout = classworkAuthoring && isDraft && !isScheduled && !staleEditDraft
   const sharedLayout = Boolean(sharing.preview?.targets.length)
-  const compactLayout = draftLayout || sharedLayout
+  // Choose the editor tree before input is enabled. Preview and refresh only change the footer.
+  const compactLayout = draftLayout || Boolean(activeShareSource)
   const sourceSection = sharing.preview?.section
   const sourcePeriod = sourceSection?.match(/^P\d+(?=\s|$)/i)?.[0]
   const currentSection = sourcePeriod && !sharing.preview?.targets.some(({ section }) => section.startsWith(`${sourcePeriod} `) || section === sourcePeriod)
