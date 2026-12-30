@@ -43,8 +43,9 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
   const incomplete = !data.rooms.length || data.partial || data.limited || data.rooms.some(room => room.partial)
   useLayoutEffect(() => {
     // A refresh, rotation or midnight rollover must not replay an earlier jump.
-    if (desktop !== false || !agenda.current || lastJump.current === scrollRequest) return
+    if (desktop === null || lastJump.current === scrollRequest) return
     lastJump.current = scrollRequest
+    if (desktop || !agenda.current) return
     // Keep empty and incomplete schedule notices visible on entry.
     if (!scrollRequest && (incomplete || teacherWeekStart(today) !== data.start)) return
     const date = scrollRequest?.date ?? today
@@ -96,7 +97,7 @@ export function TeacherWeekSchedule({ data, userId, today, showWeekends, account
         return <section key={week} aria-label={label} className="overflow-hidden rounded-card border border-border">
           <div className="grid min-h-11 bg-surface-hover" style={{ gridTemplateColumns: columns }}>
             <div className="px-3 py-1 text-xs font-semibold"><div>{label}</div><div className="text-text-muted">{dateLabel(dates[week * 7])} – {dateLabel(dates[week * 7 + 6])}</div></div>
-            {weekDates.map(date => <div key={date} className={`teacher-week-heading flex min-w-0 items-center justify-center gap-1 border-l border-border text-xs ${targetClass(date)} ${date < today ? 'teacher-week-past' : ''} ${date === today ? 'teacher-week-current font-semibold text-primary' : ''}`}>
+            {weekDates.map(date => <div key={date} aria-current={date === today ? 'date' : undefined} className={`teacher-week-heading flex min-w-0 items-center justify-center gap-1 border-l border-border text-xs ${targetClass(date)} ${date < today ? 'teacher-week-past' : ''} ${date === today ? 'teacher-week-current font-semibold text-primary' : ''}`}>
               <span className={date === tomorrow ? 'font-semibold' : ''}>
                 {(date === today || date === tomorrow) && <span className="teacher-week-relative">{date === today ? 'Today' : 'Tomorrow'} · </span>}
                 {dayName(date)}

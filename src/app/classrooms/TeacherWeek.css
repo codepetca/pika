@@ -43,7 +43,7 @@
 
 @container (width < 8.5rem) {
   .teacher-week-relative {
-    display: none;
+    @apply sr-only;
   }
 }
 

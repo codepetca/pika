@@ -35,6 +35,14 @@ export async function verifyTodayWeek(page: Page, info: TestInfo) {
     await expect(page.getByRole('region', { name: 'Next week' })).toBeVisible()
     await expect(jump('Wed Dec 30')).not.toBeVisible()
     await expect(page.locator('[data-calendar-date="' + today + '"]')).toHaveCount(3)
+    await page.setViewportSize({ width: 768, height: 900 })
+    const current = page.locator('.teacher-week-heading[aria-current="date"]')
+    await expect(current).toMatchAriaSnapshot(`- text: Today · Wed 30`)
+    await toolbar.getByRole('button', { name: 'Today' }).click()
+    await button('Next week').focus()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByRole('region', { name: 'Wed Dec 30' })).toBeVisible()
+    await expect(button('Next week')).toBeFocused({ timeout: 2000 })
     return
   }
   const aligned = async (date: string) => {
