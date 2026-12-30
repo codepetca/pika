@@ -1,6 +1,20 @@
-# Teacher Today engineering proposal
+# Teacher Today engineering plan
 
-Proposed and unshipped, 2026-12-27. This plan is not authorization to implement or release. The [screen intent](../guidance/ui/changes/teacher-today.md) records the agreed experience. All examples are synthetic.
+The [Today intent](../guidance/ui/changes/teacher-today.md) owns the current
+experience. The original 2026-12-27 plan below includes historical constraints,
+later implementation contracts and future possibilities. Its phase numbers
+describe Today development. They do not track the intent workflow rollout or
+authorize implementation or release. All examples are synthetic.
+
+## Implementation references
+
+[Release #2048](https://github.com/codepetca/pika/pull/2048) included Day,
+Week and saved timetables. For the scope of subsequent decisions see the
+[live lesson navigation guard](https://github.com/codepetca/pika/pull/2049),
+[Follow up](https://github.com/codepetca/pika/pull/2051) and
+[selective lesson updates](https://github.com/codepetca/pika/pull/2054).
+Check release records and the relevant server gates for availability.
+A merge alone does not establish activation.
 
 ## Guiding principle
 
@@ -20,7 +34,7 @@ The same header on desktop and phone has a labelled Today and Classrooms switch.
 
 People in separate sections may meet in the same teaching period. Separately, sections in different periods may share curriculum and move at different paces. Establish each relationship explicitly. Alignment means working toward shared outcomes, with room for different timing and intentional buffers.
 
-## Current foundation and gaps
+## Foundation at the time of the proposal
 
 The [classrooms page](../../src/app/classrooms/page.tsx) distinguishes owned and joined classrooms and routes between contextual and legacy paths. The [teacher index](../../src/app/classrooms/TeacherClassroomsIndex.tsx) opens classroom Daily. [AppHeader](../../src/components/AppHeader.tsx) contains the current logo, mobile layout and exam mode behavior. These are starting points, not proof that the proposed navigation exists.
 
@@ -160,4 +174,4 @@ Account recovery. Only HTTP 412 from a dated Apply blocks Apply as a stale day. 
 
 ### Current live-period slice
 
-In development and unshipped: account timetable users may receive inline current-period attendance and Calendar lesson editing when the additional server flag `PIKA_TEACHER_LIVE_PERIOD_ENABLED=true` is enabled. Both flags and teacher Today admission remain required; the device preview stays read-only. Existing per-room operations and safeguards remain authoritative. Delivery history, shared edits and rollout are outside this slice. The current-period action opens separate room rosters; completion is shown only when confirmed by the existing attendance state. Editing requires an existing available lesson and Calendar access, uses Calendar save and conflict handling, and blocks stale-day writes. Open actions defer refresh without discarding drafts or interrupting pending operations. Upcoming single-room periods show the room, hours and lesson; multi-room periods retain their group name. Today reads one roster per visible section. Guarded `PUT /api/teacher/today/lesson` uses service-only migration 361 to check owner, current Toronto day, lesson ID and `updated_at` in the Calendar transaction; conflict reload handles concurrent changes. Migrations 360 and 361 are required before enabling. The flag defaults off; disable it to roll back. No rollout is authorized. Synthetic local desktop and phone verification covered a split class, failures and simulated Bara responses; it did not use the live service.
+Account timetable users may receive inline current-period attendance and Calendar lesson editing when the additional server flag `PIKA_TEACHER_LIVE_PERIOD_ENABLED=true` is enabled. Both flags and teacher Today admission remain required; the device preview stays read-only. Existing per-room operations and safeguards remain authoritative. Delivery history, shared edits and rollout are outside this slice. The current-period action opens separate room rosters; completion is shown only when confirmed by the existing attendance state. Editing requires an existing available lesson and Calendar access, uses Calendar save and conflict handling, and blocks stale-day writes. Open actions defer refresh without discarding drafts or interrupting pending operations. Upcoming single-room periods show the room, hours and lesson; multi-room periods retain their group name. Today reads one roster per visible section. Guarded `PUT /api/teacher/today/lesson` uses service-only migration 361 to check owner, current Toronto day, lesson ID and `updated_at` in the Calendar transaction; conflict reload handles concurrent changes. Migrations 360 and 361 are required before enabling. The flag defaults off; disable it to roll back. This document grants no rollout authority. Synthetic local desktop and phone verification covered a split class, failures and simulated Bara responses; it did not use the live service.

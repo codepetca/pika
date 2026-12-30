@@ -1,7 +1,11 @@
 # Screen intent
 
 Use this index whenever you work on a page, tab or modal, including small fixes.
-Keep the reason for a design decision here even when its controls change.
+Start with [product and role intent](../../product-intent.md) and the
+[design authority](../../../DESIGN.md#authority-model). Follow the applicable
+[stable rules](stable.md) and family guidance, then the feature and task below.
+For Today, read the [overview](changes/teacher-today.md) before its child sections.
+Other surfaces can keep using their existing notes as they migrate.
 
 ## Find the task
 
@@ -18,8 +22,14 @@ Keep the reason for a design decision here even when its controls change.
 | Student | Tests → List | [Find an open test or check past work](./changes/student-screen-intent.md#tests-list) |
 | Student | Tests → Take a test | [Answer, review and submit](./changes/student-screen-intent.md#test-attempt) |
 | Teacher | Today and classroom navigation | [Find and resume the day](./changes/teacher-today.md#find-and-resume-the-day) |
+| Teacher | Today → Timetable and schedule | [Group classes and set a short day](./changes/teacher-today.md#account-timetable) |
+| Teacher | Today → Day → Live period | [Teach the current period](./changes/teacher-today.md#live-period) |
+| Teacher | Today → Live period → Attendance | [Mark separate rosters in one period](./changes/teacher-today.md#split-class-attendance) |
+| Teacher | Today → Live period → Lesson | [Change one lesson safely](./changes/teacher-today.md#edit-the-current-lesson) |
+| Teacher | Today → Week | [Plan two weeks across classrooms](./changes/teacher-today.md#plan-the-week) |
 | Teacher | Today or classroom → Follow up | [Review concerns and prepare a private reminder](./changes/teacher-today.md#follow-up) |
-| Teacher | Today → Planning | [Adjust one section and compare](./changes/teacher-today.md#adjust-a-plan) |
+| Teacher | Follow up → Email | [Prepare and resume a private draft](./changes/teacher-today.md#prepare-email) |
+| Teacher | Today → Planning (future) | [Adjust one section and compare](./changes/teacher-today.md#adjust-a-plan) |
 | Teacher | Today Week → related lesson | [Offer a selective lesson update](./changes/teacher-today.md#offer-a-selective-lesson-update) |
 | Teacher | Classrooms → Archived | [Check recovery without reopening student access](./changes/teacher-screen-intent.md#archived-classrooms) |
 | Teacher | Announcements | [Resume a draft, check the next release or revise a post](./changes/teacher-screen-intent.md#announcements) |
@@ -43,11 +53,16 @@ Keep the reason for a design decision here even when its controls change.
 
 ## Before editing
 
+For a path hint, run `node scripts/intent-context.mjs src/app/classrooms/TeacherTodayAttendance.tsx`
+with the files you plan to change. The focused check also reports hints for
+the actual diff, including its dry run. Today is the first feature with specific
+routes. A missing hint or unchanged document cannot establish conformance.
+
 1. Identify each affected role and task. Check the page and any changed modal.
    A modal can share its parent's note when they serve the same goal. Give a
    distinct decision its own section. For shared controls, check the affected
    workflows without creating a note for each button.
-2. Read the linked section. If missing, search the UI guidance by task and
+2. Read the feature purpose and the linked section with its parent headings. If missing, search the UI guidance by task and
    surface, including earlier names. Link an existing note or add a short
    section to the relevant file under `changes/` and index it above.
    Introduce notes as screens are touched. In read-only reviews, report gaps.
@@ -57,7 +72,12 @@ Keep the reason for a design decision here even when its controls change.
 
 ## What to record
 
-Keep each note short. Include the role, surface and date of the decision.
+Keep each note short. Use the existing feature file and headings when possible.
+Give each indexed task a unique, stable heading and a relative Markdown link.
+When adding a Today path, check the focused preview and update
+`scripts/intent-context.mjs` if the task is missing.
+Keep proposals separate from the dated decisions. Use the PR for verification.
+Include the role, surface and date of the decision.
 
 - **Goal** — What is the person trying to do when they arrive?
 - **Hierarchy** — What action or state should be obvious immediately? What can

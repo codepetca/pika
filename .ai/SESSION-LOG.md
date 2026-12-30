@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-25 Teacher Classwork assessment symbols
-
-Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols) and [Classwork list task](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list). Checked the local teacher list, the sample prototype and Pattern Lab. The current list counts work awaiting return, so it cannot distinguish an empty inbox from an assignment with no submissions. The new counts remain a design target.
-
 ## 2026-12-25 Teacher Classwork participation and next actions
 
 Implemented the [teacher Classwork list](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) with shared symbols, separate participation and grading queues, and a refresh on return from grading. Migration 358 adds an owner summary alongside v1. The existing awaiting-return metric and student list remain intact. Verified local phone and expanded desktop layouts, loading and retry, and the disposable database progress contract. Production migration and promotion remain separate.
@@ -199,3 +195,7 @@ The owner approved the Pika-only migration credential renewal and migrations 365
 [Release #2078](https://github.com/codepetca/pika/pull/2078) passed [CI](https://github.com/codepetca/pika/actions/runs/52777768211) and shipped #2060, #2061, [reviewed returns](../docs/guidance/ui/changes/teacher-screen-intent.md#review-before-returning) and [shared assignment edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits). No paper flags changed. Vercel served production `cbe8aadb1` at pika.codepet.ca. Login returned 200. Signed-out sharing returned 401 with no-store. The existing return route rejected signed-out POSTs with 401 and only an error. It uses public, max-age=0, must-revalidate on that response. No live grading or student writes were exercised.
 
 Recovery must retain the reviewed grade return handler, its validation and migrations 365–367. Reverting to `b5a96c08b` could return old marks because that handler ignores edits and revisions from newer browser tabs. Prefer a forward fix. Verify ordinary and reviewed returns, including stale revisions, before serving a recovery build.
+
+## 2026-12-30 — Product intent and Today pilot
+
+Added [product and role intent](../docs/product-intent.md) and mapped [Today](../docs/guidance/ui/changes/teacher-today.md) from Day through Week, live teaching, scheduling and Follow up. Focused checks suggest related notes. Workflow tests validate the index and local links. Review the approved decision or unchanged rationale and evidence in each product PR. Pinned attendance controls remain a proposal. No application or deployment change.

@@ -5,6 +5,7 @@ import { closeSync, mkdtempSync, openSync, readFileSync, readdirSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { classifyChangedPaths } from './classify-ci-changes.mjs'
+import { printIntentContext } from './intent-context.mjs'
 
 // Optional --max-workers <positive integer> limits Vitest only; omission keeps its default.
 function parseArguments(argv) {
@@ -128,6 +129,7 @@ function workflowTestFiles() {
 try {
   const args = parseArguments(process.argv.slice(2))
   const paths = readChangedPaths(args.base)
+  printIntentContext(paths)
   const classification = classifyChangedPaths(paths, { targetBranch: args.targetBranch })
   console.log(`Focused checks: ${classification.mode} (${paths.length} changed paths)`)
   if (args.dryRun) console.log(JSON.stringify(classification, null, 2))

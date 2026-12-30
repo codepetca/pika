@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { intentContext } from '../../scripts/intent-context.mjs'
 
 const testDir = dirname(fileURLToPath(import.meta.url))
 
@@ -205,5 +206,57 @@ describe('ui guidance docs and prompts', () => {
     expect(compositeGuidance).toContain('44px pointer target')
     expect(stableGuidance).toContain('composite-control-conventions.md')
     expect(uiReadme).toContain('Tabs` plus `TabPanel')
+  })
+})
+
+describe('product intent hierarchy', () => {
+  const product = 'docs/product-intent.md'
+  const index = 'docs/guidance/ui/screen-intent.md'
+  const today = 'docs/guidance/ui/changes/teacher-today.md'
+
+  it('routes shared entry points to both owners and keeps unrelated work out of Today', () => {
+    const hints = intentContext(['src/components/LessonSharing.tsx', 'src/app/classrooms/TeacherFollowUpEmail.tsx'])
+    expect(hints).toContain(today + '#offer-a-selective-lesson-update')
+    expect(hints).toContain(today + '#prepare-email')
+    expect(hints).toContain('docs/guidance/ui/changes/calendar-planning.md#offer-a-selective-lesson-update')
+    expect(hints).toContain('docs/guidance/ui/changes/teacher-screen-intent.md#follow-up-from-a-classroom')
+    expect(intentContext(['src/app/classrooms/TeacherTodayPeriods.tsx'])).toContain(today + '#account-timetable')
+    expect(intentContext(['src/app/classrooms/TeacherTodayLesson.tsx'])).toContain(today + '#edit-the-current-lesson')
+    const generic = intentContext(['src/ui/Button.tsx'])
+    expect(generic).toContain(index)
+    expect(generic.some((link: string) => link.startsWith(today))).toBe(false)
+    expect(intentContext(['docs/dev-workflow.md'])).toEqual([])
+  })
+
+  it('resolves local links and task headings, including unmigrated screen notes', () => {
+    for (const file of [product, index, today]) {
+      const content = readRepoFile(file)
+      for (const [, href] of content.matchAll(/\]\(([^)\s]+)\)/g)) {
+        if (/^https?:/.test(href)) continue
+        const [path, anchor] = href.split('#')
+        const target = path ? resolve(testDir, '../..', dirname(file), path) : resolve(testDir, '../..', file)
+        expect(existsSync(target), file + ' → ' + href).toBe(true)
+        if (!anchor) continue
+        const headings = [...readFileSync(target, 'utf8').matchAll(/^#{1,6} (.+)$/gm)]
+          .map(([, heading]) => heading.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-'))
+        expect(headings, file + ' → ' + href).toContain(anchor)
+      }
+    }
+  })
+
+  it('connects the product and design owners to the role index and Today tasks', () => {
+    expect(readRepoFile('AGENTS.md')).toContain(product)
+    expect(readRepoFile('docs/ai-instructions.md')).toContain('product-intent.md')
+    expect(readRepoFile(product)).toContain('../DESIGN.md')
+    expect(readRepoFile(product)).toContain('guidance/ui/screen-intent.md')
+    expect(readRepoFile(today)).toContain('product-intent.md#teacher')
+    const tasks = readRepoFile(index).split('## Before editing')[0].split('\n').filter(line => /^\| [A-Z]/.test(line)).slice(1)
+    expect(tasks.length).toBeGreaterThan(0)
+    for (const row of tasks) expect(row).toMatch(/\]\(\.\/changes\/[\w-]+\.md#[\w-]+\)/)
+    for (const task of ['find-and-resume-the-day', 'account-timetable', 'live-period',
+      'split-class-attendance', 'edit-the-current-lesson', 'plan-the-week',
+      'offer-a-selective-lesson-update', 'follow-up', 'prepare-email']) {
+      expect(readRepoFile(index)).toContain('teacher-today.md#' + task + ')')
+    }
   })
 })
