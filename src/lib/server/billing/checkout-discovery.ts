@@ -11,27 +11,31 @@ export async function discoverFirstCheckout(
 ): Promise<BillingAccessStatus> {
   const options = status.customer_options
   if (!options?.has_billing_customer || options.pending_checkout_id || options.paid_terms
-    || (status.state !== 'free' && status.state !== 'trial')) return status
+    || !['free', 'trial', 'synchronization_pending'].includes(status.state)) return status
 
   try {
-    const { data, error } = await client.from('stripe_checkout_attempts')
-      .select('id,binding:stripe_billing_subscription_bindings!subscription_id!inner(effects:stripe_billing_invoice_effects!subscription_id())')
+    // Start with the unique current binding. Match migration 317's partial
+    // index for live attempts, including its exact session predicate.
+    const { data, error } = await client.from('stripe_billing_subscription_bindings')
+      .select('attempts:stripe_checkout_attempts!subscription_id!inner(id),effects:stripe_billing_invoice_effects!subscription_id()')
       .eq('subject_user_id', status.subject_user_id)
-      .eq('status', 'bound')
-      .eq('binding.subject_user_id', status.subject_user_id)
-      .eq('binding.provider_mode', 'live')
-      .eq('binding.stripe_account', stripeAccount)
-      .eq('binding.is_current', true)
-      .is('binding.terminal_confirmed_at', null)
-      .is('binding.obligations_cleared_at', null)
-      .is('binding.last_period_end', null)
-      .in('binding.reconcile_state', ['queued', 'retry', 'attention'])
-      .is('binding.effects', null)
+      .eq('provider_mode', 'live')
+      .eq('stripe_account', stripeAccount)
+      .eq('is_current', true)
+      .is('terminal_confirmed_at', null)
+      .is('obligations_cleared_at', null)
+      .is('last_period_end', null)
+      .in('reconcile_state', ['queued', 'retry', 'attention'])
+      .is('effects', null)
+      .eq('attempts.subject_user_id', status.subject_user_id)
+      .eq('attempts.status', 'bound')
+      .filter('attempts.stripe_session_id', 'match', '^cs_live_[A-Za-z0-9]+$')
+      .limit(2, { referencedTable: 'attempts' })
       .limit(2)
       .abortSignal(AbortSignal.timeout(5000))
       .maybeSingle()
     if (!error && !data) return status
-    const id = z.string().uuid().safeParse(data?.id)
+    const id = z.string().uuid().safeParse(data?.attempts?.length === 1 ? data.attempts[0].id : null)
     if (!error && id.success) {
       return {
         ...status,

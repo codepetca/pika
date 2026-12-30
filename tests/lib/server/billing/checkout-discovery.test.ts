@@ -27,23 +27,22 @@ afterEach(() => {
 })
 
 describe('first payment discovery', () => {
-  it.each([free, trial])('returns only the attempt ID without changing $state access', async status => {
-    fetcher.mockResolvedValueOnce(Response.json(status)).mockResolvedValueOnce(Response.json([{ id }]))
+  it.each([free, trial, { ...free, state: 'synchronization_pending', retryable: true }])('returns only the attempt ID without changing $state access', async status => {
+    fetcher.mockResolvedValueOnce(Response.json(status)).mockResolvedValueOnce(Response.json([{ attempts: [{ id }] }]))
     expect(await live().getStatus(input)).toEqual({ ...status, customer_options: { ...options, pending_checkout_id: id } })
     expect(fetcher).toHaveBeenCalledTimes(2)
     const [url, init] = fetcher.mock.calls[1]
     const request = new URL(String(url))
-    expect(request.origin + request.pathname).toBe(config.supabaseOrigin + '/rest/v1/stripe_checkout_attempts')
+    expect(request.origin + request.pathname).toBe(config.supabaseOrigin + '/rest/v1/stripe_billing_subscription_bindings')
     expect(init?.method).toBe('GET')
     expect(init?.signal).toBeDefined()
     expect(Object.fromEntries(request.searchParams)).toEqual({
-      select: 'id,binding:stripe_billing_subscription_bindings!subscription_id!inner(effects:stripe_billing_invoice_effects!subscription_id())',
-      subject_user_id: 'eq.' + subjectUserId, status: 'eq.bound',
-      'binding.subject_user_id': 'eq.' + subjectUserId, 'binding.provider_mode': 'eq.live',
-      'binding.stripe_account': 'eq.' + config.stripeAccount, 'binding.is_current': 'eq.true',
-      'binding.terminal_confirmed_at': 'is.null', 'binding.obligations_cleared_at': 'is.null',
-      'binding.last_period_end': 'is.null', 'binding.effects': 'is.null',
-      'binding.reconcile_state': 'in.(queued,retry,attention)', limit: '2',
+      select: 'attempts:stripe_checkout_attempts!subscription_id!inner(id),effects:stripe_billing_invoice_effects!subscription_id()',
+      subject_user_id: 'eq.' + subjectUserId, provider_mode: 'eq.live', stripe_account: 'eq.' + config.stripeAccount,
+      is_current: 'eq.true', terminal_confirmed_at: 'is.null', obligations_cleared_at: 'is.null',
+      last_period_end: 'is.null', effects: 'is.null', reconcile_state: 'in.(queued,retry,attention)',
+      'attempts.subject_user_id': 'eq.' + subjectUserId, 'attempts.status': 'eq.bound',
+      'attempts.stripe_session_id': 'match.^cs_live_[A-Za-z0-9]+$', 'attempts.limit': '2', limit: '2',
     })
   })
 
@@ -52,9 +51,11 @@ describe('first payment discovery', () => {
     expect(await live().getStatus({ subjectUserId })).toEqual(free)
     expect(await createLiveTrialLifecycleRuntime(config).getStatus(input)).toEqual(free)
     const statuses = [
-      ...['paid', 'unmanaged', 'synchronization_pending', 'renewal_grace'].map(state => ({ ...free, state })),
+      ...['paid', 'unmanaged', 'renewal_grace'].map(state => ({ ...free, state })),
       { ...free, customer_options: { ...options, pending_checkout_id: id } },
       { ...free, customer_options: { ...options, has_billing_customer: false } },
+      { ...free, state: 'synchronization_pending', customer_options: { ...options,
+        paid_terms: { currency: 'usd', interval: 'month', unit_amount: 1900, upgrade_available: false } } },
       { ...free, customer_options: undefined },
     ]
     for (const status of statuses) {
@@ -72,11 +73,12 @@ describe('first payment discovery', () => {
 
   it('preserves access on empty, malformed, ambiguous and failed reads without logging identifiers', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    for (const result of [Response.json([]), Response.json([{ id: 'invalid' }]), Response.json([{ id }, { id }]),
+    for (const result of [Response.json([]), Response.json([{ attempts: [{ id: 'invalid' }] }]),
+      Response.json([{ attempts: [{ id }, { id }] }]), Response.json([{ attempts: [{ id }] }, { attempts: [{ id }] }]),
       Response.json({ message: subjectUserId }, { status: 403 })]) {
       fetcher.mockResolvedValueOnce(Response.json(free)).mockResolvedValueOnce(result)
       expect(await live().getStatus(input)).toEqual(free)
     }
-    expect(warn.mock.calls).toEqual(Array(3).fill(['Billing checkout discovery unavailable']))
+    expect(warn.mock.calls).toEqual(Array(4).fill(['Billing checkout discovery unavailable']))
   })
 })

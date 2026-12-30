@@ -247,6 +247,62 @@ describe('BillingPage', () => {
     expect(headers).toEqual(['1', null, null])
   })
 
+  it('waits for discovery before polling an older expired return link', async () => {
+    const older = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const current = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    history.replaceState({}, '', `/billing?checkout=${older}&result=success`)
+    let finish!: (response: Response) => void
+    const discovery = new Promise<Response>(resolve => { finish = resolve })
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/subscription')) {
+        return new Headers(init?.headers).has('x-pika-discover-checkout') ? discovery : json(free)
+      }
+      if (url.endsWith('/catalog')) return json({ items: [] })
+      return url.endsWith(older) ? json({ attemptId: older, status: 'expired', checkoutUrl: null })
+        : json({ attemptId: current, status: 'attention', checkoutUrl: null })
+    })
+    vi.stubGlobal('fetch', fetch)
+    render(<BillingPage userId="teacher" />)
+    await act(async () => {})
+    await act(async () => finish(await json({ ...free, options: { ...free.options,
+      hasBillingCustomer: true, trialAvailable: false, checkoutAvailable: false, pendingCheckoutId: current } })))
+    expect(fetch).not.toHaveBeenCalledWith(`/api/billing/checkout/${older}`, expect.anything())
+    expect(fetch).toHaveBeenCalledWith(`/api/billing/checkout/${current}`, { cache: 'no-store' })
+    expect(screen.getByText('Checkout needs attention. Please contact support.')).toBeInTheDocument()
+  })
+
+  it('clears a failed checkout check after a successful manual retry', async () => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const check = vi.fn().mockImplementationOnce(() => json({}, 503))
+      .mockImplementation(() => json({ attemptId: id, status: 'active', checkoutUrl: null }))
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/subscription') ? json({
+      ...free, options: { ...free.options, checkoutAvailable: false, pendingCheckoutId: id },
+    }) : url.endsWith('/catalog') ? json({ items: [] }) : check()))
+    render(<BillingPage userId="teacher" />)
+    const failure = 'Could not check your checkout. Please try again.'
+    expect(await screen.findByText(failure)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
+    expect(await screen.findByText('Payment and plan access confirmed.')).toBeInTheDocument()
+    expect(screen.queryByText(failure)).not.toBeInTheDocument()
+  })
+
+  it('shows when automatic updates pause without adding more requests', async () => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const check = vi.fn(() => json({ attemptId: id, status: 'synchronizing', checkoutUrl: null }))
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/subscription') ? json({
+        ...free, options: { ...free.options, checkoutAvailable: false, pendingCheckoutId: id },
+      }) : url.endsWith('/catalog') ? json({ items: [] }) : check()))
+      render(<BillingPage userId="teacher" />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(65_000) })
+      expect(check).toHaveBeenCalledTimes(13)
+      expect(screen.getByText(/Automatic updates paused/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Check status' })).toBeEnabled()
+    } finally { vi.useRealTimers() }
+  })
+
   it('prefers the account’s unfinished checkout to a stale return URL', async () => {
     const oldAttempt = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     const pendingAttempt = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'

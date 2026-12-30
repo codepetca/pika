@@ -35,6 +35,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
 }) {
   const [state, setState] = useState<LoadState>(billingAvailable ? 'loading' : 'unavailable')
   const [subscription, setSubscription] = useState<BillingSubscriptionStatus | null>(null)
+  const [checkNotice, setCheckNotice] = useState<{ id: string; text: string } | null>(null)
   const [catalog, setCatalog] = useState<BillingCatalogItem[]>([])
   const [selected, setSelected] = useState('')
   const [busy, setBusy] = useState(false)
@@ -55,7 +56,16 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       ])
       if (request !== generation.current) return
       setSubscription(verified)
-      if (purchaseAvailable && verified.options?.pendingCheckoutId) setReturnId(verified.options.pendingCheckoutId)
+      // An expired URL must not start a refresh that supersedes discovery.
+      if (purchaseAvailable && !refresh) {
+        const params = new URLSearchParams(window.location.search)
+        const checkout = params.get('checkout')
+        const id = checkout && uuid.test(checkout) ? checkout.toLowerCase() : ''
+        setStripeReturn(id ? { id, result: params.get('result') } : null)
+        setReturnId(verified.options?.pendingCheckoutId ?? id)
+      } else if (purchaseAvailable && verified.options?.pendingCheckoutId) {
+        setReturnId(verified.options.pendingCheckoutId)
+      }
       const items: BillingCatalogItem[] = purchaseAvailable ? offers.items : []
       setCatalog(items)
       setSelected(current => items.some(item => item.offeringVersionId === current) ? current : items[0]?.offeringVersionId ?? '')
@@ -68,16 +78,9 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
   const refreshSubscription = useCallback(() => { void load(true) }, [load])
   useEffect(() => {
     if (!billingAvailable) return
-    const params = new URLSearchParams(window.location.search)
-    const checkout = params.get('checkout')
-    if (purchaseAvailable && checkout && uuid.test(checkout)) {
-      const id = checkout.toLowerCase()
-      setReturnId(id)
-      setStripeReturn({ id, result: params.get('result') })
-    }
     void load()
     return () => { generation.current++; actionGeneration.current++ }
-  }, [billingAvailable, load, purchaseAvailable])
+  }, [billingAvailable, load])
   useEffect(() => {
     if (!billingAvailable || state !== 'ready') return
     let recheck: AbortController | undefined
@@ -103,6 +106,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       const result: BillingPurchaseStatus = await fetch(`/api/billing/checkout/${id}`, { cache: 'no-store' }).then(read)
       if (request !== purchaseGeneration.current) return 'stale'
       if (result.attemptId !== id) throw new Error('Checkout attempt mismatch')
+      setCheckNotice(null)
       setPurchase(result)
       if (result.status === 'expired' || result.status === 'active') {
         const attemptKey = `pika-billing-attempt:${userId}:${id}`
@@ -117,7 +121,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       return result.status
     } catch {
       if (request !== purchaseGeneration.current) return 'stale'
-      setMessage('Could not check your checkout. Please try again.')
+      setCheckNotice({ id, text: 'Could not check your checkout. Please try again.' })
       return 'error'
     }
   }, [load, userId])
@@ -131,7 +135,9 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       const status = await checkPurchase(returnId)
       const waiting = ['pending', 'payment_pending', 'synchronizing'].includes(status)
         || (status === 'checkout_open' && successReturn)
-      if (active && waiting && remaining-- > 0) timer = setTimeout(poll, 5000)
+      if (!active || !waiting) return
+      if (remaining-- > 0) timer = setTimeout(poll, 5000)
+      else setCheckNotice({ id: returnId, text: 'Automatic updates paused. Check the status again to see if your payment was confirmed.' })
     }
     void poll()
     return () => { active = false; purchaseGeneration.current++; clearTimeout(timer) }
@@ -254,7 +260,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
         ? <BillingUpgradeCard userId={userId} offers={upgradeOffers} catalog={catalog} onActivated={() => void load(true)} />
         : null}
       {purchaseAvailable && returnId ? <Card><h2 className="text-lg font-semibold">Checkout status</h2>
-        <p className="mt-2 text-sm" role="status">{currentPurchase?.status === 'active' ? 'Payment and plan access confirmed.' : currentPurchase?.status === 'attention' ? 'Checkout needs attention. Please contact support.' : currentPurchase?.status === 'expired' ? 'Checkout expired.' : currentPurchase?.status === 'checkout_open' && !successReturn ? 'Checkout is ready to continue.' : 'Payment or plan access is being checked.'}</p>
+        <p className="mt-2 text-sm" role="status">{checkNotice?.id === returnId ? checkNotice.text : currentPurchase?.status === 'active' ? 'Payment and plan access confirmed.' : currentPurchase?.status === 'attention' ? 'Checkout needs attention. Please contact support.' : currentPurchase?.status === 'expired' ? 'Checkout expired.' : currentPurchase?.status === 'checkout_open' && !successReturn ? 'Checkout is ready to continue.' : 'Payment or plan access is being checked.'}</p>
         {currentPurchase?.status === 'checkout_open' && currentPurchase.checkoutUrl && !successReturn
           ? <Button className="mt-3 mr-2" onClick={() => window.location.assign(currentPurchase.checkoutUrl!)}>Resume checkout</Button>
           : null}

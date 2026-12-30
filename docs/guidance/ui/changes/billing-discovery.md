@@ -4,7 +4,7 @@ Teacher · Plans and billing · December 30, 2026
 
 **Goal** — Find the first payment again after closing the checkout tab, even in a new browser.
 
-**Hierarchy** — Keep current access visible. Show the pending purchase in the existing Checkout status panel with a manual check and access to billing support. Do not offer a second purchase while the first is unresolved.
+**Hierarchy** — Keep current access visible. Show the pending purchase in the existing Checkout status panel with a manual check and access to billing support. Prefer the current purchase over an old return link. Explain failed checks and when automatic updates pause. Clear those notices after a successful check. Do not offer a second purchase while the first is unresolved.
 
 **Rationale** — A payment can be linked to an account before its first invoice is confirmed. Teachers should be able to check progress without saving a return link. Only verified access changes the plan.
 
