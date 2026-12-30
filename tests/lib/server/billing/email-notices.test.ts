@@ -35,6 +35,19 @@ function ports(reply: unknown = claimed()) {
 }
 
 describe('billing email notice delivery', () => {
+  it.each(['cancellation', 'renewal_failed', 'ending_7_days', 'ending_24_hours', 'expired'])(
+    'includes only fixed management and public help URLs in %s notices', async kind => {
+      const transport = ports(claimed({ kind }))
+      await deliverBillingEmailNotices(transport)
+      const text = transport.send.mock.calls[0][0].textContent
+      expect(text.match(/https?:\/\/\S+/g)).toEqual([
+        'https://pika.codepet.ca/billing',
+        'https://pika.codepet.ca/billing/help',
+      ])
+      for (const value of [notice.recipient, notice.id, notice.claim_token]) expect(text).not.toContain(value)
+    }
+  )
+
   it('uses the exact verified cutoff and the authenticated payment-management route', async () => {
     const transport = ports()
     await expect(deliverBillingEmailNotices(transport)).resolves.toEqual({ processed: 1, sent: 1, attention: 0 })
