@@ -209,4 +209,4 @@ Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-
 Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#split-class-attendance) with pinned classroom shortcuts, Done and aligned P/L/A totals. Verified jumping, marking, correcting and reopening with two local 14-student sections. Browser coverage includes both themes and both layouts. Manual saves used local Supabase. Bara remains simulated.
 
 ## 2026-12-30 Resource report integration (#2055)
-- Reconciled with main through #2083. Reject impossible classroom and file counts and unsafe byte totals before printing an operator report. Free creation stays at zero.
+- Reconciled with main through #2083. Reject inconsistent database sizes, classroom counts and file totals before printing an operator report. Free creation stays at zero.

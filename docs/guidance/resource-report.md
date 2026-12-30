@@ -83,8 +83,10 @@ or billable dollars. Dates alone do not establish classroom inactivity.
 - Exit 2 means invalid evidence or failed input handling. Verify target, schema,
   limits, clock and cycle before retrying. The two date categories are disjoint
   subsets of unarchived classrooms. A file group with no measured objects must
-  have zero known bytes. The total must fit a safe integer. Recollect an
-  inconsistent snapshot instead of adjusting it. Never append private input to errors.
+  have zero known bytes. Object and byte totals must be safe integers. The
+  database size must be positive and cover the selected tables. If allocation
+  changes during measurement, collect a fresh snapshot. Never append private
+  input to errors.
 
 Confirm provider totals and investigate classroom impact before taking action.
 Do not automatically shut down production, restrict student saves or change

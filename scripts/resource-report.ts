@@ -10,14 +10,15 @@ const fileGroup = z.strictObject({ objects: count, missing: count, knownBytes: b
   .refine(group => group.missing < group.objects || group.knownBytes === 0)
 const snapshot = z.strictObject({
   observedAt: timestamp,
-  databaseBytes: bytes,
+  databaseBytes: z.int().positive(),
   tableBytes: z.strictObject({
     assignmentHistory: bytes, testHistory: bytes, archiveStaging: bytes, attendanceInbox: bytes,
   }),
   files: z.partialRecord(z.enum(['submissionImages', 'paperScans', 'testDocuments', 'archives', 'other']), fileGroup),
   classrooms: z.strictObject({ archived: count, unarchived: count, withoutEnd: count, endedOver30Days: count })
     .refine(group => group.withoutEnd + group.endedOver30Days <= group.unarchived),
-})
+}).refine(data => Object.values(data.tableBytes).reduce((sum, size) => sum + size, 0) <= data.databaseBytes)
+  .refine(data => Number.isSafeInteger(Object.values(data.files).reduce((sum, group) => sum + group.objects, 0)))
 const transfer = z.strictObject({
   observedAt: timestamp, usedBytes: bytes, limitBytes: z.int().positive(),
   previous: z.strictObject({ observedAt: timestamp, usedBytes: bytes }).optional(),

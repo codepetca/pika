@@ -35,6 +35,12 @@ describe('offline operator report', () => {
     expect(JSON.parse(result.stdout).pressure.projectFilesAgainstSharedLimit).toEqual({ status: 'normal', percent: 20 })
   })
   it.each([
+    { databaseBytes: 0, tableBytes: { assignmentHistory: 0, testHistory: 0, archiveStaging: 0, attendanceInbox: 0 } },
+    { databaseBytes: 34 },
+    { files: {
+      archives: { objects: Number.MAX_SAFE_INTEGER, missing: 0, knownBytes: 0 },
+      other: { objects: 1, missing: 0, knownBytes: 0 },
+    } },
     { classrooms: { ...sample.classrooms, endedOver30Days: 3 } },
     { files: { other: { objects: 0, missing: 0, knownBytes: 20 } } },
     { files: { other: { objects: 1, missing: 1, knownBytes: 20 } } },
@@ -51,6 +57,7 @@ describe('offline operator report', () => {
   it('accepts empty files and disjoint classroom counts covering every open class', () => {
     const result = run({
       ...sample,
+      databaseBytes: 35,
       classrooms: { ...sample.classrooms, endedOver30Days: 2 },
       files: { other: { objects: 1, missing: 0, knownBytes: 0 } },
     })
