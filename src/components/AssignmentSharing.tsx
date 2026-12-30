@@ -82,7 +82,7 @@ export function AssignmentSharingRows({ source, after, rows, disabled, onOpenRev
   }
 
   return <>
-    <div ref={stripRef} className="max-h-36 overflow-y-auto">
+    <div ref={stripRef}>
       {rows.map(({ target, plan, selected }) => {
         const available = !target.locked && !target.hasDraft
         const checkable = available && (plan.matches || !!selected)

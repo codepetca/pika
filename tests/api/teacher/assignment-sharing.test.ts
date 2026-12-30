@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({ owner: vi.fn(), create: vi.fn(), rpc: vi.fn() 
 vi.mock('@/lib/server/contextual-assignment-owner-mutation-access', () => ({ authorizeContextualAssignmentOwnerMutationRequest: mocks.owner }))
 vi.mock('@/lib/server/contextual-classwork-creation-access', () => ({ authorizeContextualClassworkCreationRequest: mocks.create }))
 vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc: mocks.rpc }) }))
+import { AuthorizationError } from '@/lib/auth'
 import { ApiError } from '@/lib/api-error'
 import { POST } from '@/app/api/teacher/assignment-sharing/route'
 
@@ -63,6 +64,21 @@ describe('assignment sharing', () => {
     expect(mocks.owner).toHaveBeenCalledWith(p5.item.id)
     mocks.rpc.mockResolvedValueOnce({ data: { source: null, targets: [] } })
     expect(await (await preview()).json()).toEqual({ section: '', targets: [] })
+  })
+
+  it('omits a denied pilot destination without hiding another or swallowing admission failures', async () => {
+    const contextual = { user: { ...user, role: 'student' }, mode: 'contextual' }
+    const p7 = section(7)
+    mocks.rpc.mockResolvedValue({ data: { source, targets: [p7, p5] } })
+    mocks.owner.mockResolvedValue(contextual)
+    const deny = (error: Error) => mocks.owner.mockResolvedValueOnce(contextual).mockRejectedValueOnce(error)
+    deny(new AuthorizationError('Forbidden'))
+    const result = await (await preview()).json()
+    expect(result.targets).toMatchObject([{ id: p5.item.id }])
+    deny(new ApiError(503, 'Configuration unavailable'))
+    expect((await preview()).status).toBe(503)
+    mocks.owner.mockResolvedValueOnce(contextual).mockResolvedValueOnce({ user: { ...user, id: id(8) } })
+    expect((await preview()).status).toBe(403)
   })
 
   it('preserves an existing P5 image and rejects new references from another room', async () => {

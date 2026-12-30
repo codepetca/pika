@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { ApiError } from '@/lib/api-error'
+import { AuthorizationError } from '@/lib/auth'
 import { getAssignmentInstructionsMarkdown } from '@/lib/assignment-instructions'
 import type { ShareContent, SharePreview, ShareTarget } from '@/lib/assignment-sharing'
 import { normalizeAssignmentSubmissionRequirementDrafts } from '@/lib/assignment-submission-requirements'
@@ -130,10 +131,18 @@ export async function shareAssignment(load: () => Promise<unknown>) {
   const ctx = { db, actorId, sourceId }
   const { sourceRoom, section, eligible } = await destinations(ctx, sourceRevision)
   if (input.action === 'preview') {
-    const targets = eligible.map(({ target }) => target)
-    // A legacy pair pilot may admit a contextual owner for only some assignments.
-    if (user.role !== 'teacher') {
-      for (const target of targets) await verifyOwner(target.id, actorId)
+    const targets: ShareTarget[] = []
+    for (const { target } of eligible) {
+      // Exact-pair pilots can exclude one of the owner's other assignments.
+      if (user.role !== 'teacher') {
+        try {
+          await verifyOwner(target.id, actorId)
+        } catch (error) {
+          if (error instanceof AuthorizationError) continue
+          throw error
+        }
+      }
+      targets.push(target)
     }
     return { section, targets } satisfies SharePreview
   }
