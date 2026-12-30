@@ -1,7 +1,7 @@
 # What is using file storage?
 
 Use the [operator report](../../scripts/file-storage-review.sql) to check
-which features account for stored bytes and whether usage is concentrated in
+which Storage buckets account for stored bytes and whether usage is concentrated in
 a few classrooms or owners. The report counts each Storage metadata row
 once, including files waiting for cleanup. It cannot measure downloads,
 database allocation, physical blob integrity, shared organization usage or
@@ -39,7 +39,7 @@ Absent groups have zero rows in a successful report.
 
 | Breakdown | What it shows |
 |---|---|
-| `features` | Fixed groups for submission images, assignment files, test documents, paper scans, archives and analytics. Other buckets count as `other`. |
+| `buckets` | Fixed groups for submission images, assignment files, test documents and images, paper scans, archives and analytics. Other buckets count as `other`. |
 | `stage` | Current managed lifecycle, including cleanup work. An unmatched file is `untracked`. Unrecognized states are `unknown`. |
 | `scope` | The first applicable classification. Only `unarchived`, `archived` and `cold` have a resolved classroom. |
 | `owners` | Known bytes across all resolved rooms for each current classroom owner, including archived rooms. |
@@ -54,11 +54,18 @@ during pending or processing cleanup. Count those bytes until removal is
 verified. A ready managed row without a Storage row contributes only to
 `readyWithoutObject`. Investigate coverage gaps before drawing conclusions.
 
+The breakdown follows storage locations. The shared `test-documents`
+bucket appears as `testDocumentsAndImages` because it also holds teacher
+authoring images for assignments, materials, surveys and tests. Its total
+cannot be assigned to one teaching activity.
+
 A binding requires the exact bucket and path from the
 [managed registry](./managed-storage-rollout.md). Untracked, deleted,
 reserved, unknown and size-conflicting bindings cannot establish attribution.
-Neither can provisional copies, Blueprints, missing classrooms or a room
-present in both the live and cold records. All such files stay in
+Cleanup of an expired reservation still counts toward pending bytes, but
+without a verification timestamp the file stays unattributed.
+Provisional copies, Blueprints, missing classrooms and a room present in
+both the live and cold records are also excluded from rankings. All such files stay in
 `unattributed` in both rankings. A missing size alone does not erase a
 valid binding. Never infer ownership from the uploader, filename or URL.
 
@@ -80,7 +87,7 @@ set -o pipefail
 node scripts/check-file-storage-review.mjs | psql -XqAt -v ON_ERROR_STOP=1
 ```
 
-Expect 15 lines containing only `1` and a successful exit. The checks use
+Expect 17 lines containing only `1` and a successful exit. The checks use
 the installed column types and synthetic rows supplied inside the query.
 They compare the complete JSON shape, categories, ranks and counters, and
 verify the observation time. Separately run the original report on the

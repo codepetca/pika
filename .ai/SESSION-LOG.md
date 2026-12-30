@@ -194,4 +194,4 @@ Added a [default-off owner and shared demand check](../docs/guidance/paper-usage
 ## 2026-12-30 — Review retained files across classrooms
 
 - Added an [operator report](../docs/guidance/file-storage-review.md) and synthetic checks. Each stored object counts once. Unresolved bindings stay unattributed, and archived files still count.
-- Verified 15 cases, eight synthetic Storage API uploads, four application role refusals and local scaling through 100,000 generated rows. On demand only. No hosted reads, migration, cleanup or access changes.
+- Verified 17 cases, nine synthetic Storage API uploads, four application role refusals and local scaling through 100,000 generated rows. On demand only. No hosted reads, migration, cleanup or access changes.

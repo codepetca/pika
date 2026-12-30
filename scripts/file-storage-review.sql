@@ -24,12 +24,12 @@ with observed as (
     case o.bucket_id
       when 'submission-images' then 'submissionImages'
       when 'assignment-artifacts' then 'assignmentFiles'
-      when 'test-documents' then 'testDocuments'
+      when 'test-documents' then 'testDocumentsAndImages'
       when 'paper-test-scans' then 'paperScans'
       when 'classroom-archives' then 'archives'
       when 'gradex-analytics-extracts' then 'analytics'
-      else 'other' end as feature,
-    m.classroom_id, m.byte_size,
+      else 'other' end as bucket_group,
+    m.classroom_id, m.byte_size, m.verified_at,
     m.course_blueprint_id is not null as blueprint,
     m.provisional_owner_id is not null as provisional,
     case when m.id is null then 'untracked'
@@ -43,7 +43,8 @@ with observed as (
     case
       when not tracked then 'noBinding'
       when stage = 'deleted' then 'removedBinding'
-      when stage in ('reserved','unknown') then 'unverified'
+      -- Cleanup can claim an expired reservation without validating the upload.
+      when stage in ('reserved','unknown') or verified_at is null then 'unverified'
       when bytes <> byte_size then 'sizeMismatch'
       when provisional then 'provisional'
       when blueprint then 'blueprint'
@@ -57,7 +58,7 @@ with observed as (
   left join public.classroom_cold_tombstones t on t.classroom_id = o.classroom_id
   where o.present
 ), scoped as (
-  select feature, stage, scope, bytes, bytes <> byte_size as different,
+  select bucket_group, stage, scope, bytes, bytes <> byte_size as different,
     case when scope in ('unarchived','archived','cold') then candidate end as owner_id,
     case when scope in ('unarchived','archived','cold') then classroom_id end as room_id
   from classified
@@ -80,7 +81,7 @@ with observed as (
   left join owners o on o.owner_id = s.owner_id
   left join rooms r on r.room_id = s.room_id
   cross join lateral (values
-    ('project','all'), ('features',s.feature), ('scope',s.scope), ('stage',s.stage),
+    ('project','all'), ('buckets',s.bucket_group), ('scope',s.scope), ('stage',s.stage),
     ('owners',case when o.pos is null then 'unattributed' when o.pos <= 10 then 'rank'||o.pos else 'others' end),
     ('rooms',case when r.pos is null then 'unattributed' when r.pos <= 10 then 'rank'||r.pos else 'others' end)
   ) d(dimension,bucket)
@@ -96,7 +97,7 @@ select jsonb_build_object(
   'project', coalesce(report->'project'->'all',
     '{"objects":0,"knownBytes":0,"missingSizes":0,"sizeDifferences":0,"pendingCleanupBytes":0}'::jsonb),
   'readyWithoutObject', (select count(*) from observed where not present and stage = 'ready'),
-  'features', coalesce(report->'features','{}'::jsonb),
+  'buckets', coalesce(report->'buckets','{}'::jsonb),
   'scope', coalesce(report->'scope','{}'::jsonb),
   'stage', coalesce(report->'stage','{}'::jsonb),
   'owners', coalesce(report->'owners','{}'::jsonb),
