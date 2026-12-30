@@ -30,6 +30,24 @@ export async function canStartLiveBilling(subjectUserId: string, supabaseOrigin:
   }
 }
 
+// A response can be lost just before an invitation is withdrawn. Never call
+// the granting RPC to find out whether an uninvited request is a replay.
+async function hasTrialOperation(input: { subjectUserId: string; operationId: string }, supabaseOrigin: string) {
+  try {
+    const client = getServiceRoleClient({ fetch: createTargetBoundFetch(supabaseOrigin) })
+    const operation = input.operationId.toLowerCase()
+    const { data, error } = await client.from('billing_trials')
+      .select('subject_user_id,operation_id')
+      .eq('subject_user_id', input.subjectUserId)
+      .eq('operation_id', operation)
+      .abortSignal(AbortSignal.timeout(3000))
+      .maybeSingle()
+    return !error && data?.subject_user_id === input.subjectUserId && data.operation_id === operation
+  } catch {
+    return false
+  }
+}
+
 export function scopeLiveBillingAdmissions(
   runtime: BillingLifecycleRuntime,
   config: { supabaseOrigin: string; admissionEnabled: boolean; checkoutAdmissionEnabled: boolean },
@@ -49,10 +67,13 @@ export function scopeLiveBillingAdmissions(
       }
     },
     async startTrial(input) {
-      if (!config.admissionEnabled || !await canStartLiveBilling(input.subjectUserId, config.supabaseOrigin)) {
-        throw new BillingLifecycleEligibilityError()
-      }
-      return runtime.startTrial(input)
+      if (!config.admissionEnabled) throw new BillingLifecycleEligibilityError()
+      if (await canStartLiveBilling(input.subjectUserId, config.supabaseOrigin)) return runtime.startTrial(input)
+      if (!await hasTrialOperation(input, config.supabaseOrigin)) throw new BillingLifecycleEligibilityError()
+      const status = await runtime.getStatus({ subjectUserId: input.subjectUserId })
+      const current = { ...status }
+      delete current.customer_options
+      return current
     },
   }
 }

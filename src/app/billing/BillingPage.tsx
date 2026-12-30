@@ -88,7 +88,15 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       recheck = controller
       try {
         const status = await fetchBillingSubscription(controller.signal)
-        if (!controller.signal.aborted && requestGeneration === generation.current) setSubscription(status)
+        if (controller.signal.aborted || requestGeneration !== generation.current) return
+        setSubscription(status)
+        if (!purchaseAvailable || !status.options?.checkoutAvailable || catalog.length) return
+        const { items }: { items: BillingCatalogItem[] } = await fetch('/api/billing/catalog', {
+          cache: 'no-store', signal: controller.signal,
+        }).then(read)
+        if (controller.signal.aborted || requestGeneration !== generation.current || !items.length) return
+        setCatalog(items)
+        setSelected(items[0].offeringVersionId)
       } catch { /* Keep the last verified status while a refresh is unavailable. */ }
     }
     window.addEventListener('focus', refreshAccess)
@@ -96,7 +104,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       recheck?.abort()
       window.removeEventListener('focus', refreshAccess)
     }
-  }, [billingAvailable, state])
+  }, [billingAvailable, state, purchaseAvailable, catalog.length])
   const checkPurchase = useCallback(async (id: string) => {
     const request = ++purchaseGeneration.current
     try {

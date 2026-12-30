@@ -76,8 +76,42 @@ describe('first live billing group', () => {
     runtime.getStatus.mockResolvedValue({ customer_options: options })
     const scoped = scopeLiveBillingAdmissions(runtime, config)
     fetcher.mockResolvedValueOnce(Response.json([{ id: subjectUserId }])).mockResolvedValueOnce(Response.json([]))
+      .mockResolvedValueOnce(Response.json([]))
     expect((await scoped.getStatus({ subjectUserId })).customer_options).toEqual(options)
     await expect(scoped.startTrial({ subjectUserId, operationId: other })).rejects.toMatchObject({ code: 'billing_trial_ineligible' })
+    expect(runtime.startTrial).not.toHaveBeenCalled()
+  })
+
+  it.each(['withdrawn', 'unavailable'])('recovers only existing access on exact replay when verification is %s', async reason => {
+    if (reason === 'withdrawn') vi.stubEnv(invitation, '')
+    else fetcher.mockResolvedValueOnce(Response.json({}, { status: 403 }))
+    const status = { subject_user_id: subjectUserId, state: 'trial', classroom_limit: 5 }
+    runtime.getStatus.mockResolvedValue({ ...status, customer_options: options })
+    fetcher.mockResolvedValueOnce(Response.json([{ subject_user_id: subjectUserId, operation_id: other }]))
+    const scoped = scopeLiveBillingAdmissions(runtime, config)
+    expect(await scoped.startTrial({ subjectUserId, operationId: other.toUpperCase() })).toStrictEqual(status)
+    const [url, init] = fetcher.mock.calls.at(-1)!
+    const target = new URL(String(url))
+    expect(target.origin + target.pathname).toBe(origin + '/rest/v1/billing_trials')
+    expect(Object.fromEntries(target.searchParams)).toEqual({
+      select: 'subject_user_id,operation_id', subject_user_id: 'eq.' + subjectUserId, operation_id: 'eq.' + other,
+    })
+    expect(init).toMatchObject({ method: 'GET', redirect: 'manual' })
+    expect(init?.signal).toBeDefined()
+    expect(runtime.getStatus).toHaveBeenCalledWith({ subjectUserId })
+    expect(runtime.startTrial).not.toHaveBeenCalled()
+  })
+
+  it('refuses missing, unavailable, foreign or different operations without a grant or status read', async () => {
+    vi.stubEnv(invitation, '')
+    const scoped = scopeLiveBillingAdmissions(runtime, config)
+    for (const result of [Response.json([]), Response.json({}, { status: 403 }),
+      Response.json([{ subject_user_id: third, operation_id: other }]),
+      Response.json([{ subject_user_id: subjectUserId, operation_id: third }])]) {
+      fetcher.mockResolvedValueOnce(result)
+      await expect(scoped.startTrial({ subjectUserId, operationId: other })).rejects.toMatchObject({ code: 'billing_trial_ineligible' })
+    }
+    expect(runtime.getStatus).not.toHaveBeenCalled()
     expect(runtime.startTrial).not.toHaveBeenCalled()
   })
 })

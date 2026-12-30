@@ -8,4 +8,4 @@ Teacher · Plans and billing · December 30, 2026
 
 **Rationale** — A teacher can be a customer without being eligible to start a new subscription. Neither an invitation link nor a class membership should expose another account’s offer.
 
-**Try without hints** — Open billing after new invitations close. Identify the plan, find an existing payment and get help without starting another purchase.
+**Try without hints** — Open billing after new invitations close. Identify the plan, find an existing payment and get help without starting another purchase. Return to the tab after verification recovers and check whether the available plans appear without a reload.

@@ -128,6 +128,7 @@ describe('billing lifecycle API boundaries', () => {
   })
 
   it('keeps an uninvited teacher’s status but denies both offers and direct trial requests', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([])))
     const config = { appOrigin: origin, projectRef: 'live-project', admissionEnabled: true }
     mock.liveConfig.mockReturnValue(config)
     mock.paymentConfig.mockReturnValue({ ...config, checkoutAdmissionEnabled: true, providerWritesEnabled: true })
