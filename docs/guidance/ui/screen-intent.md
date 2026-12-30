@@ -23,6 +23,7 @@ Keep the reason for a design decision here even when its controls change.
 | Teacher | Announcements | [Resume a draft, check the next release or revise a post](./changes/teacher-screen-intent.md#announcements) |
 | Teacher | Classwork | [Find work to review or return](./changes/teacher-screen-intent.md#classwork-list) |
 | Teacher | Classwork → Assignment | [Review a group or choose students to grade](./changes/teacher-screen-intent.md#assignment-grading) |
+| Teacher | Classwork → Return | [Check recipients and edit marks and feedback](./changes/teacher-screen-intent.md#review-before-returning) |
 | Teacher | Classwork → New Assignment | [Write or paste instructions and check the draft](./changes/teacher-screen-intent.md#new-assignment) |
 | Teacher | Tests → List | [Distinguish class access, make-ups and publication](./changes/teacher-screen-intent.md#tests-list) |
 | Teacher | Tests → Selected test | [Check access and submissions](./changes/teacher-screen-intent.md#test-workspace) |

@@ -6,8 +6,7 @@ import { useId } from 'react'
 import { ClassworkTypeIcon } from '@/components/ClassworkTypeIcon'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Trash2 } from 'lucide-react'
-import { AssessmentStatusIcon } from '@/components/AssessmentStatusIcon'
+import { GripVertical, Trash2, Inbox, Reply } from 'lucide-react'
 import { getTodayInToronto } from '@/lib/timezone'
 import { teacherAssignmentCounts, teacherAssignmentDueLabel } from '@/lib/teacher-assignment-presentation'
 import styles from './SortableAssignmentCard.module.css'
@@ -23,6 +22,8 @@ interface AssignmentWithStats extends Assignment {
 interface SortableAssignmentCardProps {
   code?: string
   today?: string
+  now?: number
+  onShortcut?: (action: 'inbox' | 'return') => void
   assignment: AssignmentWithStats
   isReadOnly: boolean
   isDragDisabled?: boolean
@@ -51,6 +52,8 @@ export function SortableAssignmentCard({
   assignment,
   code,
   today = getTodayInToronto(),
+  now = Date.now(),
+  onShortcut,
   isReadOnly,
   isDragDisabled = false,
   countsUnavailable = false,
@@ -80,8 +83,8 @@ export function SortableAssignmentCard({
   const isDraft = assignment.is_draft
   const scheduledAt = getAssignmentScheduledReleaseAt(assignment)
   const status = getAssignmentOwnerScheduleLabel(assignment) ?? (scheduledAt ? 'Scheduled' : null)
-  const due = teacherAssignmentDueLabel(assignment.due_at, today)
-  const { stages, countLabel } = teacherAssignmentCounts(assignment.stats, countsUnavailable)
+  const due = teacherAssignmentDueLabel(assignment.due_at, today, now)
+  const { action, countLabel } = teacherAssignmentCounts(assignment.stats, countsUnavailable)
   const handleCardAction = () => {
     if (pending) return
     if (editMode) {
@@ -99,7 +102,9 @@ export function SortableAssignmentCard({
       tone={isDraft || scheduledAt ? 'muted' : 'default'}
       dragging={isDragging}
       interactive={false}
-      className="cursor-pointer p-0 shadow-none transition-colors hover:bg-surface-hover motion-reduce:transition-none"
+      className={`cursor-pointer p-0 shadow-none transition-colors hover:bg-surface-hover motion-reduce:transition-none ${
+        !isDraft && !scheduledAt && action?.type === 'inbox' ? 'ring-1 ring-inset ring-primary/20' : ''
+      }`}
     >
       <div
         className={[
@@ -142,7 +147,7 @@ export function SortableAssignmentCard({
           >
             <span id={descriptionId} className="sr-only">
               {status ?? (isDraft ? 'Draft' : 'Posted')}{scheduledAt ? `, ${formatScheduledRelease(scheduledAt)}` : ''}. {due.label}.{' '}
-              {!status && !isDraft ? `${countLabel}. ${stages.map(stage => stage.label).join('. ')}` : ''}
+              {!status && !isDraft ? (action ? `${action.count} of ${action.total} ${action.type === 'inbox' ? 'to review' : 'to return'}` : countLabel) : ''}
             </span>
             <span className={[
               styles.title, 'flex min-w-0 items-center gap-2 text-sm font-medium',
@@ -150,29 +155,21 @@ export function SortableAssignmentCard({
             ].join(' ')}>
               <ClassworkTypeIcon type="assignment" /><AssessmentTitle title={assignment.title} code={code} wrap />
             </span>
-            <span className={`${styles.details} text-xs text-text-muted`}>
-              <span>
-                {scheduledAt && <span className="block text-warning">{formatScheduledRelease(scheduledAt)}</span>}
-                <span className={due.compact ? styles.fullDate : undefined}>{due.label}</span>
-                {due.compact && <span className={styles.shortDate}>{due.compact}</span>}
-              </span>
-              {!status && !isDraft && <span className={styles.count}>{countLabel}</span>}
-            </span>
-            <span className={`${styles.stages} flex flex-col items-end justify-center gap-1`}>
-              {status || isDraft ? (
-                <span className={`inline-flex items-center rounded-badge px-2.5 py-1 text-xs font-semibold ${status ? 'bg-warning-bg text-warning' : 'bg-surface-3 text-text-muted'}`}>
-                  {status ?? 'Draft'}
-                </span>
-              ) : stages.map(stage => (
-                <span key={stage.state} className={[
-                  'inline-flex items-center gap-1 whitespace-nowrap rounded-badge px-1.5 py-0.5 text-xs font-medium',
-                  stage.state === 'returned' ? 'text-text-muted' : 'bg-surface-2 text-text-default',
-                ].join(' ')}>
-                  <AssessmentStatusIcon state={stage.state} />{stage.label}
-                </span>
-              ))}
+            <span className={`${styles.details} text-xs ${due.past ? 'text-primary' : 'text-text-muted'}`}>
+              {scheduledAt && <span className="block text-warning">{formatScheduledRelease(scheduledAt)}</span>}
+              <span>{due.label}</span>
             </span>
           </button>
+          <div className={styles.stages}>
+            {status || isDraft ? (
+              <span className={`inline-flex items-center rounded-badge px-2.5 py-1 text-xs font-semibold ${status ? 'bg-warning-bg text-warning' : 'bg-surface-3 text-text-muted'}`}>
+                {status ?? 'Draft'}
+              </span>
+            ) : action ? (
+              <ClassworkShortcut action={action} past={due.past} title={displayTitle} disabled={pending}
+                onClick={() => onShortcut ? onShortcut(action.type) : handleCardAction()} />
+            ) : countLabel ? <span className="text-xs text-text-muted">{countLabel}</span> : null}
+          </div>
         </div>
 
         {showEditActions && (
@@ -194,5 +191,36 @@ export function SortableAssignmentCard({
         )}
       </div>
     </TeacherWorkItemCardFrame>
+  )
+}
+
+export function ClassworkShortcut({ action, past, title, onClick, disabled }: {
+  action: NonNullable<ReturnType<typeof teacherAssignmentCounts>['action']>
+  past: boolean
+  title: string
+  onClick: () => void
+  disabled?: boolean
+}) {
+  const inbox = action.type === 'inbox'
+  const Icon = inbox ? Inbox : Reply
+  const tone = !inbox ? 'bg-success-bg text-success' : past ? 'bg-surface-selected text-primary' : 'bg-surface-2 text-text-muted'
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      type="button"
+      className={`inline-flex h-11 min-w-24 items-center justify-center gap-2 rounded-control px-3 text-sm font-semibold tabular-nums hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${tone}`}
+      data-tone={!inbox ? 'success' : past ? 'primary' : 'neutral'}
+      aria-label={`${inbox ? 'Review' : 'Return'} ${action.count} of ${action.total} for ${title}`}
+      title={inbox ? 'Review submissions' : 'Return work'}
+      disabled={disabled}
+      onClick={event => {
+        event.stopPropagation()
+        onClick()
+      }}
+    >
+      <Icon className="h-4 w-4" aria-hidden="true" />
+      {action.count}/{action.total}
+    </Button>
   )
 }

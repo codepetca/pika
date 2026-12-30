@@ -50,6 +50,25 @@ requires complete counts and an exact, disjoint partition of requested learners;
 created documents must be a subset of returned documents. Applying migration
 196 changes no durable product rows and routes no requests.
 
+## Classwork reviewed return
+
+Migration 366 adds the service-only `return_reviewed_assignment_docs_for_owner_v1`
+RPC. The green shortcut sends the checked student IDs with the exact document
+revisions read when the dialog opened. An optional map of rubric and draft
+feedback edits also requires manual grading access. The original return
+request without revisions still handles the general roster action.
+
+The reviewed path takes the same owner and membership locks and checks for
+active grading runs. It locks each document before checking revision, current
+submission, enrollment and complete grading. Missing work cannot become a
+zero grade through this shortcut. A conflict aborts the whole request. Review
+edits and release share one transaction so previous recipients cannot read
+an intermediate grade. Reopen the dialog after a conflict.
+
+Apply the migration before rolling out the shortcut. Verify the rollback
+fixture in `scripts/check-reviewed-assignment-return-database.sql` against
+a disposable replay. No access flag change is part of this rollout.
+
 ## Verification and rollout
 
 The rollback-only database harness covers a student-valued owner, service-only
