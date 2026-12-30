@@ -7,6 +7,7 @@ const bytes = count
 const timestamp = z.iso.datetime({ offset: true })
 const fileGroup = z.strictObject({ objects: count, missing: count, knownBytes: bytes })
   .refine(group => group.missing <= group.objects)
+  .refine(group => group.missing < group.objects || group.knownBytes === 0)
 const snapshot = z.strictObject({
   observedAt: timestamp,
   databaseBytes: bytes,
@@ -14,7 +15,8 @@ const snapshot = z.strictObject({
     assignmentHistory: bytes, testHistory: bytes, archiveStaging: bytes, attendanceInbox: bytes,
   }),
   files: z.partialRecord(z.enum(['submissionImages', 'paperScans', 'testDocuments', 'archives', 'other']), fileGroup),
-  classrooms: z.strictObject({ archived: count, unarchived: count, withoutEnd: count, endedOver30Days: count }),
+  classrooms: z.strictObject({ archived: count, unarchived: count, withoutEnd: count, endedOver30Days: count })
+    .refine(group => group.withoutEnd + group.endedOver30Days <= group.unarchived),
 })
 const transfer = z.strictObject({
   observedAt: timestamp, usedBytes: bytes, limitBytes: z.int().positive(),
@@ -36,7 +38,7 @@ try {
   const { observedAt } = data
   const groups = Object.values(data.files)
   const missing = groups.some(group => group.missing > 0)
-  const knownBytes = groups.reduce((sum, group) => sum + group.knownBytes, 0)
+  const knownBytes = bytes.parse(groups.reduce((sum, group) => sum + group.knownBytes, 0))
   const pressure = {
     database: reportPressure({ observedAt, usedBytes: data.databaseBytes, limitBytes: limits.databaseLimitBytes }, now),
     projectFilesAgainstSharedLimit: reportPressure(missing ? null : {

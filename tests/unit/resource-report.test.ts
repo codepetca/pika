@@ -34,6 +34,29 @@ describe('offline operator report', () => {
     expect(result.status).toBe(0)
     expect(JSON.parse(result.stdout).pressure.projectFilesAgainstSharedLimit).toEqual({ status: 'normal', percent: 20 })
   })
+  it.each([
+    { classrooms: { ...sample.classrooms, endedOver30Days: 3 } },
+    { files: { other: { objects: 0, missing: 0, knownBytes: 20 } } },
+    { files: { other: { objects: 1, missing: 1, knownBytes: 20 } } },
+    { files: {
+      archives: { objects: 1, missing: 0, knownBytes: Number.MAX_SAFE_INTEGER },
+      other: { objects: 1, missing: 0, knownBytes: 1 },
+    } },
+  ])('rejects inconsistent counts and unsafe totals before printing a report', overrides => {
+    const result = run({ ...sample, ...overrides })
+    expect(result.status).toBe(2)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).not.toContain('knownBytes')
+  })
+  it('accepts empty files and disjoint classroom counts covering every open class', () => {
+    const result = run({
+      ...sample,
+      classrooms: { ...sample.classrooms, endedOver30Days: 2 },
+      files: { other: { objects: 1, missing: 0, knownBytes: 0 } },
+    })
+    expect(result.status).toBe(0)
+    expect(JSON.parse(result.stdout).projectFileBytesKnown).toBe(0)
+  })
   it('signals an incomplete report when transfer or file sizes are missing', () => {
     const result = run({ ...sample, files: { other: { objects: 2, missing: 1, knownBytes: 20 } } },
       { ...limits, cached: undefined, uncached: { ...transfer, usedBytes: 60 } })

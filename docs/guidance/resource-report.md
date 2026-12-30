@@ -81,7 +81,10 @@ or billable dollars. Dates alone do not establish classroom inactivity.
   forecast reaching the limit. At 90% (high) and 95% (critical), investigate
   the largest contributors and prepare a scoped pause of optional work.
 - Exit 2 means invalid evidence or failed input handling. Verify target, schema,
-  limits, clock and cycle before retrying. Never append private input to errors.
+  limits, clock and cycle before retrying. The two date categories are disjoint
+  subsets of unarchived classrooms. A file group with no measured objects must
+  have zero known bytes. The total must fit a safe integer. Recollect an
+  inconsistent snapshot instead of adjusting it. Never append private input to errors.
 
 Confirm provider totals and investigate classroom impact before taking action.
 Do not automatically shut down production, restrict student saves or change
