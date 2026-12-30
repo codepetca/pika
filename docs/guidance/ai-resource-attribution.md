@@ -22,6 +22,14 @@ scans retained history and aborts after eight seconds. Treat failures, missing
 permissions and incomplete schemas as unknown. Never disable row security or
 extend production timeouts to obtain a result.
 
+Run this once per investigation and reuse the private snapshot while reviewing
+it. Avoid polling or automatic retries. A local PostgreSQL 17 test with 7,200
+test responses and 7,200 assignment documents returned about 2.2 kB but wrote
+about 4.3 MB of temporary data. The output size alone says little about the
+cost of scanning and grouping history. Actual work depends on the data,
+memory settings and query plan. A lock wait can also abort the report after
+one second. Leave the last successful snapshot clearly dated on failure.
+
 The result covers current retained rows across all dates. Replacement,
 retention, deletion or restore can change counts without new provider work.
 

@@ -22,6 +22,11 @@ const source = `
     select 1, data from grading_record cross join generate_series(1, 2)
     union all select i, data || '{"gradingRequestId":"private conflict"}'::jsonb
       from grading_record cross join generate_series(1, 2) i
+    -- Also exclude disagreement within one test and copies beyond the batch size.
+    union all select 1, data || jsonb_build_object('gradingRequestId', 'private disagreement', 'providerRequestCount', n)
+      from grading_record cross join generate_series(1, 2) n
+    union all select 1, data || '{"gradingRequestId":"private oversized"}'::jsonb
+      from grading_record cross join generate_series(1, 4)
   ),
   assignment_docs(assignment_id, ai_grading_provenance) as (
     select 1, data from grading_record
@@ -42,7 +47,7 @@ process.stdout.write(query.slice(0, start) + ', snapshot(result) as (' + query.s
     "testItems":1,"testExtraAttempts":1,"paperDrafts":1,"summaries":1}'::jsonb as metrics
 )
 select 1 / case when (
-  result->>'representedClassrooms' = '12' and result->>'excludedTestRequests' = '1'
+  result->>'representedClassrooms' = '12' and result->>'excludedTestRequests' = '3'
   and result#>'{retained,rank1}' = metrics
   and result#>'{retained,total}' = metrics || '{"summaries":13}'::jsonb
   and result#>'{retained,remaining}' = '{"summaries":2}'::jsonb
