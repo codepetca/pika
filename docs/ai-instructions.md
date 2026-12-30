@@ -1,6 +1,6 @@
 # AI Instructions for Pika
 
-After `.ai/START-HERE.md`, use this router. Worktrees and env: [Workflow](./dev-workflow.md).
+Product changes start with [intent](product-intent.md). [Worktrees and env](./dev-workflow.md)
 
 ## Default Startup Context
 

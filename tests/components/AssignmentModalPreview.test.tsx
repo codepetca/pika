@@ -109,13 +109,46 @@ describe('AssignmentModal Instructions preview lifecycle with the real editor', 
       { wrapper: TooltipProvider },
     )
     await advance(40)
+    screen.getByRole('button', { name: 'Preview' }).focus()
     rerender(<AssignmentModal isOpen classroomId="classroom-1" assignment={{ ...assignment, id: 'second-session', title: 'Second title' }} onClose={onClose} onSuccess={onSuccess} />)
-    const editor = screen.getByRole('textbox', { name: 'Instructions' })
-    editor.focus()
+    // Leave the new dialog untouched so only the second timer may focus its title.
+    const panel = screen.getByRole('dialog')
+    expect(panel).toHaveFocus()
     await advance(60)
-    expect(editor).toHaveFocus()
+    expect(panel).toHaveFocus()
     await advance(40)
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus()
+  })
+
+  it('respects a new selection after replacing the focused assignment', async () => {
+    const { rerender, onClose, onSuccess } = mount()
+    await advance(100)
+    screen.getByRole('button', { name: 'Preview' }).focus()
+    rerender(<AssignmentModal isOpen classroomId="classroom-1" assignment={{ ...assignment, title: 'Refreshed' }}
+      onClose={onClose} onSuccess={onSuccess} />)
+    const editor = screen.getByRole('textbox', { name: 'Instructions' })
+    editor.focus()
+    await advance(100)
+    expect(editor).toHaveFocus()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('leaves focus in Instructions when the teacher chooses it before title autofocus', async () => {
+    mount()
+    const editor = screen.getByRole('textbox', { name: 'Instructions' })
+    editor.focus()
+    await advance(100)
+    expect(editor).toHaveFocus()
+  })
+
+  it('focuses the replacement title after retiring an open preview', async () => {
+    const { rerender, onClose, onSuccess } = mount()
+    openPreview()
+    rerender(<AssignmentModal isOpen classroomId="classroom-1" assignment={{ ...assignment, id: 'next', title: 'Next' }}
+      onClose={onClose} onSuccess={onSuccess} />)
+    await advance(200)
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('dismisses the previous preview when another assignment replaces an open owner', async () => {

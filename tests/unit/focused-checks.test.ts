@@ -287,3 +287,26 @@ describe('focused local checks', () => {
     expect(result.calls).toEqual([])
   })
 })
+
+describe('intent routing during focused checks', () => {
+  it('finds the relevant tasks even before staging and without a documentation edit', () => {
+    const f = fixture()
+    f.write('src/app/classrooms/TeacherTodayAttendance.tsx')
+    f.write('src/app/api/teacher/today/week/lesson/route.ts')
+    const result = f.run(['--dry-run'])
+    expect(result.status).toBe(0)
+    expect(result.output).toContain('docs/product-intent.md')
+    expect(result.output).toContain('DESIGN.md')
+    expect(result.output).toContain('teacher-today.md#split-class-attendance')
+    expect(result.output).toContain('teacher-today.md#plan-the-week')
+    expect(result.output).not.toContain('teacher-today.md#follow-up')
+    expect(result.output).toContain('Today note unchanged')
+    expect(result.calls).toEqual([])
+
+    f.write('docs/guidance/ui/changes/teacher-today.md')
+    const updated = f.run(['--dry-run'])
+    expect(updated.status).toBe(0)
+    expect(updated.output).toContain('teacher-today.md#split-class-attendance')
+    expect(updated.output).not.toContain('Today note unchanged')
+  })
+})
