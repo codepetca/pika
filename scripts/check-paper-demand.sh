@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Standalone contract. An empty, private cluster listens on a Unix socket only.
 set -euo pipefail
+# Keep the server on the same default socket port as the clean psql process.
+unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGOPTIONS PGPORT PGDATABASE PGUSER PGHOST PGPASSWORD PGPASSFILE
 cd "$(dirname "$0")/.."
 work=$(mktemp -d /tmp/pika-demand.XXXXXXXX)
 cleanup() {
