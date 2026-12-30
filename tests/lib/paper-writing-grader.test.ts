@@ -511,6 +511,34 @@ describe('paper writing grader', () => {
       }])
     })
 
+    it.each([
+      ['openai', 'true'], ['openai', 'false'], ['deepseek', 'true'], ['deepseek', 'false'],
+    ])('stops paper retries and fallback before fetch on %s with telemetry %s', async (provider, telemetry) => {
+      const events = watch()
+      vi.stubEnv('PIKA_PAPER_USAGE_TELEMETRY_ENABLED', telemetry)
+      vi.stubEnv('PIKA_AI_GRADING_PROVIDER', provider)
+      vi.stubEnv('DEEPSEEK_API_KEY', 'mock-only')
+      const incomplete = () => provider === 'openai'
+        ? Response.json({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } })
+        : Response.json({ choices: [{ finish_reason: 'length' }] })
+      request.mockResolvedValueOnce(read(answer)).mockResolvedValueOnce(read(answer))
+        .mockResolvedValueOnce(incomplete())
+        .mockImplementationOnce(async () => {
+          vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED', 'false')
+          return provider === 'openai'
+            ? Response.json({ error: { code: 'project_spend_limit_exceeded' } }, { status: 429 })
+            : incomplete()
+        })
+      expect(await suggestPaperWriting(input)).toMatchObject({
+        responseText: answer, score: null, feedback: '', retryable: true,
+      })
+      expect(request).toHaveBeenCalledTimes(4)
+      expect(events()).toEqual(telemetry === 'true' ? [{
+        openAiImage: 2, openAiText: provider === 'openai' ? 2 : 0, deepSeekText: provider === 'deepseek' ? 2 : 0,
+        attempts: 4, limit: 4, httpFailures: provider === 'openai' ? 1 : 0, transportFailures: 0, overLimit: false,
+      }] : [])
+    })
+
     it('distinguishes direct DeepSeek grading from image reads', async () => {
       const events = watch()
       vi.stubEnv('PIKA_AI_GRADING_PROVIDER', 'deepseek')

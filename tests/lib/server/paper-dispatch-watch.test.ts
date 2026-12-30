@@ -6,6 +6,8 @@ describe('per-answer dispatch diagnostics', () => {
   beforeEach(() => {
     request.mockReset().mockImplementation(async () => new Response('private answer'))
     vi.stubGlobal('fetch', request)
+    vi.stubEnv('PIKA_AI_API_ENABLED', 'true')
+    vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED', 'true')
     vi.stubEnv('PIKA_PAPER_USAGE_TELEMETRY_ENABLED', 'true')
     vi.stubEnv('PIKA_PAPER_DISPATCH_REVIEW_LIMIT', '2')
   })
@@ -20,18 +22,37 @@ describe('per-answer dispatch diagnostics', () => {
       vi.stubEnv('PIKA_PAPER_DISPATCH_REVIEW_LIMIT', limit)
       const info = vi.spyOn(console, 'info').mockImplementation(() => {})
       await withPaperDispatchWatch(async () => {
-        expect(paperDispatchFetch('openAiImage')).toBe(request)
-        await paperDispatchFetch('openAiImage')('mock')
+        const dispatch = paperDispatchFetch('openAiImage')
+        await dispatch('mock')
+        vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED', 'false')
+        await expect(dispatch('mock')).rejects.toThrow('Handwriting suggestions are disabled')
       })
+      expect(request).toHaveBeenCalledTimes(1)
       expect(info).not.toHaveBeenCalled()
     },
   )
 
   it.each(['TRUE', 'false', undefined])('requires exact telemetry opt-in (%s)', async enabled => {
     vi.stubEnv('PIKA_PAPER_USAGE_TELEMETRY_ENABLED', enabled)
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     await withPaperDispatchWatch(async () => {
-      expect(paperDispatchFetch('openAiImage')).toBe(request)
+      await paperDispatchFetch('openAiImage')('mock')
     })
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(info).not.toHaveBeenCalled()
+  })
+
+  it('keeps ordinary grading available while a concurrent paper suggestion is stopped', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const paper = withPaperDispatchWatch(async () => {
+      const dispatch = paperDispatchFetch('openAiText')
+      await Promise.resolve()
+      await expect(dispatch('paper')).rejects.toThrow('Handwriting suggestions are disabled')
+    })
+    vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED', 'false')
+    await Promise.all([paper, paperDispatchFetch('openAiText')('ordinary')])
+    expect(request.mock.calls).toEqual([['ordinary']])
+    expect(info).not.toHaveBeenCalled()
   })
 
   it('isolates overlapping suggestions and excludes work outside a suggestion', async () => {
