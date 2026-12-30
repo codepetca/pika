@@ -134,7 +134,7 @@ async function loadExpiredClassroomIds(
       .select('id')
       .not('end_date', 'is', null)
       .lt('end_date', cutoffDate),
-    CLEANUP_PAGE_SIZE
+    CLEANUP_PAGE_SIZE, 'id', true
   )
 
   if (error) return { ids: [], error }
@@ -155,6 +155,7 @@ async function loadIdsByParentIds(
     select: 'id',
     filters: [{ column: parentColumn, values: parentIds }],
     pageSize: CLEANUP_PAGE_SIZE,
+    requireDataArray: true,
   })
 
   if (error) return { ids: [], error }
@@ -180,7 +181,10 @@ async function deleteHistoryByParentIds(
     const { count, error } = await deleteQuery.in(parentColumn, parentIdChunk)
 
     if (error) return { deleted, error }
-    deleted += count ?? 0
+    if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(deleted + count)) {
+      return { deleted, error: new Error('Missing or invalid history deletion count') }
+    }
+    deleted += count
   }
 
   return { deleted, error: null }
@@ -250,7 +254,7 @@ async function runCleanupHistory(
       || !Number.isSafeInteger(response.data)
       || response.data < 0
     ) {
-      console.error('Error cleaning expired classroom archive staging:', response.error)
+      console.error('Error cleaning expired classroom archive staging')
       return NextResponse.json(
         { error: 'Failed to clean classroom archive staging' },
         { status: 500 },
@@ -298,7 +302,7 @@ async function runCleanupHistory(
     || !Number.isSafeInteger(saveOperationCleanupCount)
     || saveOperationCleanupCount < 0
   ) {
-    console.error('Error cleaning assignment save operation digests:', saveOperationCleanup.error)
+    console.error('Error cleaning assignment save operation digests')
     return NextResponse.json(
       { error: 'Failed to clean assignment save operations' },
       { status: 500 }
@@ -312,7 +316,7 @@ async function runCleanupHistory(
   )
 
   if (classroomsError) {
-    console.error('Error fetching classrooms for cleanup:', classroomsError)
+    console.error('Error fetching classrooms for cleanup')
     return NextResponse.json(
       { error: 'Failed to fetch classrooms' },
       { status: 500 }
@@ -358,7 +362,7 @@ async function runCleanupHistory(
   )
 
   if (assignmentsError) {
-    console.error('Error fetching assignments for cleanup:', assignmentsError)
+    console.error('Error fetching assignments for cleanup')
     return NextResponse.json(
       { error: 'Failed to fetch assignments' },
       { status: 500 }
@@ -373,7 +377,7 @@ async function runCleanupHistory(
   )
 
   if (docsError) {
-    console.error('Error fetching assignment docs for cleanup:', docsError)
+    console.error('Error fetching assignment docs for cleanup')
     return NextResponse.json(
       { error: 'Failed to fetch assignment docs' },
       { status: 500 }
@@ -390,7 +394,7 @@ async function runCleanupHistory(
     )
 
   if (assignmentHistoryError) {
-    console.error('Error deleting assignment doc history:', assignmentHistoryError)
+    console.error('Error deleting assignment doc history')
     return NextResponse.json(
       { error: 'Failed to delete history' },
       { status: 500 }
@@ -407,7 +411,7 @@ async function runCleanupHistory(
   )
 
   if (testsError) {
-    console.error('Error fetching tests for cleanup:', testsError)
+    console.error('Error fetching tests for cleanup')
     return NextResponse.json(
       { error: 'Failed to fetch tests' },
       { status: 500 }
@@ -422,7 +426,7 @@ async function runCleanupHistory(
   )
 
   if (attemptsError) {
-    console.error('Error fetching test attempts for cleanup:', attemptsError)
+    console.error('Error fetching test attempts for cleanup')
     return NextResponse.json(
       { error: 'Failed to fetch test attempts' },
       { status: 500 }
@@ -438,7 +442,7 @@ async function runCleanupHistory(
     )
 
   if (testHistoryError) {
-    console.error('Error deleting test attempt history:', testHistoryError)
+    console.error('Error deleting test attempt history')
     return NextResponse.json(
       { error: 'Failed to delete history' },
       { status: 500 }

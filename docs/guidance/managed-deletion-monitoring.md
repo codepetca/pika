@@ -92,6 +92,43 @@ The cron behavior is:
 - Query or contract validation failure returns a sanitized `503`; raw provider
   errors are not returned or logged.
 
+## Does daily history cleanup keep finding work?
+
+[scripts/cleanup-history-activity.sql](../../scripts/cleanup-history-activity.sql)
+reads only the migration 124 ledger. Run the complete file in a fresh
+operator session on an explicitly approved target with read access and
+RLS bypass. The transaction is read-only with a five-second statement
+timeout. It fails if RLS would hide rows. No new grants, schedule or
+deployment are needed. Keep the single JSON result private.
+
+Each of the last 14 complete Toronto days has one entry, by start date.
+Check the through date before comparing results. Manual runs are separate.
+For a single successful scheduled run with consistent counters, read
+the classroom scan count and the assignment and test history rows removed.
+
+- **empty_scan** means expired classrooms were scanned and no history rows
+  were removed. Repeated days justify checking request and database work.
+- **no_expired** means the inventory found no eligible classrooms.
+- **removed** means history cleanup removed at least one row.
+- **missing**, **multiple**, **failed**, **running**, **overlap** or
+  **incomplete** leave the three work counters null. Investigate coverage
+  and health first. A failed run may have committed earlier batches.
+  Manual retries cannot establish scheduled coverage.
+
+The route now treats a missing inventory page or invalid exact delete count
+as failure and omits raw database details at those failure sites. Prior
+successful rows may reflect the former zero defaults. Keep the deployment
+boundary with any comparison. The ledger cannot distinguish classrooms,
+count unique rooms across days, measure query cost, or show whether students
+were active. A zero here says nothing about other maintenance in the same
+job. Keep the run, its health probes, access and retention policy intact.
+
+Verify locally with `bash scripts/check-cleanup-history-activity.sh` using
+PostgreSQL server and client tools and Node. The script creates and retires
+a socket-only disposable cluster, applies migration 124 there and checks
+access, date boundaries, mixed outcomes and output fields with synthetic
+rows. No existing application database is used by this script.
+
 ## Findings
 
 Critical purge findings cover terminal non-retryable operations, operations or

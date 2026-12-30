@@ -664,7 +664,8 @@ describe('cron cleanup-history route', () => {
 
   it('fails when assignment save operation retention cannot be recorded', async () => {
     vi.stubEnv('CRON_SECRET', 'secret')
-    mockSupabaseClient.rpc.mockResolvedValueOnce({ data: null, error: { message: 'failed' } })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mockSupabaseClient.rpc.mockResolvedValueOnce({ data: null, error: { message: 'private-marker' } })
 
     const response = await GET(cronRequest())
 
@@ -672,6 +673,7 @@ describe('cron cleanup-history route', () => {
     await expect(response.json()).resolves.toEqual({
       error: 'Failed to clean assignment save operations',
     })
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private-marker')
   })
 
   it('cleans expired archive staging through the authenticated daily cron when enabled', async () => {
@@ -696,8 +698,9 @@ describe('cron cleanup-history route', () => {
 
   it('fails the cron when enabled archive staging cleanup is not authoritative', async () => {
     vi.stubEnv('CRON_SECRET', 'secret')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     vi.stubEnv('CLASSROOM_ARCHIVE_STAGING_CLEANUP_ENABLED', 'true')
-    mockSupabaseClient.rpc.mockResolvedValue({ data: null, error: { message: 'failed' } })
+    mockSupabaseClient.rpc.mockResolvedValue({ data: null, error: { message: 'private-marker' } })
 
     const response = await GET(cronRequest())
 
@@ -705,6 +708,7 @@ describe('cron cleanup-history route', () => {
     await expect(response.json()).resolves.toEqual({
       error: 'Failed to clean classroom archive staging',
     })
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private-marker')
   })
 
   it('expires stale operations before claiming abandoned uploads', async () => {
@@ -763,6 +767,51 @@ describe('cron cleanup-history route', () => {
       error: 'Failed to clean classroom archive objects',
     })
   })
+
+  it.each(['classrooms', 'assignments', 'assignment_docs', 'tests', 'test_attempts'])('fails closed on an incomplete %s page before deleting that inventory', async table => {
+    vi.stubEnv('CRON_SECRET', 'secret')
+    const log = createQueryLog()
+    const mock = createCleanupMock({ assignmentHistory: [], log })
+    const query = {
+      select: () => query,
+      not: () => query,
+      lt: () => query,
+      in: () => query,
+      order: () => query,
+      range: vi.fn(async (from: number) => ({
+        data: from === 0 ? Array.from({ length: 1000 }, (_, i) => ({ id: String(i) })) : null,
+        error: null,
+      })),
+    }
+    mockSupabaseClient.from = vi.fn((name: string) => name === table ? query : mock.from(name))
+
+    const response = await GET(cronRequest())
+
+    expect(response.status).toBe(500)
+    expect(query.range).toHaveBeenLastCalledWith(1000, 1999)
+    expect(log.deleteCalls.map(call => call.table)).toEqual(
+      table === 'tests' || table === 'test_attempts' ? ['assignment_doc_history'] : []
+    )
+    expect(ledgerMocks.finish).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }))
+  })
+
+  it.each([null, undefined, -1, 0.5, Number.MAX_SAFE_INTEGER + 1])(
+    'fails the run when the exact deletion count is invalid (%s)',
+    async count => {
+      vi.stubEnv('CRON_SECRET', 'secret')
+      const mock = createCleanupMock()
+      const broken = { delete: () => ({ in: async () => ({ count, error: null }) }) }
+      mockSupabaseClient.from = vi.fn((name: string) => name === 'test_attempt_history' ? broken : mock.from(name))
+
+      const response = await GET(cronRequest())
+
+      expect(response.status).toBe(500)
+      expect(ledgerMocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+        status: 'failed',
+        errorCode: 'history_cleanup_failed',
+      }))
+    }
+  )
 
   it('pages and chunks expired classroom assignment and test history cleanup', async () => {
     vi.stubEnv('CRON_SECRET', 'secret')
@@ -981,8 +1030,9 @@ describe('cron cleanup-history route', () => {
     ['test_attempt_history', 'Failed to delete history'],
   ])('returns 500 when %s cleanup work fails', async (table, message) => {
     vi.stubEnv('CRON_SECRET', 'secret')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const mock = createCleanupMock({
-      errors: { [table]: { message: `${table} failed` } },
+      errors: { [table]: { message: 'private-marker', details: 'private-marker' } },
     })
     ;(mockSupabaseClient.from as any) = mock.from
 
@@ -990,5 +1040,6 @@ describe('cron cleanup-history route', () => {
 
     expect(response.status).toBe(500)
     await expect(response.json()).resolves.toEqual({ error: message })
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private-marker')
   })
 })
