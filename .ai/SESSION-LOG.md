@@ -193,4 +193,4 @@ Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.m
 
 ## 2026-12-30 Preserve assignment editor focus
 
-Reproduced the delayed title focus failure in the shared assignment editor with a controlled timer. Limit initial title focus to an untouched dialog so a teacher’s instruction selection survives a delayed preview. On an external replacement, reset the old control once and respect subsequent input. Verified 78 component tests and 16 editor retirement browser cases across both themes, both motion settings and both viewport sizes.
+Reproduced the delayed title focus failure in the shared assignment editor with a controlled timer. Limit initial title focus to an untouched dialog so a teacher’s instruction selection survives a delayed preview. On an external replacement, reset the old control once and respect subsequent input. Retire any old preview before resetting and wait for the editable title after loading. Verified 80 component tests and 16 editor retirement browser cases across both themes, both motion settings and both viewport sizes.

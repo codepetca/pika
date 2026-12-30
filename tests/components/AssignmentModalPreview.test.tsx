@@ -141,6 +141,16 @@ describe('AssignmentModal Instructions preview lifecycle with the real editor', 
     expect(editor).toHaveFocus()
   })
 
+  it('focuses the replacement title after retiring an open preview', async () => {
+    const { rerender, onClose, onSuccess } = mount()
+    openPreview()
+    rerender(<AssignmentModal isOpen classroomId="classroom-1" assignment={{ ...assignment, id: 'next', title: 'Next' }}
+      onClose={onClose} onSuccess={onSuccess} />)
+    await advance(200)
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('dismisses the previous preview when another assignment replaces an open owner', async () => {
     const onClose = vi.fn()
     const onSuccess = vi.fn()

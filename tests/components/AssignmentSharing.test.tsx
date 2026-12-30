@@ -65,6 +65,19 @@ afterEach(() => {
 })
 
 describe('sharing posted assignment edits', () => {
+  it('waits for the saved assignment before focusing an untouched title', async () => {
+    vi.useFakeTimers()
+    let finish!: (response: Response) => void
+    mount([target], ({ method }) => {
+      if (method === 'GET') return new Promise(resolve => { finish = resolve })
+    })
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    expect(screen.getByRole('textbox', { name: 'Title' })).toBeDisabled()
+    await act(async () => finish(json({ item: source, sourceRevision: 'source-revision', draft: null })))
+    await act(async () => { await vi.advanceTimersByTimeAsync(150) })
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus()
+  })
+
   it('preserves the active editor and cursor through a late section preview', async () => {
     vi.useFakeTimers()
     let finish!: (response: Response) => void

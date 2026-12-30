@@ -322,7 +322,8 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   const [discarding, setDiscarding] = useState(false)
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
   const initialEditorValuesRef = useRef<AssignmentEditorValues | null>(null)
-  const [showInstructionsPreview, setShowInstructionsPreview] = useState(false)
+  const [previewOwner, setPreviewOwner] = useState<typeof requirementsOwner | null>(null)
+  const showInstructionsPreview = previewOwner === requirementsOwner
   const [submissionRequirements, setSubmissionRequirements] = useState<AssignmentSubmissionRequirementDraft[]>([])
   const [shareSource, setShareSource] = useState<(AssignmentShareSource & { owner: typeof requirementsOwner }) | null>(null)
   const activeShareSource = isOpen && !staleEditDraft && shareSource?.owner === requirementsOwner ? shareSource : null
@@ -397,7 +398,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   useEffect(() => {
     const session = ++editorSessionRef.current
     cancelTitleFocus()
-    setShowInstructionsPreview(false)
+    setPreviewOwner(null)
     setSaving(false)
     setCreating(false)
     setDiscarding(false)
@@ -491,6 +492,8 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
           setDueAt(values.dueAt)
           setMarkdownWarning(draft || !instructions.hasLossyConversion ? null : instructions.warnings.join(' '))
           lastSavedValuesRef.current = values
+          // Start the delay only after loading, when the title can receive focus.
+          if (!draft?.stale) scheduleTitleFocus(session, true)
         }).catch((cause: unknown) => {
           if (!ownsSession(session)) return
           setEditDraftUnavailable(true)
@@ -533,7 +536,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
         panel.focus({ preventScroll: true })
       }
     }
-    scheduleTitleFocus(session, !!assignment)
+    if (!assignment || !classworkAuthoring) scheduleTitleFocus(session, !!assignment)
 
     // Cleanup timeouts on close/change
     return () => {
@@ -1253,7 +1256,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     if (creating || saving || releasing || discarding) return
     const session = editorSessionRef.current
 
-    setShowInstructionsPreview(false)
+    setPreviewOwner(null)
 
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current)
@@ -1370,7 +1373,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
         exitMotion="opacity"
         onClose={() => {
           if (showInstructionsPreview) {
-            setShowInstructionsPreview(false)
+            setPreviewOwner(null)
             return
           }
           if (classworkAuthoring) {
@@ -1434,7 +1437,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
           ) : undefined}
           onPreviewInstructions={activeInput(() => {
             cancelTitleFocus()
-            setShowInstructionsPreview(true)
+            setPreviewOwner(requirementsOwner)
           })}
           saveStatusContent={(
             <div className="flex flex-wrap items-center justify-end gap-1">
@@ -1514,7 +1517,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
 
       <AssignmentPreview
         open={isOpen && showInstructionsPreview}
-        onClose={() => setShowInstructionsPreview(false)}
+        onClose={() => setPreviewOwner(null)}
         title={title}
         instructions={instructionsMarkdown}
         dueAt={dueAt}
