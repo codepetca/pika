@@ -1,0 +1,97 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({ owner: vi.fn(), create: vi.fn(), rpc: vi.fn() }))
+vi.mock('@/lib/server/contextual-assignment-owner-mutation-access', () => ({ authorizeContextualAssignmentOwnerMutationRequest: mocks.owner }))
+vi.mock('@/lib/server/contextual-classwork-creation-access', () => ({ authorizeContextualClassworkCreationRequest: mocks.create }))
+vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc: mocks.rpc }) }))
+import { POST } from '@/app/api/teacher/assignment-sharing/route'
+
+const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
+const user = { id: id(1), role: 'teacher' }
+const sourceRevision = 'a'.repeat(64)
+const base = { sourceId: id(2), sourceRevision }
+const content = { title: 'Loops', instructions_markdown: 'Trace five guesses.', submission_requirements: [] }
+const local = { ...content, fields: ['instructions_markdown'], due_at: '2030-04-01T15:00:00Z' }
+function section(n: number) {
+  return {
+    classroomTitle: 'P' + n, sourceRevision, submitted: 0, total: 26, locked: false, hasDraft: false,
+    item: { ...content, id: id(n), classroom_id: id(n + 10), instructions_markdown: 'Trace three guesses.',
+      description: '', rich_instructions: null, is_draft: false, due_at: '2030-04-02T15:00:00Z' },
+  }
+}
+const post = (body: unknown) => POST(new Request('http://localhost/api/teacher/assignment-sharing', {
+  method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
+}) as never)
+const source = section(2)
+let p5 = section(5)
+const preview = () => post({ ...base, action: 'preview' })
+async function target() {
+  const response = await preview()
+  expect(response.status).toBe(200)
+  const { targets: [row] } = await response.json()
+  return { id: row.id, classroom_id: row.classroom_id, revision: row.revision }
+}
+const apply = (ref: object, revision = id(7)) => post({ ...base, action: 'apply', revision, targets: [{ content, ...ref }] })
+beforeEach(() => {
+  vi.resetAllMocks()
+  p5 = section(5)
+  mocks.owner.mockResolvedValue({ user })
+  mocks.create.mockResolvedValue({ user })
+  mocks.rpc.mockImplementation(async (name, { p_input: input }) => {
+    if (name === 'read_classwork_authoring_draft') return { data: { draft: { revision: id(7), content: local } } }
+    if (input.action === 'preview') return { data: { source, targets: [p5] } }
+    if (input.action === 'apply') return { data: { source } }
+    return { data: { target: { sourceRevision, item: { ...p5.item, id: id(9), is_draft: true } } } }
+  })
+})
+
+describe('assignment sharing', () => {
+  it('requires a teacher and rejects fields that could change another section’s schedule', async () => {
+    mocks.owner.mockResolvedValueOnce({ user: { ...user, role: 'student' } })
+    expect((await preview()).status).toBe(403)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+    expect((await apply({ ...await target(), content: local })).status).toBe(400)
+  })
+
+  it('checks both owners and projects only changed fields against the saved source', async () => {
+    const ref = await target()
+    expect((await apply(ref)).status).toBe(200)
+    expect(mocks.owner).toHaveBeenCalledWith(p5.item.id)
+    const { p_input: input } = mocks.rpc.mock.lastCall![1]
+    expect(input.sourceProjection.source).toEqual(local)
+    expect(input.targets[0].targetProjection.instructions_markdown).toEqual(content.instructions_markdown)
+    for (const key of ['due_at', 'is_draft', 'title', 'submission_requirements']) {
+      expect(input.targets[0].targetProjection).not.toHaveProperty(key)
+    }
+    mocks.owner.mockResolvedValueOnce({ user }).mockResolvedValueOnce({ user: { ...user, id: id(8) } })
+    expect((await apply(ref)).status).toBe(403)
+  })
+
+  it.each([{ locked: true }, { hasDraft: true }, { submitted: 1 }, { classroomTitle: 'P7' }, { sourceRevision: 'b'.repeat(64) }])(
+    'rejects changes after preview %o', async change => {
+      const ref = await target()
+      Object.assign(p5, change)
+      expect((await apply(ref)).status).toBe(409)
+      expect(mocks.rpc.mock.calls.every(([, args]) => args.p_input?.action === 'preview')).toBe(true)
+    })
+
+  it('rejects stale or duplicated selections and another source draft', async () => {
+    const ref = await target()
+    expect((await apply({ ...ref, id: id(4) })).status).toBe(409)
+    expect((await apply(ref, id(6))).status).toBe(409)
+    const row = { ...ref, content }
+    expect((await post({ ...base, action: 'apply', revision: id(7), targets: [row, row] })).status).toBe(409)
+    expect(mocks.rpc.mock.calls.some(([, args]) => args.p_input?.action === 'apply')).toBe(false)
+  })
+
+  it('requires protected work and creation access for a separate private draft', async () => {
+    const body = { ...base, action: 'follow_up', target: await target(), requestId: id(6), content }
+    expect((await post(body)).status).toBe(409)
+    p5.locked = true
+    mocks.create.mockResolvedValueOnce({ user: { ...user, id: id(8) } })
+    expect((await post(body)).status).toBe(403)
+    expect(await (await post(body)).json()).toEqual({ id: id(9) })
+    expect(mocks.create).toHaveBeenCalledWith(p5.item.classroom_id)
+    expect(mocks.rpc.mock.lastCall![1].p_input.targetProjection).not.toHaveProperty('due_at')
+  })
+})

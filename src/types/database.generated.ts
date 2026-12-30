@@ -15316,6 +15316,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      share_assignment_edit: {
+        Args: { p_actor_id: string; p_input: Json; p_source_id: string }
+        Returns: Json
+      }
       skip_assignment_ai_grading_item_and_release_usage_v1: {
         Args: {
           p_attempt_count: number

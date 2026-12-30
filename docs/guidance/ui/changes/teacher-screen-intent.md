@@ -126,6 +126,37 @@ numbered steps and bold text survive in preview and after reopening the draft.
 Check the deadline and both requested photos. Try again with no attachments
 and with long instructions on a phone. Check that nothing was posted or scheduled.
 
+## Shared assignment edits
+
+**Teacher’s goal.** Change a posted assignment once and choose whether another
+section gets the edit. Keep the familiar single-column editor. A teacher making
+a local adjustment should never have to manage links or dismiss a sync prompt.
+
+**What should be obvious.** After a change to the title, instructions or
+requirements, offer **Also update P5 ICS3U** beside its own deadline above
+the action bar. Start unchecked. Name the current section on Apply and change
+it to **Apply to both** only after selection. Keep dates, release state and
+student work local. Changing only a deadline needs no sharing decision.
+
+If the other version differs, show **Compare changes**. Keep local wording in
+the editable proposal. Show requirement differences before inclusion. Let the
+teacher keep the other section as is. Inclusion prepares a choice without
+saving. Changing the source content clears that choice. Protect private edits
+and recheck both assignments at Apply. A conflict leaves both live versions
+alone and keeps the teacher’s draft available.
+
+**After submission.** Show the protected section as unchanged with its count
+or submission history, even after withdrawal. Offer **Draft follow-up** in
+place of inclusion. Start from the new work, let the teacher edit it, and save
+a separate private draft only in that section. Keep the original, grades and
+submission status intact. Return to the source edit without applying it.
+
+**Try without hints.** “Ask for five guesses in P3 and P5. P5 works in pairs
+and has an extra day.” Verify both local details survive. Repeat with an
+unrelated class of the same name, a P5 edit saved in another tab, and a
+student submitting during review. On a phone, prepare the extra task privately
+and confirm students still see only their original assignment.
+
 ## Tests list
 
 Teacher · Tests · 2026-12-25 · Agreed access and submission cues

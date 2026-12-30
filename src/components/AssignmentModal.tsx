@@ -4,11 +4,12 @@ import { ClassworkConflictDialog, useClassworkSaveConflict } from '@/components/
 import { isClassworkSaveConflict } from '@/lib/classwork-save-conflict'
 
 import { useIsBreakpoint } from '@/hooks/use-is-breakpoint'
-import { Ellipsis, Settings, Trash2 } from 'lucide-react'
+import { CloudCheck, Ellipsis, Settings, Trash2 } from 'lucide-react'
 import { TeacherWorkSurfaceIconMenuButton, TeacherWorkSurfaceMenuButton } from '@/components/teacher-work-surface/TeacherWorkSurfaceActionCluster'
-import { createContext, useContext, useEffect, useInsertionEffect, useRef, useState, useCallback, type ComponentProps } from 'react'
+import { createContext, useContext, useEffect, useInsertionEffect, useMemo, useRef, useState, useCallback, type ComponentProps } from 'react'
 import type { Assignment, ClassDay } from '@/types'
 import { AssignmentForm } from '@/components/AssignmentForm'
+import { AssignmentSharingRows } from '@/components/AssignmentSharing'
 import { AssignmentSubmissionRequirementsEditor } from '@/components/AssignmentSubmissionRequirementsEditor'
 import { CreationModalShell } from '@/components/creation/CreationModalShell'
 import { AssignmentPreview, AssignmentPublishMenu } from '@/components/AssignmentDraftControls'
@@ -27,7 +28,10 @@ import { ScheduleDateTimePicker } from '@/components/ScheduleDateTimePicker'
 import { getTodayInSchedulingTimezone } from '@/lib/scheduling'
 import { useAssignmentScheduling, type CreateSubmitAction } from '@/hooks/useAssignmentScheduling'
 import { getFutureScheduledReleaseDueDateError } from '@/lib/assignment-schedule-validation'
-import { getAssignmentOwnerScheduleLabel, getAssignmentScheduledReleaseAt } from '@/lib/assignments'
+import { getAssignmentOwnerScheduleLabel, getAssignmentScheduledReleaseAt, isAssignmentLive } from '@/lib/assignments'
+import { type ShareContent } from '@/lib/assignment-sharing'
+import { invalidateAssignmentLists } from '@/lib/calendar-assignments'
+import { assignmentShareIdentity, requestAssignmentSharing, useAssignmentSharing, type AssignmentShareSource } from '@/hooks/useAssignmentSharing'
 
 // This provider stays outside ModalLayer's outgoing presentation snapshot.
 // Retained body props remain visual snapshots; context retires live descendants.
@@ -66,6 +70,7 @@ function AssignmentEditorBody({
     <AssignmentForm
       {...formProps}
       sourceNote={formProps.draftRequirementCount !== undefined ? sourceNote : undefined}
+      beforeFooter={active ? formProps.beforeFooter : undefined}
       classroomId={sourceClassroomId}
       interactionActive={active}
       extraFields={(
@@ -116,6 +121,17 @@ function authoringContent(values: AssignmentEditorValues): AssignmentAuthoringCo
   }
 }
 
+function assignmentShareContent(values: Omit<AssignmentEditorValues, 'dueAt'>): ShareContent {
+  return {
+    title: values.title.trim(),
+    instructions_markdown: values.instructionsMarkdown,
+    submission_requirements: values.submissionRequirements,
+  }
+}
+
+function shareContentKey(content: ShareContent): string {
+  return JSON.stringify([content.title, content.instructions_markdown, serializeRequirementDrafts(content.submission_requirements)])
+}
 
 function getDisplayedAssignmentTitle(title: string): string {
   return /^Untitled(?:\b|\s*\()/.test(title)
@@ -305,6 +321,12 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   const initialEditorValuesRef = useRef<AssignmentEditorValues | null>(null)
   const [showInstructionsPreview, setShowInstructionsPreview] = useState(false)
   const [submissionRequirements, setSubmissionRequirements] = useState<AssignmentSubmissionRequirementDraft[]>([])
+  const [shareSource, setShareSource] = useState<(AssignmentShareSource & { owner: typeof requirementsOwner }) | null>(null)
+  const activeShareSource = isOpen && !staleEditDraft && shareSource?.owner === requirementsOwner ? shareSource : null
+  const afterShareContent = useMemo(() => assignmentShareContent({ title, instructionsMarkdown, submissionRequirements }),
+    [title, instructionsMarkdown, submissionRequirements])
+  const sharing = useAssignmentSharing(activeShareSource, afterShareContent)
+  const selectedShares = sharing.rows.flatMap(({ target, selected }) => selected ? [{ target, content: selected }] : [])
 
   const defaultDueAt = addDaysToDateString(getTodayInToronto(), 1)
   const { dueAt, error, updateDueDate, setDueAt, setError } = useAssignmentDateValidation(defaultDueAt)
@@ -381,6 +403,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     editAttempt.current = null
     editRevisionRef.current = null
     sourceRevisionRef.current = null
+    setShareSource(null)
     setEditRevision(null)
     publishedValues.current = null
     finishInProgress.current = false
@@ -455,6 +478,9 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
           editRevisionRef.current = draft?.revision ?? null
           setEditRevision(editRevisionRef.current)
           setStaleEditDraft(draft?.stale === true)
+          if (!draft?.stale && isAssignmentLive(item)) {
+            setShareSource({ id: item.id, revision: sourceRevision, owner: requirementsOwner, content: assignmentShareContent(source) })
+          }
           if (draft?.stale) setError('The posted assignment changed after this draft was saved.')
           setTitle(values.title)
           setInstructionsMarkdown(values.instructionsMarkdown)
@@ -523,6 +549,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     resetForAssignment,
     resetConflict,
     retryEditDraft,
+    requirementsOwner,
     scheduleTitleFocus,
     setCurrentAssignment,
     setDueAt,
@@ -938,6 +965,8 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   }, [classworkAuthoring, ownsSession, scheduleSave])
 
   function handleTitleChange(newTitle: string) {
+    if (finishInProgress.current || title === newTitle) return
+    sharing.resetSelections()
     setTitle(newTitle)
     if (newTitle.trim() && error === RELEASE_TITLE_ERROR) {
       setError('')
@@ -946,6 +975,8 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   }
 
   function handleInstructionsMarkdownChange(newInstructionsMarkdown: string) {
+    if (finishInProgress.current || instructionsMarkdown === newInstructionsMarkdown) return
+    sharing.resetSelections()
     setInstructionsMarkdown(newInstructionsMarkdown)
     scheduleAutosave(buildEditorValues({ instructionsMarkdown: newInstructionsMarkdown }))
   }
@@ -964,6 +995,8 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
   }
 
   function handleSubmissionRequirementsChange(nextRequirements: AssignmentSubmissionRequirementDraft[]) {
+    if (finishInProgress.current) return
+    if (serializeRequirementDrafts(nextRequirements) !== serializeRequirementDrafts(submissionRequirements)) sharing.resetSelections()
     setSubmissionRequirements(nextRequirements)
     scheduleAutosave(buildEditorValues({ submissionRequirements: nextRequirements }))
   }
@@ -1125,6 +1158,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     if (!apply && confirmIfConflicted()) return
     if (finishInProgress.current || releasing || (apply && (staleEditDraft || !ensureTitleBeforeRelease()))) return
     const session = editorSessionRef.current
+    const targets = apply ? selectedShares : []
     finishInProgress.current = true
     setSaving(true)
     setError('')
@@ -1133,14 +1167,34 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
       if (!ownsSession(session)) return
       let result = currentAssignmentRef.current
       if (apply && result && editRevisionRef.current) {
-        const { item } = await fetchJSON<{ item: Assignment }>(`${authoringUrl}/${result.id}`, {
-          init: {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ revision: editRevisionRef.current }),
-          },
-          errorMessage: 'Unable to apply assignment changes',
-        })
+        let item: Assignment
+        if (targets.length) {
+          const savedValues = lastSavedValuesRef.current
+          if (!activeShareSource || result.id !== activeShareSource.id || sourceRevisionRef.current !== activeShareSource.revision
+            || !savedValues || shareContentKey(assignmentShareContent(savedValues)) !== shareContentKey(afterShareContent)) {
+            sharing.resetSelections()
+            throw new Error('The saved edits changed. Review the related sections again.')
+          }
+          const response = await requestAssignmentSharing<{ item: Assignment }>({
+            action: 'apply', sourceId: result.id, sourceRevision: activeShareSource.revision, revision: editRevisionRef.current,
+            targets: targets.map(({ target, content }) => ({ ...assignmentShareIdentity(target), content })),
+          }, 'Unable to apply changes to the selected sections')
+          item = response.item
+          for (const { target } of targets) {
+            invalidateAssignmentLists('teacher', target.classroom_id)
+            invalidateAssignmentLists('student', target.classroom_id)
+          }
+        } else {
+          const response = await fetchJSON<{ item: Assignment }>(`${authoringUrl}/${result.id}`, {
+            init: {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ revision: editRevisionRef.current }),
+            },
+            errorMessage: 'Unable to apply assignment changes',
+          })
+          item = response.item
+        }
         if (!ownsSession(session)) {
           onSuccess(item, { closeModal: false })
           return
@@ -1152,6 +1206,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     } catch (cause: unknown) {
       if (!ownsSession(session)) return
       if (!apply && confirmIfConflicted()) return
+      if (targets.length && cause instanceof ApiError && cause.statusCode === 409) sharing.refresh()
       setError(cause instanceof Error ? cause.message : 'Unable to save assignment changes')
     } finally {
       if (ownsSession(session)) {
@@ -1288,6 +1343,15 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
     : 'muted'
   const scheduleDueDateValidationMessage = getScheduleDueDateValidationMessage(scheduleIso, dueAt, isScheduleValid)
   const draftLayout = classworkAuthoring && isDraft && !isScheduled && !staleEditDraft
+  const sharedLayout = Boolean(sharing.preview?.targets.length)
+  const compactLayout = draftLayout || sharedLayout
+  const sourceSection = sharing.preview?.section
+  const sourcePeriod = sourceSection?.match(/^P\d+(?=\s|$)/i)?.[0]
+  const currentSection = sourcePeriod && !sharing.preview?.targets.some(({ section }) => section.startsWith(`${sourcePeriod} `) || section === sourcePeriod)
+    ? sourcePeriod : sourceSection && sourceSection.length <= 14 ? sourceSection : 'this section'
+  const applyLabel = !sharedLayout ? 'Apply changes'
+    : selectedShares.length === 1 ? 'Apply to both'
+      : selectedShares.length > 1 ? `Apply to ${selectedShares.length + 1} sections` : `Apply to ${currentSection}`
   const mobile = useIsBreakpoint('max', 640)
   const menuActive = isOpen && !showInstructionsPreview && !showCreateScheduleModal && !showPostNowConfirm && !showRevertToDraftConfirm
   const deleteItems = onRequestDelete ? [{
@@ -1317,7 +1381,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
         titleId="assignment-modal-title"
         closeLabel="Close assignment modal"
         closeDisabled={creating || saving || releasing || discarding || loadingEditDraft}
-        maxWidth={draftLayout ? '!max-w-4xl' : '!max-w-6xl'}
+        maxWidth={compactLayout ? '!max-w-4xl' : '!max-w-6xl'}
         panelClassName="!p-0"
         tall
         contentClassName="!overflow-hidden !p-0"
@@ -1327,12 +1391,18 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
           sourceClassroomId={classroomId}
           classroomName={classroomName}
           sourceArtifactId={assignment?.id}
-          draftRequirementCount={draftLayout ? submissionRequirements.length : undefined}
+          draftRequirementCount={compactLayout ? submissionRequirements.length : undefined}
           requirements={submissionRequirements}
           onRequirementsChange={activeInput(handleSubmissionRequirementsChange)}
           requirementsDisabled={editorDisabled}
           fillHeight
-          desktopSplit
+          desktopSplit={!compactLayout}
+          beforeFooter={activeShareSource && sharedLayout ? (
+            <AssignmentSharingRows key={requirementsOwner.generation} source={activeShareSource}
+              after={afterShareContent} rows={sharing.rows} disabled={editorDisabled}
+              onOpenReview={cancelTitleFocus} onSelect={activeInput(sharing.select)}
+              focusFallback={() => titleInputRef.current} />
+          ) : undefined}
           title={title}
           instructionsMarkdown={instructionsMarkdown}
           instructionsMode={instructionsMode}
@@ -1342,7 +1412,7 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
           onInstructionsMarkdownChange={activeInput(handleInstructionsMarkdownChange)}
           onInstructionsConversionWarningChange={activeInput(setMarkdownWarning)}
           onDueAtChange={activeInput(handleDueAtChange)}
-          settingsAction={assignment && onRequestDelete && draftLayout ? (
+          settingsAction={assignment && onRequestDelete && compactLayout ? (
             <TeacherWorkSurfaceIconMenuButton
               key={requirementsOwner.generation}
               ariaLabel="More assignment actions" icon={<Ellipsis className="h-4 w-4" aria-hidden="true" />}
@@ -1364,7 +1434,14 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
           })}
           saveStatusContent={(
             <div className="flex flex-wrap items-center justify-end gap-1">
-              <SaveStatus presentation={draftLayout && !mobile ? 'text' : 'indicator'} status={loadingEditDraft ? 'saving' : editDraftUnavailable ? 'error' : saveStatus} className={!draftLayout && saveStatus === 'saved' ? 'text-text-muted' : undefined} />
+              {sharedLayout && !loadingEditDraft && saveStatus === 'saved' ? (
+                <span role="status" className="flex items-center gap-1.5 text-xs text-text-muted">
+                  <CloudCheck className="size-4" aria-hidden="true" />
+                  <span className="sr-only sm:not-sr-only">{editRevision ? 'Draft saved' : 'Saved'}</span>
+                </span>
+              ) : <SaveStatus presentation={compactLayout && !mobile ? 'text' : 'indicator'}
+                status={loadingEditDraft ? 'saving' : editDraftUnavailable ? 'error' : saveStatus}
+                className={!draftLayout && saveStatus === 'saved' ? 'text-text-muted' : undefined} />}
               {editDraftUnavailable ? <Button variant="secondary" size="sm" onClick={() => setRetryEditDraft((value) => value + 1)}>Retry</Button> : null}
               {classworkAuthoring && !editDraftUnavailable && !conflict.current && error && saveStatus === 'unsaved' ? (
                 <Button variant="secondary" size="sm" onClick={() => { setError(''); flushAutosave() }}>Retry</Button>
@@ -1396,9 +1473,10 @@ export function AssignmentModal({ isOpen, classroomId, classroomName, assignment
                 Discard saved edits
               </Button>
             ) : classworkAuthoring && currentAssignment && !isDraft && (!isScheduled || editRevision || saveStatus !== 'saved') ? (
-              <Button className="w-full" onClick={() => { void finishClassworkEditor(true) }}
+              <Button className={sharedLayout ? 'min-h-11 shrink-0' : 'w-full'} size={sharedLayout ? 'sm' : 'md'}
+                onClick={activeInput(() => { void finishClassworkEditor(true) })}
                 disabled={editorDisabled || (!editRevision && saveStatus === 'saved')}>
-                Apply changes
+                {applyLabel}
               </Button>
             ) : currentAssignment && !isLive ? (
               <div className="flex w-full items-end">

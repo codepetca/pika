@@ -319,6 +319,7 @@ describe('AssignmentModal', () => {
       const url = base + '/' + source.id
       const fetchMock = vi.mocked(fetch)
       fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ item: source, sourceRevision, draft: null }) } as Response)
+      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ section: 'P3 ICS3U', targets: [] }) } as Response)
       fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ draft: { revision } }) } as Response)
       fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ item: { ...source, title: savedTitle } }) } as Response)
       render(<AssignmentModal classworkAuthoring isOpen classroomId="classroom-1" assignment={source} onClose={vi.fn()} onSuccess={onSuccess} />)
@@ -328,8 +329,8 @@ describe('AssignmentModal', () => {
       fireEvent.blur(title)
       await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
       expect(onSuccess).not.toHaveBeenCalled()
-      expect(fetchMock).toHaveBeenCalledTimes(2)
-      const save = fetchMock.mock.calls[1]
+      expect(fetchMock).toHaveBeenCalledTimes(3)
+      const save = fetchMock.mock.calls[2]
       expect(save[0]).toBe(url)
       expect(save[1]?.method).toBe('PUT')
       expect(JSON.parse(save[1]?.body as string)).toMatchObject({
@@ -339,7 +340,7 @@ describe('AssignmentModal', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }))
       await waitFor(() => expect(onSuccess).toHaveBeenCalledWith({ ...source, title: savedTitle }))
-      const apply = fetchMock.mock.calls[2]
+      const apply = fetchMock.mock.calls[3]
       expect(apply[0]).toBe(url)
       expect(apply[1]?.method).toBe('POST')
       expect(JSON.parse(apply[1]?.body as string)).toEqual({ revision })
