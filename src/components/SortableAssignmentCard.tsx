@@ -167,7 +167,7 @@ export function SortableAssignmentCard({
               </span>
             ) : action ? (
               <ClassworkShortcut action={action} past={due.past} title={displayTitle} disabled={pending}
-                onClick={() => onShortcut ? onShortcut(action.type) : handleCardAction()} />
+                onClick={onShortcut && !isReadOnly && !editMode ? () => onShortcut(action.type) : undefined} />
             ) : countLabel ? <span className="text-xs text-text-muted">{countLabel}</span> : null}
           </div>
         </div>
@@ -198,12 +198,17 @@ export function ClassworkShortcut({ action, past, title, onClick, disabled }: {
   action: NonNullable<ReturnType<typeof teacherAssignmentCounts>['action']>
   past: boolean
   title: string
-  onClick: () => void
+  onClick?: () => void
   disabled?: boolean
 }) {
   const inbox = action.type === 'inbox'
   const Icon = inbox ? Inbox : Reply
   const tone = !inbox ? 'bg-success-bg text-success' : past ? 'bg-surface-selected text-primary' : 'bg-surface-2 text-text-muted'
+  if (!onClick) return (
+    <span className="inline-flex items-center gap-2 text-sm text-text-muted" aria-hidden="true">
+      <Icon size={16} /> {action.count}/{action.total}
+    </span>
+  )
   return (
     <Button
       variant="ghost"

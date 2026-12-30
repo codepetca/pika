@@ -14,6 +14,7 @@ import type { TeacherAssignmentStudentRow } from './TeacherAssignmentStudentTabl
 import type { StudentWorkData } from './types'
 
 type Props = {
+  visible?: boolean
   assignmentId: string
   classroomId: string
   onClose: () => void
@@ -24,7 +25,7 @@ const rubric = [
   ['score_completion', 'Completion'], ['score_thinking', 'Thinking'], ['score_workflow', 'Workflow'],
 ] as const
 
-export function AssignmentReturnReviewDialog({ assignmentId, classroomId, onClose, onReturned }: Props) {
+export function AssignmentReturnReviewDialog({ visible = true, assignmentId, classroomId, onClose, onReturned }: Props) {
   const [roster, setRoster] = useState<{ title: string; rows: Recipient[] } | null>(null)
   const [selected, setSelected] = useState(new Set<string>())
   const [review, setReview] = useState<{ rows: Recipient[]; index: number } | null>(null)
@@ -42,6 +43,17 @@ export function AssignmentReturnReviewDialog({ assignmentId, classroomId, onClos
   const original = work?.doc && work.student.id === current?.id ? returnDraft(work.doc) : null
   const draft = current && original ? drafts[current.id] ?? original : null
   const invalid = !!draft && !returnEdit(draft)
+  const dirty = Object.keys(drafts).length > 0
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
   const excludedEdits = Object.keys(drafts).some(id => !selected.has(id))
 
   useEffect(() => {
@@ -100,7 +112,7 @@ export function AssignmentReturnReviewDialog({ assignmentId, classroomId, onClos
 
   function close() {
     if (posting.current) return
-    if (Object.keys(drafts).length) setDiscard(true)
+    if (dirty) setDiscard(true)
     else onClose()
   }
 
@@ -135,6 +147,9 @@ export function AssignmentReturnReviewDialog({ assignmentId, classroomId, onClos
     <TableSelectionCheckbox ariaLabel={label} disabled={busy} checked={selected.has(row.id)}
       onChange={checked => toggle(row.id, checked)} />
   )
+  // A warm tab can be hidden by browser Back. Preserve its private review
+  // until the teacher comes back, explicitly discards it, or the owner changes.
+  if (!visible) return null
   const back = () => navigate()
   const edit = draft && returnEdit(draft)
 

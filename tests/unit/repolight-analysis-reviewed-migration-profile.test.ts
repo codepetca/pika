@@ -89,7 +89,7 @@ describe('Billing and Test 302–366 disposable replay source profile', () => {
     expect(chain[362]).toMatchObject({ name: '363_teacher_follow_up.sql', sha256: '6b95ff425154bd987960aee8db561e5f4f0cda1ef4f33538ee237ab87a7a8f3b' })
     expect(chain[363]).toMatchObject({ name: '364_lesson_revision_guard.sql', sha256: 'b4088571d44354d1757e539dd0a87df18a478b7181700282949c29553d8a755d' })
     expect(chain[364]).toMatchObject({ name: '365_paper_usage_windows.sql', sha256: '3efcfc7d9549a867948cf57da67fb2c9719a4b7f507f40f769680f2c3e0da837' })
-    expect(chain[365]).toMatchObject({ name: '366_reviewed_assignment_return.sql', sha256: '4e9480fa79e1aeb2e992d22f9f99205d831325c98c6b885c5bd30263b24bde90' })
+    expect(chain[365]).toMatchObject({ name: '366_reviewed_assignment_return.sql', sha256: 'd50ae98dbd215abdff26006c362085f081ee90c7a091d6318bee0a4253159f35' })
     expect(() => validateDisposableBillingReplayMigrations(chain)).not.toThrow()
     expect(() => validateDisposableBillingReplayMigrations(chain.slice(0, 301))).not.toThrow()
     for (const count of [303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366]) {

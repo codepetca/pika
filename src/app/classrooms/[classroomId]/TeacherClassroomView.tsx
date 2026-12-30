@@ -208,6 +208,7 @@ function formatRepoLightReset(resetsAt: string) {
 
 
 interface Props {
+  canAiGrade?: boolean
   classroom: Classroom
   recoveryUserId?: string
   onSelectAssignment?: (assignment: { title: string; instructions: TiptapContent | string | null } | null) => void
@@ -871,6 +872,7 @@ function formatAssignmentAiGradingRunMessage(run: AssignmentAiGradingRunSummary)
 }
 
 export function TeacherClassroomView({
+  canAiGrade = true,
   classroom,
   recoveryUserId,
   onSelectAssignment,
@@ -1610,10 +1612,7 @@ export function TeacherClassroomView({
     : undefined
   const selectedAssignmentIdentity = selection.mode === 'assignment' ? selection.assignmentId : null
   useEffect(() => {
-    if (!isActive || selection.mode !== 'summary') {
-      setReturnId(null)
-      return
-    }
+    if (!isActive || selection.mode !== 'summary') return
     // A single timer covers every visible card, including deadlines later today.
     let timer: number | undefined
     function updateClock() {
@@ -2198,7 +2197,7 @@ export function TeacherClassroomView({
   }, [activeAssignmentAiRun, classroom.id, hasActiveAssignmentAiRun, selectedStudentId])
 
   async function handleBatchAutoGrade(confirmation?: ReviewConfirmation) {
-    if (!activeSelectedAssignmentData || selectedStudentActionsBusy) return
+    if (!canAiGrade || !activeSelectedAssignmentData || selectedStudentActionsBusy) return
     if (confirmation && (confirmation.owner !== reviewOwner || groupGradeDisabled)) return
     const ids = confirmation ? Object.keys(confirmation.targets.revisions) : Array.from(batchSelectedIds)
     if (!ids.length || ids.length > ASSIGNMENT_GRADING_BATCH_LIMIT) return
@@ -2879,7 +2878,7 @@ export function TeacherClassroomView({
   )
 
   const selectedStudentActions: TeacherWorkSurfaceActionItem[] = [
-    {
+    ...(canAiGrade ? [{
       id: 'ai-grade-selected',
       label: isIndividualStudentView
         ? `AI Grade ${selectedStudentDisplayName ?? 'student'}`
@@ -2887,7 +2886,7 @@ export function TeacherClassroomView({
       icon: <Sparkles className="h-4 w-4" aria-hidden="true" />,
       onSelect: () => setShowBatchAutoGradeConfirm(true),
       disabled: selectedStudentActionsBusy,
-    },
+    }] : []),
     ...(!repoDeferredCount && repoApproval?.key === repoApprovalKey && repoApproval.ready ? [{
       id: 'repolight-analyze-selected',
       label: `Analyze repo${batchSelectedCount === 1 ? '' : 's'} for ${batchSelectedCount} student${batchSelectedCount === 1 ? '' : 's'}`,
@@ -3057,12 +3056,12 @@ export function TeacherClassroomView({
         {!inboxScope && !isIndividualStudentView && (batchSelectedCount || !actionRows.length) ? studentMenu : (
           <ReviewActions
             narrow={narrowReview}
-            aiCount={isReadOnly || (!isIndividualStudentView && (actionGroup === 'return' || actionGroup === 'batch'))
+            aiCount={!canAiGrade || isReadOnly || (!isIndividualStudentView && (actionGroup === 'return' || actionGroup === 'batch'))
               ? 0 : targets.names.length}
             reviewDisabled={workspaceGradeBusy || !canCycleSplitPaneView}
             reviewCount={actionRows.length}
             disabled={groupGradeDisabled}
-            onGrade={() => setReviewConfirm({ owner: reviewOwner, group: actionGroup, targets })}
+            onGrade={() => setReviewConfirm({ owner: reviewOwner, group: actionGroup, targets, inbox: !!inboxScope })}
             onReview={inboxScope || isIndividualStudentView ? undefined : () => chooseReviewGroup(rosterGroup, true)}
           />
         )}
@@ -3536,10 +3535,11 @@ export function TeacherClassroomView({
         />
       </div>
 
-      {returnId && isActive && !isReadOnly && completeClasswork && selection.mode === 'summary' &&
+      {returnId && !isReadOnly &&
         currentAssignments.some(row => row.id === returnId && row.classroom_id === classroom.id) && (
         <AssignmentReturnReviewDialog
           key={returnId}
+          visible={isActive && completeClasswork && selection.mode === 'summary'}
           assignmentId={returnId}
           classroomId={classroom.id}
           onClose={() => setReturnId(null)}
@@ -3550,8 +3550,13 @@ export function TeacherClassroomView({
             invalidateGradebookForClassroom(classroom.id)
             if (currentClassroomIdRef.current !== classroom.id) return
             setReturnId(id => id === returnId ? null : id)
+            // The final return removes its opener. Keep focus inside Classwork.
             setInfo(`Returned work to ${count} ${count === 1 ? 'student' : 'students'}.`)
-            void loadAssignments()
+            void loadAssignments().then(() => {
+              requestAnimationFrame(() => {
+                if (document.activeElement === document.body) classworkRegionRef.current?.focus({ preventScroll: true })
+              })
+            })
           }}
         />
       )}

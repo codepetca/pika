@@ -59,7 +59,7 @@ insert into public.assignment_docs (
   feedback, teacher_feedback_draft
 )
 select 'c3660000-0000-4000-8000-000000000020', student_id, submitted, now() - interval '2 hours',
-  now() - interval '1 hour', 'teacher', 8, 7, workflow, now() - since_return, now() - since_return,
+  now() - interval '1 hour', 'ai', 8, 7, workflow, now() - since_return, now() - since_return,
   old_feedback, 'Grading draft'
 from (
   values
@@ -162,12 +162,24 @@ begin
     raise exception 'A blocked return changed a grade, document, or feedback entry';
   end if;
 
+  -- A timed-out inline repository run must not block all future returns.
+  insert into public.assignment_repo_review_runs(assignment_id,triggered_by,status)
+    values (v_assignment,v_owner,'running');
+  v_result := public.get_assignment_list_summary_for_owner_v2(
+    v_owner, 'c3660000-0000-4000-8000-000000000010', array[v_assignment]);
+  if v_result #>> '{assignments,0,progress,ready}' is distinct from '2'
+    or v_result #>> '{assignments,0,progress,review}' is distinct from '1'
+  then
+    raise exception 'Incomplete rubric should remain in the inbox';
+  end if;
   v_result := public.return_reviewed_assignment_docs_for_owner_v1(
     v_owner, v_assignment, array[v_ready, v_resubmitted],
     jsonb_build_object(
       v_ready::text, v_revisions -> v_ready::text, v_resubmitted::text, v_revisions -> v_resubmitted::text
     ),
-    v_edits, clock_timestamp()
+    v_edits || jsonb_build_object(v_ready::text, jsonb_build_object(
+      'score_completion', 8, 'score_thinking', 7, 'score_workflow', 9, 'feedback', 'Comment only'
+    )), clock_timestamp()
   );
   if (v_result ->> 'returned_count')::integer is distinct from 2
     or (v_result ->> 'updated_count')::integer is distinct from 2
@@ -179,13 +191,14 @@ begin
   if not exists (
     select 1 from public.assignment_docs
     where assignment_id = v_assignment and student_id = v_ready and not is_submitted
-      and returned_at is not null and feedback = 'Grading draft' and teacher_feedback_draft is null
+      and returned_at is not null and feedback = 'Comment only' and teacher_feedback_draft is null
+      and graded_by = 'ai' and graded_at = now() - interval '1 hour'
       and score_completion = 8 and score_thinking = 7 and score_workflow = 9
   ) or not exists (
     select 1 from public.assignment_docs
     where assignment_id = v_assignment and student_id = v_resubmitted and not is_submitted
       and returned_at is not null and feedback = 'Edited and returned together' and teacher_feedback_draft is null
-      and score_completion = 9 and score_thinking = 8 and score_workflow = 10
+      and graded_by = 'teacher' and score_completion = 9 and score_thinking = 8 and score_workflow = 10
   ) or not exists (
     select 1 from public.assignment_feedback_entries
     where assignment_id = v_assignment and student_id = v_resubmitted

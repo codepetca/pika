@@ -223,7 +223,7 @@ for (const [index, name, digest] of [
     [362, '363_teacher_follow_up.sql', '6b95ff425154bd987960aee8db561e5f4f0cda1ef4f33538ee237ab87a7a8f3b'],
     [363, '364_lesson_revision_guard.sql', 'b4088571d44354d1757e539dd0a87df18a478b7181700282949c29553d8a755d'],
     [364, '365_paper_usage_windows.sql', '3efcfc7d9549a867948cf57da67fb2c9719a4b7f507f40f769680f2c3e0da837'],
-    [365, '366_reviewed_assignment_return.sql', '4e9480fa79e1aeb2e992d22f9f99205d831325c98c6b885c5bd30263b24bde90'],
+    [365, '366_reviewed_assignment_return.sql', 'd50ae98dbd215abdff26006c362085f081ee90c7a091d6318bee0a4253159f35'],
 ]) {
   if (paths.length <= index) continue
   assert.equal(paths[index], name, `Unreviewed migration ${index + 1} filename`)

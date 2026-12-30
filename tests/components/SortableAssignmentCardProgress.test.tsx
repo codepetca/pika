@@ -1,3 +1,4 @@
+import { TooltipProvider } from '@/ui'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { SortableAssignmentCard } from '@/components/SortableAssignmentCard'
@@ -23,6 +24,15 @@ describe('SortableAssignmentCard progress', () => {
     expect(onOpen).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Essay' }))
     expect(onOpen).toHaveBeenCalledOnce()
+  })
+
+  it('shows a count without a misleading shortcut in archived and edit views', () => {
+    const item = { ...assignment, stats }
+    const { rerender } = render(card({ assignment: item, isReadOnly: true }), { wrapper: TooltipProvider })
+    expect(screen.getByText('6/28')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Review 6/ })).toBeNull()
+    rerender(card({ assignment: item, editMode: true }))
+    expect(screen.queryByRole('button', { name: /Review 6/ })).toBeNull()
   })
 
   it('shows return when review is empty, and no badge when all work is returned', () => {

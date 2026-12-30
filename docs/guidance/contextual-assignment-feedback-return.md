@@ -59,7 +59,10 @@ feedback edits also requires manual grading access. The original return
 request without revisions still handles the general roster action.
 
 The reviewed path takes the same owner and membership locks and checks for
-active grading runs. It locks each document before checking revision, current
+active AI grading runs. Repository analysis uses the same assignment fence
+and document revisions when saving, so an interrupted analysis cannot block
+returns. Comment-only edits preserve the original grade attribution. The
+summary counts an incomplete rubric as work to grade. The RPC locks each document before checking revision, current
 submission, enrollment and complete grading. Missing work cannot become a
 zero grade through this shortcut. A conflict aborts the whole request. Review
 edits and release share one transaction so previous recipients cannot read

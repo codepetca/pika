@@ -1,6 +1,7 @@
 import { TooltipProvider } from '@/ui'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ReviewGradeDialog } from '@/components/assignment-workspace/AssignmentReviewControls'
 import { AssignmentReturnReviewDialog } from '@/components/assignment-workspace/AssignmentReturnReviewDialog'
 
 vi.mock('@/components/editor', () => ({ RichTextViewer: () => <div>Student response</div> }))
@@ -28,8 +29,11 @@ function setup(stale = false, conflict = false) {
     return Response.json({ assignment, student: { id },
       doc: { ...doc, assignment_id: 'a', student_id: id, updated_at: stale ? submitted_at : updated_at } })
   }))
-  render(<AssignmentReturnReviewDialog assignmentId="a" classroomId="c" onClose={vi.fn()} onReturned={onReturned} />, { wrapper: TooltipProvider })
-  return { post, onReturned }
+  const onClose = vi.fn()
+  const view = (visible: boolean) => <AssignmentReturnReviewDialog assignmentId="a" classroomId="c"
+    visible={visible} onClose={onClose} onReturned={onReturned} />
+  const { rerender } = render(view(true), { wrapper: TooltipProvider })
+  return { post, onReturned, show: (visible: boolean) => rerender(view(visible)) }
 }
 afterEach(() => vi.unstubAllGlobals())
 
@@ -76,4 +80,31 @@ it('keeps the frozen selection on conflict and sends no grade edits after undo',
   expect(screen.getByRole('button', { name: 'Return 1' })).toBeDisabled()
   expect(post).toHaveBeenCalledExactlyOnceWith({ student_ids: ['Alex'], revisions: { Alex: updated_at } })
   expect(onReturned).not.toHaveBeenCalled()
+})
+
+it('retains private edits across tab navigation and cancelled discard', async () => {
+  const { show, post } = setup()
+  fireEvent.click(await screen.findByRole('button', { name: 'Review work' }))
+  fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'Private change' } })
+  show(false)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  const unload = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(unload)
+  expect(unload.defaultPrevented).toBe(true)
+  show(true)
+  expect(screen.getByLabelText('Feedback')).toHaveValue('Private change')
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+  expect(screen.getByLabelText('Feedback')).toHaveValue('Private change')
+  expect(post).not.toHaveBeenCalled()
+})
+
+it('identifies a larger checked inbox subset without implying the entire class', () => {
+  render(<ReviewGradeDialog disabled={false} onCancel={vi.fn()} onConfirm={vi.fn()} confirmation={{
+    owner: 'class', group: 'all', inbox: true,
+    targets: { names: Array.from({ length: 9 }, (_, i) => 'Name ' + i), excluded: 1,
+      revisions: {}, visible: false, overwrite: false },
+  }} />)
+  expect(screen.getByText(/9 selected inbox submissions/)).toBeInTheDocument()
+  expect(screen.queryByText(/All students/)).toBeNull()
 })

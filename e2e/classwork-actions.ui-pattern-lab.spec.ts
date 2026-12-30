@@ -9,7 +9,7 @@ test('Classwork targets the inbox and reviews only selected graded work', async 
   const readyId = '30000000-0000-4000-8000-000000000015'
   const revision = '2026-03-02T17:00:00Z'
   const prior = '2026-03-01T17:00:00Z'
-  let returned = false
+  const returned = new Set<string>()
   const posts: unknown[] = []
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -22,7 +22,7 @@ test('Classwork targets the inbox and reviews only selected graded work', async 
   })
   const list = () => [
     assignment(id, 'Close reading', 1, 1, 1),
-    assignment(readyId, 'Reading journal', 0, 0, returned ? 1 : 2),
+    assignment(readyId, 'Reading journal', 0, 0, 2 - returned.size),
     { ...assignment('future', 'Poetry reflection', 1, 0, 0), due_at: '2031-04-04T18:00:00Z' },
     assignment('done', 'Short story outline', 0, 0, 0),
   ]
@@ -48,14 +48,15 @@ test('Classwork targets the inbox and reviews only selected graded work', async 
     if (request.method() !== 'GET') {
       posts.push(request.postDataJSON())
       if (path !== '/api/teacher/assignments/' + readyId + '/return') return route.abort()
-      returned = true
-      return route.fulfill({ json: { returned_student_ids: [students(readyId)[0].student_id] } })
+      const ids: string[] = request.postDataJSON().student_ids
+      for (const studentId of ids) returned.add(studentId)
+      return route.fulfill({ json: { returned_student_ids: ids } })
     }
     if (path === '/api/teacher/assignments') return route.fulfill({ json: { assignments: list() } })
     if (path.endsWith('/surveys')) return route.fulfill({ json: { surveys: [] } })
     const item = list().find(a => path.startsWith('/api/teacher/assignments/' + a.id))
     if (!item) return route.fallback()
-    const roster = students(item.id)
+    const roster = students(item.id).filter(row => item.id !== readyId || !returned.has(row.student_id))
     const student = roster.find(row => path.endsWith('/students/' + row.student_id))
     if (student) return route.fulfill({ json: { assignment: item, doc: student.doc, feedback_entries: [],
       classroom: { id: TABLE_CLASSROOM_ID }, student: { id: student.student_id, name: student.student_first_name, email: student.student_email } } })
@@ -85,6 +86,12 @@ test('Classwork targets the inbox and reviews only selected graded work', async 
   const first = students(readyId)[0].student_id
   expect(posts).toEqual([{ student_ids: [first], revisions: { [first]: revision },
     edits: { [first]: { score_completion: 8, score_thinking: 10, score_workflow: 9, feedback: 'Well supported.' } } }])
+  await button(/Return 1 of 20 for/).press('Enter')
+  await button('Return 1').press('Enter')
+  await expect(button(/Return 1 of 20 for/)).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Classwork', exact: true })).toBeFocused()
+  expect(posts[1]).toEqual({ student_ids: [students(readyId)[1].student_id],
+    revisions: { [students(readyId)[1].student_id]: revision } })
   await button(/Review 2 of 20 for/).click()
   await expect(button('AI grade 2')).toBeEnabled()
   await expect(page.getByRole('checkbox', { name: /^Select Sam/ })).toHaveCount(0)
@@ -95,6 +102,6 @@ test('Classwork targets the inbox and reviews only selected graded work', async 
   await button('Cancel').click()
   await button('All students').click()
   await expect(page.getByRole('checkbox', { name: /^Select Sam/ })).toBeVisible()
-  expect(posts).toHaveLength(1)
+  expect(posts).toHaveLength(2)
   expect(errors).toEqual([])
 })
