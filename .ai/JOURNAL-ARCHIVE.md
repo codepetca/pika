@@ -55546,3 +55546,8 @@ Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols)
 ## 2026-12-25 Teacher Classwork participation and next actions
 
 Implemented the [teacher Classwork list](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) with shared symbols, separate participation and grading queues, and a refresh on return from grading. Migration 358 adds an owner summary alongside v1. The existing awaiting-return metric and student list remain intact. Verified local phone and expanded desktop layouts, loading and retry, and the disposable database progress contract. Production migration and promotion remain separate.
+
+<!-- pika-session-log-archive-batch:9c7fc5bba8122d045b88eda44dfa2308410cfdf5f621c60d18457b8e89c5ecd9 -->
+## 2026-12-25 Teacher archive recovery
+
+[Archive intent](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms). Reject unreadable lists before caching. Keep check-only recovery beside the classroom until status is confirmed. Synthetic component and desktop/mobile browser checks covered lookup after a failed refresh without a second restore. Local only. No database or production changes.

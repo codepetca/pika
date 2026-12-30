@@ -14,8 +14,8 @@ vi.mock('@/hooks/use-teacher-timetable', () => ({ useTeacherTimetable: () => ({
     { name: 'Period 5', roomIds: ['c'], regular: { start: '14:00', end: '15:00' }, short: null },
   ], override: null }, loaded: true, saving: timetable.saving, error: timetable.error, canOpen: timetable.canOpen, reload: timetable.reload, clearSaveError: vi.fn(),
 }) }))
-vi.mock('@/app/classrooms/TeacherTodayAttendance', () => ({ TeacherTodayAttendance: ({ roomId, title, open, disabled, onOpen, onState, children }: { roomId: string; title: string; open: boolean; disabled: boolean; onOpen: () => void; onState: (id: string, state: { complete: boolean; pending: boolean }) => void; children: (summary: ReactNode, panel: ReactNode) => ReactNode }) => {
-  useEffect(() => { onState(roomId, { complete: timetable.completed, pending: false }) }, [roomId, onState])
+vi.mock('@/app/classrooms/TeacherTodayAttendance', () => ({ TeacherTodayAttendance: ({ roomId, title, open, disabled, onOpen, onState, children }: { roomId: string; title: string; open: boolean; disabled: boolean; onOpen: () => void; onState: (id: string, state: { complete: boolean; pending: boolean; progress?: string }) => void; children: (summary: ReactNode, panel: ReactNode) => ReactNode }) => {
+  useEffect(() => { onState(roomId, { complete: timetable.completed, pending: false, progress: roomId === 'a' ? '14 unmarked' : '3 unmarked' }) }, [roomId, onState])
   return children(open || disabled ? null : <button onClick={onOpen}>Summary {title}</button>, open ? <p>Roster {title}</p> : null)
 } }))
 vi.mock('@/app/classrooms/TeacherTodayLesson', () => ({ TeacherTodayLesson: ({ title, editing, disabled, onEditingChange, children }: { title: string; editing: boolean; disabled: boolean; onEditingChange: (value: boolean) => void; children: ReactNode }) => editing ? <button onClick={() => onEditingChange(false)}>Close editor {title}</button> : <>{children}<button disabled={disabled} onClick={() => onEditingChange(true)}>Edit lesson for {title}</button></> }))
@@ -49,6 +49,30 @@ describe('Teacher Today live period', () => {
     fireEvent.click(within(future).getByText('Science', { selector: 'summary span.font-semibold' }))
     expect(future).toHaveAttribute('open')
   })
+  it('jumps within one split list, focuses the destination and removes shortcuts on Done', () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: 'Attendance' }))
+    const first = screen.getByRole('button', { name: 'Jump to Algebra, 14 unmarked' })
+    const second = screen.getByRole('button', { name: 'Jump to Geometry, 3 unmarked' })
+    expect(first).toHaveAttribute('aria-current', 'location')
+    fireEvent.click(second)
+    expect(second).toHaveAttribute('aria-current', 'location')
+    expect(screen.getByRole('link', { name: 'Geometry' })).toHaveFocus()
+    expect(screen.getByText('Roster Algebra')).toBeInTheDocument()
+    fireEvent.click(first)
+    expect(screen.getByRole('link', { name: 'Algebra' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('button', { name: /Jump to/ })).not.toBeInTheDocument()
+  })
+
+  it('leaves a single classroom without redundant shortcuts', () => {
+    const single = { ...data, rooms: [data.rooms[0], { ...data.rooms[1], classDay: false as const }, data.rooms[2]] }
+    render(<TooltipProvider><TeacherToday data={single} userId="teacher" periodsEnabled accountTimetable liveEnabled /></TooltipProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Attendance' }))
+    expect(screen.getByText('Roster Algebra')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Jump to/ })).not.toBeInTheDocument()
+  })
+
   it('blocks live entry when a split period has an unknown class day, but allows a known off day', () => {
     timetable.completed = true
     const unknown = { ...data, rooms: [data.rooms[0], { ...data.rooms[1], classDay: 'unknown' as const }, data.rooms[2]] }

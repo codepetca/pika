@@ -6,22 +6,36 @@ import { BookOpen, Check, ChevronDown, ChevronRight, ClipboardCheck } from 'luci
 import { Button, DialogPanel, FormField, Input, SegmentedControl } from '@/ui'
 import { effectiveSchedule, formatPeriodRange, hasEligiblePeriods, periodGroups, validatePeriods, type PeriodDraft } from '@/lib/teacher-today-periods'
 import { useTeacherTimetable } from '@/hooks/use-teacher-timetable'
-import { TeacherTodayAttendance } from './TeacherTodayAttendance'
+import { TeacherTodayAttendanceNav } from './TeacherTodayAttendanceNav'
+import { TeacherTodayAttendance, type AttendanceState } from './TeacherTodayAttendance'
 import { TeacherTodayLesson } from './TeacherTodayLesson'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
 import type { TeacherTodayRoom } from '@/lib/server/teacher-today'
 
+export type TodayRoomSlots = {
+  summary?: ReactNode
+  panel?: ReactNode
+  lesson?: (link: ReactNode) => ReactNode
+  open?: boolean
+  split?: boolean
+  columns?: ReactNode
+}
+
 const blank = (): PeriodDraft => ({ name: '', roomIds: [], regular: { start: '', end: '' }, short: null })
 
-export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false, liveEnabled = false, onDialogChange, viewControl }: { userId: string; date: string; account?: boolean; liveEnabled?: boolean; onDialogChange?: (open: boolean) => void; viewControl?: ReactNode; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom, slots?: { summary?: ReactNode; panel?: ReactNode; lesson?: (link: ReactNode) => ReactNode; open?: boolean }) => ReactNode }) {
+export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false, liveEnabled = false, onDialogChange, viewControl }: { userId: string; date: string; account?: boolean; liveEnabled?: boolean; onDialogChange?: (open: boolean) => void; viewControl?: ReactNode; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom, slots?: TodayRoomSlots) => ReactNode }) {
   const [now, setNow] = useState(() => new Date())
   const [clock, setClock] = useState(() => new Date())
   const [dialog, setDialog] = useState<'choose' | 'edit' | null>(null)
   const [attendanceOpen, setAttendanceOpen] = useState(false)
   const [editingRoom, setEditingRoom] = useState<string | null>(null)
-  const [attendanceStates, setAttendanceStates] = useState<Record<string, { complete: boolean; pending: boolean }>>({})
-  const onAttendanceState = useCallback((roomId: string, state: { complete: boolean; pending: boolean }) => {
-    setAttendanceStates(previous => previous[roomId]?.complete === state.complete && previous[roomId]?.pending === state.pending ? previous : { ...previous, [roomId]: state })
+  const [attendanceStates, setAttendanceStates] = useState<Record<string, AttendanceState>>({})
+  const onAttendanceState = useCallback((roomId: string, state: AttendanceState) => {
+    setAttendanceStates(previous => {
+      const current = previous[roomId]
+      if (current?.complete === state.complete && current.pending === state.pending && current.progress === state.progress) return previous
+      return { ...previous, [roomId]: state }
+    })
   }, [])
   const actionOpen = attendanceOpen || editingRoom !== null || Object.values(attendanceStates).some(state => state.pending)
   const { config, loaded, error: accountError, staleApply, saving, save: persist, reload, clearSaveError, canOpen } = useTeacherTimetable(userId, date, account, dialog !== null || actionOpen, rooms.map(room => room.id))
@@ -135,6 +149,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
         const unknownClassDay = config?.periods[group.index]?.roomIds.some(id => rooms.some(room => room.id.toLowerCase() === id.toLowerCase() && room.classDay === 'unknown')) ?? false
         const complete = !unknownClassDay && group.rooms.length > 0 && group.rooms.every(room => attendanceStates[room.id]?.complete)
         const pending = group.rooms.some(room => attendanceStates[room.id]?.pending)
+        const split = live && attendanceOpen && group.rooms.length > 1
         const cards = live ? group.rooms.map(room => (
           <TeacherTodayAttendance
             key={`${userId}:${date}:${room.id}`}
@@ -143,13 +158,16 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
             date={date}
             userId={userId}
             open={attendanceOpen}
+            split={split}
             disabled={editingRoom !== null || (!attendanceOpen && !pending && (entryBlocked || !currentDay || unknownClassDay))}
             onOpen={() => {
               if (!unknownClassDay && canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date) setAttendanceOpen(true)
             }}
             onState={onAttendanceState}
           >
-            {(summary, panel) => renderRoom(room, {
+            {(summary, panel, columns) => renderRoom(room, {
+              columns,
+              split,
               summary,
               panel,
               open: attendanceOpen,
@@ -186,18 +204,22 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
           </summary>
           <div className="space-y-2 pb-2">{cards}</div>
         </details>
-        return <section key={group.index} aria-label={group.name} className="space-y-2 rounded-card bg-surface-2 p-2 sm:p-3">
-          <div className={`flex flex-wrap justify-between gap-2 px-1 ${live ? 'items-start' : 'items-center'}`}>
-            <h2 className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold text-text-default ${live ? 'min-w-0 flex-1' : ''}`}>
+        return <section key={group.index} aria-label={group.name} className={`space-y-2 rounded-card bg-surface-2 p-2 sm:p-3 ${split ? '-mx-3 sm:mx-0' : ''}`}>
+          <div className={split
+            ? 'sticky top-12 z-local-menu flex h-12 items-center gap-1 bg-surface-2 sm:gap-2'
+            : `flex flex-wrap justify-between gap-2 px-1 ${live ? 'items-start' : 'items-center'}`}>
+            {split ? (
+              <TeacherTodayAttendanceNav name={group.name} rooms={group.rooms} states={attendanceStates} />
+            ) : <h2 className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold text-text-default ${live ? 'min-w-0 flex-1' : ''}`}>
               <span className="min-w-0 break-words">{group.name}</span>
               {live && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Now</span>}
               <span className={`${live ? 'basis-full sm:basis-auto' : ''} font-normal text-text-muted`}>{formatPeriodRange(group.times.start, group.times.end)}</span>
               {!live && group.indicator && <span className="text-xs text-primary">{group.indicator}</span>}
-            </h2>
+            </h2>}
             {live && <Button
               variant={complete && !attendanceOpen ? 'secondary' : 'primary'}
               size="sm"
-              className="min-h-11 shrink-0"
+              className={`ml-auto min-h-11 shrink-0 ${split ? 'px-2 sm:px-3' : ''}`}
               disabled={editingRoom !== null || (pending && !attendanceOpen) || (!attendanceOpen && (entryBlocked || !currentDay || unknownClassDay))}
               onClick={() => setAttendanceOpen(value => value ? false : !unknownClassDay && canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date)}
             >

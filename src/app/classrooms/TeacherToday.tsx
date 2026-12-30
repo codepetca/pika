@@ -11,7 +11,7 @@ import { readTeacherClassroomTab } from '@/lib/teacher-today'
 import { TeacherFollowUp } from './TeacherFollowUp'
 import type { FollowUpSummary } from '@/lib/teacher-follow-up'
 import { loadFollowUpSummary } from '@/lib/teacher-follow-up-client'
-import { TeacherTodayPeriods } from './TeacherTodayPeriods'
+import { TeacherTodayPeriods, type TodayRoomSlots } from './TeacherTodayPeriods'
 import { TeacherTodayWeek } from './TeacherTodayWeek'
 import type { TeacherToday as TodayData, TeacherTodayRoom } from '@/lib/server/teacher-today'
 
@@ -65,7 +65,8 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
 
   const rooms = [...data.rooms].sort((a, b) => roomRank(a) - roomRank(b))
 
-  const renderRoom = (room: TeacherTodayRoom, slots?: { summary?: ReactNode; panel?: ReactNode; lesson?: (link: ReactNode) => ReactNode; open?: boolean }) => {
+  const renderRoom = (room: TeacherTodayRoom, slots?: TodayRoomSlots) => {
+  const split = slots?.split
   const base = `/classrooms/${room.id}`
   const hasLesson = Boolean(room.lesson) && !room.unavailable.includes('plans')
   const lessonOpensCalendar = hasLesson && room.tabs.includes('calendar')
@@ -103,18 +104,21 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
   ]
 
   return (
-    <section key={room.id} className="classroom-theme classroom-theme-card rounded-card bg-surface px-3 py-2 shadow-elevated sm:px-4" data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)}>
-      <div className="flex items-center justify-between gap-2">
-        <a href={`${base}?tab=${savedTabs[room.id] ?? 'daily'}`} onMouseDown={resume} onClick={resume} className="flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 font-semibold text-text-default hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+    <section key={room.id} id={split ? `today-roster-${room.id}` : undefined}
+      className={`classroom-theme classroom-theme-card rounded-card bg-surface px-3 shadow-elevated sm:px-4 ${split ? 'scroll-mt-24 pb-2' : 'py-2'}`} data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)}>
+      <div className={split
+        ? 'classroom-theme-card sticky top-24 z-sticky-table -mx-3 flex min-h-12 items-center rounded-t-card pl-1 pr-5 sm:-mx-4 sm:pl-4 sm:pr-7'
+        : 'flex items-center justify-between gap-2'}>
+        <a href={`${base}?tab=${savedTabs[room.id] ?? 'daily'}`} onMouseDown={resume} onClick={resume} className={`flex min-h-11 min-w-0 items-center gap-1 rounded-md font-semibold text-text-default hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${split ? 'px-1 text-sm sm:px-2 sm:text-base' : 'px-2'}`}>
           <span className="line-clamp-2 min-w-0 break-words">{room.title}</span>
-          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <ChevronRight className={`h-4 w-4 shrink-0 ${split ? 'hidden sm:block' : ''}`} aria-hidden="true" />
         </a>
         {slots?.summary ?? (slots?.open || lessonOpensCalendar ? (
           <Tooltip content="Daily">
             <a href={`${base}?tab=daily`} aria-label={`Daily for ${room.title}`} className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-sm text-text-muted hover:bg-surface-hover hover:text-text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
               <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-              <span>Daily</span>
-              {slots?.open && <ChevronRight className="h-4 w-4" aria-hidden="true" />}
+              <span className={split ? 'hidden sm:inline' : undefined}>Daily</span>
+              {slots?.open && <ChevronRight className={split ? 'hidden h-4 w-4 sm:block' : 'h-4 w-4'} aria-hidden="true" />}
             </a>
           </Tooltip>
         ) : room.tabs.includes('calendar') && (
@@ -124,6 +128,7 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
             </a>
           </Tooltip>
         ))}
+        {split && <div className="ml-auto shrink-0 border-x border-transparent">{slots?.columns}</div>}
       </div>
       {slots?.open ? slots.panel : <><div>{items.slice(0, 3)}</div>
       {items.length > 3 && (
