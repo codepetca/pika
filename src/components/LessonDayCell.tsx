@@ -57,6 +57,8 @@ interface LessonDayCellProps {
   denseAgenda?: boolean
   onPresentDay?: () => void
   onContentChange?: (date: string, contentMarkdown: string) => void
+  onEditStart?: (date: string, markdown: string, plan: LessonPlan | null) => void
+  onEditEnd?: (date: string, markdown: string) => void
   onTestClick?: (test: CalendarTest) => void
   onAssignmentClick?: (assignment: CalendarAssignment) => void
   onMaterialClick?: (material: ClassworkMaterial) => void
@@ -83,6 +85,8 @@ export const LessonDayCell = memo(function LessonDayCell({
   denseAgenda = false,
   onPresentDay,
   onContentChange,
+  onEditStart,
+  onEditEnd,
   onTestClick,
   onAssignmentClick,
   onMaterialClick,
@@ -95,11 +99,11 @@ export const LessonDayCell = memo(function LessonDayCell({
   const isEditing = editingDate === date && canEdit
   const { outerRef, innerRef, prepare, settle: settleMotion } = useLessonCellMotion(isEditing, `${date}:${layout}:${canEdit}`)
   const [localMarkdown, setLocalMarkdown] = useState(markdown)
+  const localMarkdownRef = useRef(markdown)
   const agendaHeadingId = useId()
   const editActionRef = useRef<HTMLButtonElement | null>(null)
   const agendaDateRef = useRef<HTMLButtonElement | null>(null)
   const renderPlainText = plainTextOnly || !showMarkdown
-  const isEarlier = teacherPlanning && date < getTodayInToronto()
 
   useEffect(() => {
     if (!isEditing) {
@@ -123,18 +127,33 @@ export const LessonDayCell = memo(function LessonDayCell({
     if (!canEdit || isEditing) return
     focusReturnRef.current = false
     prepare()
+    localMarkdownRef.current = markdown
+    onEditStart?.(date, markdown, lessonPlan)
     setLocalMarkdown(markdown)
     setEditingDate(date)
-  }, [date, canEdit, isEditing, markdown, prepare])
+  }, [date, canEdit, isEditing, markdown, prepare, onEditStart, lessonPlan])
 
   const finishEditing = (restoreFocus = false) => {
+    if (!isEditing) return
+    onEditEnd?.(date, localMarkdownRef.current)
     prepare()
     setEditingDate(null)
     focusReturnRef.current = restoreFocus
   }
 
+  function handleEditorBlur() {
+    // TipTap may move its focused DOM node during a touch mount. Only finish
+    // once the editor has had a frame to restore focus inside the same cell.
+    const cell = outerRef.current
+    if (!cell || !window.matchMedia?.('(pointer: coarse)').matches) return finishEditing()
+    requestAnimationFrame(() => {
+      if (cell.isConnected && !cell.contains(document.activeElement)) finishEditing()
+    })
+  }
+
   const handleMarkdownChange = useCallback((nextMarkdown: string) => {
     settleMotion()
+    localMarkdownRef.current = nextMarkdown
     setLocalMarkdown(nextMarkdown)
     onContentChange?.(date, nextMarkdown)
   }, [date, onContentChange, settleMotion])
@@ -182,6 +201,7 @@ export const LessonDayCell = memo(function LessonDayCell({
   })
 
   if (layout === 'agenda') {
+    const isEarlier = teacherPlanning && date < getTodayInToronto()
     const nonClassDay = isWeekend || isClassDay === false
 
     return (
@@ -253,7 +273,7 @@ export const LessonDayCell = memo(function LessonDayCell({
                 <MarkdownContentEditor
                   markdown={localMarkdown}
                   onMarkdownChange={handleMarkdownChange}
-                  onBlur={() => finishEditing()}
+                  onBlur={handleEditorBlur}
                   onEscape={() => finishEditing(true)}
                   toolbarPreset="brief"
                   autoFocus
@@ -317,7 +337,6 @@ export const LessonDayCell = memo(function LessonDayCell({
     )
   }
 
-  const isNonClassDay = isClassDay === false
   const lessonPreview = hasContent ? (
     renderPlainText ? (
       <div className="text-text-muted">
@@ -342,7 +361,6 @@ export const LessonDayCell = memo(function LessonDayCell({
         ${teacherPlanning ? 'teacher-calendar-grid-day' : ''} relative h-full min-w-0 overflow-hidden flex flex-col
         ${isToday ? 'ring-2 ring-inset ring-blue-500' : ''}
         ${isEditing && !isToday ? 'ring-2 ring-inset ring-primary' : ''}
-        ${isEarlier ? 'bg-surface-3' : isWeekend ? 'bg-surface-2' : isNonClassDay || (!editable && !hasContent) ? 'bg-surface-2/50' : ''}
       `}
     >
       <div ref={canEdit ? outerRef : undefined} className="relative shrink-0 transition-[height] duration-standard ease-standard motion-reduce:transition-none">
@@ -450,7 +468,7 @@ export const LessonDayCell = memo(function LessonDayCell({
               <MarkdownContentEditor
                 markdown={localMarkdown}
                 onMarkdownChange={handleMarkdownChange}
-                onBlur={() => finishEditing()}
+                onBlur={handleEditorBlur}
                 onEscape={() => finishEditing(true)}
                 toolbarPreset="brief"
                 autoFocus

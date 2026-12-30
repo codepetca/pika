@@ -1,5 +1,13 @@
 # Calendar planning
 
+## Offer a selective lesson update
+
+**Teacher decision, 2026-12-29.** Reuse the [Week sharing interaction](./teacher-today.md#offer-a-selective-lesson-update) after a confirmed single-date edit in teacher Calendar. Place the shared strip under the toolbar above the workspace. Wait until editing ends and the latest matching save is confirmed, in either order. Starting another edit or navigating ends the offer. Leaving the Calendar tab preserves the source save and dismisses sharing, including when a response arrives after leaving. New, blank, deleted, unlinked and bulk Markdown edits do not offer sharing. Students are unaffected.
+
+**Try without hints.** In synthetic linked classrooms, edit an existing lesson in both list and grid, finish editing and find the related offer. Compare a target with its own edits, preserve its exit ticket, update and undo. Dismiss another target. Repeat on desktop and phone in light and dark with delayed saves, failure and conflict. This is an acceptance task, not a QA result.
+
+**Reuse decision.** Reuse the Week strip, Button, IconButton, DialogPanel and FormField. Extend Calendar's single-date edit lifecycle and save completion. Create no global setting or separate source editor.
+
 ## Teacher Calendar
 
 Bulk Markdown uses inclusive calendar dates independent of time zone, and weekday lessons and blank days round-trip on their original dates.
@@ -20,13 +28,13 @@ Open a chip to visit its workspace. Drag an assignment or test to a highlighted 
 
 **Role and goal** — Teacher, Calendar. Navigate between months and find the current week or a dated lesson and work item without losing context. This is proposed planning intent.
 
-**Decisions** — Provide previous and next month, Today, Grid, List and More. Today anchors the current week in the grid. The teacher agenda presents a week at a time in date order, anchored to the current week on entry and Today. Show assignment and test chips including drafts and full due times in America/Toronto. In a narrow teacher Grid, use a compact icon with an accessible title that includes the item title, time and draft status. More → Show empty weekends is stored in teacher-scoped localStorage, defaulting on for desktop and off for phone when no preference exists. An explicit preference overrides those defaults. Never hide today or a weekend with classes or work. Shade empty weekends and keep them narrow on desktop and compact on mobile when shown. Teacher Grid uses inline month cues, sticky weekday headings and month navigation.
+**Decisions** — Provide previous and next month, Today, Grid, List and More. Today anchors the current week in the grid. The teacher agenda presents a week at a time in date order, anchored to the current week on entry and Today. Show assignment and test chips including drafts and full due times in America/Toronto. In a narrow teacher Grid, use a compact icon with an accessible title that includes the item title, time and draft status. More → Show empty weekends is stored in teacher-scoped localStorage, defaulting on for desktop and off for phone when no preference exists. An explicit preference overrides those defaults. Never hide today or a weekend with classes or work. Keep empty weekends narrow on desktop and compact on mobile when shown. Use the [alternating month backgrounds](./calendar-term-list-grid.md) across the whole Grid, including weekends. Teacher Grid uses inline month cues, sticky weekday headings and month navigation.
 
 **Try without hints** — From a different month, find the current week and a draft due on a weekend, then move it within its own classroom without changing its due time or publication. Repeat on a phone using the date picker and keyboard. Check empty, populated, loading, failure, confirmation and undo states, focus return and blocked storage.
 
 ## Student Calendar
 
-Agreed 2026-12-26. See the same dates for visible work. Planning is read-only. A test date may be visible before the test appears in Tests and never grants access.
+Agreed 2026-12-26. See the same dates for visible work. Use the same [month shading](./calendar-term-list-grid.md) as teachers so students can spot a change of month within a week. Planning is read-only. A test date may be visible before the test appears in Tests and never grants access.
 
 **Try without hints** — Check when the lab is due and whether the upcoming test can be started. Verify the teacher's changes after refreshing.
 
