@@ -220,7 +220,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
             {live && <Button
               variant={complete && !attendanceOpen ? 'secondary' : 'primary'}
               size="sm"
-              className={`ml-auto min-h-11 shrink-0 ${split ? 'px-2 sm:px-3' : ''}`}
+              className={`ml-auto min-h-11 shrink-0 ${split ? 'gap-1 px-1 sm:gap-2 sm:px-3' : ''}`}
               disabled={editingRoom !== null || (pending && !attendanceOpen) || (!attendanceOpen && (entryBlocked || !currentDay || unknownClassDay))}
               onClick={() => setAttendanceOpen(value => value ? false : !unknownClassDay && canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date)}
             >
