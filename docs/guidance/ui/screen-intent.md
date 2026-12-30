@@ -7,6 +7,7 @@ Keep the reason for a design decision here even when its controls change.
 
 | Role | Surface | Task |
 |---|---|---|
+| Teacher | Plans and billing → Checkout status | [Resolve a purchase after returning from checkout](./changes/billing-checkout.md#returning-from-checkout) |
 | Teacher or member | Classrooms → Active | [Start or join a class](./changes/classroom-onboarding.md#teaching-and-joining-from-classrooms) |
 | Student or member | Classrooms → Join | [Enter a classroom code](./changes/classroom-onboarding.md#student-code-entry) |
 | Invite recipient | Join → Error | [Correct a code](./changes/classroom-onboarding.md#join-recovery) |

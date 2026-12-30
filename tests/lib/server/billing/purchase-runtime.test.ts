@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  taxReady: vi.fn(), rpc: vi.fn(), rpcResult: vi.fn(), service: vi.fn(), list: vi.fn(), verify: vi.fn(),
+  from: vi.fn(), taxReady: vi.fn(), rpc: vi.fn(), rpcResult: vi.fn(), service: vi.fn(), list: vi.fn(), verify: vi.fn(),
   stripe: { accounts: { retrieve: vi.fn() }, billingPortal: { configurations: { retrieve: vi.fn() } } },
   store: { listOfferings: vi.fn(), authorizeProviderWrite: vi.fn() },
 }))
-vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc: mocks.rpc }) }))
+vi.mock('@/lib/supabase', () => ({ getServiceRoleClient: () => ({ rpc: mocks.rpc, from: mocks.from }) }))
 vi.mock('@/lib/server/supabase-target', () => ({ createTargetBoundFetch: () => vi.fn() }))
 vi.mock('@/lib/server/billing/runtime', () => ({ createBillingStripeClient: () => mocks.stripe }))
 vi.mock('@/lib/server/billing/stripe-checkout-provider', () => ({ createStripeCheckoutPort: () => ({}), createStripeCheckoutProvider: () => ({}) }))
@@ -84,5 +84,34 @@ describe('live purchase portal admission', () => {
     }
     expect(mocks.rpc).not.toHaveBeenCalled()
     expect(mocks.verify).not.toHaveBeenCalled()
+  })
+})
+
+describe('live checkout review status', () => {
+  it('requires the same owner, bound attempt and current live merchant binding', async () => {
+    const query = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn().mockReturnThis(), maybeSingle: vi.fn(),
+    }
+    mocks.from.mockReturnValue(query)
+    createBillingPurchaseRuntime({ ...config, checkoutAdmissionEnabled: false, providerWritesEnabled: false })
+    const { needsAttention } = mocks.service.mock.calls[0][0]
+    const request = { attemptId: 'attempt', subjectUserId: 'teacher' }
+    const row = { id: request.attemptId, binding: { reconcile_state: 'attention' } }
+    query.maybeSingle.mockResolvedValueOnce({ data: row, error: null })
+    expect(await needsAttention(request)).toBe(true)
+    expect(mocks.from).toHaveBeenCalledWith('stripe_checkout_attempts')
+    expect(query.select).toHaveBeenCalledWith('id,binding:stripe_billing_subscription_bindings!subscription_id!inner(reconcile_state)')
+    expect(query.eq.mock.calls).toEqual([
+      ['id', 'attempt'], ['subject_user_id', 'teacher'], ['status', 'bound'],
+      ['binding.subject_user_id', 'teacher'], ['binding.stripe_account', config.stripeAccount],
+      ['binding.provider_mode', 'live'], ['binding.is_current', true], ['binding.reconcile_state', 'attention'],
+    ])
+    for (const data of [null, { ...row, id: 'other' }, { ...row, binding: { reconcile_state: 'retry' } }]) {
+      query.maybeSingle.mockResolvedValueOnce({ data, error: null })
+      expect(await needsAttention(request)).toBe(false)
+    }
+    query.maybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'private' } })
+    await expect(needsAttention(request)).rejects.toThrow('Checkout review lookup failed')
   })
 })
