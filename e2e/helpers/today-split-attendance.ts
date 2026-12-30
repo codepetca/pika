@@ -83,6 +83,16 @@ export async function verifySplitAttendance(page: Page, info: TestInfo) {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   }
+  // Tab can leave a control technically in the viewport but under a sticky bar.
+  await updated.press('Enter')
+  await page.keyboard.press('Shift+Tab')
+  const previous = button('Mark College 14 absent')
+  await expect(previous).toBeFocused()
+  await expect.poll(() => previous.evaluate(el => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+  })).toBe(true)
+  await expect(first).toHaveAttribute('aria-current', 'location')
   await button('Done').click()
   await expect(button('P3 ICS3U: 13 unmarked')).toBeVisible()
   await expect(page.getByRole('group', { name: 'Jump to classroom' })).toHaveCount(0)

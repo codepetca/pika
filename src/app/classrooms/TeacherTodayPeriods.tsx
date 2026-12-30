@@ -6,7 +6,7 @@ import { BookOpen, Check, ChevronDown, ChevronRight, ClipboardCheck } from 'luci
 import { Button, DialogPanel, FormField, Input, SegmentedControl } from '@/ui'
 import { effectiveSchedule, formatPeriodRange, hasEligiblePeriods, periodGroups, validatePeriods, type PeriodDraft } from '@/lib/teacher-today-periods'
 import { useTeacherTimetable } from '@/hooks/use-teacher-timetable'
-import { TeacherTodayAttendanceNav } from './TeacherTodayAttendanceNav'
+import { attendanceLabels, TeacherTodayAttendanceNav } from './TeacherTodayAttendanceNav'
 import { TeacherTodayAttendance, type AttendanceState } from './TeacherTodayAttendance'
 import { TeacherTodayLesson } from './TeacherTodayLesson'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
@@ -17,7 +17,7 @@ export type TodayRoomSlots = {
   panel?: ReactNode
   lesson?: (link: ReactNode) => ReactNode
   open?: boolean
-  split?: boolean
+  splitLabel?: ReturnType<typeof attendanceLabels>[number]
   columns?: ReactNode
 }
 
@@ -150,7 +150,8 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
         const complete = !unknownClassDay && group.rooms.length > 0 && group.rooms.every(room => attendanceStates[room.id]?.complete)
         const pending = group.rooms.some(room => attendanceStates[room.id]?.pending)
         const split = live && attendanceOpen && group.rooms.length > 1
-        const cards = live ? group.rooms.map(room => (
+        const labels = split ? attendanceLabels(group.name, group.rooms) : undefined
+        const cards = live ? group.rooms.map((room, index) => (
           <TeacherTodayAttendance
             key={`${userId}:${date}:${room.id}`}
             roomId={room.id}
@@ -167,7 +168,7 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
           >
             {(summary, panel, columns) => renderRoom(room, {
               columns,
-              split,
+              splitLabel: labels?.[index],
               summary,
               panel,
               open: attendanceOpen,
@@ -208,8 +209,8 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
           <div className={split
             ? 'sticky top-12 z-local-menu flex h-12 items-center gap-1 bg-surface-2 sm:gap-2'
             : `flex flex-wrap justify-between gap-2 px-1 ${live ? 'items-start' : 'items-center'}`}>
-            {split ? (
-              <TeacherTodayAttendanceNav name={group.name} rooms={group.rooms} states={attendanceStates} />
+            {labels ? (
+              <TeacherTodayAttendanceNav labels={labels} name={group.name} rooms={group.rooms} states={attendanceStates} />
             ) : <h2 className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold text-text-default ${live ? 'min-w-0 flex-1' : ''}`}>
               <span className="min-w-0 break-words">{group.name}</span>
               {live && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Now</span>}

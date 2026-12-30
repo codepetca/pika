@@ -65,6 +65,21 @@ describe('Teacher Today live period', () => {
     expect(screen.queryByRole('button', { name: /Jump to/ })).not.toBeInTheDocument()
   })
 
+  it('distinguishes same-color rooms with a long shared title in both controls', () => {
+    const prefix = 'Grade 11 Computer Science - '
+    const long = { ...data, rooms: [room('a', prefix + 'College'), room('b', prefix + 'University'), data.rooms[2]] }
+    render(<TooltipProvider><TeacherToday data={long} userId="teacher" periodsEnabled accountTimetable liveEnabled /></TooltipProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Attendance' }))
+    for (const label of ['College', 'University']) {
+      const jump = screen.getByRole('button', { name: new RegExp('Jump to ' + prefix + label) })
+      expect(within(jump).getByText(label)).toBeVisible()
+      fireEvent.click(jump)
+      const link = screen.getByRole('link', { name: prefix + label })
+      expect(link).toHaveFocus()
+      expect(link).toHaveTextContent(label)
+    }
+  })
+
   it('leaves a single classroom without redundant shortcuts', () => {
     const single = { ...data, rooms: [data.rooms[0], { ...data.rooms[1], classDay: false as const }, data.rooms[2]] }
     render(<TooltipProvider><TeacherToday data={single} userId="teacher" periodsEnabled accountTimetable liveEnabled /></TooltipProvider>)

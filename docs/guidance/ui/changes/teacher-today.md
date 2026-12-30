@@ -85,7 +85,9 @@ without closing either roster or losing corrections. Keep that classroom's
 name, Daily link and P/L/A totals above its rows as they scroll. Align
 each total with the corresponding touch targets, including on a narrow phone.
 The teacher should be able to identify the last row's classroom and mark it
-without scrolling back up. Single classrooms need no shortcuts.
+without scrolling back up. Distinguish similar classroom names even if
+their colors match. Keyboard focus must stay visible when tabbing back
+across the section boundary. Single classrooms need no shortcuts.
 
 **Try without hints.** With 14 students each in P3 ICS3C and P3 ICS3U, find
 the last ICS3U student, identify their class and mark a late arrival. Expect

@@ -10,19 +10,41 @@ type Props = {
   name: string
   rooms: TeacherTodayRoom[]
   states: Record<string, AttendanceState>
+  labels: ReturnType<typeof attendanceLabels>
+}
+
+function periodLabel(name: string) {
+  return name.replace(/^Period\s+(\d+)$/i, 'P$1')
+}
+
+// Put the distinguishing words first when the shared title would fill the
+// shortcut. Identical or still very similar labels need a matching ordinal.
+export function attendanceLabels(name: string, rooms: TeacherTodayRoom[]) {
+  const period = periodLabel(name)
+  const words = rooms.map(({ title }) => (
+    title.startsWith(period + ' ') ? title.slice(period.length + 1) : title
+  ).trim().split(/\s+/))
+  let skip = 0
+  if (words.some(parts => parts.join(' ').length > 10)) {
+    while (words.every(parts => parts.length > skip + 1 && parts[skip] === words[0][skip])) skip++
+  }
+  const labels = words.map(parts => parts.slice(skip).join(' '))
+  const starts = labels.map(label => label.slice(0, 5).toLowerCase())
+  return labels.map((label, i) => {
+    const prefix = starts.indexOf(starts[i]) === starts.lastIndexOf(starts[i]) ? '' : `${i + 1}. `
+    const full = prefix + rooms[i].title
+    return { shortcut: prefix + label, heading: skip || prefix ? prefix + label : full, full }
+  })
 }
 
 function roster(id: string) {
   return document.getElementById(`today-roster-${id}`)
 }
 
-export function TeacherTodayAttendanceNav({ name, rooms, states }: Props) {
+export function TeacherTodayAttendanceNav({ name, rooms, states, labels }: Props) {
   const strip = useRef<HTMLDivElement>(null)
   const jumped = useRef<string | null>(null)
   const [active, setActive] = useState(rooms[0].id)
-  const period = name.replace(/^Period\s+(\d+)$/i, 'P$1')
-  const labels = rooms.map(room => room.title.startsWith(period + ' ') ? room.title.slice(period.length + 1) : room.title)
-
   useEffect(() => {
     const bar = strip.current?.parentElement
     if (!bar) return
@@ -72,13 +94,13 @@ export function TeacherTodayAttendanceNav({ name, rooms, states }: Props) {
   return <>
     <h2 className="max-w-12 truncate text-sm font-semibold sm:max-w-32" aria-label={name} title={name}>
       <span className="hidden sm:inline">{name}</span>
-      <span className="sm:hidden">{period}</span>
+      <span className="sm:hidden">{periodLabel(name)}</span>
     </h2>
     <div ref={strip} role="group" aria-label="Jump to classroom" className="flex min-w-0 flex-1 gap-1 overflow-x-auto p-0.5 sm:gap-2">
       {rooms.map((room, index) => {
         const current = active === room.id
         const progress = states[room.id]?.progress ?? 'Pending'
-        const prefix = labels.indexOf(labels[index]) === labels.lastIndexOf(labels[index]) ? '' : `${index + 1}. `
+        const { shortcut, full } = labels[index]
         return (
           <Button
             key={room.id}
@@ -87,7 +109,7 @@ export function TeacherTodayAttendanceNav({ name, rooms, states }: Props) {
             size="sm"
             style={getClassroomThemeStyle(room.theme)}
             className={`classroom-theme h-11 min-w-20 flex-1 flex-col gap-0 px-1 py-0 text-xs sm:min-w-36 sm:max-w-48 sm:flex-row sm:gap-2 sm:px-2 sm:text-sm ${current ? 'border-[var(--classroom-accent-text)] bg-[var(--classroom-accent-soft)] text-[var(--classroom-accent-text)]' : ''}`}
-            aria-label={`Jump to ${prefix}${room.title}, ${progress}`}
+            aria-label={`Jump to ${full}, ${progress}`}
             aria-current={current ? 'location' : undefined}
             aria-controls={`today-roster-${room.id}`}
             onClick={() => {
@@ -99,7 +121,7 @@ export function TeacherTodayAttendanceNav({ name, rooms, states }: Props) {
               section.querySelector('a')?.focus({ preventScroll: true })
             }}
           >
-            <span className="max-w-full truncate font-semibold">{prefix}{labels[index]}</span>
+            <span className="max-w-full truncate font-semibold">{shortcut}</span>
             <span className={`shrink-0 whitespace-nowrap text-xs font-normal tabular-nums ${current ? '' : 'text-text-muted'}`}>{progress}</span>
           </Button>
         )

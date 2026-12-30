@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type FocusEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatInTimeZone } from 'date-fns-tz'
 import { BookOpen, CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, FileQuestion, ListChecks } from 'lucide-react'
@@ -22,6 +22,17 @@ function testStatus(status: string) {
   if (status === 'open' || status === 'active') return 'Open'
   if (status === 'closed') return 'Closed'
   return status.replace(/[_-]+/g, ' ').replace(/^\w/, letter => letter.toUpperCase())
+}
+
+// Reverse Tab can land on a mark inside the viewport but behind a sticky
+// header. Only move the page when keyboard focus would actually be covered.
+function revealRosterFocus({ currentTarget, target }: FocusEvent<HTMLElement>) {
+  if (!target.matches(':focus-visible') || !document.elementFromPoint) return
+  const rect = target.getBoundingClientRect()
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 2)
+  if (hit && target.contains(hit)) return
+  const destination = target.closest('a') ? currentTarget : target
+  destination.scrollIntoView({ block: 'start' })
 }
 
 function roomRank(room: TeacherTodayRoom) {
@@ -66,7 +77,7 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
   const rooms = [...data.rooms].sort((a, b) => roomRank(a) - roomRank(b))
 
   const renderRoom = (room: TeacherTodayRoom, slots?: TodayRoomSlots) => {
-  const split = slots?.split
+  const split = slots?.splitLabel
   const base = `/classrooms/${room.id}`
   const hasLesson = Boolean(room.lesson) && !room.unavailable.includes('plans')
   const lessonOpensCalendar = hasLesson && room.tabs.includes('calendar')
@@ -105,12 +116,13 @@ function TeacherTodayForUser({ data, userId, periodsEnabled = false, accountTime
 
   return (
     <section key={room.id} id={split ? `today-roster-${room.id}` : undefined}
+      onFocusCapture={split ? revealRosterFocus : undefined}
       className={`classroom-theme classroom-theme-card rounded-card bg-surface px-3 shadow-elevated sm:px-4 ${split ? 'scroll-mt-24 pb-2' : 'py-2'}`} data-classroom-theme-color={room.theme} style={getClassroomThemeStyle(room.theme)}>
       <div className={split
         ? 'classroom-theme-card sticky top-24 z-sticky-table -mx-3 flex min-h-12 items-center rounded-t-card pl-1 pr-5 sm:-mx-4 sm:pl-4 sm:pr-7'
         : 'flex items-center justify-between gap-2'}>
-        <a href={`${base}?tab=${savedTabs[room.id] ?? 'daily'}`} onMouseDown={resume} onClick={resume} className={`flex min-h-11 min-w-0 items-center gap-1 rounded-md font-semibold text-text-default hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${split ? 'px-1 text-sm sm:px-2 sm:text-base' : 'px-2'}`}>
-          <span className="line-clamp-2 min-w-0 break-words">{room.title}</span>
+        <a aria-label={split?.full} title={split?.full} href={`${base}?tab=${savedTabs[room.id] ?? 'daily'}`} onMouseDown={resume} onClick={resume} className={`flex min-h-11 min-w-0 items-center gap-1 rounded-md font-semibold text-text-default hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${split ? 'text-sm tracking-tight sm:px-2 sm:text-base sm:tracking-normal' : 'px-2'}`}>
+          <span className="line-clamp-2 min-w-0 break-words">{split?.heading ?? room.title}</span>
           <ChevronRight className={`h-4 w-4 shrink-0 ${split ? 'hidden sm:block' : ''}`} aria-hidden="true" />
         </a>
         {slots?.summary ?? (slots?.open || lessonOpensCalendar ? (
