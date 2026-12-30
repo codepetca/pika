@@ -55506,3 +55506,14 @@ Keep the resizable References panel pinned on desktop whenever a test has refere
 ## 2026-12-24 — Remember the teacher’s Daily name order
 
 - Daily keeps the signed-in teacher’s choice of name and direction across classes in this browser. More groups the two choices under Sort by. Student restores the saved order after a temporary sort and otherwise reverses it. Updated the Daily intent and Pattern Lab example. Verified local teacher and student views, keyboard access in a short viewport, 124 component tests and 20 Daily browser cases.
+
+<!-- pika-session-log-archive-batch:2f2550aea8c4147e7b63b669d00812e4339236bdd5940a45bf60dc29eed03178 -->
+## 2026-12-24 Daily alphabetical name switch and log cells
+- Leave missing logs visually blank. Keep the accessible status, desktop previews and compact completion checks.
+- Tap the name heading to alternate first and last name A–Z. Remember the field per teacher in this browser and ignore legacy directions. Removed name choices from More and aligned the Daily example and intent.
+- Checked the local classroom, mobile and desktop in both themes, keyboard navigation, reloads and temporary sorts. No changes to attendance data or Bara.
+
+<!-- pika-session-log-archive-batch:1b5f9053337c78adab95a6b0984abc4945714bcffd21b1f098ab10b0178ff07f -->
+## 2026-12-24 Student Daily Log save feedback
+- Promoted #1997 through #2008 in #2009 and verified production c724c1ffe and the public login page.
+- Student Daily now reserves Saved for confirmed text. Empty logs stay quiet and pending changes, failed clears and retry actions remain visible. Added the Daily Log intent and regression checks. The writing layout and autosave logic are unchanged.
