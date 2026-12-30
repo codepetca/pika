@@ -23,6 +23,10 @@ docker exec -i supabase_db_pika psql -XqAt -U postgres -d postgres -v ON_ERROR_S
   < scripts/grading-watch.sql | pnpm exec tsx scripts/grading-watch.ts
 ```
 
+Use the SQL and CLI from the same revision. Older snapshots still parse. A
+missing touched-work or open-hold counter produces `coverage.incomplete` on
+the current sample. Refresh with the current query before declaring it clear.
+
 Only feed the single line of JSON from the SQL to the CLI. Two lines, older
 first, from the same target give a comparison for samples at most one hour
 apart. The CLI cannot verify that the operator selected the same target.
@@ -49,6 +53,7 @@ holidays before attributing a change to abuse.
 | `repeatWork` | At least five recorded attempts for one assignment and learner, or one test and response, summed across items last updated within the hour. Compare retry and worker health before considering a scoped pause. |
 | `quotaPressure` | The highest utilization across active owners with a positive limit has reached 80%. Investigate at 80%, prepare a scoped response at 90% and escalate at 95%. Watch starts at 50%. |
 | `expiredHolds` | Reserved rows passed expiry. Check recovery workers. Do not release holds manually from a report. |
+| `holdsWithoutEntitlement` | Unexpired reservations have no currently enabled grading entitlement in its valid time window. Review the entitlement history and recovery path. Past settlements alone do not raise this gap. |
 | `zeroLimitWithUsage` | An active zero limit coexists with reserved or settled usage. Check entitlement changes and existing grants. |
 
 Attempt counts are stored lifetime counts for recently touched items.
@@ -62,10 +67,12 @@ Quota pressure combines settled and unexpired reserved units across classrooms
 and entitlement revisions for each subject, following the existing reservation
 contract. It does not reset at a presumed billing boundary. Peak utilization
 is reported in basis points, rounded down. Check explicit coverage gaps for
-uncapped owners, absence of positive limits and newly queued work outside
-the Assignment version-1 metering contract. All Test queue items are outside
-that contract. A metered worker version does not prove each item incurred a
-charge or completed successfully.
+uncapped owners, absence of positive limits and work outside the Assignment
+version-1 metering contract. The `outsideMeter` gap checks both newly created
+items and work updated during the hour, including older retries. The raw
+`outsideMeter` and `touchedOutsideMeter` counts overlap. Never add them.
+All Test queue items are outside that contract. A metered worker version does not
+prove each item incurred a charge or completed successfully.
 
 This check cannot establish total spend. It excludes direct suggestions,
 handwriting, summaries, file delivery, general database demand and other
@@ -85,6 +92,7 @@ pnpm exec vitest run tests/lib/server/grading-watch.test.ts
 
 The SQL fixture uses invented rows and expects a single 1. It covers window
 edges, a normal class, repeat work across runs, mixed metering coverage,
-entitlement changes, expiry and quota pressure. Also check that both anonymous
-and authenticated application roles fail without rows on a verified local
+entitlement changes, unmatched open holds, older retries, expiry and quota
+pressure. Also check that both anonymous and authenticated
+application roles fail without rows on a verified local
 schema. Never change role permissions to make this check pass.

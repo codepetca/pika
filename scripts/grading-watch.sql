@@ -30,6 +30,7 @@ with bounds as (
          count(*) filter (where prior) as comparison,
          count(*) filter (where recent and metered is not true) as outside_meter,
          count(*) filter (where touched) as touched_items,
+         count(*) filter (where touched and metered is not true) as touched_outside_meter,
          sum(attempt_count) filter (where touched) as attempts
     from cohorts group by feature, task, target
 ), queues as (
@@ -37,6 +38,7 @@ with bounds as (
     'created', coalesce(sum(created), 0),
     'comparison', coalesce(sum(comparison), 0),
     'outsideMeter', coalesce(sum(outside_meter), 0),
+    'touchedOutsideMeter', coalesce(sum(touched_outside_meter), 0),
     'touchedItems', coalesce(sum(touched_items), 0),
     'attempts', coalesce(sum(attempts), 0),
     'peakAttemptsPerTarget', coalesce(max(attempts), 0),
@@ -49,6 +51,7 @@ with bounds as (
   -- Expired holds are reported separately. Observation never releases them.
   select subject_user_id,
     sum(units) filter (where status = 'settled' or (status = 'reserved' and expires_at > at_time)) as used,
+    count(*) filter (where status = 'reserved' and expires_at > at_time) as open_holds,
     count(*) filter (where status = 'reserved' and expires_at <= at_time) as expired
   from public.feature_usage_reservations cross join bounds
   where feature_key = 'grading.ai' group by subject_user_id
@@ -59,13 +62,14 @@ with bounds as (
       and (expires_at is null or expires_at > at_time)
 ), owners as (
   select e.subject_user_id is not null as active, e.quota_limit,
-         coalesce(r.used,0) as used, coalesce(r.expired,0) as expired
+         r.open_holds, coalesce(r.used,0) as used, coalesce(r.expired,0) as expired
     from eligible e full join reserved r using (subject_user_id)
 ), ledger as (
   select jsonb_build_object(
     'limitedOwners', count(*) filter (where quota_limit > 0),
     'uncappedOwners', count(*) filter (where active and quota_limit is null),
     'zeroLimitWithUsage', count(*) filter (where quota_limit = 0 and used > 0),
+    'holdsWithoutEntitlement', coalesce(sum(open_holds) filter (where not active),0),
     'expiredHolds', coalesce(sum(expired),0),
     'peakBasisPoints', max(floor(10000::numeric * used / nullif(quota_limit,0)))
   ) as metrics from owners

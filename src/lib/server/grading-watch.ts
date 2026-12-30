@@ -5,11 +5,13 @@ const queue = z.strictObject({
   created: count,
   comparison: count,
   outsideMeter: count,
+  touchedOutsideMeter: count.optional(),
   touchedItems: count,
   attempts: count,
   peakAttemptsPerTarget: count,
   repeatedTargets: count,
 }).refine(q => q.outsideMeter <= q.created
+  && (q.touchedOutsideMeter === undefined || q.touchedOutsideMeter <= q.touchedItems)
   && q.peakAttemptsPerTarget <= q.attempts
   && (q.attempts === 0 || (q.touchedItems > 0 && q.peakAttemptsPerTarget > 0))
   && q.repeatedTargets <= q.touchedItems
@@ -24,6 +26,7 @@ const snapshot = z.strictObject({
     uncappedOwners: count,
     zeroLimitWithUsage: count,
     expiredHolds: count,
+    holdsWithoutEntitlement: count.optional(),
     peakBasisPoints: count.nullable(),
   }).refine(l => (l.limitedOwners === 0) === (l.peakBasisPoints === null)),
 })
@@ -34,6 +37,11 @@ function evaluate(input: z.infer<typeof snapshot>) {
   const { queues, ledger } = input
   const signals: string[] = []
   const gaps: string[] = []
+  // Earlier exports cover new items but cannot rule out older retry work or
+  // live reservations left behind by changes in entitlement.
+  if (ledger.holdsWithoutEntitlement === undefined
+      || queues.assignments.touchedOutsideMeter === undefined
+      || queues.tests.touchedOutsideMeter === undefined) gaps.push('coverage.incomplete')
   for (const feature of ['assignments', 'tests'] as const) {
     const q = queues[feature]
     // A large first class with no meaningful baseline is not a spike.
@@ -41,7 +49,7 @@ function evaluate(input: z.infer<typeof snapshot>) {
       signals.push(feature + '.volumeChange')
     }
     if (q.repeatedTargets > 0) signals.push(feature + '.repeatWork')
-    if (q.outsideMeter > 0) gaps.push(feature + '.outsideMeter')
+    if (q.outsideMeter > 0 || q.touchedOutsideMeter) gaps.push(feature + '.outsideMeter')
   }
 
   const peak = ledger.peakBasisPoints
@@ -55,6 +63,7 @@ function evaluate(input: z.infer<typeof snapshot>) {
   if (ledger.zeroLimitWithUsage) signals.push('ledger.zeroLimitWithUsage')
   if (ledger.expiredHolds) signals.push('ledger.expiredHolds')
   if (ledger.uncappedOwners) gaps.push('ledger.uncappedOwners')
+  if (ledger.holdsWithoutEntitlement) gaps.push('ledger.holdsWithoutEntitlement')
   return { signals, gaps, pressure }
 }
 

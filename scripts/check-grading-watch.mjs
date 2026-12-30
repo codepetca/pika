@@ -9,6 +9,7 @@ const fixture = `
     union all select 2,1,2,t,t,3 from times
     union all select 2,1,3,t,t,2 from times
     union all select 3,1,1,b,b,2 from times
+    union all select 3,2,2,t - interval '1 second',t,1 from times
     union all select 3,2,1,b + interval '1 hour',b + interval '1 hour',1 from times
     union all select 4,1,1,at_time,at_time,1 from bounds
   ),
@@ -35,6 +36,13 @@ const fixture = `
     union all select 4,'grading.ai',1,2,'settled',t from times
     union all select 5,'grading.ai',1,2,'settled',t from times
     union all select 6,'grading.ai',1,2,'settled',t from times
+    -- Disabled, expired, future and missing entitlements have open holds.
+    union all select n,'grading.ai',1,3,'reserved',at_time + interval '1 minute'
+      from times cross join generate_series(4,7) n
+    union all select 4,'grading.ai',1,1,'reserved',at_time from times
+    union all select 4,'grading.ai',1,1,'released',at_time + interval '1 minute' from times
+    union all select 2,'grading.ai',1,1,'reserved',at_time + interval '1 minute' from times
+    union all select 7,'classroom.create',1,1,'reserved',at_time + interval '1 minute' from times
   ),`
 
 const base = sql.replaceAll(/\bpublic\./g, '')
@@ -49,13 +57,13 @@ process.stdout.write(prefix + ', snapshot(result) as (' + base.slice(index, end)
 )
 select 1 / case when result - 'observedAt' = '{
   "queues": {
-    "assignments":{"created":37,"comparison":1,"outsideMeter":1,"touchedItems":37,
-      "attempts":40,"peakAttemptsPerTarget":5,"repeatedTargets":1},
-    "tests":{"created":35,"comparison":1,"outsideMeter":35,"touchedItems":36,
+    "assignments":{"created":37,"comparison":1,"outsideMeter":1,"touchedOutsideMeter":2,"touchedItems":38,
+      "attempts":41,"peakAttemptsPerTarget":5,"repeatedTargets":1},
+    "tests":{"created":35,"comparison":1,"outsideMeter":35,"touchedOutsideMeter":36,"touchedItems":36,
       "attempts":37,"peakAttemptsPerTarget":2,"repeatedTargets":0}
   },
   "ledger":{"limitedOwners":2,"uncappedOwners":1,"zeroLimitWithUsage":1,
-    "expiredHolds":1,"peakBasisPoints":9000}
+    "expiredHolds":2,"holdsWithoutEntitlement":4,"peakBasisPoints":9000}
 }'::jsonb then 1 else 0 end as passed from snapshot;
 rollback;
 `)

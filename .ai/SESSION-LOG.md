@@ -194,3 +194,5 @@ Added a [default-off owner and shared demand check](../docs/guidance/paper-usage
 ## 2026-12-29 — Grading queue alerts
 
 Added [read-only operator alerts](../docs/guidance/grading-watch.md) for unusual volume, repeated work, quota pressure and missing coverage. Synthetic SQL, local application-role denials and CLI checks passed. Thresholds are advisory. No schedule, provider calls, automatic enforcement or classroom access changes.
+
+Refreshed against main at 6d2283800. The report flags older unmetered retries, open holds without active entitlements and incomplete exports. All 20 targeted tests and synthetic SQL passed. On disposable local 001–365, disabling then restoring a grant moved unmatched holds from 0 to 35 and back to 0 despite normal quota pressure. Both application roles were denied. Rolled back and retired the disposable database.
