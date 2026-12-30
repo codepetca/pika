@@ -37,6 +37,7 @@ interface AssignmentFormProps {
   topRowActions?: ReactNode
   statusContent?: ReactNode
   saveStatusContent?: ReactNode
+  beforeFooter?: ReactNode
   markdownWarning?: string | null
   fillHeight?: boolean
   draftRequirementCount?: number
@@ -67,6 +68,7 @@ export function AssignmentForm({
   topRowActions,
   statusContent,
   saveStatusContent,
+  beforeFooter,
   markdownWarning,
   fillHeight = false,
   draftRequirementCount,
@@ -187,6 +189,7 @@ export function AssignmentForm({
           {editor}
           {error && <p role="alert" className="max-h-20 shrink-0 overflow-auto text-sm text-danger">{error}</p>}
         </div>
+        {beforeFooter && <div className="max-h-32 shrink-0 overflow-y-auto">{beforeFooter}</div>}
         <footer data-testid="assignment-editor-primary-actions" className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-surface-2 px-3 py-2 sm:gap-3 sm:px-4">
           <Tooltip content={label} side="top" disabled={requirementsOpen || !mobile}>
             <Button type="button" ref={triggerRef} aria-label={label} variant="secondary" size="sm" aria-expanded={requirementsOpen}
