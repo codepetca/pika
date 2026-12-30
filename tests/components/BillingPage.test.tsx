@@ -230,6 +230,131 @@ describe('BillingPage', () => {
     expect(fetch).toHaveBeenCalledWith(`/api/billing/checkout/${attemptId}`, { cache: 'no-store' })
   })
 
+  it('requests discovery on first visit and keeps focus refreshes lightweight', async () => {
+    const headers: (string | null)[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/catalog')) return json({ items: [] })
+      headers.push(new Headers(init?.headers).get('x-pika-discover-checkout'))
+      return json(free)
+    }))
+    const { unmount } = render(<BillingPage userId="teacher" />)
+    await screen.findByText('Your plan')
+    fireEvent.focus(window)
+    await waitFor(() => expect(headers).toEqual(['1', null]))
+    unmount()
+    render(<BillingPage userId="teacher" purchaseAvailable={false} />)
+    await screen.findByText('Your plan')
+    expect(headers).toEqual(['1', null, null])
+  })
+
+  it('waits for discovery before polling an older expired return link', async () => {
+    const older = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const current = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    history.replaceState({}, '', `/billing?checkout=${older}&result=success`)
+    let finish!: (response: Response) => void
+    const discovery = new Promise<Response>(resolve => { finish = resolve })
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/subscription')) {
+        return new Headers(init?.headers).has('x-pika-discover-checkout') ? discovery : json(free)
+      }
+      if (url.endsWith('/catalog')) return json({ items: [] })
+      return url.endsWith(older) ? json({ attemptId: older, status: 'expired', checkoutUrl: null })
+        : json({ attemptId: current, status: 'attention', checkoutUrl: null })
+    })
+    vi.stubGlobal('fetch', fetch)
+    render(<BillingPage userId="teacher" />)
+    await act(async () => {})
+    await act(async () => finish(await json({ ...free, options: { ...free.options,
+      hasBillingCustomer: true, trialAvailable: false, checkoutAvailable: false, pendingCheckoutId: current } })))
+    expect(fetch).not.toHaveBeenCalledWith(`/api/billing/checkout/${older}`, expect.anything())
+    expect(fetch).toHaveBeenCalledWith(`/api/billing/checkout/${current}`, { cache: 'no-store' })
+    expect(screen.getByText('Checkout needs attention. Please contact support.')).toBeInTheDocument()
+  })
+
+  it('clears a failed checkout check after a successful manual retry', async () => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const check = vi.fn().mockImplementationOnce(() => json({}, 503))
+      .mockImplementation(() => json({ attemptId: id, status: 'active', checkoutUrl: null }))
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/subscription') ? json({
+      ...free, options: { ...free.options, checkoutAvailable: false, pendingCheckoutId: id },
+    }) : url.endsWith('/catalog') ? json({ items: [] }) : check()))
+    render(<BillingPage userId="teacher" />)
+    const failure = 'Could not check your checkout. Please try again.'
+    expect(await screen.findByText(failure)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
+    expect(await screen.findByText('Payment and plan access confirmed.')).toBeInTheDocument()
+    expect(screen.queryByText(failure)).not.toBeInTheDocument()
+  })
+
+  it('keeps verified payment and reloads access when browser storage is blocked', async () => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const plan = vi.fn().mockImplementationOnce(() => json({ ...free, options: { ...free.options,
+      trialAvailable: false, checkoutAvailable: false, pendingCheckoutId: id } }))
+      .mockImplementation(() => json(paidMax))
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/subscription') ? plan()
+      : url.endsWith('/catalog') ? json({ items: [] }) : json({ attemptId: id, status: 'active', checkoutUrl: null })))
+    const storage = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('Storage disabled') })
+    try {
+      render(<BillingPage userId="teacher" />)
+      await act(async () => {})
+      expect(storage).toHaveBeenCalledWith(`pika-billing-attempt:teacher:${id}`)
+      expect(screen.getByText('Payment and plan access confirmed.')).toBeInTheDocument()
+      expect(screen.getByText('Paid subscription · Max')).toBeInTheDocument()
+      expect(screen.queryByText(/Could not check your checkout/)).not.toBeInTheDocument()
+    } finally { storage.mockRestore() }
+  })
+
+  it.each([0, 6000])('preserves manual confirmation across a queued poll after %i ms', async delay => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const plan = vi.fn().mockImplementationOnce(() => json({ ...free, options: { ...free.options,
+      trialAvailable: false, checkoutAvailable: false, pendingCheckoutId: id } }))
+      .mockImplementation(() => json(paidMax))
+    let confirm!: (response: Response) => void
+    const manual = new Promise<Response>(resolve => { confirm = resolve })
+    const check = vi.fn().mockImplementationOnce(() => json({ attemptId: id, status: 'synchronizing', checkoutUrl: null }))
+      .mockReturnValueOnce(manual)
+      .mockImplementation(() => json({}, 503))
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/subscription') ? plan()
+        : url.endsWith('/catalog') ? json({ items: [] }) : check()))
+      render(<BillingPage userId="teacher" />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
+      await act(async () => { await vi.advanceTimersByTimeAsync(delay) })
+      await act(async () => { confirm(await json({ attemptId: id, status: 'active', checkoutUrl: null })) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(65_000) })
+      expect(check).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Payment and plan access confirmed.')).toBeInTheDocument()
+      expect(screen.getByText('Paid subscription · Max')).toBeInTheDocument()
+      expect(screen.queryByText(/Could not check your checkout/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
+    } finally { vi.useRealTimers() }
+  })
+
+  it.each([false, true])('keeps the polling limit when a manual check replaces a timer (%s)', async manual => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const check = vi.fn(() => json({ attemptId: id, status: 'synchronizing', checkoutUrl: null }))
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/subscription') ? json({
+        ...free, options: { ...free.options, checkoutAvailable: false, pendingCheckoutId: id },
+      }) : url.endsWith('/catalog') ? json({ items: [] }) : check()))
+      render(<BillingPage userId="teacher" />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      if (manual) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+        fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
+        await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+        expect(check).toHaveBeenCalledTimes(2)
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(65_000) })
+      expect(check).toHaveBeenCalledTimes(13)
+      expect(screen.getByText(/Automatic updates paused/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Check status' })).toBeEnabled()
+    } finally { vi.useRealTimers() }
+  })
+
   it('prefers the account’s unfinished checkout to a stale return URL', async () => {
     const oldAttempt = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     const pendingAttempt = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'

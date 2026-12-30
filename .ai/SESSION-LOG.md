@@ -199,3 +199,12 @@ Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-
 ## 2026-12-30 — Today split-class attendance
 
 Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#split-class-attendance) with pinned classroom shortcuts, Done and aligned P/L/A totals. Verified jumping, marking, correcting and reopening with two local 14-student sections. Browser coverage includes both themes and both layouts. Manual saves used local Supabase. Bara remains simulated.
+
+## 2026-12-30 — Find an unconfirmed first payment on a fresh visit
+
+- Opening Plans and billing can recover the teacher's current linked checkout before the first invoice establishes access. The additional read skips routine classroom notices, focus refreshes, paid plans and known open attempts. No migration, provider write or entitlement change.
+- Local Supabase 001–365 and simulated invoices reproduced the missing status, verified account isolation and confirmed it disappeared after settlement. Checked the teacher billing-paid fixture on desktop and phone in both themes, keyboard retry and student exclusion. Pair with #2073 for support guidance when retries stop.
+
+## 2026-12-30 Billing recovery task link
+
+Linked the reopening task to the exact heading in the billing discovery note. Manual payment checks now replace the next scheduled check. Both immediate and delayed confirmations survived the original timer in tests. Keep sales closed.

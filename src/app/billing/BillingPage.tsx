@@ -35,6 +35,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
 }) {
   const [state, setState] = useState<LoadState>(billingAvailable ? 'loading' : 'unavailable')
   const [subscription, setSubscription] = useState<BillingSubscriptionStatus | null>(null)
+  const [checkNotice, setCheckNotice] = useState<{ id: string; text: string } | null>(null)
   const [catalog, setCatalog] = useState<BillingCatalogItem[]>([])
   const [selected, setSelected] = useState('')
   const [busy, setBusy] = useState(false)
@@ -44,18 +45,28 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
   const [stripeReturn, setStripeReturn] = useState<{ id: string; result: string | null } | null>(null)
   const generation = useRef(0)
   const purchaseGeneration = useRef(0)
+  const checkAgain = useRef<(() => void) | null>(null)
   const actionGeneration = useRef(0)
   const load = useCallback(async (refresh = false) => {
     const request = ++generation.current
     if (!refresh) setState('loading')
     try {
       const [verified, offers] = await Promise.all([
-        fetchBillingSubscription(),
+        fetchBillingSubscription(undefined, { discoverCheckout: purchaseAvailable && !refresh }),
         purchaseAvailable ? fetch('/api/billing/catalog', { cache: 'no-store' }).then(read) : null,
       ])
       if (request !== generation.current) return
       setSubscription(verified)
-      if (purchaseAvailable && verified.options?.pendingCheckoutId) setReturnId(verified.options.pendingCheckoutId)
+      // An expired URL must not start a refresh that supersedes discovery.
+      if (purchaseAvailable && !refresh) {
+        const params = new URLSearchParams(window.location.search)
+        const checkout = params.get('checkout')
+        const id = checkout && uuid.test(checkout) ? checkout.toLowerCase() : ''
+        setStripeReturn(id ? { id, result: params.get('result') } : null)
+        setReturnId(verified.options?.pendingCheckoutId ?? id)
+      } else if (purchaseAvailable && verified.options?.pendingCheckoutId) {
+        setReturnId(verified.options.pendingCheckoutId)
+      }
       const items: BillingCatalogItem[] = purchaseAvailable ? offers.items : []
       setCatalog(items)
       setSelected(current => items.some(item => item.offeringVersionId === current) ? current : items[0]?.offeringVersionId ?? '')
@@ -68,16 +79,9 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
   const refreshSubscription = useCallback(() => { void load(true) }, [load])
   useEffect(() => {
     if (!billingAvailable) return
-    const params = new URLSearchParams(window.location.search)
-    const checkout = params.get('checkout')
-    if (purchaseAvailable && checkout && uuid.test(checkout)) {
-      const id = checkout.toLowerCase()
-      setReturnId(id)
-      setStripeReturn({ id, result: params.get('result') })
-    }
     void load()
     return () => { generation.current++; actionGeneration.current++ }
-  }, [billingAvailable, load, purchaseAvailable])
+  }, [billingAvailable, load])
   useEffect(() => {
     if (!billingAvailable || state !== 'ready') return
     let recheck: AbortController | undefined
@@ -103,21 +107,26 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       const result: BillingPurchaseStatus = await fetch(`/api/billing/checkout/${id}`, { cache: 'no-store' }).then(read)
       if (request !== purchaseGeneration.current) return 'stale'
       if (result.attemptId !== id) throw new Error('Checkout attempt mismatch')
+      setCheckNotice(null)
       setPurchase(result)
       if (result.status === 'expired' || result.status === 'active') {
-        const attemptKey = `pika-billing-attempt:${userId}:${id}`
-        const offering = sessionStorage.getItem(attemptKey)
-        if (offering) {
-          const operationKey = `pika-billing-checkout:${userId}:${offering}`
-          if (sessionStorage.getItem(operationKey) === id) sessionStorage.removeItem(operationKey)
+        try {
+          const attemptKey = `pika-billing-attempt:${userId}:${id}`
+          const offering = sessionStorage.getItem(attemptKey)
+          if (offering) {
+            const operationKey = `pika-billing-checkout:${userId}:${offering}`
+            if (sessionStorage.getItem(operationKey) === id) sessionStorage.removeItem(operationKey)
+          }
+          sessionStorage.removeItem(attemptKey)
+        } catch {
+          // Browser storage may be blocked. It cannot override verified payment status.
         }
-        sessionStorage.removeItem(attemptKey)
         void load(true)
       }
       return result.status
     } catch {
       if (request !== purchaseGeneration.current) return 'stale'
-      setMessage('Could not check your checkout. Please try again.')
+      setCheckNotice({ id, text: 'Could not check your checkout. Please try again.' })
       return 'error'
     }
   }, [load, userId])
@@ -128,13 +137,23 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
     let timer: ReturnType<typeof setTimeout>
     let remaining = 12
     async function poll() {
+      // A manual check replaces the next poll, even if its response takes longer.
+      clearTimeout(timer)
       const status = await checkPurchase(returnId)
       const waiting = ['pending', 'payment_pending', 'synchronizing'].includes(status)
         || (status === 'checkout_open' && successReturn)
-      if (active && waiting && remaining-- > 0) timer = setTimeout(poll, 5000)
+      if (!active || !waiting) return
+      if (remaining-- > 0) timer = setTimeout(poll, 5000)
+      else setCheckNotice({ id: returnId, text: 'Automatic updates paused. Check the status again to see if your payment was confirmed.' })
     }
+    checkAgain.current = poll
     void poll()
-    return () => { active = false; purchaseGeneration.current++; clearTimeout(timer) }
+    return () => {
+      active = false
+      checkAgain.current = null
+      purchaseGeneration.current++
+      clearTimeout(timer)
+    }
   }, [returnId, checkPurchase, successReturn, purchaseAvailable])
   async function startTrial() {
     const request = ++actionGeneration.current
@@ -254,11 +273,11 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
         ? <BillingUpgradeCard userId={userId} offers={upgradeOffers} catalog={catalog} onActivated={() => void load(true)} />
         : null}
       {purchaseAvailable && returnId ? <Card><h2 className="text-lg font-semibold">Checkout status</h2>
-        <p className="mt-2 text-sm" role="status">{currentPurchase?.status === 'active' ? 'Payment and plan access confirmed.' : currentPurchase?.status === 'attention' ? 'Checkout needs attention. Please contact support.' : currentPurchase?.status === 'expired' ? 'Checkout expired.' : currentPurchase?.status === 'checkout_open' && !successReturn ? 'Checkout is ready to continue.' : 'Payment or plan access is being checked.'}</p>
+        <p className="mt-2 text-sm" role="status">{checkNotice?.id === returnId ? checkNotice.text : currentPurchase?.status === 'active' ? 'Payment and plan access confirmed.' : currentPurchase?.status === 'attention' ? 'Checkout needs attention. Please contact support.' : currentPurchase?.status === 'expired' ? 'Checkout expired.' : currentPurchase?.status === 'checkout_open' && !successReturn ? 'Checkout is ready to continue.' : 'Payment or plan access is being checked.'}</p>
         {currentPurchase?.status === 'checkout_open' && currentPurchase.checkoutUrl && !successReturn
           ? <Button className="mt-3 mr-2" onClick={() => window.location.assign(currentPurchase.checkoutUrl!)}>Resume checkout</Button>
           : null}
-        {currentPurchase?.status !== 'active' ? <Button variant="secondary" className="mt-3" onClick={() => void checkPurchase(returnId)}>Check status</Button> : null}
+        {currentPurchase?.status !== 'active' ? <Button variant="secondary" className="mt-3" onClick={() => checkAgain.current?.()}>Check status</Button> : null}
       </Card> : null}
       {message ? <p role="status" className="text-sm text-text-default">{message}</p> : null}
     </> : null}
