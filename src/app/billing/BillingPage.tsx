@@ -50,7 +50,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
     if (!refresh) setState('loading')
     try {
       const [verified, offers] = await Promise.all([
-        fetchBillingSubscription(),
+        fetchBillingSubscription(undefined, { discoverCheckout: purchaseAvailable && !refresh }),
         purchaseAvailable ? fetch('/api/billing/catalog', { cache: 'no-store' }).then(read) : null,
       ])
       if (request !== generation.current) return

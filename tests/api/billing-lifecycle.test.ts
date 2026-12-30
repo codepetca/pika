@@ -63,6 +63,16 @@ describe('billing lifecycle API boundaries', () => {
     expect(result).not.toHaveProperty('subject_user_id')
     expect(result).not.toHaveProperty('plan_key')
   })
+  it('scopes optional discovery to the authenticated teacher even while sales are closed', async () => {
+    mock.paymentConfig.mockReturnValue({ appOrigin: origin, projectRef: 'project', providerMode: 'live',
+      checkoutAdmissionEnabled: false, providerWritesEnabled: false })
+    const response = await status(new NextRequest(`${origin}/api/billing/subscription?subjectUserId=${operationId}`, {
+      headers: { 'x-pika-discover-checkout': '1' },
+    }), context)
+    expect(response.status).toBe(200)
+    expect(mock.authenticate).toHaveBeenCalledWith('teacher')
+    expect(mock.getStatus).toHaveBeenCalledWith({ subjectUserId: subject, discoverCheckout: true })
+  })
   it('reads actual effective state, ignoring payment claims and account IDs in the URL', async () => {
     mock.getStatus.mockResolvedValue({ ...access, state: 'free', plan_key: 'free', classroom_limit: 0, can_start_paid_work: false })
     const response = await status(new NextRequest(`${origin}/api/billing/subscription?paid=true&subjectUserId=${operationId}`), context)

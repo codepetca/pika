@@ -230,6 +230,23 @@ describe('BillingPage', () => {
     expect(fetch).toHaveBeenCalledWith(`/api/billing/checkout/${attemptId}`, { cache: 'no-store' })
   })
 
+  it('requests discovery on first visit and keeps focus refreshes lightweight', async () => {
+    const headers: (string | null)[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/catalog')) return json({ items: [] })
+      headers.push(new Headers(init?.headers).get('x-pika-discover-checkout'))
+      return json(free)
+    }))
+    const { unmount } = render(<BillingPage userId="teacher" />)
+    await screen.findByText('Your plan')
+    fireEvent.focus(window)
+    await waitFor(() => expect(headers).toEqual(['1', null]))
+    unmount()
+    render(<BillingPage userId="teacher" purchaseAvailable={false} />)
+    await screen.findByText('Your plan')
+    expect(headers).toEqual(['1', null, null])
+  })
+
   it('prefers the account’s unfinished checkout to a stale return URL', async () => {
     const oldAttempt = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     const pendingAttempt = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'

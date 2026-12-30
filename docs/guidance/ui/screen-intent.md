@@ -36,6 +36,7 @@ Keep the reason for a design decision here even when its controls change.
 | Teacher | Attendance → Schedule | [Set regular hours and change one date](./changes/teacher-screen-intent.md#attendance-schedule-dialog) |
 | Teacher | Tests → Authoring | [Write questions, manage references and check a draft before publishing](./changes/teacher-screen-intent.md#test-actions) |
 | Teacher | Tests → Return work | [Check what students will see](./changes/teacher-screen-intent.md#return-test-work) |
+| Teacher | Plans and billing → Reopen | [Find the first payment after closing checkout](./changes/billing-discovery.md) |
 
 ## Before editing
 

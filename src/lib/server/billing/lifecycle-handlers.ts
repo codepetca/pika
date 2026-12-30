@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { ApiError, withErrorHandler } from '@/lib/api-handler'
-import { BILLING_ACCESS_NOTICE_HEADER, BillingSubscriptionStatusSchema, type BillingAccessNotice } from '@/lib/billing/subscription'
+import { BILLING_ACCESS_NOTICE_HEADER, BILLING_DISCOVER_CHECKOUT_HEADER, BillingSubscriptionStatusSchema, type BillingAccessNotice } from '@/lib/billing/subscription'
 import { BillingAccessStatusSchema, type BillingAccessStatus } from './lifecycle-contracts'
 import { BillingLifecycleEligibilityError } from './lifecycle-service'
 
 const trialRequest = z.object({ operationId: z.string().uuid() }).strict()
 export type BillingLifecycleRuntime = {
   startTrial(input: { subjectUserId: string; operationId: string }): Promise<BillingAccessStatus>
-  getStatus(input: { subjectUserId: string }): Promise<BillingAccessStatus>
+  getStatus(input: { subjectUserId: string; discoverCheckout?: boolean }): Promise<BillingAccessStatus>
   applyDue(input: { limit: number }): Promise<{ processed: number }>
 }
 const hour = 60 * 60 * 1000
@@ -61,7 +61,10 @@ export function createBillingLifecycleHandlers(deps: {
       const config = configuration()
       const user = await deps.authenticate()
       const runtime = await deps.loadRuntime()
-      return response(await runtime.getStatus({ subjectUserId: user.id }), user.id,
+      return response(await runtime.getStatus({
+        subjectUserId: user.id,
+        ...(request.headers.get(BILLING_DISCOVER_CHECKOUT_HEADER) === '1' && { discoverCheckout: true }),
+      }), user.id,
         config.admissionEnabled !== false, config.checkoutAdmissionEnabled !== false,
         request.headers.get(BILLING_ACCESS_NOTICE_HEADER) === '1')
     }),

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { fetchJSON } from '@/lib/request-cache'
 
 export const BILLING_ACCESS_NOTICE_HEADER = 'x-pika-billing-access-notice'
+export const BILLING_DISCOVER_CHECKOUT_HEADER = 'x-pika-discover-checkout'
 
 const BillingAccessNoticeSchema = z.enum(['payment_overdue', 'ending_within_24_hours', 'ending_within_seven_days', 'ended'])
 export type BillingAccessNotice = z.infer<typeof BillingAccessNoticeSchema>
@@ -31,9 +32,11 @@ export const BillingSubscriptionStatusSchema = z.object({
 }).strict()
 export type BillingSubscriptionStatus = z.infer<typeof BillingSubscriptionStatusSchema>
 
-export async function fetchBillingSubscription(signal?: AbortSignal): Promise<BillingSubscriptionStatus> {
+export async function fetchBillingSubscription(signal?: AbortSignal, options?: { discoverCheckout: boolean }): Promise<BillingSubscriptionStatus> {
+  const headers: Record<string, string> = { [BILLING_ACCESS_NOTICE_HEADER]: '1' }
+  if (options?.discoverCheckout) headers[BILLING_DISCOVER_CHECKOUT_HEADER] = '1'
   const response = await fetchJSON<unknown>('/api/billing/subscription', {
-    init: { cache: 'no-store', headers: { [BILLING_ACCESS_NOTICE_HEADER]: '1' }, signal },
+    init: { cache: 'no-store', headers, signal },
   })
   return BillingSubscriptionStatusSchema.parse(response)
 }
