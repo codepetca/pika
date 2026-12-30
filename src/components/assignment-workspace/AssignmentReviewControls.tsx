@@ -105,6 +105,7 @@ export function ReviewActions({ aiCount, reviewCount, reviewDisabled, disabled, 
 }
 
 export type ReviewConfirmation = {
+  inbox?: boolean
   owner: string
   group: ReviewGroup
   targets: ReturnType<typeof reviewTargets>
@@ -124,7 +125,9 @@ export function ReviewGradeDialog({ confirmation, disabled, onConfirm, onCancel 
       isOpen
       title={`AI grade ${count} ${noun}${count === 1 ? '' : 's'}?`}
       description={[
-        count <= 8 ? new Intl.ListFormat('en').format(names) : labels[confirmation.group] + ' · ' + count + ' submissions',
+        count <= 8 ? new Intl.ListFormat('en').format(names)
+          : confirmation.inbox ? count + ' selected inbox submissions'
+            : labels[confirmation.group] + ' · ' + count + ' submissions',
         excluded > 0 && excluded + ' excluded without gradable submissions.',
         overwrite ? 'AI will replace existing grades, draft comments and teacher edits.' : 'AI will replace any draft comments.',
         visible && 'Students may see changes to previously returned grades immediately.',

@@ -69,3 +69,9 @@ export function includeWeekend(show: boolean, today: string, date: string, activ
   const weekday = requireDate(date).getUTCDay()
   return (weekday !== 0 && weekday !== 6) || show || active || date === today
 }
+
+export function hasWeekActivity(week: TeacherWeek | null, date: string): boolean {
+  return week?.rooms.some(room => room.days.some(day =>
+    day.date === date && (day.classDay === true || !!day.lesson || day.assignments.length > 0 || day.tests.length > 0)
+  )) ?? false
+}

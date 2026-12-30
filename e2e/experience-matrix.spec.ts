@@ -1,3 +1,5 @@
+import { verifyTodayWeek } from './helpers/today-week'
+import { verifySplitAttendance } from './helpers/today-split-attendance'
 import { verifyAssignmentReturnRefresh } from './helpers/assignment-return-refresh'
 import { verifyRepoLightQuotaResume } from './helpers/repolight-quota-resume'
 import { verifyTestUnpublication } from './helpers/test-unpublication'
@@ -69,6 +71,20 @@ const rolloverBlueprint = {
 
 test.setTimeout(90_000)
 test.use({ video: process.env.MOTION_RECORD_VIDEO === 'true' ? 'on' : 'off' })
+
+test.describe('Today Week', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('opens at today and keeps date jumps clear of both headers', async ({ page }, info) => {
+    await verifyTodayWeek(page, info)
+  })
+})
+
+test.describe('Today split attendance', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('retains classroom and columns through the last mark', async ({ page }, info) => {
+    await verifySplitAttendance(page, info)
+  })
+})
 
 test.describe('Signup owner continuity', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -4768,14 +4784,13 @@ test('retains teacher Classwork student editor and table through background refr
   releaseRefresh!(false)
   await expect(page.getByRole('region', { name: 'Classwork', exact: true }).getByRole('alert')).toContainText('Classwork could not be refreshed')
   await expect(page.getByRole('button', { name: 'A1 Classwork continuity', exact: true })).toBeVisible()
-  // Keep the last verified participation and remaining work distinct during a failed refresh.
+  // Keep the last verified inbox through a failed refresh, including resubmissions.
   const mixed = page.getByRole('button', { name: 'A1 Classwork continuity', exact: true })
-  await expect(mixed).toHaveAccessibleDescription(/32\/35 submitted.*5 to review.*1 resubmitted.*3 to return/)
-  await expect(mixed.getByText('3 to return', { exact: true })).toBeVisible()
-  await expect(mixed.getByText('23 returned')).toHaveCount(0)
-  const complete = page.getByRole('button', { name: 'A2 Next classwork item', exact: true })
-  await expect(complete.getByText('35/35 submitted', { exact: true })).toBeVisible()
-  await expect(complete.getByText('35 returned', { exact: true })).toBeVisible()
+  await expect(mixed).toHaveAccessibleDescription(/6 of 35 to review/)
+  await expect(page.getByRole('button', { name: /Review 6 of 35 for A1/ })).toHaveText('6/35')
+  await expect(page.getByRole('button', { name: /Return .* for A1/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'A2 Next classwork item', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /(?:Review|Return) .* for A2/ })).toHaveCount(0)
   expect(await mixed.evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true)
   await capture('navigation-summary-error')
   await page.getByRole('button', { name: 'Retry', exact: true }).evaluate((button: HTMLButtonElement) => button.click())

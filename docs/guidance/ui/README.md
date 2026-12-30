@@ -1,5 +1,9 @@
 # Pika UI Canon
 
+Start with the role in [product intent](../../product-intent.md). Use the
+[screen index](screen-intent.md) to follow the feature and its task after
+reading the design guidance below.
+
 For a classroom task, start with the [student screen guide](./changes/student-screen-guide.md) or the [teacher screen guide](./changes/teacher-screen-guide.md). Both map current screens, shared controls and experiments in Pattern Lab.
 
 This directory is the governed UI/UX canon for Pika.

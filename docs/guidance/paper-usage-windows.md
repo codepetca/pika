@@ -73,3 +73,51 @@ The disposable [database contract](../../scripts/check-paper-usage-windows.sql)
 covers permissions, lease fencing, independent owner and shared counts,
 archiving and rollover. No scheduled alert, new provider call, automatic
 enforcement, billing change or permission to process real papers is included.
+
+## Check today's totals privately
+
+Use [the daily report](../../scripts/paper-demand.sql) once per investigation
+after verifying migration 365, the target, the observation window and the
+two approved thresholds. It reads only the private rollup. It neither enables
+observation nor grants permission to query a hosted database. Use a fresh
+psql session with an authorized operator connection. Never use a browser or
+application role. Do not put credentials on the command line.
+
+This example uses synthetic limits and a separately verified local connection.
+Replace both numbers with the values that applied throughout the observation.
+
+```sh
+psql -XqAt -v ON_ERROR_STOP=1 -v owner_limit=12 -v shared_limit=36 -f scripts/paper-demand.sql
+```
+
+Check the exit status before using the single JSON result. Missing schema,
+invalid limits, timeouts or permission errors leave the reading unknown.
+Keep the result private. It includes small groups and no project name.
+Discard stale readings and refresh after Toronto midnight. The observation
+time dates the query. It cannot establish when the last claim arrived.
+
+- `owners` counts current owner rows for the Toronto day. `ownersOver` counts
+  those above the individual threshold once each, even after repeated flags
+  across classrooms. If many owners are involved, check for scheduled grading.
+- `sharedOver` compares the independent shared counter with the shared threshold.
+  It can be true with no owner over their individual threshold. Check combined
+  capacity and provider health. Equality does not trigger either warning.
+- `ownerClaims` and `sharedClaims` overlap. Never add them. Neither represents
+  provider calls, tokens, charges, distinct learners or available budget.
+- `matched` means the retained owner sum equals today's shared counter.
+  Check the switch, configuration, error logs and coverage separately. A
+  disabled interval or lost observation can leave both counters equally low.
+- `partial` means the shared count is larger. Account deletion can remove an
+  owner row. Treat attributed demand as incomplete and retain shared warnings.
+- `missing` means there is no current reading. Older rows do not count.
+  `inconsistent` means there are future rows, owner claims without the shared
+  row, or more attributed claims than the shared counter. Check the source
+  and clock. Neither state confirms recovery or justifies changing access.
+
+For example, 24 claims by one owner and 12 by another give one owner warning
+at 12 and no shared warning at 36. Four owners with ten claims each reverse
+that result. Investigate before attributing a spike to misuse.
+
+Run `bash scripts/check-paper-demand.sh` with local PostgreSQL tools and Node.
+It creates a temporary socket-only cluster with synthetic rows and checks the
+report separately from the lease and counter contract above.
