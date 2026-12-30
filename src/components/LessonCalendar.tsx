@@ -43,6 +43,8 @@ interface LessonCalendarProps {
   onDateChange: (date: Date) => void
   onViewModeChange: (mode: CalendarViewMode) => void
   onContentChange?: (date: string, contentMarkdown: string) => void
+  onEditStart?: (date: string, markdown: string, plan: LessonPlan | null) => void
+  onEditEnd?: (date: string, markdown: string) => void
   onAssignmentClick?: (assignment: CalendarAssignment) => void
   onTestClick?: (test: CalendarTest) => void
   onMaterialClick?: (material: ClassworkMaterial) => void
@@ -106,6 +108,8 @@ export function LessonCalendar({
   onDateChange,
   onViewModeChange,
   onContentChange,
+  onEditStart,
+  onEditEnd,
   onAssignmentClick,
   onTestClick,
   onMaterialClick,
@@ -475,7 +479,7 @@ export function LessonCalendar({
                 <LessonDayCell layout="agenda" denseAgenda teacherPlanning showAddLesson={dateString === nextEmptyClassDate} date={dateString} day={day} lessonPlan={plansByDate.get(dateString) || null}
                   tests={testsByDate.get(dateString) || []} assignments={assignmentsByDate.get(dateString) || []} materials={materialsByDate.get(dateString) || []} announcements={announcementsByDate.get(dateString) || []}
                   isWeekend={weekend} isToday={isSameDay(day, today)} isClassDay={classDays.length > 0 ? classDayDates.has(dateString) : undefined}
-                  editable={editable && !weekend} onPresentDay={() => setPresentedDay(day)} onContentChange={onContentChange} onTestClick={onTestClick} onAssignmentClick={onAssignmentClick} onMaterialClick={onMaterialClick} onAnnouncementClick={onAnnouncementClick} />
+                  editable={editable && !weekend} onPresentDay={() => setPresentedDay(day)} onContentChange={onContentChange} onEditStart={onEditStart} onEditEnd={onEditEnd} onTestClick={onTestClick} onAssignmentClick={onAssignmentClick} onMaterialClick={onMaterialClick} onAnnouncementClick={onAnnouncementClick} />
               </CalendarDayTarget>
             }
             return <section key={format(weekStart, 'yyyy-MM-dd')} data-calendar-month={format(inTerm[0], 'MMMM yyyy')}>
@@ -501,7 +505,7 @@ export function LessonCalendar({
                     isWeekend={isWeekendDay} isToday={isSameDay(day, today)}
                     isClassDay={classDays.length > 0 ? classDayDates.has(dateString) : undefined}
                     editable={editable && !isWeekendDay} onPresentDay={() => setPresentedDay(day)}
-                    onContentChange={onContentChange} onTestClick={onTestClick} onAssignmentClick={onAssignmentClick}
+                    onContentChange={onContentChange} onEditStart={onEditStart} onEditEnd={onEditEnd} onTestClick={onTestClick} onAssignmentClick={onAssignmentClick}
                     onMaterialClick={onMaterialClick} onAnnouncementClick={onAnnouncementClick} />
                 </CalendarDayTarget>
               })}
@@ -519,16 +523,17 @@ export function LessonCalendar({
               const dateString = format(day, 'yyyy-MM-dd')
               const inTerm = day >= termStart && day <= termEnd
               const isWeekendDay = isWeekend(day)
-              const sameMonth = (other: Date | undefined) => other && other.getMonth() === day.getMonth() && other.getFullYear() === day.getFullYear()
+              // Anchor the two shades to the date even when the term starts mid-month.
+              const tintedMonth = day.getMonth() % 2 === 1
               return <CalendarDayTarget key={dateString} data-calendar-date={inTerm ? dateString : undefined}
-                className={`overflow-hidden border-b border-r border-border ${teacherPlanning && isWeekendDay ? 'bg-surface-3' : ''} ${!sameMonth(weeks[weekIdx - 1]?.[dayIdx]) ? 'border-t border-t-border-strong' : ''} ${!sameMonth(weeks[weekIdx + 1]?.[dayIdx]) ? 'border-b-border-strong' : ''} ${dayIdx === 0 || !sameMonth(week[dayIdx - 1]) ? 'border-l border-l-border-strong' : ''} ${dayIdx === 6 || !sameMonth(week[dayIdx + 1]) ? 'border-r-border-strong' : ''}`}
+                className={`overflow-hidden border-b border-r border-border ${tintedMonth ? 'calendar-month-tint' : 'bg-surface'}`}
                 style={{ gridColumn: teacherPlanning ? visibleWeekdays.indexOf(dayIdx) + 1 : dayIdx + 2, gridRow: weekIdx + 2 }}>
                 {inTerm && <LessonDayCell teacherPlanning={teacherPlanning} showMonth={day.getDate() === 1 || isSameDay(day, termStart)} showAddLesson={dateString === nextEmptyClassDate} date={dateString} day={day} lessonPlan={plansByDate.get(dateString) || null}
                   tests={testsByDate.get(dateString) || []} assignments={assignmentsByDate.get(dateString) || []}
                   materials={materialsByDate.get(dateString) || []} announcements={announcementsByDate.get(dateString) || []}
                   isWeekend={isWeekendDay} isToday={isSameDay(day, today)} isClassDay={classDays.length > 0 ? classDayDates.has(dateString) : undefined}
                   editable={editable && !isWeekendDay} plainTextOnly
-                  onContentChange={onContentChange} onTestClick={onTestClick} onAssignmentClick={onAssignmentClick}
+                  onContentChange={onContentChange} onEditStart={onEditStart} onEditEnd={onEditEnd} onTestClick={onTestClick} onAssignmentClick={onAssignmentClick}
                   onMaterialClick={onMaterialClick} onAnnouncementClick={onAnnouncementClick} />}
               </CalendarDayTarget>
             }))}

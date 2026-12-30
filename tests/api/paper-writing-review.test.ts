@@ -75,6 +75,66 @@ beforeEach(() => {
 })
 
 describe('teacher paper writing review', () => {
+  describe('optional demand observation', () => {
+    const observe = 'observe_paper_usage_v1'
+    const onObservation = vi.fn()
+    beforeEach(() => {
+      vi.stubEnv('PIKA_PAPER_USAGE_WINDOWS_ENABLED', 'true')
+      vi.stubEnv('PIKA_PAPER_OWNER_DAILY_REVIEW_LIMIT', '1')
+      vi.stubEnv('PIKA_PAPER_SHARED_DAILY_REVIEW_LIMIT', '2')
+      vi.spyOn(console, 'info').mockImplementation(() => {})
+      onObservation.mockResolvedValue({ data: { recorded: true, ownerCount: 3, sharedCount: 5 }, error: null })
+      const ordinary = rpc.getMockImplementation()!
+      rpc.mockImplementation((name, args) => name === observe ? { abortSignal: onObservation } : ordinary(name, args))
+    })
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('counts one stable claim across compatibility checks without blocking or exposing thresholds', async () => {
+      const response = await post()
+      expect(response.status).toBe(200)
+      const claims = rpc.mock.calls.filter(([, args]) => args.p_operation === 'claim')
+      expect(claims.length).toBeGreaterThan(1)
+      const { fingerprint, lease } = claims[0][1].p_input
+      expect(rpc.mock.calls.filter(([name]) => name === observe)).toEqual([[observe, {
+        p_batch_id: batchId, p_version: 1, p_test_id: id, p_fingerprint: fingerprint, p_lease: lease,
+      }]])
+      expect(suggestPaperWriting).toHaveBeenCalledTimes(1)
+      expect(await response.text()).not.toMatch(/ownerOver|sharedOver|ownerCount|sharedCount|observed|fingerprint/)
+    })
+
+    it('skips lookups and reusable cached work, including an earlier saved version', async () => {
+      const ordinary = rpc.getMockImplementation()!
+      let claims = 0
+      rpc.mockImplementation((name, args) => {
+        if (args.p_operation === 'lookup') return { data: { missing: true }, error: null }
+        if (args.p_operation === 'claim' && ++claims === 2) return { data: { suggestion: mark }, error: null }
+        return ordinary(name, args)
+      })
+      expect((await post({ ...request, cacheOnly: true })).status).toBe(200)
+      expect((await post()).status).toBe(200)
+      expect(onObservation).not.toHaveBeenCalled()
+      expect(suggestPaperWriting).not.toHaveBeenCalled()
+    })
+
+    it('preserves normal grading on an unavailable counter and never retries the observation', async () => {
+      onObservation.mockRejectedValue(new Error('private database failure'))
+      expect((await post()).status).toBe(200)
+      expect(onObservation).toHaveBeenCalledTimes(1)
+      expect(suggestPaperWriting).toHaveBeenCalledTimes(1)
+    })
+
+    it('still checks the current binding after observation and releases claims on change', async () => {
+      onObservation.mockImplementation(async () => {
+        vi.mocked(getPaperScanBatch).mockResolvedValueOnce({ ...batch, version: 2 })
+        return { data: { recorded: false }, error: null }
+      })
+      expect((await post()).status).toBe(409)
+      expect(suggestPaperWriting).not.toHaveBeenCalled()
+      const operations = rpc.mock.calls.map(([, args]) => args.p_operation)
+      expect(operations.filter(op => op === 'release')).toHaveLength(operations.filter(op => op === 'claim').length)
+    })
+  })
+
   it('rejects disabled, unauthorized, malformed and stale reads before provider access', async () => {
     vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED','false')
     expect((await post()).status).toBe(403)
