@@ -55518,7 +55518,16 @@ Keep the resizable References panel pinned on desktop whenever a test has refere
 - Promoted #1997 through #2008 in #2009 and verified production c724c1ffe and the public login page.
 - Student Daily now reserves Saved for confirmed text. Empty logs stay quiet and pending changes, failed clears and retry actions remain visible. Added the Daily Log intent and regression checks. The writing layout and autosave logic are unchanged.
 
-<!-- pika-session-log-archive-batch:123960e2c4981c9c656028d61cd91a5a55ca6181b426e22b5f6df9d29e3939ec -->
+<!-- pika-session-log-archive-batch:0faf68b27e13cac3e9fbf802f18ec06fcf531aa2d0f459addfe289602d976580 -->
 ## 2026-12-24 Student Daily writing field
 
 Student Daily keeps the dated, outlined editor inline with the lesson. Past logs opens beneath the editor on phones. Both layouts label the current lesson Today and earlier lessons by date. [Intent and first-tap task](../docs/guidance/ui/changes/student-screen-intent.md#daily-log). Exercise field-edge focus, autosave recovery and separate history controls in the local classroom.
+
+## 2026-12-24 Student Classwork views
+
+[Classwork intent](../docs/guidance/ui/changes/student-screen-intent.md#classwork-list) puts unfinished work in deadline order by default. View also offers the newest-first feed and remembers each student's choice across classes in this browser. Check Toronto midnight, compact materials, returned work, keyboard focus and reload in both themes.
+
+<!-- pika-session-log-archive-batch:a14b8827e10cdfd4b1c1bea6dddf7509f49fdf5795c132374f7e1f60c09bbb29 -->
+## 2026-12-24 Student Tests list
+
+[Up next](../docs/guidance/ui/changes/student-screen-intent.md#tests-list) puts open tests and individual make-ups ahead of today's locked tests. Test history keeps submitted, returned and closed rows compact. The visible list refreshes access without starting an attempt. Check Toronto midnight, keyboard return, touch and individual overrides.

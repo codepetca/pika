@@ -77,12 +77,12 @@ describe('RepoLight 298–301 closed source profile', () => {
   })
 })
 
-describe('Billing and Test 302–366 disposable replay source profile', () => {
+describe('Billing and Test 302–367 disposable replay source profile', () => {
   const chain = loadAssignmentListReviewedMigrations(process.cwd())
   const hash = (sql: string) => createHash('sha256').update(sql).digest('hex')
 
   it('accepts the exact complete billing suffix for disposable replay only', () => {
-    expect(chain).toHaveLength(366)
+    expect(chain).toHaveLength(367)
     expect(chain[359]).toMatchObject({ name: '360_teacher_today_timetables.sql', sha256: '3789a6b5fc023d13c7fa2ea5b4a3fa5e152484192274cf88b76e74875ae783fe' })
     expect(chain[360]).toMatchObject({ name: '361_teacher_today_lesson.sql', sha256: 'b769ed9efd45f33ff7e39f95493982c15734d96936ebaa2aee37e91c7043b1e1' })
     expect(chain[361]).toMatchObject({ name: '362_teacher_week_lesson.sql', sha256: '2668da74e4bc7456d86cb11c6c463214d1403a980152d458dd6d69b6c915b2c5' })
@@ -90,39 +90,42 @@ describe('Billing and Test 302–366 disposable replay source profile', () => {
     expect(chain[363]).toMatchObject({ name: '364_lesson_revision_guard.sql', sha256: 'b4088571d44354d1757e539dd0a87df18a478b7181700282949c29553d8a755d' })
     expect(chain[364]).toMatchObject({ name: '365_paper_usage_windows.sql', sha256: '3efcfc7d9549a867948cf57da67fb2c9719a4b7f507f40f769680f2c3e0da837' })
     expect(chain[365]).toMatchObject({ name: '366_reviewed_assignment_return.sql', sha256: 'd50ae98dbd215abdff26006c362085f081ee90c7a091d6318bee0a4253159f35' })
+    expect(chain[366]).toMatchObject({ name: '367_shared_assignment_edits.sql', sha256: '456f529c111f9cfeed3f23b5c436845b93979b2ac0c2b2aca5dfaecce7fdf6c5' })
     expect(() => validateDisposableBillingReplayMigrations(chain)).not.toThrow()
     expect(() => validateDisposableBillingReplayMigrations(chain.slice(0, 301))).not.toThrow()
-    for (const count of [303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366]) {
+    for (const count of [303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367]) {
       expect(() => validateDisposableBillingReplayMigrations(chain.slice(0, count))).not.toThrow()
     }
     expect(() => validateLifecycleServicesReviewedMigrations(chain)).toThrow()
   })
 
-  it.each([302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366])('rejects self-hashed changes to migration %i', version => {
+  it.each([302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367])('rejects self-hashed changes to migration %i', version => {
     const changed = chain.map(migration => ({ ...migration }))
     changed[version - 1].sql += '\n-- source substitution'
     changed[version - 1].sha256 = hash(changed[version - 1].sql)
     expect(() => validateDisposableBillingReplayMigrations(changed)).toThrow()
   })
 
-  it.each([305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366])('rejects renamed migration %i', version => {
+  it.each([305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367])('rejects renamed migration %i', version => {
     const changed = chain.map(migration => ({ ...migration }))
     changed[version - 1].name = `${version}_unreviewed.sql`
     expect(() => validateDisposableBillingReplayMigrations(changed)).toThrow()
   })
 
-  it('rejects a missing 360, 361, 362, 363 or 364 within the 366 inventory', () => {
+  it('rejects a missing 360, 361, 362, 363, 364, 365 or 366 within the 367 inventory', () => {
     expect(() => validateDisposableBillingReplayMigrations(chain.filter((_, index) => index !== 359))).toThrow()
     expect(() => validateDisposableBillingReplayMigrations(chain.filter((_, index) => index !== 360))).toThrow()
     expect(() => validateDisposableBillingReplayMigrations(chain.filter((_, index) => index !== 361))).toThrow()
     expect(() => validateDisposableBillingReplayMigrations(chain.filter((_, index) => index !== 362))).toThrow()
     expect(() => validateDisposableBillingReplayMigrations(chain.filter((_, index) => index !== 363))).toThrow()
+    expect(() => validateDisposableBillingReplayMigrations(chain.filter((_, index) => index !== 364))).toThrow()
+    expect(() => validateDisposableBillingReplayMigrations(chain.filter((_, index) => index !== 365))).toThrow()
   })
 
   it('rejects a partial suffix and a contiguous unknown successor', () => {
     for (const count of [302, 305, 306, 308, 309]) expect(() => validateDisposableBillingReplayMigrations(chain.slice(0, count))).toThrow()
     const sql = 'select 1;'
-    expect(() => validateDisposableBillingReplayMigrations([...chain, { name: '367_unknown.sql', sql, sha256: hash(sql) }])).toThrow()
+    expect(() => validateDisposableBillingReplayMigrations([...chain, { name: '368_unknown.sql', sql, sha256: hash(sql) }])).toThrow()
     expect(() => validateDisposableBillingReplayMigrations(loadAssignmentListReviewedMigrations(process.cwd()))).not.toThrow()
   })
 })
