@@ -13,7 +13,10 @@ import { todayMembershipMatches } from '@/lib/teacher-today-attendance'
 import { compareByNameFields } from '@/lib/table-sort'
 import { Button, IconButton } from '@/ui'
 
+export type AttendanceState = { complete: boolean; pending: boolean; progress?: string }
+
 type Props = {
+  split?: boolean
   roomId: string
   title: string
   date: string
@@ -21,8 +24,8 @@ type Props = {
   open: boolean
   disabled: boolean
   onOpen: () => void
-  onState: (roomId: string, state: { complete: boolean; pending: boolean }) => void
-  children: (summary: ReactNode, panel: ReactNode) => ReactNode
+  onState: (roomId: string, state: AttendanceState) => void
+  children: (summary: ReactNode, panel: ReactNode, columns: ReactNode) => ReactNode
 }
 
 export function TeacherTodayAttendance(props: Props) {
@@ -81,7 +84,15 @@ export function TeacherTodayAttendance(props: Props) {
       && (!bara.hasUnconfirmedMarks || localWrites > 0) && rows.every(row => Boolean(row.status))))
   const unmarked = rows.filter(row => row.status === 'unmarked').length
   const complete = Boolean(!props.disabled && valid && rows.length && unmarked === 0 && !pending)
-  useEffect(() => { stateRef.current(props.roomId, { complete, pending }) }, [props.roomId, complete, pending])
+  const needsAttention = Boolean(error || controller.error || (roster && scopedView && !rosterLoading && !controller.loading && !pending && !remotePending && uncertain))
+  const summaryText = !valid || pending ? 'Attendance pending'
+    : !rows.length ? 'No students' : complete ? 'All marked' : `${unmarked} unmarked`
+  const progress = props.open && props.split
+    ? needsAttention ? 'Unavailable' : !valid || pending ? 'Pending' : summaryText
+    : undefined
+  useEffect(() => {
+    stateRef.current(props.roomId, { complete, pending, progress })
+  }, [props.roomId, complete, pending, progress])
   const refresh = () => {
     if (pending) { refreshRequested.current = true; setDeferredRefresh(true); return }
     refreshRequested.current = false
@@ -130,7 +141,7 @@ export function TeacherTodayAttendance(props: Props) {
   }
   const summary = !props.open && !props.disabled ? (
     <Button type="button" variant="ghost" className="min-h-11" onClick={props.onOpen}
-      aria-label={`${props.title}: ${valid && !pending ? (rows.length === 0 ? 'No students' : complete ? 'All marked' : `${unmarked} unmarked`) : 'Attendance pending'}`}>
+      aria-label={`${props.title}: ${summaryText}`}>
       {valid && !pending ? (rows.length === 0 ? <span className="text-text-muted">No students</span> : complete
         ? <span className="inline-flex items-center gap-1 text-text-muted"><Check size={16} /> All marked</span>
         : <span className="text-primary">{unmarked} unmarked</span>)
@@ -139,9 +150,21 @@ export function TeacherTodayAttendance(props: Props) {
   ) : null
   const counts = SORTABLE_ATTENDANCE_STATUSES.map(status => rows.filter(row => row.status === status).length)
   const showRows = authorized && !opening && !deferredRefresh && scopedView && membershipMatches && !error && !controller.error && rows.length > 0
-  const needsAttention = Boolean(error || controller.error || (roster && scopedView && !rosterLoading && !controller.loading && !pending && !remotePending && uncertain))
+  const columns = (
+    <div className="flex shrink-0">
+      {SORTABLE_ATTENDANCE_STATUSES.map((status, index) => (
+        <span key={status} className={`flex h-11 w-11 items-center justify-center text-xs font-semibold ${status === 'present' ? 'text-attendance-present-text' : status === 'late' ? 'text-attendance-late-text' : 'text-attendance-absent-text'}`}>
+          <span className={`whitespace-nowrap rounded-badge px-1 ${status === 'present' ? 'bg-attendance-present' : status === 'late' ? 'bg-attendance-late' : 'bg-attendance-absent'}`}>
+            {status[0].toUpperCase()} {counts[index]}
+          </span>
+        </span>
+      ))}
+    </div>
+  )
   const panel = props.open ? (
-    <div className="rounded-lg border border-border bg-surface p-3">
+    <div className={props.split
+      ? 'rounded-b-lg border border-t-0 border-border bg-surface px-2 pb-1 sm:px-3 [&_button]:scroll-mt-40'
+      : 'rounded-lg border border-border bg-surface p-3'}>
       {needsAttention && (
         <div role="status" className="flex items-center gap-1 text-sm text-text-muted">
           Attendance unavailable. <Button type="button" variant="ghost" className="min-h-11" onClick={refresh} disabled={pending}>Retry</Button>
@@ -150,18 +173,10 @@ export function TeacherTodayAttendance(props: Props) {
       {!showRows && !needsAttention && <p className="text-sm text-text-muted">{props.disabled ? 'Attendance unavailable' : valid && rows.length === 0 ? 'No students' : 'Loading attendance…'}</p>}
       {showRows && (
         <>
-          <div className="flex items-center justify-between gap-1">
+          {!props.split && <div className="flex items-center justify-between gap-1">
             <span className="min-w-0 text-xs text-text-muted">{valid && !pending ? `${unmarked} unmarked` : 'Attendance pending'}</span>
-            <div className="flex shrink-0">
-              {SORTABLE_ATTENDANCE_STATUSES.map((status, index) => (
-                <span key={status} className={`flex h-11 w-11 items-center justify-center text-xs font-semibold ${status === 'present' ? 'text-attendance-present-text' : status === 'late' ? 'text-attendance-late-text' : 'text-attendance-absent-text'}`}>
-                  <span className={`rounded-badge px-1 ${status === 'present' ? 'bg-attendance-present' : status === 'late' ? 'bg-attendance-late' : 'bg-attendance-absent'}`}>
-                    {status[0].toUpperCase()} {counts[index]}
-                  </span>
-                </span>
-              ))}
-            </div>
-          </div>
+            {columns}
+          </div>}
           {rows.filter(row => row.status === 'unmarked' || kept.has(row.id)).map(row => {
             const name = `${row.firstName} ${row.lastName}`.trim()
             const editable = safeToMark && controller.canMark && !controller.activeCommand && !row.blocked && !row.failed && Boolean(row.status) && !pendingIds.has(row.id)
@@ -177,7 +192,7 @@ export function TeacherTodayAttendance(props: Props) {
                 </div>
                 <div className="flex shrink-0">
                   {SORTABLE_ATTENDANCE_STATUSES.map(status => (
-                    <AttendanceMarkButton key={status} studentName={name} status={status} active={row.status === status}
+                    <AttendanceMarkButton comfortable={props.split} key={status} studentName={name} status={status} active={row.status === status}
                       disabled={!editable} onClick={() => { if (row.status !== status) mark(row.id, status) }} />
                   ))}
                 </div>
@@ -188,5 +203,5 @@ export function TeacherTodayAttendance(props: Props) {
       )}
     </div>
   ) : null
-  return <>{props.children(summary, panel)}</>
+  return <>{props.children(summary, panel, showRows ? columns : null)}</>
 }

@@ -78,18 +78,24 @@ to revisit earlier marks after closing. Preserve Daily's handling of
 late arrivals, overrides and retry. Keep pending or unavailable data distinct
 from an empty or fully marked roster.
 
+**Approved 2026-12-30.** For a split period, use one continuous list. Pin
+the period, a shortcut per classroom with its remaining count, and Done.
+Highlight the current section. A shortcut moves focus to the classroom
+without closing either roster or losing corrections. Keep that classroom's
+name, Daily link and P/L/A totals above its rows as they scroll. Align
+each total with the corresponding touch targets, including on a narrow phone.
+The teacher should be able to identify the last row's classroom and mark it
+without scrolling back up. Distinguish similar classroom names even if
+their colors match. Keyboard focus must stay visible when tabbing back
+across the section boundary. Single classrooms need no shortcuts.
+
 **Try without hints.** With 14 students each in P3 ICS3C and P3 ICS3U, find
-the last student, identify their class and mark a late arrival. Check each
-classroom's counts and correct a mark before finishing. After confirmation,
+the last ICS3U student, identify their class and mark a late arrival. Expect
+13 unmarked in ICS3U and 14 in ICS3C. Correct the mark to present. After confirmation,
 reopen attendance and check the totals. Repeat with a single long roster
 and a failed save.
 Verify that the other section's marks stay unchanged. Inspect the top and
 bottom on desktop and phone. Record any lost context or unnecessary scrolling.
-
-**Proposal only, 2026-12-30.** The local comparison explored a single
-scrolling list with pinned Done, classroom and aligned P/L/A headings, plus
-section shortcuts showing unmarked counts. Await a design decision before
-implementing these controls or treating them as an acceptance requirement.
 
 ### Edit the current lesson
 

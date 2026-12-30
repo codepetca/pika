@@ -1,3 +1,4 @@
+import { verifySplitAttendance } from './helpers/today-split-attendance'
 import { verifyAssignmentReturnRefresh } from './helpers/assignment-return-refresh'
 import { verifyRepoLightQuotaResume } from './helpers/repolight-quota-resume'
 import { verifyTestUnpublication } from './helpers/test-unpublication'
@@ -69,6 +70,13 @@ const rolloverBlueprint = {
 
 test.setTimeout(90_000)
 test.use({ video: process.env.MOTION_RECORD_VIDEO === 'true' ? 'on' : 'off' })
+
+test.describe('Today split attendance', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('retains classroom and columns through the last mark', async ({ page }, info) => {
+    await verifySplitAttendance(page, info)
+  })
+})
 
 test.describe('Signup owner continuity', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
