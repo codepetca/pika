@@ -55517,3 +55517,8 @@ Keep the resizable References panel pinned on desktop whenever a test has refere
 ## 2026-12-24 Student Daily Log save feedback
 - Promoted #1997 through #2008 in #2009 and verified production c724c1ffe and the public login page.
 - Student Daily now reserves Saved for confirmed text. Empty logs stay quiet and pending changes, failed clears and retry actions remain visible. Added the Daily Log intent and regression checks. The writing layout and autosave logic are unchanged.
+
+<!-- pika-session-log-archive-batch:123960e2c4981c9c656028d61cd91a5a55ca6181b426e22b5f6df9d29e3939ec -->
+## 2026-12-24 Student Daily writing field
+
+Student Daily keeps the dated, outlined editor inline with the lesson. Past logs opens beneath the editor on phones. Both layouts label the current lesson Today and earlier lessons by date. [Intent and first-tap task](../docs/guidance/ui/changes/student-screen-intent.md#daily-log). Exercise field-edge focus, autosave recovery and separate history controls in the local classroom.

@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-24 Student Daily writing field
-
-Student Daily keeps the dated, outlined editor inline with the lesson. Past logs opens beneath the editor on phones. Both layouts label the current lesson Today and earlier lessons by date. [Intent and first-tap task](../docs/guidance/ui/changes/student-screen-intent.md#daily-log). Exercise field-edge focus, autosave recovery and separate history controls in the local classroom.
-
 ## 2026-12-24 Student Classwork views
 
 [Classwork intent](../docs/guidance/ui/changes/student-screen-intent.md#classwork-list) puts unfinished work in deadline order by default. View also offers the newest-first feed and remembers each student's choice across classes in this browser. Check Toronto midnight, compact materials, returned work, keyboard focus and reload in both themes.
@@ -194,3 +190,8 @@ Teacher [Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#classwo
 ## 2026-12-30 Classwork action snapshots
 
 Refreshed the eight teacher Pattern Lab contract snapshots for the [Classwork actions](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) example after reviewing its 156-pixel addition. The screenshot and [review before returning](../docs/guidance/ui/changes/teacher-screen-intent.md#review-before-returning) flows passed on macOS and Linux ARM64 in both themes at desktop and mobile sizes. Comparison settings are unchanged.
+
+## 2026-12-30 Public billing recovery
+
+- Added fixed billing help links on Login and in notices. Non-teachers reaching billing get generic help before configuration checks. No new billing permissions or provider actions.
+- Verified 51 focused cases, UI and design policy, plus synthetic signed-out, teacher and student journeys on disposable local 001–366. [Support rehearsal](../docs/guidance/billing-recovery.md) and named coverage still gate sales.

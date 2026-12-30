@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, FormEvent } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Input, Button, FormField } from '@/ui'
+import { Input, Button, FormField, buttonVariants } from '@/ui'
 import { fetchAuthSubmit, readAuthSubmitResponse } from '@/lib/auth-submit-response'
 import { useAuthFormContinuity } from '@/hooks/useAuthFormContinuity'
 import { navigateTo } from '@/lib/client-navigation'
@@ -269,6 +269,14 @@ export function LoginClient({
               Sign up
             </Button>
           </p>
+          <a
+            href="/billing/help"
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+          >
+            Billing help<span className="sr-only"> (opens in a new tab)</span>
+          </a>
         </div>
       </div>
     </div>

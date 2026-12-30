@@ -42,6 +42,17 @@ describe('LoginClient', () => {
     cleanup()
   })
 
+  it.each([true, false])('keeps billing help separate from sign-in context (magic = %s)', magicAuthEnabled => {
+    mockGet.mockImplementation(key => key === 'next' ? '/billing?checkout=private' : null)
+    render(<LoginClient magicAuthEnabled={magicAuthEnabled} />)
+
+    const link = screen.getByRole('link', { name: /billing help/i })
+    expect(link).toHaveAttribute('href', '/billing/help')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noreferrer')
+    expect(link.closest('form')).toBeNull()
+  })
+
   it('presents the magic-code login as Pika Classroom without redundant instructions', () => {
     render(<LoginClient magicAuthEnabled />)
 
