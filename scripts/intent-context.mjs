@@ -5,6 +5,7 @@ const directory = 'docs/guidance/ui/changes/'
 const today = directory + 'teacher-today.md'
 const day = 'find-and-resume-the-day'
 const sharing = 'offer-a-selective-lesson-update'
+const historyGuard = 'src/hooks/useFollowUpHistoryGuard.ts'
 const routes = [
   [/teacher-today-attendance|TeacherTodayAttendance|teacher-today-roster|\/today\/roster\//, ['live-period', 'split-class-attendance']],
   [/teacher-today-lesson|TeacherTodayLesson|\/today\/lesson\//, ['live-period', 'edit-the-current-lesson']],
@@ -20,6 +21,10 @@ export function intentContext(paths) {
   const tasks = new Set()
   for (const path of paths) {
     if (!path.startsWith('src/')) continue
+    if (path === historyGuard) {
+      tasks.add('follow-up')
+      tasks.add('prepare-email')
+    }
     for (const [pattern, anchors] of routes) {
       if (pattern.test(path)) anchors.forEach(anchor => tasks.add(anchor))
     }
@@ -32,6 +37,7 @@ export function intentContext(paths) {
   if (tasks.has(sharing)) notes.push(directory + 'calendar-planning.md#' + sharing)
   if (tasks.has('follow-up')) notes.push(directory + 'teacher-screen-intent.md#follow-up-from-a-classroom')
   if (tasks.has('split-class-attendance')) notes.push(directory + 'teacher-screen-intent.md#daily-attendance')
+  if (paths.includes(historyGuard)) notes.push(directory + 'teacher-screen-intent.md#review-before-returning')
   return notes
 }
 

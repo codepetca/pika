@@ -69,14 +69,20 @@ the room with a phone.
 
 **Agreed behavior.** One Attendance action opens the current period and
 becomes Done. Keep each classroom's roster, marks and save state independent.
-Closing the list does not imply success. Use the quiet completed state only
-when the underlying attendance is confirmed. Preserve Daily's handling of
+Show how many students are unmarked in each classroom and its present, late
+and absent counts in the open roster. Closing the list does not imply success.
+Once all classrooms confirm completion, keep a quieter Attendance button
+available so the teacher can check the counts again. Show unmarked students
+and retain rows marked during the current opening for corrections. Use Daily
+to revisit earlier marks after closing. Preserve Daily's handling of
 late arrivals, overrides and retry. Keep pending or unavailable data distinct
 from an empty or fully marked roster.
 
 **Try without hints.** With 14 students each in P3 ICS3C and P3 ICS3U, find
-the last student, identify their class and mark a late arrival. Check what
-remains and finish. Repeat with a single long roster and a failed save.
+the last student, identify their class and mark a late arrival. Check each
+classroom's counts and correct a mark before finishing. After confirmation,
+reopen attendance and check the totals. Repeat with a single long roster
+and a failed save.
 Verify that the other section's marks stay unchanged. Inspect the top and
 bottom on desktop and phone. Record any lost context or unnecessary scrolling.
 
