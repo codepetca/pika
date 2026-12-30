@@ -23,6 +23,19 @@ const DEV_CREDENTIALS = {
   student2: { email: 'student2@example.com', password: 'test1234' },
 }
 
+function BillingHelpLink() {
+  return (
+    <a
+      href="/billing/help"
+      target="_blank"
+      rel="noreferrer"
+      className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+    >
+      Billing help<span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  )
+}
+
 export function LoginClient({
   magicAuthEnabled = false,
   hasPendingMagicAuthChallenge = false,
@@ -140,6 +153,9 @@ export function LoginClient({
           <p role="status" aria-live="polite" className="text-text-muted">
             Restoring your session...
           </p>
+          <div className="mt-2 text-center">
+            <BillingHelpLink />
+          </div>
         </div>
       </div>
     )
@@ -269,14 +285,7 @@ export function LoginClient({
               Sign up
             </Button>
           </p>
-          <a
-            href="/billing/help"
-            target="_blank"
-            rel="noreferrer"
-            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
-          >
-            Billing help<span className="sr-only"> (opens in a new tab)</span>
-          </a>
+          <BillingHelpLink />
         </div>
       </div>
     </div>

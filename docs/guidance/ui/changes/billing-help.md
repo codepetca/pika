@@ -6,8 +6,8 @@ Signed-out customer, Login and billing notices, 2026-12-30
 
 Goal — Find a contact even if a school inbox or sign-in code is unavailable.
 Sign-in stays first. Help should work without a session and preserve any
-sign-in attempt. A notice can be forwarded, so its help link carries no account
-or payment context.
+sign-in attempt, including while Pika restores a session. A notice
+can be forwarded, so its help link carries no account or payment context.
 
 Try without hints — You changed schools and your sign-in code goes to your
 old address. Find out who can check last month's charge.

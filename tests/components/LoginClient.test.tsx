@@ -227,6 +227,16 @@ describe('LoginClient', () => {
     expect(email).toHaveAttribute('aria-describedby', message.id)
   })
 
+  it('keeps billing help available while session restoration is pending', () => {
+    mockGet.mockImplementation(key => key === 'next' ? '/billing?checkout=private' : null)
+    vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>(() => {}))
+    render(<LoginClient magicAuthEnabled hasActiveWorkOSSession />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('Restoring your session')
+    expect(screen.getByRole('link', { name: /billing help/i })).toHaveAttribute('href', '/billing/help')
+    expect(mockNavigateTo).not.toHaveBeenCalled()
+  })
+
   it('silently restores a linked Pika session from an active WorkOS session', async () => {
     mockGet.mockImplementation((key: string) => (
       key === 'next' ? '/teacher/calendar?view=month' : null
