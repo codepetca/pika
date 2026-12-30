@@ -24,14 +24,14 @@ local_psql() {
 local_psql -c 'create role anon; create role authenticated; create role service_role bypassrls;'
 local_psql -f supabase/migrations/124_cleanup_history_cron_run_ledger.sql
 report() {
-  local_psql -c "set role $1" -f scripts/cleanup-history-activity.sql
+  local_psql -v VERBOSITY=verbose -c "set role $1" -f scripts/cleanup-history-activity.sql
 }
 for role in anon authenticated; do
   if report "$role" >/dev/null 2>"$work/denied"; then
     echo "Unexpected ledger access for $role" >&2
     exit 1
   fi
-  grep -q 'permission denied' "$work/denied"
+  grep -q '42501' "$work/denied"
 done
 report service_role > "$work/empty"
 local_psql <<'SQL'
