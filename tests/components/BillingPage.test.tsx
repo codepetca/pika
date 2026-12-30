@@ -154,6 +154,46 @@ describe('BillingPage', () => {
     expect(fetch.mock.calls.filter(([url]) => url.endsWith('/catalog'))).toHaveLength(catalogReads)
   })
 
+  it('recovers an empty catalog on focus only after checkout eligibility returns', async () => {
+    let enabled = false
+    const catalog = vi.fn(() => json({ items: enabled ? [item] : [] }))
+    const fetch = vi.fn((url: string) => url.endsWith('/subscription')
+      ? json({ ...free, options: { ...free.options, checkoutAvailable: enabled } }) : catalog())
+    vi.stubGlobal('fetch', fetch)
+    render(<BillingPage userId="teacher" />)
+    await screen.findByRole('heading', { name: 'Your plan' })
+    await act(async () => { fireEvent.focus(window) })
+    expect(catalog).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    enabled = true
+    fireEvent.focus(window)
+    expect(await screen.findByRole('combobox')).toHaveValue(item.offeringVersionId)
+    await act(async () => { fireEvent.focus(window) })
+    expect(catalog).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores a delayed catalog after a newer focus check withdraws eligibility', async () => {
+    let enabled = false
+    let finish!: (response: Response) => void
+    const delayed = new Promise<Response>(resolve => { finish = resolve })
+    const catalog = vi.fn().mockResolvedValueOnce(await json({ items: [] })).mockReturnValueOnce(delayed)
+      .mockImplementation(() => json({ items: [] }))
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/subscription')
+      ? json({ ...free, options: { ...free.options, checkoutAvailable: enabled } }) : catalog()))
+    render(<BillingPage userId="teacher" />)
+    await screen.findByRole('heading', { name: 'Your plan' })
+    enabled = true
+    await act(async () => { fireEvent.focus(window) })
+    expect(catalog).toHaveBeenCalledTimes(2)
+    enabled = false
+    await act(async () => { fireEvent.focus(window) })
+    await act(async () => { finish(await json({ items: [item] })) })
+    enabled = true
+    await act(async () => { fireEvent.focus(window) })
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(catalog).toHaveBeenCalledTimes(3)
+  })
+
   it('describes an expired trial without assuming the teacher purchased a plan', async () => {
     const fetch = vi.fn(() => json({
       ...free, accessNotice: 'ended', accessEndsAt: effectiveAt,

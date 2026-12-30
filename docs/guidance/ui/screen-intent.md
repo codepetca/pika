@@ -33,6 +33,7 @@ Other surfaces can keep using their existing notes as they migrate.
 | Teacher | Today Week → related lesson | [Offer a selective lesson update](./changes/teacher-today.md#offer-a-selective-lesson-update) |
 | Teacher | Classrooms → Archived | [Check recovery without reopening student access](./changes/teacher-screen-intent.md#archived-classrooms) |
 | Teacher | Announcements | [Resume a draft, check the next release or revise a post](./changes/teacher-screen-intent.md#announcements) |
+| Teacher | Plans and billing → Pilot | [Check access and available actions](./changes/billing-pilot.md#new-subscriptions-during-the-pilot) |
 | Teacher | Classwork | [Find work to review or return](./changes/teacher-screen-intent.md#classwork-list) |
 | Teacher | Classwork → Assignment | [Review a group or choose students to grade](./changes/teacher-screen-intent.md#assignment-grading) |
 | Teacher | Classwork → Return | [Check recipients and edit marks and feedback](./changes/teacher-screen-intent.md#review-before-returning) |

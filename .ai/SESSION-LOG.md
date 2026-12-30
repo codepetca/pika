@@ -199,3 +199,12 @@ Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-
 ## 2026-12-30 — Today split-class attendance
 
 Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#split-class-attendance) with pinned classroom shortcuts, Done and aligned P/L/A totals. Verified jumping, marking, correcting and reopening with two local 14-student sections. Browser coverage includes both themes and both layouts. Manual saves used local Supabase. Bara remains simulated.
+
+## 2026-12-30 — Limit first live billing admission to reviewed teachers
+
+- Added a [private invitation check](../docs/guidance/billing-pilot-admission.md) for new live trials and checkout reservations. An absent list closes admission. Existing access, pending payment recovery and provider holds remain separate. No migration or live changes.
+- Disposable Supabase 001–365 with simulated billing checked verified and unverified teachers, learners, withdrawal, direct requests and replay. After closing admission an existing trial teacher created a classroom and a learner joined, saved and submitted. Checked all four teacher states in Pattern Lab, both themes and widths, keyboard and student exclusion. Teacher roles were seeded. External educator onboarding and release approval remain open.
+
+## 2026-12-30 Billing pilot task link
+
+Linked the invitation check to the exact heading in the billing pilot note. The admission rules are unchanged. No invitation, trial or purchase was enabled.

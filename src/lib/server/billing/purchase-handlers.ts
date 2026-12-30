@@ -42,7 +42,7 @@ export type BillingPurchaseRuntime = {
 export function createBillingPurchaseHandlers(deps: {
   configuration(): { appOrigin: string } | null
   authenticate(): Promise<{ id: string }>
-  loadRuntime(): Promise<BillingPurchaseRuntime>
+  loadRuntime(admissionSubjectId?: string): Promise<BillingPurchaseRuntime>
 }) {
   function configuration() {
     const config = deps.configuration()
@@ -56,7 +56,7 @@ export function createBillingPurchaseHandlers(deps: {
     catalog: withErrorHandler('BillingCatalog', async () => {
       configuration()
       const user = await deps.authenticate()
-      const runtime = await deps.loadRuntime()
+      const runtime = await deps.loadRuntime(user.id)
       const items = z.array(publicCatalogItemSchema).max(12).parse(await runtime.listCatalog(user.id))
       return json({ items })
     }),
@@ -91,7 +91,7 @@ export function createBillingPurchaseHandlers(deps: {
         throw new ApiError(400, 'Malformed JSON body')
       }
       const input = checkoutRequestSchema.parse(body)
-      const runtime = await deps.loadRuntime()
+      const runtime = await deps.loadRuntime(user.id)
       try {
         const result = publicCheckoutSchema.parse(await runtime.startCheckout({
           ...input, subjectUserId: user.id,

@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mock = vi.hoisted(() => ({
   config: vi.fn(), liveConfig: vi.fn(), paymentConfig: vi.fn(), authenticate: vi.fn(), runtime: vi.fn(), liveRuntime: vi.fn(),
@@ -31,7 +31,12 @@ function request(body: unknown = { operationId }, headers = {}) {
   return new NextRequest(`${origin}/api/billing/trial`, { method: 'POST',
     headers: { origin, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
 }
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
 beforeEach(() => {
+  vi.stubEnv('BILLING_LIVE_PILOT_TEACHER_IDS', '')
   vi.resetAllMocks()
   mock.config.mockReturnValue({ appOrigin: origin })
   mock.authenticate.mockResolvedValue({ id: subject })
@@ -122,8 +127,31 @@ describe('billing lifecycle API boundaries', () => {
     expect(mock.startTrial).not.toHaveBeenCalled()
   })
 
+  it('keeps an uninvited teacher’s status but denies both offers and direct trial requests', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([])))
+    const config = { appOrigin: origin, projectRef: 'live-project', admissionEnabled: true }
+    mock.liveConfig.mockReturnValue(config)
+    mock.paymentConfig.mockReturnValue({ ...config, checkoutAdmissionEnabled: true, providerWritesEnabled: true })
+    mock.getStatus.mockResolvedValue({ ...access, customer_options: {
+      trial_available: true, checkout_available: true, pending_checkout_id: operationId,
+      has_billing_customer: true, paid_terms: null,
+    } })
+    const result = await status(new NextRequest(`${origin}/api/billing/subscription?invited=true`), context)
+    expect(await result.json()).toMatchObject({ state: 'trial', classroomLimit: 5, options: {
+      trialAvailable: false, checkoutAvailable: false, pendingCheckoutId: operationId, hasBillingCustomer: true,
+    } })
+    expect((await trial(request(), context)).status).toBe(409)
+    expect(mock.startTrial).not.toHaveBeenCalled()
+  })
+
   it('preserves live trial status and admission when payment configuration is invalid', async () => {
-    const config = { appOrigin: 'https://pika.codepet.ca', projectRef: 'live-project', admissionEnabled: true }
+    const supabaseOrigin = 'https://billing.example.invalid'
+    vi.stubEnv('BILLING_LIVE_PILOT_TEACHER_IDS', subject)
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', supabaseOrigin)
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'fixture')
+    vi.stubEnv('SUPABASE_SECRET_KEY', 'fixture')
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([{ id: subject }])))
+    const config = { appOrigin: 'https://pika.codepet.ca', projectRef: 'live-project', admissionEnabled: true, supabaseOrigin }
     mock.liveConfig.mockReturnValue(config)
     mock.paymentConfig.mockImplementation(() => { throw new Error('Invalid live payment worker configuration') })
     mock.getStatus.mockResolvedValue({ ...access, customer_options: {

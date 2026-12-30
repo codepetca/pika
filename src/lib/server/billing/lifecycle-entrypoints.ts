@@ -1,4 +1,5 @@
 import { requireRole } from '@/lib/auth'
+import { scopeLiveBillingAdmissions } from './pilot-admission'
 import { readBillingPurchaseConfig } from './purchase-config'
 import { createBillingLifecycleHandlers } from './lifecycle-handlers'
 import { readBillingLivePaymentWorkerConfig, readBillingLiveTrialConfig } from './live-target'
@@ -23,7 +24,9 @@ export const billingLifecycleHandlers = createBillingLifecycleHandlers({
   async loadRuntime() {
     const config = readBillingLifecycleConfiguration()
     if (!config) throw new Error('Billing lifecycle runtime is unavailable')
-    if ('projectRef' in config) return createLiveTrialLifecycleRuntime(config)
+    if ('projectRef' in config) {
+      return scopeLiveBillingAdmissions(createLiveTrialLifecycleRuntime(config), config)
+    }
     return createBillingLifecycleRuntime(config)
   },
 })
