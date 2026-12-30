@@ -25,6 +25,7 @@ type CheckoutMode = { providerMode?: 'test' } | {
   providerWritesEnabled: boolean
   authorizeProviderWrite(fence: CheckoutFence): Promise<boolean>
   authorizeNewCheckout(): Promise<boolean>
+  needsAttention(request: { attemptId: string; subjectUserId: string }): Promise<boolean>
 }
 
 export function createCheckoutService(input: {
@@ -60,6 +61,22 @@ export function createCheckoutService(input: {
     const result = CheckoutAttemptSchema.parse(raw)
     if (result.subject_user_id !== subjectUserId || result.attempt_id !== attemptId
       || !attemptMatches(result)) throw new Error('Checkout identity mismatch')
+    return result
+  }
+
+  async function statusForOwner(attempt: CheckoutAttempt) {
+    const result = publicCheckout(attempt)
+    if (input.providerMode !== 'live' || result.status !== 'synchronizing') return result
+    // A bound checkout can outlive automatic invoice reconciliation. Never
+    // change the reservation or infer paid access from this extra read.
+    try {
+      if (await input.needsAttention({ attemptId: attempt.attempt_id, subjectUserId: attempt.subject_user_id })) {
+        return { ...result, status: 'attention' as const }
+      }
+    } catch {
+      // Keep polling on an inconclusive read, including after a successful POST.
+      console.error('Checkout review status unavailable')
+    }
     return result
   }
 
@@ -165,11 +182,11 @@ export function createCheckoutService(input: {
       await process(attemptId)
       const current = await owned(subjectUserId, attemptId)
       if (!current) throw new Error('Checkout reservation unavailable')
-      return publicCheckout(current)
+      return statusForOwner(current)
     },
     async getCheckout(args: { subjectUserId: string; attemptId: string }) {
       const attempt = await owned(uuid.parse(args.subjectUserId), uuid.parse(args.attemptId))
-      return attempt ? publicCheckout(attempt) : null
+      return attempt ? statusForOwner(attempt) : null
     },
     async reconcileCheckouts(args: { limit: number }) {
       const limit = z.number().int().min(1).max(10).parse(args.limit)

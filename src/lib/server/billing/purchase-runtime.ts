@@ -50,6 +50,17 @@ export function createBillingPurchaseRuntime(config: BillingPurchaseConfig | Bil
         providerWritesEnabled: config.providerWritesEnabled,
         authorizeProviderWrite: store.authorizeProviderWrite,
         authorizeNewCheckout,
+        async needsAttention({ attemptId, subjectUserId }) {
+          const { data, error } = await client.from('stripe_checkout_attempts')
+            .select('id,binding:stripe_billing_subscription_bindings!subscription_id!inner(reconcile_state)')
+            .eq('id', attemptId).eq('subject_user_id', subjectUserId).eq('status', 'bound')
+            .eq('binding.subject_user_id', subjectUserId).eq('binding.stripe_account', liveConfig.stripeAccount)
+            .eq('binding.provider_mode', 'live').eq('binding.is_current', true)
+            .eq('binding.reconcile_state', 'attention')
+            .abortSignal(AbortSignal.timeout(5_000)).maybeSingle()
+          if (error) throw new Error('Checkout review lookup failed')
+          return data?.id === attemptId && data.binding?.reconcile_state === 'attention'
+        },
         validateOffering: offering => validateLaunchCheckoutOffering(offering, REPOLIGHT_CATALOG_RELEASE_TAG, taxMode),
       }),
       async listCatalog() {

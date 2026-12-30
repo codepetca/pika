@@ -41,6 +41,8 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
   const [message, setMessage] = useState('')
   const [purchase, setPurchase] = useState<BillingPurchaseStatus | null>(null)
   const [returnId, setReturnId] = useState('')
+  const [purchaseCheck, setPurchaseCheck] = useState(0)
+  const reviewPending = purchase?.attemptId === returnId && purchase.status === 'attention'
   const [stripeReturn, setStripeReturn] = useState<{ id: string; result: string | null } | null>(null)
   const generation = useRef(0)
   const purchaseGeneration = useRef(0)
@@ -88,7 +90,9 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       recheck = controller
       try {
         const status = await fetchBillingSubscription(controller.signal)
-        if (!controller.signal.aborted && requestGeneration === generation.current) setSubscription(status)
+        if (controller.signal.aborted || requestGeneration !== generation.current) return
+        setSubscription(status)
+        if (reviewPending && status.state === 'paid') setPurchaseCheck(value => value + 1)
       } catch { /* Keep the last verified status while a refresh is unavailable. */ }
     }
     window.addEventListener('focus', refreshAccess)
@@ -96,7 +100,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
       recheck?.abort()
       window.removeEventListener('focus', refreshAccess)
     }
-  }, [billingAvailable, state])
+  }, [billingAvailable, state, reviewPending])
   const checkPurchase = useCallback(async (id: string) => {
     const request = ++purchaseGeneration.current
     try {
@@ -135,7 +139,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
     }
     void poll()
     return () => { active = false; purchaseGeneration.current++; clearTimeout(timer) }
-  }, [returnId, checkPurchase, successReturn, purchaseAvailable])
+  }, [returnId, checkPurchase, successReturn, purchaseAvailable, purchaseCheck])
   async function startTrial() {
     const request = ++actionGeneration.current
     setBusy(true); setMessage('')
@@ -258,7 +262,7 @@ export function BillingPage({ userId, billingAvailable = true, purchaseAvailable
         {currentPurchase?.status === 'checkout_open' && currentPurchase.checkoutUrl && !successReturn
           ? <Button className="mt-3 mr-2" onClick={() => window.location.assign(currentPurchase.checkoutUrl!)}>Resume checkout</Button>
           : null}
-        {currentPurchase?.status !== 'active' ? <Button variant="secondary" className="mt-3" onClick={() => void checkPurchase(returnId)}>Check status</Button> : null}
+        {currentPurchase?.status !== 'active' ? <Button variant="secondary" className="mt-3" onClick={() => setPurchaseCheck(value => value + 1)}>Check status</Button> : null}
       </Card> : null}
       {message ? <p role="status" className="text-sm text-text-default">{message}</p> : null}
     </> : null}

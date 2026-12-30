@@ -51,16 +51,65 @@ function fixture(providerMode: 'test' | 'live' = 'test', now = () => at) {
     validateOffering: candidate => candidate.catalog_key === offering.catalog_key ? { lookupKey: offering.catalog_key } : null,
     now } satisfies Pick<Parameters<typeof createCheckoutService>[0], 'store' | 'provider' | 'stripeAccount' | 'validateOffering' | 'now'>
   const authorizeProviderWrite = vi.fn(async () => { sequence.push('authorize'); return true })
+  const needsAttention = vi.fn(async () => false)
   const authorizeNewCheckout = vi.fn().mockResolvedValue(true)
   const liveService = (checkoutAdmissionEnabled: boolean, providerWritesEnabled: boolean, returnOrigin = 'https://pika.codepet.ca') =>
-    createCheckoutService({ ...dependencies, providerMode: 'live', returnOrigin, checkoutAdmissionEnabled, providerWritesEnabled, authorizeProviderWrite, authorizeNewCheckout })
+    createCheckoutService({ ...dependencies, providerMode: 'live', returnOrigin, checkoutAdmissionEnabled, providerWritesEnabled, authorizeProviderWrite, authorizeNewCheckout, needsAttention })
   const service = providerMode === 'live' ? liveService(true, true)
     : createCheckoutService({ ...dependencies, returnOrigin: 'http://localhost:3000' })
   const start = () => service.startCheckout({ subjectUserId: user, offeringVersionId: version, operationId: id })
-  return { store, provider, service, liveService, start, sequence, row: () => row!, open, authorizeProviderWrite, authorizeNewCheckout }
+  return { store, provider, service, liveService, start, sequence, row: () => row!, open, authorizeProviderWrite, authorizeNewCheckout, needsAttention }
 }
 
 describe('durable hosted checkout orchestration', () => {
+  it('shows a stopped live reconciliation on return and same-operation retry, without another checkout', async () => {
+    const f = fixture('live')
+    await f.start()
+    expect(f.needsAttention).not.toHaveBeenCalled()
+    f.row().status = 'bound'
+    f.needsAttention.mockResolvedValue(true)
+    const paused = f.liveService(false, false)
+    const read = () => paused.getCheckout({ subjectUserId: user, attemptId: id })
+    expect(await paused.getCheckout({ subjectUserId: lease, attemptId: id })).toBeNull()
+    expect(f.needsAttention).not.toHaveBeenCalled()
+    const attention = { attemptId: id, status: 'attention', checkoutUrl: null }
+    expect(await read()).toEqual(attention)
+    expect(f.needsAttention).toHaveBeenCalledWith({ attemptId: id, subjectUserId: user })
+    vi.mocked(f.store.claimCheckout).mockResolvedValue({ status: 'terminal' })
+    expect(await paused.startCheckout({ subjectUserId: user, offeringVersionId: version, operationId: id })).toEqual(attention)
+    expect(f.store.reserveCheckout).toHaveBeenCalledTimes(1)
+    expect(f.provider.createSession).toHaveBeenCalledTimes(1)
+    f.needsAttention.mockResolvedValue(false)
+    expect(await read()).toMatchObject({ status: 'synchronizing' })
+    f.row().access_confirmed = true
+    f.needsAttention.mockResolvedValue(true)
+    expect(await read()).toMatchObject({ status: 'active' })
+    expect(f.needsAttention).toHaveBeenCalledTimes(3)
+  })
+
+  it('retains the unconfirmed response if the extra read is unavailable and logs no details', async () => {
+    const f = fixture('live')
+    await f.start()
+    f.row().status = 'bound'
+    f.needsAttention.mockRejectedValue(new Error('private'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await f.service.getCheckout({ subjectUserId: user, attemptId: id }))
+        .toEqual({ attemptId: id, status: 'synchronizing', checkoutUrl: null })
+      expect(log).toHaveBeenCalledExactlyOnceWith('Checkout review status unavailable')
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('keeps an unconfirmed sandbox binding on its existing path', async () => {
+    const f = fixture()
+    await f.start()
+    f.row().status = 'bound'
+    expect(await f.service.getCheckout({ subjectUserId: user, attemptId: id })).toMatchObject({ status: 'synchronizing' })
+    expect(f.needsAttention).not.toHaveBeenCalled()
+  })
+
   it('requires portal admission only for a new live reservation, not recovery', async () => {
     const f = fixture('live')
     f.authorizeNewCheckout.mockResolvedValueOnce(false)
