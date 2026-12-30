@@ -55536,3 +55536,8 @@ Student Daily keeps the dated, outlined editor inline with the lesson. Past logs
 ## 2026-12-25 Teacher Tests list
 
 [Tests list intent](../docs/guidance/ui/changes/teacher-screen-intent.md#tests-list) distinguishes whole-class access, individual make-ups and future publication. Teachers can open the workspace from the title, count or badge and still preview separately. Check a make-up beside a class test, scheduled publication at Toronto midnight, and pending statistics on phones.
+
+<!-- pika-session-log-archive-batch:74558719d28c620ebe223442d9d9bdfd29f4e1e836791724c481aa27ae53e922 -->
+## 2026-12-25 Teacher Classwork assessment symbols
+
+Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols) and [Classwork list task](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list). Checked the local teacher list, the sample prototype and Pattern Lab. The current list counts work awaiting return, so it cannot distinguish an empty inbox from an assignment with no submissions. The new counts remain a design target.
