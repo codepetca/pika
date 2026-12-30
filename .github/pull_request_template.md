@@ -3,6 +3,12 @@
 - What changed:
 - Why:
 
+## Product intent
+
+- [Role and inherited rules](https://github.com/codepetca/pika/blob/main/docs/product-intent.md), feature and task links or reason outside scope:
+- Approved decision and rationale, unchanged intent or open proposal:
+- Expected outcome, unchanged control and any gap between evidence and intent:
+
 ## Design conformance
 
 - UI/UX affected: yes / no

@@ -55541,3 +55541,8 @@ Student Daily keeps the dated, outlined editor inline with the lesson. Past logs
 ## 2026-12-25 Teacher Classwork assessment symbols
 
 Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols) and [Classwork list task](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list). Checked the local teacher list, the sample prototype and Pattern Lab. The current list counts work awaiting return, so it cannot distinguish an empty inbox from an assignment with no submissions. The new counts remain a design target.
+
+<!-- pika-session-log-archive-batch:1f2045ced20ba42d1005ec46fe3d7c2e8b31de1db52a3250e6d7c75d37ce6527 -->
+## 2026-12-25 Teacher Classwork participation and next actions
+
+Implemented the [teacher Classwork list](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) with shared symbols, separate participation and grading queues, and a refresh on return from grading. Migration 358 adds an owner summary alongside v1. The existing awaiting-return metric and student list remain intact. Verified local phone and expanded desktop layouts, loading and retry, and the disposable database progress contract. Production migration and promotion remain separate.
