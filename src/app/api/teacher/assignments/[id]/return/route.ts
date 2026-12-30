@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server'
-import { withErrorHandler } from '@/lib/api-handler'
-import { returnAssignmentsForOwner, returnAssignmentsToStudents } from '@/lib/server/assignment-returns'
+import { ApiError, withErrorHandler } from '@/lib/api-handler'
+import {
+  returnAssignmentsForOwner,
+  returnAssignmentsToStudents,
+  returnReviewedAssignmentsForOwner,
+} from '@/lib/server/assignment-returns'
 import { authorizeContextualAssignmentFeedbackReturnRequest } from '@/lib/server/contextual-assignment-feedback-return-access'
+import { authorizeContextualAssignmentGradingRequest } from '@/lib/server/contextual-assignment-grading-access'
 import { returnAssignmentsSchema } from '@/lib/validations/assignment-returns'
 import { assignmentIdSchema } from '@/lib/validations/assignment-identifiers'
 
@@ -14,7 +19,22 @@ export const POST = withErrorHandler('PostTeacherAssignmentReturn', async (reque
     await context.params
   ).id)
   const assignmentId = assignmentIdSchema.parse(access.assignmentId)
-  const { studentIds } = returnAssignmentsSchema.parse(await request.json())
+  const input = returnAssignmentsSchema.parse(await request.json())
+  if ('revisions' in input) {
+    if (input.edits !== undefined) {
+      const gradingAccess = await authorizeContextualAssignmentGradingRequest(assignmentId)
+      if (gradingAccess.user.id !== access.user.id) throw new ApiError(403, 'Forbidden')
+    }
+    const result = await returnReviewedAssignmentsForOwner({
+      ...input,
+      assignmentId,
+      actorId: access.user.id,
+      mode: access.mode,
+    })
+    return NextResponse.json(result)
+  }
+
+  const { studentIds } = input
   const result = access.mode === 'contextual'
     ? await returnAssignmentsForOwner({
       assignmentId,

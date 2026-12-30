@@ -11,7 +11,8 @@ Even for small page, tab or modal changes, follow the [screen intent workflow](.
 Record these items before coding:
 
 - Surface: page, tab, modal, menu, card, or shell being changed
-- Screen intent: link each affected role’s note and name the task to try without hints
+- Inherited intent: role, feature, design constraints and any open decision
+- Screen intent: link each affected role’s note, the task to try without hints and one outcome to protect
 - Reference: existing Pika surface, Pattern Lab entry, or governed canon that the new work should resemble
 - Affected roles: teacher, student, unauthenticated, or not-applicable
 - Required viewports: desktop, mobile, or both

@@ -42,6 +42,17 @@ describe('LoginClient', () => {
     cleanup()
   })
 
+  it.each([true, false])('keeps billing help separate from sign-in context (magic = %s)', magicAuthEnabled => {
+    mockGet.mockImplementation(key => key === 'next' ? '/billing?checkout=private' : null)
+    render(<LoginClient magicAuthEnabled={magicAuthEnabled} />)
+
+    const link = screen.getByRole('link', { name: /billing help/i })
+    expect(link).toHaveAttribute('href', '/billing/help')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noreferrer')
+    expect(link.closest('form')).toBeNull()
+  })
+
   it('presents the magic-code login as Pika Classroom without redundant instructions', () => {
     render(<LoginClient magicAuthEnabled />)
 
@@ -214,6 +225,16 @@ describe('LoginClient', () => {
     expect(message).toHaveTextContent(SESSION_EXPIRED_MESSAGE)
     expect(email).toHaveFocus()
     expect(email).toHaveAttribute('aria-describedby', message.id)
+  })
+
+  it('keeps billing help available while session restoration is pending', () => {
+    mockGet.mockImplementation(key => key === 'next' ? '/billing?checkout=private' : null)
+    vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>(() => {}))
+    render(<LoginClient magicAuthEnabled hasActiveWorkOSSession />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('Restoring your session')
+    expect(screen.getByRole('link', { name: /billing help/i })).toHaveAttribute('href', '/billing/help')
+    expect(mockNavigateTo).not.toHaveBeenCalled()
   })
 
   it('silently restores a linked Pika session from an active WorkOS session', async () => {

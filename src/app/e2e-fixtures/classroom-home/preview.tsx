@@ -1,5 +1,6 @@
 'use client'
 
+import { TeacherToday } from '@/app/classrooms/TeacherToday'
 import { AppShell } from '@/components/AppShell'
 import { TeacherClassroomsIndex } from '@/app/classrooms/TeacherClassroomsIndex'
 import type { Classroom } from '@/types'
@@ -28,7 +29,19 @@ export function ClassroomHomeFixture({ role, state, canCreate }: {
   return <AppShell initialNow={Date.parse('2026-10-23T16:00:00Z')}
     user={{ id: '11111111-1111-4111-8111-111111111111', email: `${role}@example.invalid`, role }}
     pageTitle="Classrooms" mainClassName="flex-1 min-h-0 w-full max-w-7xl mx-auto px-4 py-3">
-    <TeacherClassroomsIndex initialClassrooms={state === 'empty' ? [] : [owned]}
-      initialReadError={state === 'error'} contextualHome={home} />
+    {role === 'teacher' && state === 'split-attendance' ? (
+      <TeacherToday userId="11111111-1111-4111-8111-111111111111" periodsEnabled accountTimetable liveEnabled
+        data={{
+          date: '2026-12-30', partial: false, limited: false, unavailable: false,
+          rooms: [owned.id, joined.id].map((id, index) => ({
+            id, title: index ? 'P3 ICS3U' : 'P3 ICS3C', theme: index ? 'violet' : 'teal',
+            tabs: ['daily'], classDay: true, lesson: null, assignments: [], tests: [],
+            partial: false, limited: false, unavailable: [],
+          })),
+        }} />
+    ) : (
+      <TeacherClassroomsIndex initialClassrooms={state === 'empty' ? [] : [owned]}
+        initialReadError={state === 'error'} contextualHome={home} />
+    )}
   </AppShell>
 }

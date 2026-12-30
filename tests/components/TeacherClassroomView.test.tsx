@@ -4136,6 +4136,22 @@ describe('TeacherClassroomView', () => {
     expect(screen.getByText('2 of 2')).toBeInTheDocument()
   })
 
+  it('keeps manual review available to owners without provider access', async () => {
+    const details = makeAssignmentDetails('assignment-1', 'Assignment One', 'A')
+    details.students = [makeStudentSubmissionRow('A', {
+      doc: { is_submitted: true, updated_at: '2026-04-10T12:00:00Z', ai_gradable: true },
+    })]
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => ({
+      ok: true, json: async () => String(input).endsWith('/assignment-1') ? details : { class_days: [] },
+    }))
+    document.cookie = `${encodeURIComponent(`teacherAssignmentsSelection:${classroom.id}`)}=assignment-1; Path=/; SameSite=Lax`
+    render(<TeacherClassroomView classroom={classroom} canAiGrade={false} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Review 1' }))
+    expect(screen.getByText('1 of 1')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /AI grade/i })).toBeNull()
+  })
+
   it.each([100, 101])('respects the grading limit for a group of %i students', async count => {
     const details = makeAssignmentDetails('assignment-1', 'Assignment One', 'A')
     details.students = Array.from({ length: count }, (_, index) => makeStudentSubmissionRow(String(index), {

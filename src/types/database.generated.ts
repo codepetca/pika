@@ -14763,6 +14763,17 @@ export type Database = {
         }
         Returns: Json
       }
+      return_reviewed_assignment_docs_for_owner_v1: {
+        Args: {
+          p_actor_id: string
+          p_assignment_id: string
+          p_edits: Json
+          p_now: string
+          p_revisions: Json
+          p_student_ids: string[]
+        }
+        Returns: Json
+      }
       return_test_attempts_atomic: {
         Args: {
           p_returned_by: string
@@ -15315,6 +15326,10 @@ export type Database = {
           p_source_course_blueprint_id: string
         }
         Returns: boolean
+      }
+      share_assignment_edit: {
+        Args: { p_actor_id: string; p_input: Json; p_source_id: string }
+        Returns: Json
       }
       skip_assignment_ai_grading_item_and_release_usage_v1: {
         Args: {

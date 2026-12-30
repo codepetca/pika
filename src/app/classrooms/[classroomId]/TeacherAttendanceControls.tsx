@@ -70,12 +70,14 @@ const STATUS_BUTTON_CLASSES: Record<TeacherAttendanceMark, string> = {
 }
 
 export function AttendanceMarkButton({
+  comfortable = false,
   studentName,
   status,
   active,
   disabled,
   onClick,
 }: {
+  comfortable?: boolean
   studentName: string
   status: TeacherAttendanceMark
   active: boolean
@@ -91,7 +93,7 @@ export function AttendanceMarkButton({
         size="xs"
         className={cn(
           'group/mark h-11 min-h-11 w-11 min-w-11 rounded-full bg-transparent p-0 hover:bg-transparent',
-          'md:h-8 md:min-h-8 md:w-8 md:min-w-8',
+          !comfortable && 'md:h-8 md:min-h-8 md:w-8 md:min-w-8',
         )}
         aria-label={`Mark ${studentName} ${label.toLowerCase()}`}
         aria-pressed={active}

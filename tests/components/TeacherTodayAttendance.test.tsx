@@ -19,8 +19,8 @@ const roster = { classroomId: roomId, date: '2026-12-28', teacherId: userId, mod
   { id: studentId, enrollmentId: '55555555-5555-4555-8555-555555555555', firstName: 'Alex', lastName: 'A', hasLog: false },
   { id: '44444444-4444-4444-8444-444444444444', enrollmentId: '66666666-6666-4666-8666-666666666666', firstName: 'Blair', lastName: 'B', hasLog: true },
 ] }
-function renderAttendance(open = true, onState = vi.fn()) {
-  return render(<TeacherTodayAttendance roomId={roomId} title="Room" date="2026-12-28" userId={userId} open={open} disabled={false} onOpen={vi.fn()} onState={onState}>{(summary, panel) => <>{summary}{panel}</>}</TeacherTodayAttendance>)
+function renderAttendance(open = true, onState = vi.fn(), split = false) {
+  return render(<TeacherTodayAttendance split={split} roomId={roomId} title="Room" date="2026-12-28" userId={userId} open={open} disabled={false} onOpen={vi.fn()} onState={onState}>{(summary, panel) => <>{summary}{panel}</>}</TeacherTodayAttendance>)
 }
 describe('Teacher Today attendance', () => {
   beforeEach(() => {
@@ -69,11 +69,11 @@ describe('Teacher Today attendance', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...roster, mode: 'bara' }) }))
     mocks.bara.mockReturnValue({ view: { classroomId: roomId, classDate: '2026-12-28', sync: { state: 'current' } }, attendanceReady: true, studentsById: new Map([[studentId, { studentId, status: 'present' }]]), pendingStudentIds: new Set(), blockedStudentIds: new Set(), submitMarks: mocks.submit })
     const onState = vi.fn()
-    renderAttendance(true, onState)
+    renderAttendance(true, onState, true)
     expect(await screen.findByRole('status')).toBeTruthy()
     expect(mocks.bara).toHaveBeenLastCalledWith(expect.objectContaining({ classroom: { id: roomId, archived_at: null }, selectedDate: '2026-12-28', enabled: true }))
     expect(mocks.manual).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }))
-    expect(onState).toHaveBeenLastCalledWith(roomId, { complete: false, pending: false })
+    expect(onState).toHaveBeenLastCalledWith(roomId, { complete: false, pending: false, progress: 'Unavailable' })
     expect(mocks.submit).not.toHaveBeenCalled()
   })
 
