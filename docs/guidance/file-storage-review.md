@@ -25,7 +25,11 @@ rejects standard application roles. It sets `row_security = off` so a query
 subject to row filtering fails. The script installs nothing and gives no
 caller additional privileges.
 
-The report scans Storage object metadata and the managed registry. The two
+The report scans Storage object metadata and the managed registry. It groups
+files with the same bucket category, lifecycle stage, attribution status,
+owner and classroom before building the rankings. This reduces repeated
+work when a classroom has many similar files. If most files fall into
+separate groups, the extra grouping can make the query slower. The two
 rankings and grouping can use temporary disk. Check the plan and timings on
 representative local fixtures before considering wider use. The statement
 timeout is five seconds and the lock timeout is one second. Keep it out of
@@ -87,7 +91,7 @@ set -o pipefail
 node scripts/check-file-storage-review.mjs | psql -XqAt -v ON_ERROR_STOP=1
 ```
 
-Expect 17 lines containing only `1` and a successful exit. The checks use
+Expect 18 lines containing only `1` and a successful exit. The checks use
 the installed column types and synthetic rows supplied inside the query.
 They compare the complete JSON shape, categories, ranks and counters, and
 verify the observation time. Separately run the original report on the

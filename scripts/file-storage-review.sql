@@ -62,22 +62,31 @@ with observed as (
     case when scope in ('unarchived','archived','cold') then candidate end as owner_id,
     case when scope in ('unarchived','archived','cold') then classroom_id end as room_id
   from classified
+), file_groups as (
+  -- Combine files with identical reporting dimensions before ranking and
+  -- expanding into six breakdowns. Keep unknown sizes separate from zero.
+  select bucket_group, stage, scope, owner_id, room_id,
+    count(*) as objects, sum(coalesce(bytes,0)) as known_bytes,
+    count(*) filter (where bytes is null) as missing_sizes,
+    count(*) filter (where different) as size_differences
+  from scoped
+  group by bucket_group, stage, scope, owner_id, room_id
 ), owners as (
-  select owner_id, row_number() over (order by sum(coalesce(bytes,0)) desc, owner_id) as pos
-  from scoped where owner_id is not null group by owner_id
+  select owner_id, row_number() over (order by sum(known_bytes) desc, owner_id) as pos
+  from file_groups where owner_id is not null group by owner_id
 ), rooms as (
-  select room_id, row_number() over (order by sum(coalesce(bytes,0)) desc, room_id) as pos
-  from scoped where room_id is not null group by room_id
+  select room_id, row_number() over (order by sum(known_bytes) desc, room_id) as pos
+  from file_groups where room_id is not null group by room_id
 ), measures as (
   select d.dimension, d.bucket, jsonb_build_object(
-    'objects', count(*),
-    'knownBytes', sum(coalesce(s.bytes,0)),
-    'missingSizes', count(*) filter (where s.bytes is null),
-    'sizeDifferences', count(*) filter (where s.different),
+    'objects', sum(s.objects),
+    'knownBytes', sum(s.known_bytes),
+    'missingSizes', sum(s.missing_sizes),
+    'sizeDifferences', sum(s.size_differences),
     'pendingCleanupBytes', sum(case when stage in ('cleanup_pending','cleanup_processing')
-      then coalesce(s.bytes,0) else 0 end)
+      then s.known_bytes else 0 end)
   ) as totals
-  from scoped s
+  from file_groups s
   left join owners o on o.owner_id = s.owner_id
   left join rooms r on r.room_id = s.room_id
   cross join lateral (values

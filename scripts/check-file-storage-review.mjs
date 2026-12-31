@@ -111,3 +111,16 @@ test('reconcile overflow without exposing stable IDs', [
   many, many.map(o => binding(o, Number(o.metadata.size))), many.map(o => ({ id: o.id, teacher_id: o.id })), [],
 ], { project: sum, buckets: { testDocumentsAndImages: sum }, scope: { unarchived: sum }, stage: { ready: sum },
   owners: ranks, rooms: ranks, readyWithoutObject: 0 })
+
+const batch = [file(51, 7), file(52, 8), file(53, null), file(54, 10), file(55, 12)]
+const pending = { ...all, objects: 3, knownBytes: 15, missingSizes: 1, pendingCleanupBytes: 15 }
+const firstRoom = { ...pending, objects: 4, knownBytes: 25 }
+const combined = { ...firstRoom, objects: 5, knownBytes: 37 }
+test('count every file when a room has repeated and mixed stages', [
+  batch, batch.map((o, i) => binding(o, i === 4 ? 2 : 1, i < 3 ? 'cleanup_pending' : 'ready')), rooms, cold,
+], {
+  project: combined, readyWithoutObject: 0, buckets: { submissionImages: combined },
+  scope: { unarchived: firstRoom, archived: one(12) },
+  stage: { cleanup_pending: pending, ready: { ...all, objects: 2, knownBytes: 22 } },
+  owners: { rank1: combined }, rooms: { rank1: firstRoom, rank2: one(12) },
+})
