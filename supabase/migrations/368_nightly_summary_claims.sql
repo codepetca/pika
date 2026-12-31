@@ -61,7 +61,9 @@ declare
 begin
   -- Serialize with student purge and archive revision triggers only for the
   -- short RPC. Read source versions in a fresh statement after acquiring both.
-  perform pg_advisory_xact_lock(hashtextextended('pika-classroom-operation:' || p_room::text,0));
+  if not public.classroom_purge_try_lock(p_room) then return null; end if;
+  perform 1 from public.classrooms where id=p_room for key share;
+  if not found then return null; end if;
   perform 1 from public.classroom_archive_revisions where classroom_id=p_room for update;
   if not found or exists(select from public.student_purge_fences where classroom_id=p_room)
     then return null; end if;
