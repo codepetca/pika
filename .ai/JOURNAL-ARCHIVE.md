@@ -55571,7 +55571,7 @@ Added [assignment grading intent](../docs/guidance/ui/changes/teacher-screen-int
 
 Verified the signed-in local teacher route with controlled mixed submissions across desktop and phone, including the resubmission warning and manual selection. The experience matrix covers cancellation, returning to the roster and exact selected recipients. Used mocked grading requests without running a model or returning work to students.
 
-<!-- pika-session-log-archive-batch:3fb01a2d80226990eb4b10afaff64ba9b65acd01a5a5806774e8371b9248966a -->
+<!-- pika-session-log-archive-batch:ce4877250fd5b71742b9a5ea32806e31061822cf2ae2c50aedb6ad4480798551 -->
 ## 2026-12-25 Read archived Classwork without editing
 
 [Archived Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms) now explains when students regain access. Unreleased assignments open in the existing preview. The local browser rehearsal checks that viewing a draft avoids authoring requests, rejects direct authoring access, and preserves both assignments and the graded submission until the teacher unarchives the classroom.
