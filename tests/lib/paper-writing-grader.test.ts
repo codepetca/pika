@@ -65,6 +65,7 @@ describe('paper writing grader', () => {
     vi.stubEnv('PIKA_AI_GRADING_PROVIDER', 'openai')
     vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED', 'true')
     vi.stubEnv('PIKA_AI_API_ENABLED', 'true')
+    vi.stubEnv('PIKA_PAPER_TOKEN_COVERAGE_ENABLED', undefined)
 
     access = testRoster()
     input = { images: [png], language: 'python', question, classroomId, supabase: access.supabase }
