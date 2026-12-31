@@ -23,9 +23,9 @@ image="$(docker image inspect "$source_image" --format '{{.Id}}')"
 [[ "$(docker inspect "$source_id" --format '{{.Image}}')" == "$image" ]] || exit 1
 source_version="$(docker exec "$source_id" psql -U postgres -d postgres -Atqc 'select max(version) from supabase_migrations.schema_migrations')"
 [[ "$source_version" =~ ^[0-9]{3}$ ]] || exit 1
-# Sealed 298–367 retain the same
+# Sealed 298–368 retain the same
 # Auth/Storage platform-source assumption (340 adds scan guards). The manifest below pins their bytes.
-((10#$source_version >= 234 && 10#$source_version <= 367)) || exit 1
+((10#$source_version >= 234 && 10#$source_version <= 368)) || exit 1
 registry="${SUPABASE_INTERNAL_IMAGE_REGISTRY:-public.ecr.aws}"
 [[ "$registry" == public.ecr.aws || "$registry" == ghcr.io ]] || exit 2
 meta_image="$(docker image inspect "$registry/supabase/postgres-meta:v0.96.6" --format '{{.Id}}')"
@@ -81,7 +81,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # Seal the exact dirty-tree SQL inventory, rather than asserting a reviewed SHA.
-# This validates contiguous replay through 297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366 or 367 and binds all migration and proof bytes.
+# This validates contiguous replay through 297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367 or 368 and binds all migration and proof bytes.
 manifest() {
   node - "$root" <<'NODE'
 const assert = require('node:assert/strict')
@@ -90,7 +90,7 @@ const { readFileSync, readdirSync } = require('node:fs')
 const { join } = require('node:path')
 const root = process.argv[2]
 const paths = readdirSync(join(root, 'supabase/migrations')).filter(name => name.endsWith('.sql')).sort()
-assert([297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367].includes(paths.length), 'Expected replay through migration 297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366 or 367')
+assert([297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368].includes(paths.length), 'Expected replay through migration 297, 300, 301, 303, 304, 307, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367 or 368')
 paths.forEach((name, index) => assert.equal(name.match(/^(\d{3})_/u)?.[1], String(index + 1).padStart(3, '0'), 'Migration inventory must be contiguous and unique'))
 // Preserve the reviewed293 pin and require the exact admission294/calendar295/attendance296 tails.
 const reviewed293 = '293_repolight_report_service.sql'
@@ -225,12 +225,13 @@ for (const [index, name, digest] of [
     [364, '365_paper_usage_windows.sql', '3efcfc7d9549a867948cf57da67fb2c9719a4b7f507f40f769680f2c3e0da837'],
     [365, '366_reviewed_assignment_return.sql', 'd50ae98dbd215abdff26006c362085f081ee90c7a091d6318bee0a4253159f35'],
     [366, '367_shared_assignment_edits.sql', '456f529c111f9cfeed3f23b5c436845b93979b2ac0c2b2aca5dfaecce7fdf6c5'],
+    [367, '368_nightly_summary_claims.sql', '63924bcc902601d32e368f0fdc5680b0138bd408524d8565bbdf129e53871e5a'],
 ]) {
   if (paths.length <= index) continue
   assert.equal(paths[index], name, `Unreviewed migration ${index + 1} filename`)
   assert.equal(createHash('sha256').update(readFileSync(join(root, 'supabase/migrations', name))).digest('hex'), digest, `Unreviewed migration ${index + 1} source`)
 }
-for (const path of [...paths.map(name => `supabase/migrations/${name}`), billingTailPath, cutoffTailPath, releaseTailPath, trialTailPath, ...(paths.length >= 314 ? [paymentTailPath] : []), 'scripts/check-classroom-home-visibility-database.sql', 'scripts/check-classroom-home-recovery-database.sql', 'scripts/check-classroom-home-visibility-contention.mjs', 'scripts/check-classroom-admission-registry-database.sql', 'scripts/check-classroom-admission-registry-contention.mjs', 'scripts/check-classroom-public-auto-admission.sql', 'scripts/check-classroom-public-auto-admission-native-catalog.sql', ...(paths.length >= 330 ? ['scripts/check-classroom-admission-account-deletion.sql'] : []), ...(paths.length >= 340 ? ['scripts/check-paper-scan-intake.sql'] : []), ...(paths.length >= 342 ? ['scripts/check-paper-test-submissions.sql'] : []), ...(paths.length >= 343 ? ['scripts/check-paper-test-unsubmit.sql'] : []), ...(paths.length >= 344 ? ['scripts/check-paper-scan-page-index.sql'] : []), ...(paths.length >= 345 ? ['scripts/check-paper-scan-departed-student.sql'] : []), ...(paths.length >= 347 ? ['scripts/check-teacher-assignment-list-summary.sql'] : []), ...(paths.length >= 350 ? ['scripts/check-student-test-list-summary.sql'] : []), ...(paths.length >= 351 ? ['scripts/check-teacher-test-list-summary.sql'] : []), ...(paths.length >= 357 ? ['scripts/check-student-assignment-list-reads.sql'] : []), ...(paths.length >= 358 ? ['scripts/check-teacher-assignment-list-progress.sql'] : []), ...(paths.length >= 359 ? ['scripts/check-calendar-moves.sql'] : []), ...(paths.length >= 360 ? ['scripts/check-teacher-today-timetables.sql'] : []), ...(paths.length >= 361 ? ['scripts/check-teacher-today-lesson.sql'] : []), ...(paths.length >= 362 ? ['scripts/check-teacher-week-lesson.sql'] : []), ...(paths.length >= 363 ? ['scripts/check-teacher-follow-up.sql'] : []), ...(paths.length >= 364 ? ['scripts/check-lesson-revision-guard.sql'] : []), ...(paths.length >= 365 ? ['scripts/check-paper-usage-windows.sql'] : []), ...(paths.length >= 366 ? ['scripts/check-reviewed-assignment-return-database.sql'] : []), ...(paths.length >= 367 ? ['scripts/check-shared-assignment-edits.sql'] : []), 'scripts/check-classroom-home-visibility-database.sh', 'src/lib/server/classroom-admission-manifest.ts']) {
+for (const path of [...paths.map(name => `supabase/migrations/${name}`), billingTailPath, cutoffTailPath, releaseTailPath, trialTailPath, ...(paths.length >= 314 ? [paymentTailPath] : []), 'scripts/check-classroom-home-visibility-database.sql', 'scripts/check-classroom-home-recovery-database.sql', 'scripts/check-classroom-home-visibility-contention.mjs', 'scripts/check-classroom-admission-registry-database.sql', 'scripts/check-classroom-admission-registry-contention.mjs', 'scripts/check-classroom-public-auto-admission.sql', 'scripts/check-classroom-public-auto-admission-native-catalog.sql', ...(paths.length >= 330 ? ['scripts/check-classroom-admission-account-deletion.sql'] : []), ...(paths.length >= 340 ? ['scripts/check-paper-scan-intake.sql'] : []), ...(paths.length >= 342 ? ['scripts/check-paper-test-submissions.sql'] : []), ...(paths.length >= 343 ? ['scripts/check-paper-test-unsubmit.sql'] : []), ...(paths.length >= 344 ? ['scripts/check-paper-scan-page-index.sql'] : []), ...(paths.length >= 345 ? ['scripts/check-paper-scan-departed-student.sql'] : []), ...(paths.length >= 347 ? ['scripts/check-teacher-assignment-list-summary.sql'] : []), ...(paths.length >= 350 ? ['scripts/check-student-test-list-summary.sql'] : []), ...(paths.length >= 351 ? ['scripts/check-teacher-test-list-summary.sql'] : []), ...(paths.length >= 357 ? ['scripts/check-student-assignment-list-reads.sql'] : []), ...(paths.length >= 358 ? ['scripts/check-teacher-assignment-list-progress.sql'] : []), ...(paths.length >= 359 ? ['scripts/check-calendar-moves.sql'] : []), ...(paths.length >= 360 ? ['scripts/check-teacher-today-timetables.sql'] : []), ...(paths.length >= 361 ? ['scripts/check-teacher-today-lesson.sql'] : []), ...(paths.length >= 362 ? ['scripts/check-teacher-week-lesson.sql'] : []), ...(paths.length >= 363 ? ['scripts/check-teacher-follow-up.sql'] : []), ...(paths.length >= 364 ? ['scripts/check-lesson-revision-guard.sql'] : []), ...(paths.length >= 365 ? ['scripts/check-paper-usage-windows.sql'] : []), ...(paths.length >= 366 ? ['scripts/check-reviewed-assignment-return-database.sql'] : []), ...(paths.length >= 367 ? ['scripts/check-shared-assignment-edits.sql'] : []), ...(paths.length >= 368 ? ['scripts/check-nightly-summary-guard.sql'] : []), 'scripts/check-classroom-home-visibility-database.sh', 'src/lib/server/classroom-admission-manifest.ts']) {
   console.log(`${createHash('sha256').update(readFileSync(join(root, path))).digest('hex')}  ${path}`)
 }
 NODE
@@ -334,6 +335,10 @@ fi
 if [[ -f "$root/supabase/migrations/367_shared_assignment_edits.sql" ]]; then
   if ! sql < "$root/scripts/check-shared-assignment-edits.sql" > "$scratch/shared-assignment-edits.log" 2>&1; then tail -25 "$scratch/shared-assignment-edits.log" >&2; exit 1; fi
   echo 'PASS rollback-only shared assignment edits contract.'
+fi
+if [[ -f "$root/supabase/migrations/368_nightly_summary_claims.sql" ]]; then
+  if ! sql < "$root/scripts/check-nightly-summary-guard.sql" > "$scratch/nightly-summary-guard.log" 2>&1; then tail -25 "$scratch/nightly-summary-guard.log" >&2; exit 1; fi
+  echo 'PASS rollback-only nightly summary guard contract.'
 fi
 if [[ -f "$root/supabase/migrations/357_student_assignment_list_reads.sql" ]]; then
   if ! sql < "$root/scripts/check-student-assignment-list-reads.sql" > "$scratch/student-assignment-list-reads.log" 2>&1; then tail -25 "$scratch/student-assignment-list-reads.log" >&2; exit 1; fi

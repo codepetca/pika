@@ -11286,6 +11286,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_nightly_summary_v1: {
+        Args: { p_day: string; p_previous: Json; p_room: string }
+        Returns: string
+      }
       claim_pal_event_outbox: {
         Args: { p_lease_seconds?: number; p_limit?: number }
         Returns: {
@@ -15063,6 +15067,10 @@ export type Database = {
         }
         Returns: Json
       }
+      save_nightly_summary_v1: {
+        Args: { p_result: Json; p_ticket: string }
+        Returns: boolean
+      }
       save_test_attempt_atomic: {
         Args: { p_responses: Json; p_student_id: string; p_test_id: string }
         Returns: Json
@@ -15485,6 +15493,10 @@ export type Database = {
       stage_classroom_purge_objects: {
         Args: { p_objects: Json; p_operation_id: string; p_teacher_id: string }
         Returns: Json
+      }
+      start_nightly_summary_v1: {
+        Args: { p_ticket: string; p_versions: Json }
+        Returns: boolean
       }
       start_test_ai_grading_run_atomic: {
         Args: {

@@ -11,42 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-25 Read archived Classwork without editing
-
-[Archived Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms) now explains when students regain access. Unreleased assignments open in the existing preview. The local browser rehearsal checks that viewing a draft avoids authoring requests, rejects direct authoring access, and preserves both assignments and the graded submission until the teacher unarchives the classroom.
-
-## 2026-12-26 Teacher test workspace and exit review
-
-- Kept the per-student access switches, named the access scope and added submission progress. Mixed rosters initially show open students first. Checked rows reveal batch actions.
-- Added a session-only exit review dialog. New increases remain pending until explicitly reviewed for each student. Earlier totals stay visible. No changes to detection, grades or storage. The incident timeline remains deferred.
-- Updated teacher screen intent, table guidance and coverage for make-ups, sorting, polling and review. Checked the local teacher workspace at desktop and phone widths with both themes.
-
-## 2026-12-26 — Classroom onboarding
-
-Made classroom creation explicit on empty teaching lists and reused code entry
-on empty student and join-only homes. Added code correction while keeping retry
-and code-only intent. One mounted invitation submits once even under effect
-replay. A late result cannot overwrite a different invitation or redirect it.
-
-The 92 component checks and four live home fixture scenarios passed. Chromium
-with synthetic accounts and a disposable local database covered creation, roster
-denial, wrong-code recovery, joining and repeat access with one enrollment.
-The test configured the class code, enrollment and roster directly. Reviewed
-both roles at desktop and mobile widths in light and dark. No access policy,
-schema, deployment or live classroom changes.
-
-## 2026-12-26 Teacher exit review spacing
-
-Kept each summary directly under the student's name in Test exits, matching Earlier. Mark reviewed spans the name and summary while preserving its tap target. Updated the teacher intent and checked long names and narrow phones in the local app.
-
-## 2026-12-26 Teacher exit review groups
-
-Separated students with whitespace and added a single divider between To review and Earlier. Shortened the reminder and hid it for empty reports. Updated teacher intent and checked both groups and single groups in the local app on desktop and mobile.
-
-## 2026-12-26 Teacher exit review cards
-
-Made each pending student card a single checkmark action, with read-only Earlier cards. Updated intent and browser coverage. Checked card taps, keyboard focus, dismissal and review on desktop and mobile in the local app.
-
 ## 2026-12-26 Teacher exit review headings
 
 Removed the group divider and gave To review and Earlier the same subtle background. Updated screen intent and checked mixed and single groups in the local app on desktop and mobile in both themes.
@@ -147,13 +111,13 @@ Added a [default-off owner and shared demand check](../docs/guidance/paper-usage
 
 Teacher [Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) prioritizes the combined inbox, switches to a graded return count and shows Toronto deadlines separately. The inbox opens a filtered selection with eligible AI grading. The return dialog stages rubric and feedback edits until a revision-checked return. Migration 366 adds the guarded owner RPC and rollback contract. Publication to production and production migration application remain separate.
 
-## 2026-12-29 Shared assignment editing
-
-Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits) for posted assignments with matching Blueprint lineage. Preserve section dates, private edits and submission history. A protected section can receive a separate private follow-up. Verified migration 367 on an isolated replay, rollback and grants checks, desktop and phone edits, a submission during review and student access. Production migration and deployment are separate.
-
 ## 2026-12-29 — AI resource attribution
 
 Restricted grading diagnostics to fixed labels and counters, added opt-in paired handwriting measurements and a [private operator snapshot](../docs/guidance/ai-resource-attribution.md) with test batch deduplication. Synthetic grading and PostgreSQL checks covered privacy, failed reads, conflicting provenance and the classroom remainder. No provider, admission or production changes.
+
+## 2026-12-29 Shared assignment editing
+
+Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits) for posted assignments with matching Blueprint lineage. Preserve section dates, private edits and submission history. A protected section can receive a separate private follow-up. Verified migration 367 on an isolated replay, rollback and grants checks, desktop and phone edits, a submission during review and student access. Production migration and deployment are separate.
 
 ## 2026-12-30 Classwork action snapshots
 
@@ -192,12 +156,16 @@ Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-
 
 Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#split-class-attendance) with pinned classroom shortcuts, Done and aligned P/L/A totals. Verified jumping, marking, correcting and reopening with two local 14-student sections. Browser coverage includes both themes and both layouts. Manual saves used local Supabase. Bara remains simulated.
 
-## 2026-12-30 AI reporting integration (#2057)
-- Reconciled the journal with main through #2083 and checked every feature file against the prior review. Paper diagnostics remain off by default.
+## 2026-12-30 AI report batch checks
+
+Grouped identical test grading records before attributing requests. Verified matching counters in five synthetic workloads with 14,400 records each and no temporary writes in the revised PostgreSQL 17 runs. Tested conflicting models, oversized batches, incomplete tokens and lock recovery. Reporting stays manual and paper observation remains off.
 
 ## 2026-12-30 Verify attribution after billing help
 
 Reconciled AI usage attribution with main through billing recovery. Preserve separate approval for observation, provider actions and production. Retained request counts exclude overwritten work and cannot establish a bill.
+
+## 2026-12-30 AI reporting integration (#2057)
+- Reconciled the journal with main through #2083 and checked every feature file against the prior review. Paper diagnostics remain off by default.
 
 ## 2026-12-30 — Today Week planning
 
@@ -207,6 +175,30 @@ Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-we
 
 Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in Today and classroom entry. Show distinct overlapping concerns first, keep recent contacts separate and use full filter labels on phones. Local synthetic review covered all 32 students, selection of 31 eligible contacts, P3 filtering and single-recipient email preparation without sending. Added browser checks for scope, empty results and keyboard navigation.
 
-## 2026-12-30 AI report batch checks
+## 2026-12-30 — School email and screen intent
 
-Grouped identical test grading records before attributing requests. Verified matching counters in five synthetic workloads with 14,400 records each and no temporary writes in the revised PostgreSQL 17 runs. Tested conflicting models, oversized batches, incomplete tokens and lock recovery. Reporting stays manual and paper observation remains off.
+Updated [Prepare email](../docs/guidance/ui/changes/teacher-today.md#prepare-email) with field-level copy feedback, Save draft, recipient changes and manual recovery. Sending and recording contact remain separate. Expanded [screen intent](../docs/guidance/ui/screen-intent.md#before-editing) hints across indexed tasks, including mixed changes with missing routes. Check the actual task and role before changing a screen.
+
+## 2026-12-30 — Guard overlapping nightly summaries
+
+Added opt-in classroom and date claims in migration 368. Check the source before dispatch and again on save. Keep uncertain requests pending for [operator review](../docs/guidance/nightly-summary-recovery.md#optional-protection-against-overlapping-work). The switch remains off by default. No schedule, access, production or provider change.
+
+## 2026-12-30 — Teaching periods and attendance hours
+
+Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable), [attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) and [location](../docs/guidance/ui/changes/attendance-schedules-rooms.md#attendance-location). Kept one-day choices separate from reusable schedules and immediate room changes. Connected the dialog, picker and poster to the intent workflow. Verified split classes, setup, draft return and room recovery with synthetic data, including 17 targeted browser cases and local desktop and phone views. No change to Bara transport or student flows.
+
+## 2026-12-31 — Verification throughput
+
+On codex/verification-speed, added independently controlled mixed and full light-browser comparisons with serial and both shard receipts. Preserved the complete test selection, restored the focused cloud plan format for UI edits and added Git conflict checks. Warm the synthetic account-menu fixture before concurrent login. Eight local desktop/mobile cases passed without retries. See [rollout and checks](../docs/dev-workflow.md#light-browser-matrix) and the reviewed PR for hosted evidence.
+
+## 2026-12-31 — Verify AI attribution with the updated CI workflow
+
+On codex/ai-resource-attribution, retained the four earlier handoffs and all ten reviewed feature files when merging main b0e01782a. Recheck grading and privacy against the updated browser and CI workflow. Paper observation stays disabled and provider holds remain in place.
+
+## 2026-12-31 — Browser interaction readiness
+
+On codex/verification-browser-readiness, wait for the hydrated menu before opening Week and for native Calendar reading-region scroll completion before reversing direction. All 20 targeted light and dark browser cases passed locally with retries disabled. Preserve all assertions and use the mixed CI comparison before wider rollout.
+
+## 2026-12-31 — Browser fixture startup
+
+On codex/verification-fixture-startup, compile synthetic Grades and teacher clipboard HTML before the matching light browser workers start. Repeated cold compilation delayed navigation and concurrent requests in both hosted comparisons. Verify warmup selection against the actual serial and sharded test lists and keep browser requests, timeouts, retries and assertions unchanged.

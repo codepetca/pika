@@ -29,6 +29,12 @@ export async function verifyTodayFollowUp(page: Page, info: TestInfo) {
     if (url.pathname !== '/api/teacher/today/follow-up') return route.fulfill({ json: {} })
     if (route.request().method() === 'GET') return route.fulfill({ json: { count: 3, drafts: [] } })
     if (route.request().postDataJSON().action === 'details') return route.fulfill({ json: details })
+    if (route.request().postDataJSON().action === 'prepare') {
+      return route.fulfill({ json: {
+        targets: ['alex3', 'maya3'].map(enrollmentId => ({ enrollmentId, binding: enrollmentId })),
+        addresses: ['alex@example.invalid', 'maya@example.invalid'],
+      } })
+    }
     return route.abort()
   })
   await page.goto('/e2e-fixtures/classroom-home?state=follow-up')
@@ -63,4 +69,35 @@ export async function verifyTodayFollowUp(page: Page, info: TestInfo) {
   await filters.getByRole('button', { name: 'Missed tests 0' }).click()
   await expect(dialog.getByText('No students need follow up in this view.')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Prepare email' })).toBeDisabled()
+  await filters.getByRole('button', { name: 'Missing work 3' }).click()
+  await boxes.first().check()
+  await dialog.getByRole('button', { name: 'Prepare email' }).click()
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async () => {} }, configurable: true,
+  }))
+  const bcc = dialog.getByRole('button', { name: /^Cop(y|ied|ying) BCC$/ })
+  const subject = dialog.getByRole('button', { name: /^Cop(y|ied|ying) subject$/ })
+  const message = dialog.getByRole('button', { name: 'Copy message' })
+  await expect(bcc).toHaveAccessibleDescription('Next to copy')
+  await bcc.press('Enter')
+  await expect(bcc).toHaveAccessibleName('Copied BCC')
+  await expect(bcc).toBeFocused()
+  await subject.click()
+  await expect(message).toHaveAccessibleDescription('Next to copy')
+  await dialog.getByRole('textbox', { name: 'Subject' }).fill('New subject')
+  await expect(subject).toHaveAccessibleDescription('Next to copy')
+  await expect(bcc).toHaveAccessibleName('Copied BCC')
+  for (const button of [bcc, subject, message, dialog.getByRole('button', { name: 'Save draft' })]) {
+    await expect(button).toBeInViewport({ ratio: 1 })
+  }
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async () => { throw new Error('Unavailable') } }, configurable: true,
+  }))
+  await bcc.press('Enter')
+  const fallback = dialog.getByLabel('Copy manually')
+  await expect(fallback).toBeFocused()
+  await expect(fallback).toHaveAccessibleDescription(/paste into BCC/i)
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('alex@example.invalid; maya@example.invalid')
+  await expect(bcc).toHaveAccessibleName('Copy BCC')
 }
