@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-26 Teacher exit review headings
-
-Removed the group divider and gave To review and Earlier the same subtle background. Updated screen intent and checked mixed and single groups in the local app on desktop and mobile in both themes.
-
 ## 2026-12-26 Teacher exit review grouped cards
 
 Grouped pending students and their heading on one pale amber card and earlier students on one grey card. Preserved per-student actions and keyboard focus. Updated intent and checked grouping, scrolling and review in both themes on desktop and mobile.
@@ -183,3 +179,9 @@ On codex/verification-browser-readiness, wait for the hydrated menu before openi
 ## 2026-12-31 — Browser fixture startup
 
 On codex/verification-fixture-startup, compile synthetic Grades and teacher clipboard HTML before the matching light browser workers start. Repeated cold compilation delayed navigation and concurrent requests in both hosted comparisons. Verify warmup selection against the actual serial and sharded test lists and keep browser requests, timeouts, retries and assertions unchanged.
+
+## 2026-12-31 — Production migration 368
+
+The [preview](https://github.com/codepetca/pika/actions/runs/52954918279) at reviewed main `b0e01782a` found only migration 368. The owner approved that migration for Pika production with the nightly summary guard off. [One apply](https://github.com/codepetca/pika/actions/runs/52955101986) verified the full history through 368. Read-only checks matched all four function bodies and their privileges, the private table’s row security, access restrictions and constraints. No claims were outstanding.
+
+The production guard setting remains absent. No summary job or provider call was triggered by this rollout. Follow the [nightly summary recovery guide](../docs/guidance/nightly-summary-recovery.md) before any separately approved activation.
