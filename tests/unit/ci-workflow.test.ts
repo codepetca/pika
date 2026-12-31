@@ -36,11 +36,115 @@ function runGate(overrides: Record<string, string | undefined> = {}) {
       TEST_BUILD_RESULT: 'success', TEST_BUILD_REQUIRED: 'true', DATABASE_REQUIRED: 'true',
       APPEARANCE_SELECTION: 'skip', APPEARANCE_CALENDAR: 'false', APPEARANCE_JOIN: 'false', APPEARANCE_RESULT: 'skipped',
       DATABASE_RESULT: 'success', DATABASE_LIFECYCLE_RESULT: 'success', TEST_OWNER_SDK_RESULT: 'success', TEST_OWNER_SDK_LIFECYCLE_RESULT: 'success', BROWSER_REQUIRED: 'false',
+      DARK_BROWSER_MODE: 'serial', DARK_BROWSER_SERIAL_RECEIPT: `12345:${'a'.repeat(40)}:dark:serial:0`,
+      DARK_BROWSER_SHARD_ONE_RECEIPT: '', DARK_BROWSER_SHARD_TWO_RECEIPT: '',
       GITHUB_RUN_ID: '12345', GITHUB_SHA: 'a'.repeat(40), LIGHT_BROWSER_MODE: 'serial',
       LIGHT_BROWSER_SERIAL_RECEIPT: `12345:${'a'.repeat(40)}:serial:0`, LIGHT_BROWSER_SHARD_ONE_RECEIPT: '', LIGHT_BROWSER_SHARD_TWO_RECEIPT: '',
       BROWSER_RESULT: 'skipped', BROWSER_DARK_RESULT: 'skipped', BROWSER_PATTERN_DARK_RESULT: 'skipped', CI_MODE: 'application-database', ...overrides },
   })
 }
+
+function selectMatrix(expression: string, modeExpression: string, theme: string) {
+  return (overrides: Record<string, string> = {}) => {
+    const values: Record<string, string> = {
+      'github.event_name': 'pull_request', 'github.event.action': 'ready_for_review',
+      'github.event.pull_request.base.ref': 'main', 'github.event.pull_request.head.repo.full_name': 'owner/pika',
+      'github.repository': 'owner/pika', 'github.event.pull_request.head.sha': 'a'.repeat(40),
+      'steps.classify.outputs.mode': 'application-browser',
+      'needs.appearance-classify.result': 'success', 'needs.appearance-classify.outputs.selection': 'skip',
+      'steps.runner.outputs.heavy_runner': '["ubuntu-24.04"]', 'vars.PIKA_LIGHT_BROWSER_CI': '',
+      'vars.PIKA_MIXED_LIGHT_BROWSER_CI': '', 'vars.PIKA_FULL_LIGHT_BROWSER_CI': '', 'vars.PIKA_DARK_BROWSER_CI': '', ...overrides,
+    }
+    const js = modeExpression.replace(/github\.[\w.-]+|needs\.[\w.-]+|vars\.[\w.-]+|steps\.[\w.-]+/g, key => {
+      expect(Object.hasOwn(values, key)).toBe(true)
+      return JSON.stringify(values[key])
+    }).replace(/format\('shadow:\{0\}',\s*([^)]*)\)/g, "('shadow:' + $1)")
+    const mode = Function(`return (${js})`)()
+    const matrix = expression.replaceAll(`needs.classify-changes.outputs.${theme}_browser_mode`, JSON.stringify(mode))
+    return JSON.parse(Function(`return (${matrix})`)()).include
+  }
+}
+
+describe('browser completion evidence', () => {
+  it.each(['light', 'dark'])('emits each %s receipt only after the browser and both cleanup steps succeed', theme => {
+    const job = jobSource(readFileSync(workflowPath, 'utf8'), theme === 'dark' ? 'browser-experience-dark' : 'browser-experience-matrix')
+    const receipts = ['serial_receipt', 'shard_one_receipt', 'shard_two_receipt']
+    for (const [index, name] of receipts.entries()) {
+      const expression = job.match(new RegExp(`${name}: >-\\n\\s*\\$\\{\\{ ([\\s\\S]*?) \\}\\}`))?.[1]
+      expect(expression).toBeDefined()
+      const evaluate = (shard: number, failed = '') => {
+        const values: Record<string, string | number> = {
+          'matrix.shard': shard, 'steps.browser-contracts.outcome': 'success',
+          'steps.browser-stop-db.outcome': 'success', 'steps.supabase-registry-cleanup.outcome': 'success',
+          'github.run_id': '12345', 'github.sha': 'a'.repeat(40), [`needs.classify-changes.outputs.${theme}_browser_mode`]: 'parallel',
+        }
+        if (failed) values[failed] = 'failure'
+        const js = expression!.replace(/matrix\.[\w.-]+|steps\.[\w.-]+|github\.[\w.-]+|needs\.[\w.-]+/g, key => {
+          expect(Object.hasOwn(values, key)).toBe(true)
+          return JSON.stringify(values[key])
+        }).replace(/format\('\{0\}:\{1\}:(dark:)?\{2\}:([012])',\s*([^,]+),\s*([^,]+),\s*([^)]*)\)/g,
+          "([$3, $4, '$1' + $5, '$2'].join(':'))")
+        return Function(`return (${js})`)()
+      }
+      expect(evaluate(index)).toBe(`12345:${'a'.repeat(40)}:${theme === 'dark' ? 'dark:' : ''}parallel:${index}`)
+      expect(evaluate((index + 1) % 3)).toBe('')
+      for (const step of ['steps.browser-contracts.outcome', 'steps.browser-stop-db.outcome', 'steps.supabase-registry-cleanup.outcome'])
+        expect(evaluate(index, step)).toBe('')
+    }
+  })
+})
+
+describe('dark browser rollout', () => {
+  it('limits both required shards to eligible hosted main PRs and keeps the serial baseline in shadow', () => {
+    const workflow = readFileSync(workflowPath, 'utf8')
+    const job = jobSource(workflow, 'browser-experience-dark')
+    const classifier = jobSource(workflow, 'classify-changes')
+    expect(job).not.toContain('continue-on-error')
+    expect(job).toContain('fail-fast: false')
+    const expression = job.match(/matrix: >-\n\s*\$\{\{ fromJSON\(([\s\S]*?)\) \}\}/)![1]
+    const mode = classifier.match(/dark_browser_mode: >-\n\s*\$\{\{ ([\s\S]*?) \}\}/)![1]
+    const select = selectMatrix(expression, mode, 'dark')
+    const serial = [{ shard: 0 }]
+    const parallel = [{ shard: 1 }, { shard: 2 }]
+    for (const classification of ['application-browser', 'application-database-browser', 'full']) {
+      const route = { 'steps.classify.outputs.mode': classification }
+      const enabled = { ...route, 'vars.PIKA_DARK_BROWSER_CI': 'enabled' }
+      expect(select(enabled)).toEqual(parallel)
+      expect(select({ ...route, 'vars.PIKA_DARK_BROWSER_CI': 'a'.repeat(40) })).toEqual(parallel)
+      expect(select({ ...route, 'vars.PIKA_DARK_BROWSER_CI': 'shadow:' + 'a'.repeat(40) })).toEqual([...serial, ...parallel])
+      for (const key of ['', 'off', 'bad', 'b'.repeat(40), 'shadow:' + 'b'.repeat(40)]) {
+        expect(select({ ...route, 'vars.PIKA_DARK_BROWSER_CI': key, 'vars.PIKA_LIGHT_BROWSER_CI': 'enabled' })).toEqual(serial)
+      }
+      for (const [key, value] of [
+        ['github.event_name', 'workflow_dispatch'], ['github.event.action', 'synchronize'],
+        ['github.event.pull_request.base.ref', 'production'], ['github.event.pull_request.head.repo.full_name', 'fork/pika'],
+        ['github.event.pull_request.head.sha', ''], ['steps.classify.outputs.mode', 'application-database'],
+        ['steps.runner.outputs.heavy_runner', '["self-hosted"]'], ['needs.appearance-classify.outputs.selection', 'gate'],
+      ]) expect(select({ ...enabled, [key]: value })).toEqual(serial)
+    }
+  })
+
+  it('requires successful dark cleanup and exact dark receipts for every selected row', () => {
+    const baseline = { CI_MODE: 'full', BROWSER_REQUIRED: 'true', BROWSER_RESULT: 'success',
+      BROWSER_DARK_RESULT: 'success', BROWSER_PATTERN_DARK_RESULT: 'success' }
+    for (const mode of ['serial', 'parallel', 'shadow']) {
+      const prefix = `12345:${'a'.repeat(40)}:dark:${mode}`
+      const row = { ...baseline, DARK_BROWSER_MODE: mode, DARK_BROWSER_SERIAL_RECEIPT: mode === 'parallel' ? '' : prefix + ':0',
+        DARK_BROWSER_SHARD_ONE_RECEIPT: mode === 'serial' ? '' : prefix + ':1',
+        DARK_BROWSER_SHARD_TWO_RECEIPT: mode === 'serial' ? '' : prefix + ':2' }
+      expect(runGate(row).status).toBe(0)
+      for (const [key, value] of Object.entries(row)) {
+        if (!key.endsWith('_RECEIPT') || !value) continue
+        for (const invalid of ['', value.replace('12345', '12344'), value.replace('dark:', ''), value.replace('aa', 'bb'),
+          value.replace(mode, 'stale'), value.slice(0, -1) + (value.endsWith('1') ? '2' : '1')]) {
+          expect(runGate({ ...row, [key]: invalid }).status).toBe(1)
+        }
+      }
+      for (const result of ['failure', 'cancelled', 'skipped']) expect(runGate({ ...row, BROWSER_DARK_RESULT: result }).status).toBe(1)
+    }
+    expect(runGate({ ...baseline, DARK_BROWSER_MODE: 'unknown' }).status).toBe(1)
+  })
+})
 
 describe('light browser rollout', () => {
   it('selects only the intended required and advisory matrix rows', () => {
@@ -55,25 +159,33 @@ describe('light browser rollout', () => {
     const modeExpression = classifier.match(/light_browser_mode: >-\n\s*\$\{\{ ([\s\S]*?) \}\}/)?.[1]
     expect(expression).toBeDefined()
     expect(modeExpression).toBeDefined()
-    const select = (overrides: Record<string, string> = {}) => {
-      const values: Record<string, string> = {
-        'github.event_name': 'pull_request', 'github.event.action': 'ready_for_review',
-        'github.event.pull_request.base.ref': 'main', 'github.event.pull_request.head.repo.full_name': 'owner/pika',
-        'github.repository': 'owner/pika', 'github.event.pull_request.head.sha': 'a'.repeat(40),
-        'steps.classify.outputs.mode': 'application-browser',
-        'needs.appearance-classify.result': 'success', 'needs.appearance-classify.outputs.selection': 'skip',
-        'steps.runner.outputs.heavy_runner': '["ubuntu-24.04"]', 'vars.PIKA_LIGHT_BROWSER_CI': '', ...overrides,
-      }
-      const js = modeExpression!.replace(/github\.[\w.-]+|needs\.[\w.-]+|vars\.[\w.-]+|steps\.[\w.-]+/g, key => {
-        expect(Object.hasOwn(values, key)).toBe(true)
-        return JSON.stringify(values[key])
-      }).replace(/format\('shadow:\{0\}',\s*([^)]*)\)/g, "('shadow:' + $1)")
-      const mode = Function(`return (${js})`)()
-      const matrix = expression!.replaceAll('needs.classify-changes.outputs.light_browser_mode', JSON.stringify(mode))
-      return JSON.parse(Function(`return (${matrix})`)()).include
-    }
+    const select = selectMatrix(expression!, modeExpression!, 'light')
     const serial = [{ shard: 0, advisory: false }]
     const required = [{ shard: 1, advisory: false }, { shard: 2, advisory: false }]
+    for (const [classification, variable] of [
+      ['application-browser', 'vars.PIKA_LIGHT_BROWSER_CI'],
+      ['application-database-browser', 'vars.PIKA_MIXED_LIGHT_BROWSER_CI'],
+      ['full', 'vars.PIKA_FULL_LIGHT_BROWSER_CI'],
+    ]) {
+      const route = { 'steps.classify.outputs.mode': classification }
+      const enabled = { ...route, [variable]: 'enabled' }
+      expect(select(enabled)).toEqual(required)
+      expect(select({ ...route, [variable]: 'a'.repeat(40) })).toEqual(required)
+      expect(select({ ...route, [variable]: 'shadow:' + 'a'.repeat(40) })).toEqual([
+        ...serial, { shard: 1, advisory: true }, { shard: 2, advisory: true },
+      ])
+      for (const value of ['', 'off', 'other', 'b'.repeat(40), 'shadow:' + 'b'.repeat(40)]) {
+        expect(select({ ...route, 'vars.PIKA_LIGHT_BROWSER_CI': 'enabled', 'vars.PIKA_MIXED_LIGHT_BROWSER_CI': 'enabled',
+          'vars.PIKA_FULL_LIGHT_BROWSER_CI': 'enabled', [variable]: value })).toEqual(serial)
+      }
+      for (const override of [
+        { 'github.event_name': 'workflow_dispatch' }, { 'github.event.action': 'synchronize' },
+        { 'github.event.pull_request.base.ref': 'production' }, { 'github.event.pull_request.head.repo.full_name': 'fork/pika' },
+        { 'github.event.pull_request.head.sha': '' }, { 'steps.classify.outputs.mode': 'application-database' },
+        { 'steps.runner.outputs.heavy_runner': '["self-hosted"]' },
+        { 'needs.appearance-classify.outputs.selection': 'gate' },
+      ]) expect(select({ ...enabled, ...override })).toEqual(serial)
+    }
     expect(select()).toEqual(serial)
     expect(select({ 'vars.PIKA_LIGHT_BROWSER_CI': 'enabled' })).toEqual(required)
     expect(select({ 'vars.PIKA_LIGHT_BROWSER_CI': 'a'.repeat(40) })).toEqual(required)
@@ -89,33 +201,6 @@ describe('light browser rollout', () => {
     ]) expect(select({ 'vars.PIKA_LIGHT_BROWSER_CI': 'enabled', ...override })).toEqual(serial)
     expect(select({ 'vars.PIKA_LIGHT_BROWSER_CI': 'b'.repeat(40) })).toEqual(serial)
     expect(select({ 'vars.PIKA_LIGHT_BROWSER_CI': `shadow:${'b'.repeat(40)}` })).toEqual(serial)
-  })
-
-  it('emits each uniquely qualified receipt only after the browser and both cleanup steps succeed', () => {
-    const job = jobSource(readFileSync(workflowPath, 'utf8'), 'browser-experience-matrix')
-    const receipts = ['serial_receipt', 'shard_one_receipt', 'shard_two_receipt']
-    for (const [index, name] of receipts.entries()) {
-      const expression = job.match(new RegExp(`${name}: >-\\n\\s*\\$\\{\\{ ([\\s\\S]*?) \\}\\}`))?.[1]
-      expect(expression).toBeDefined()
-      const evaluate = (shard: number, failed = '') => {
-        const values: Record<string, string | number> = {
-          'matrix.shard': shard, 'steps.browser-contracts.outcome': 'success',
-          'steps.browser-stop-db.outcome': 'success', 'steps.supabase-registry-cleanup.outcome': 'success',
-          'github.run_id': '12345', 'github.sha': 'a'.repeat(40), 'needs.classify-changes.outputs.light_browser_mode': 'parallel',
-        }
-        if (failed) values[failed] = 'failure'
-        const js = expression!.replace(/matrix\.[\w.-]+|steps\.[\w.-]+|github\.[\w.-]+|needs\.[\w.-]+/g, key => {
-          expect(Object.hasOwn(values, key)).toBe(true)
-          return JSON.stringify(values[key])
-        }).replace(/format\('\{0\}:\{1\}:\{2\}:([012])',\s*([^,]+),\s*([^,]+),\s*([^)]*)\)/g,
-          "([$2, $3, $4, '$1'].join(':'))")
-        return Function(`return (${js})`)()
-      }
-      expect(evaluate(index)).toBe(`12345:${'a'.repeat(40)}:parallel:${index}`)
-      expect(evaluate((index + 1) % 3)).toBe('')
-      for (const step of ['steps.browser-contracts.outcome', 'steps.browser-stop-db.outcome', 'steps.supabase-registry-cleanup.outcome'])
-        expect(evaluate(index, step)).toBe('')
-    }
   })
 
   it('requires fresh, correctly attributed receipts for both parallel shards and the shadow serial row', () => {
@@ -134,6 +219,30 @@ describe('light browser rollout', () => {
     expect(runGate(shadow).status).toBe(0)
     expect(runGate({ ...shadow, LIGHT_BROWSER_SERIAL_RECEIPT: '' }).status).toBe(1)
     expect(runGate({ ...shadow, LIGHT_BROWSER_SERIAL_RECEIPT: `${prefix}:parallel:0` }).status).toBe(1)
+  })
+
+  it.each(['application-database-browser', 'full'])('preserves every required result for %s', CI_MODE => {
+    const prefix = `12345:${'a'.repeat(40)}`
+    const parallel = { CI_MODE, BROWSER_REQUIRED: 'true', BROWSER_RESULT: 'success',
+      BROWSER_DARK_RESULT: 'success', BROWSER_PATTERN_DARK_RESULT: 'success', LIGHT_BROWSER_MODE: 'parallel',
+      LIGHT_BROWSER_SHARD_ONE_RECEIPT: `${prefix}:parallel:1`, LIGHT_BROWSER_SHARD_TWO_RECEIPT: `${prefix}:parallel:2` }
+    expect(runGate(parallel).status).toBe(0)
+    for (const key of ['LIGHT_BROWSER_SHARD_ONE_RECEIPT', 'LIGHT_BROWSER_SHARD_TWO_RECEIPT']) {
+      expect(runGate({ ...parallel, [key]: '' }).status).toBe(1)
+      expect(runGate({ ...parallel, [key]: `12344:${'a'.repeat(40)}:parallel:1` }).status).toBe(1)
+    }
+    for (const key of ['BROWSER_RESULT', 'BROWSER_DARK_RESULT', 'BROWSER_PATTERN_DARK_RESULT', 'TEST_BUILD_RESULT',
+      'DATABASE_RESULT', 'DATABASE_LIFECYCLE_RESULT', 'TEST_OWNER_SDK_RESULT', 'TEST_OWNER_SDK_LIFECYCLE_RESULT']) {
+      for (const result of ['cancelled', 'skipped', 'failure']) expect(runGate({ ...parallel, [key]: result }).status).toBe(1)
+    }
+    const shadow = { ...parallel, LIGHT_BROWSER_MODE: 'shadow', LIGHT_BROWSER_SERIAL_RECEIPT: `${prefix}:shadow:0`,
+      LIGHT_BROWSER_SHARD_ONE_RECEIPT: `${prefix}:shadow:1`, LIGHT_BROWSER_SHARD_TWO_RECEIPT: `${prefix}:shadow:2` }
+    expect(runGate(shadow).status).toBe(0)
+    expect(runGate({ ...shadow, LIGHT_BROWSER_SHARD_ONE_RECEIPT: '' }).status).toBe(1)
+    expect(runGate({ ...shadow, LIGHT_BROWSER_SHARD_TWO_RECEIPT: '' }).status).toBe(1)
+    expect(runGate({ ...shadow, LIGHT_BROWSER_SERIAL_RECEIPT: '' }).status).toBe(1)
+    expect(runGate({ ...parallel, DATABASE_REQUIRED: 'false' }).status).toBe(1)
+    expect(runGate({ ...parallel, LIGHT_BROWSER_MODE: 'unknown' }).status).toBe(1)
   })
 
   it('wires the matrix aggregate directly into the original Bash gate', () => {
@@ -355,20 +464,22 @@ describe('CI workflow', () => {
     ['--shard=0'], ['--shard=3'], ['--shard=01'], ['--shard=1/2'], ['--shard'], ['--shard', '1'],
     ['--shard=1', '--shard=1'], ['--shard=1', '--shard=2'], ['--verify-only', '--verify-only'],
     ['--verify-only', '--unknown'], ['--shard=2', '--unknown'], [''],
-  ])('rejects invalid light partition arguments %j before listing or executing tests', (...args) => {
+  ])('rejects invalid browser partition arguments %j before listing or executing tests', (...args) => {
     const dir = mkdtempSync(join(tmpdir(), 'pika-light-arguments-test-'))
     try {
       writeFileSync(join(dir, 'pnpm'), '#!/bin/sh\necho UNEXPECTED_PNPM_CALL\nexit 99\n', { mode: 0o755 })
-      const result = spawnSync('node', ['scripts/ci-browser-light-partitions.mjs', ...args], {
-        encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
-      })
-      expect(result.status).not.toBe(0)
-      expect(result.stderr).toContain('Unexpected arguments')
-      expect(result.stdout).toBe('')
+      for (const theme of ['light', 'dark']) {
+        const result = spawnSync('node', [`scripts/ci-browser-${theme}-partitions.mjs`, ...args], {
+          encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+        })
+        expect(result.status).not.toBe(0)
+        expect(result.stderr).toContain('Unexpected arguments')
+        expect(result.stdout).toBe('')
+      }
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 
-  it('preserves all seven light invocations and splits them into complete disjoint opt-in shards', () => {
+  it.each(['light', 'dark'])('preserves all %s invocations in complete disjoint opt-in shards', theme => {
     const dir = mkdtempSync(join(tmpdir(), 'pika-light-isolation-test-'))
     try {
       const pnpm = spawnSync('which', ['pnpm'], { encoding: 'utf8' }).stdout.trim()
@@ -376,36 +487,56 @@ describe('CI workflow', () => {
       writeFileSync(join(dir, 'pnpm'), `#!/bin/sh
 case " $* " in *" --list "*) exec "$REAL_PNPM" "$@" ;; esac
 for arg in "$@"; do
-  case "$arg" in --test-list=*) path="\${arg#--test-list=}"; cp "$path" "$CAPTURE_DIR/$(basename "$path")" ;; esac
+  case "$arg" in --test-list=*) path="\${arg#--test-list=}"; cp "$path" "$CAPTURE_DIR/$(basename "$path")"
+    printf '%s' "$PIKA_WARM_BROWSER_FIXTURES" > "$CAPTURE_DIR/$(basename "$path").warm" ;; esac
 done
 `, { mode: 0o755 })
       const run = (args: string[], ids: number[]) => {
         const capture = mkdtempSync(join(dir, 'capture-'))
-        const result = spawnSync('node', ['scripts/ci-browser-light-partitions.mjs', ...args], {
+        const result = spawnSync('node', [`scripts/ci-browser-${theme}-partitions.mjs`, ...args], {
           encoding: 'utf8', timeout: 90_000, env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, REAL_PNPM: pnpm, CAPTURE_DIR: capture },
         })
         expect(result.status, result.stderr).toBe(0)
-        expect(result.stdout.match(/^Running light partition (\d+)\/7$/gm)?.map(line => Number(line.match(/partition (\d+)/)![1]))).toEqual(ids)
-        const names = readdirSync(capture).sort()
+        expect(result.stdout.match(new RegExp(`^Running ${theme} partition (\\d+)/${theme === 'dark' ? 4 : 7}$`, 'gm'))?.map(line => Number(line.match(/partition (\d+)/)![1]))).toEqual(ids)
+        const names = readdirSync(capture).filter(name => !name.endsWith('.warm')).sort()
         expect(names).toEqual(ids.map(id => `part-${id}.txt`))
         const partitions = names.map(name => readFileSync(join(capture, name), 'utf8').trim().split('\n'))
-        const records = result.stdout.split('\n').filter(line => line.startsWith('BROWSER_LIGHT_INVENTORY '))
+        const warmups = names.map(name => readFileSync(join(capture, name + '.warm'), 'utf8'))
+        const targets = theme === 'dark' ? [
+          ['experience-matrix.spec.ts > Calendar day interaction >', 'calendar'],
+          ['experience-matrix.spec.ts > student Grades continuity >', 'grades'],
+          ['experience-matrix.spec.ts > preserves student Daily layout with long past logs', 'daily'],
+          ['experience-matrix.spec.ts > student experience matrix >', 'classDays'],
+          ['experience-matrix.spec.ts > Teacher settings clipboard feedback >', 'settings'],
+        ] : [
+          ['account-menu-hydration.ui-pattern-lab.spec.ts', 'menu'],
+          ['experience-matrix.spec.ts > student Grades continuity >', 'grades'],
+          ['experience-matrix.spec.ts > Teacher settings clipboard feedback >', 'settings'],
+        ]
+        expect(warmups).toEqual(partitions.map(part => targets.filter(([title]) => part.some(row => row.includes(title))).map(([, key]) => key).join(',')))
+        if (!args.length) expect(warmups.filter(Boolean).join(',').split(',').sort()).toEqual(targets.map(([, key]) => key).sort())
+        const records = result.stdout.split('\n').filter(line => line.startsWith(`BROWSER_${theme.toUpperCase()}_INVENTORY `))
         expect(records).toHaveLength(1)
-        const record = JSON.parse(records[0].slice('BROWSER_LIGHT_INVENTORY '.length))
+        const record = JSON.parse(records[0].slice(records[0].indexOf(' ') + 1))
         expect(record).toEqual({ version: 1, inventorySha256: expect.stringMatching(/^[a-f0-9]{64}$/),
           totalTestCount: expect.any(Number), selectedTestCount: partitions.flat().length,
           partitionIds: ids, partitionTestCounts: partitions.map(part => part.length) })
         return { partitions, record }
       }
-      const { partitions, record } = run([], [1, 2, 3, 4, 5, 6, 7])
-      expect(partitions).toHaveLength(7)
-      expect(partitions[4]).toHaveLength(3)
-      expect(partitions[4].every(row => row.includes('test-lifecycle-ci.spec.ts'))).toBe(true)
-      expect(partitions.filter((_, index) => index !== 4).flat().some(row => row.includes('test-lifecycle-ci.spec.ts'))).toBe(false)
-      const first = run(['--shard=1'], [1, 3, 5])
-      const second = run(['--shard=2'], [2, 4, 6, 7])
-      expect(first.partitions).toEqual([partitions[0], partitions[2], partitions[4]])
-      expect(second.partitions).toEqual([partitions[1], partitions[3], partitions[5], partitions[6]])
+      const ids = theme === 'dark' ? [1, 2, 3, 4] : [1, 2, 3, 4, 5, 6, 7]
+      const { partitions, record } = run([], ids)
+      expect(partitions).toHaveLength(ids.length)
+      if (theme === 'light') {
+        expect(partitions[4]).toHaveLength(3)
+        expect(partitions[4].every(row => row.includes('test-lifecycle-ci.spec.ts'))).toBe(true)
+        expect(partitions.filter((_, index) => index !== 4).flat().some(row => row.includes('test-lifecycle-ci.spec.ts'))).toBe(false)
+      }
+      const left = theme === 'dark' ? [1, 2] : [1, 3, 5]
+      const right = theme === 'dark' ? [3, 4] : [2, 4, 6, 7]
+      const first = run(['--shard=1'], left)
+      const second = run(['--shard=2'], right)
+      expect(first.partitions).toEqual(left.map(id => partitions[id - 1]))
+      expect(second.partitions).toEqual(right.map(id => partitions[id - 1]))
       expect(first.record.inventorySha256).toBe(record.inventorySha256)
       expect(second.record.inventorySha256).toBe(record.inventorySha256)
       expect(first.record.totalTestCount).toBe(record.totalTestCount)
@@ -865,9 +996,11 @@ done
       expect(body).toContain('timeout-minutes: 90')
       expect(body).toContain('run: pnpm seed')
       expect(body).toContain('pnpm exec playwright install --with-deps chromium')
-      expect(body).toContain(id === 'browser-experience-matrix'
-        ? "'browser-experience-matrix-failure'"
-        : `name: ${id}-failure`)
+      if (id === 'browser-pattern-lab-dark') {
+        expect(body).toContain(`name: ${id}-failure`)
+      } else {
+        expect(body).toContain(`matrix.shard == 0 && '${id}-failure' || format('${id}-shard-{0}-failure', matrix.shard)`)
+      }
       expect(body).toContain('path: ci-failure-diagnostics/')
       expect(body).not.toContain('path: |\n            playwright-report/')
     }

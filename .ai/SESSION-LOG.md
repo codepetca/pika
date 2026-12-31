@@ -11,30 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-26 Teacher exit review spacing
-
-Kept each summary directly under the student's name in Test exits, matching Earlier. Mark reviewed spans the name and summary while preserving its tap target. Updated the teacher intent and checked long names and narrow phones in the local app.
-
-## 2026-12-26 Teacher exit review groups
-
-Separated students with whitespace and added a single divider between To review and Earlier. Shortened the reminder and hid it for empty reports. Updated teacher intent and checked both groups and single groups in the local app on desktop and mobile.
-
-## 2026-12-26 Teacher exit review cards
-
-Made each pending student card a single checkmark action, with read-only Earlier cards. Updated intent and browser coverage. Checked card taps, keyboard focus, dismissal and review on desktop and mobile in the local app.
-
-## 2026-12-26 Teacher exit review headings
-
-Removed the group divider and gave To review and Earlier the same subtle background. Updated screen intent and checked mixed and single groups in the local app on desktop and mobile in both themes.
-
-## 2026-12-26 Teacher exit review grouped cards
-
-Grouped pending students and their heading on one pale amber card and earlier students on one grey card. Preserved per-student actions and keyboard focus. Updated intent and checked grouping, scrolling and review in both themes on desktop and mobile.
-
-## 2026-12-26 Calendar planning
-
-Teacher Calendar emphasizes the current week on desktop and starts in List on phones without an explicit preference. Added date-only assignment and test moves, keyboard and touch alternatives, late-count confirmation and Undo. Recorded teacher and student intent. Verified local signed-in screenshots and both roles' reads after dragging disposable work. Lesson, announcement and material moves remain deferred. Migration 359 rechecks ownership, date and impact in one transaction. Verified fresh disposable replay and rollback probes. Apply 359 before releasing the Calendar, and revert the app first for rollback. No hosted changes.
-
 ## 2026-12-26 Calendar production rollout
 
 The [preview](https://github.com/codepetca/pika/actions/runs/52018929054) identified only migration 359 from [reviewed main](https://github.com/codepetca/pika/commit/a23fa9174101880e07231d80cf046a90d2a7309b). The [production rollout](https://github.com/codepetca/pika/actions/runs/52019085673) applied 359 once and verified history 001–359. Read-only checks matched the Calendar move function body to the reviewed SQL and verified service-role execution with direct anonymous and authenticated access denied. No production fixtures were written.
@@ -183,3 +159,29 @@ Added opt-in classroom and date claims in migration 368. Check the source before
 ## 2026-12-30 — Teaching periods and attendance hours
 
 Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable), [attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) and [location](../docs/guidance/ui/changes/attendance-schedules-rooms.md#attendance-location). Kept one-day choices separate from reusable schedules and immediate room changes. Connected the dialog, picker and poster to the intent workflow. Verified split classes, setup, draft return and room recovery with synthetic data, including 17 targeted browser cases and local desktop and phone views. No change to Bara transport or student flows.
+
+## 2026-12-31 — Verification throughput
+
+On codex/verification-speed, added independently controlled mixed and full light-browser comparisons with serial and both shard receipts. Preserved the complete test selection, restored the focused cloud plan format for UI edits and added Git conflict checks. Warm the synthetic account-menu fixture before concurrent login. Eight local desktop/mobile cases passed without retries. See [rollout and checks](../docs/dev-workflow.md#light-browser-matrix) and the reviewed PR for hosted evidence.
+
+## 2026-12-31 — Browser interaction readiness
+
+On codex/verification-browser-readiness, wait for the hydrated menu before opening Week and for native Calendar reading-region scroll completion before reversing direction. All 20 targeted light and dark browser cases passed locally with retries disabled. Preserve all assertions and use the mixed CI comparison before wider rollout.
+
+## 2026-12-31 — Browser fixture startup
+
+On codex/verification-fixture-startup, compile synthetic Grades and teacher clipboard HTML before the matching light browser workers start. Repeated cold compilation delayed navigation and concurrent requests in both hosted comparisons. Verify warmup selection against the actual serial and sharded test lists and keep browser requests, timeouts, retries and assertions unchanged.
+
+## 2026-12-31 — Parallel dark browser verification
+
+On codex/verification-dark, compare two dark Experience jobs against the same four serial partitions and require separate completion receipts. Preserve the full local plan and separate dark Pattern Lab job. Warm Calendar HTML and compile class-days with a loopback OPTIONS probe before concurrent browser navigation. Keep the real authenticated requests, assertions, timeouts and retry limits. See [verification and rollback](../docs/dev-workflow.md#dark-browser-matrix).
+
+## 2026-12-31 — Production migration 368
+
+The [preview](https://github.com/codepetca/pika/actions/runs/52954918279) at reviewed main `b0e01782a` found only migration 368. The owner approved that migration for Pika production with the nightly summary guard off. [One apply](https://github.com/codepetca/pika/actions/runs/52955101986) verified the full history through 368. Read-only checks matched all four function bodies and their privileges, the private table’s row security, access restrictions and constraints. No claims were outstanding.
+
+The production guard setting remains absent. No summary job or provider call was triggered by this rollout. Follow the [nightly summary recovery guide](../docs/guidance/nightly-summary-recovery.md) before any separately approved activation.
+
+## 2026-12-31 — Attendance delivery recovery
+
+Keep [Attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) recovery available after reopening the same classroom and date. A failed read hides stale choices while Location stays usable. Tested failed delivery, reload, keyboard focus and retry without another save on desktop and mobile, light and dark, using simulated attendance responses.

@@ -56426,3 +56426,33 @@ denial, wrong-code recovery, joining and repeat access with one enrollment.
 The test configured the class code, enrollment and roster directly. Reviewed
 both roles at desktop and mobile widths in light and dark. No access policy,
 schema, deployment or live classroom changes.
+
+<!-- pika-session-log-archive-batch:0f7ebcf96e074d5552964810ed7410b6971dd654d4c19de934745ba86b684530 -->
+## 2026-12-26 Teacher exit review spacing
+
+Kept each summary directly under the student's name in Test exits, matching Earlier. Mark reviewed spans the name and summary while preserving its tap target. Updated the teacher intent and checked long names and narrow phones in the local app.
+
+<!-- pika-session-log-archive-batch:959a897afb0290bfd099b1f92eb71b31a45b21a6eb821b33ce6b759607d55741 -->
+## 2026-12-26 Teacher exit review groups
+
+Separated students with whitespace and added a single divider between To review and Earlier. Shortened the reminder and hid it for empty reports. Updated teacher intent and checked both groups and single groups in the local app on desktop and mobile.
+
+<!-- pika-session-log-archive-batch:a6e0bbf3228a1df46392682ff1ba364540df68e412fa9d86031e8b38e130567c -->
+## 2026-12-26 Teacher exit review cards
+
+Made each pending student card a single checkmark action, with read-only Earlier cards. Updated intent and browser coverage. Checked card taps, keyboard focus, dismissal and review on desktop and mobile in the local app.
+
+<!-- pika-session-log-archive-batch:fef2fd443e94860d4095a8a4d6d350a089b665f49185ed9a4644cd3a80a137e1 -->
+## 2026-12-26 Teacher exit review headings
+
+Removed the group divider and gave To review and Earlier the same subtle background. Updated screen intent and checked mixed and single groups in the local app on desktop and mobile in both themes.
+
+<!-- pika-session-log-archive-batch:b2e41287d2d2746f8cb8869761a720acd7d36606ed318a1274f4c4c8213d3cfa -->
+## 2026-12-26 Teacher exit review grouped cards
+
+Grouped pending students and their heading on one pale amber card and earlier students on one grey card. Preserved per-student actions and keyboard focus. Updated intent and checked grouping, scrolling and review in both themes on desktop and mobile.
+
+<!-- pika-session-log-archive-batch:78f35b7157ce8c8077b73aca7cefc9113980332c1263d20a15d01e173895bbd2 -->
+## 2026-12-26 Calendar planning
+
+Teacher Calendar emphasizes the current week on desktop and starts in List on phones without an explicit preference. Added date-only assignment and test moves, keyboard and touch alternatives, late-count confirmation and Undo. Recorded teacher and student intent. Verified local signed-in screenshots and both roles' reads after dragging disposable work. Lesson, announcement and material moves remain deferred. Migration 359 rechecks ownership, date and impact in one transaction. Verified fresh disposable replay and rollback probes. Apply 359 before releasing the Calendar, and revert the app first for rollback. No hosted changes.

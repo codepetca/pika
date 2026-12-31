@@ -296,7 +296,9 @@ available through More and hidden by default. Show P, L and A on the totals
 and the selected marks so color alone never conveys the decision. This is
 specific to Daily. Keep the [general attendance counts](./status-catalog-audit.md#shared-catalog-boundary)
 number-only. Preserve undo, scan evidence, sorting and the existing rules for
-manual corrections.
+manual corrections. If Bara hasn’t confirmed saved hours, point the teacher
+back to [Attendance hours](#attendance-schedule-dialog) to retry delivery.
+Never ask them to save the same hours again.
 
 **Name order (2026-12-24).** Teachers should be able to switch between a
 class list and the names students use in class with one tap. Show the active
@@ -345,11 +347,23 @@ delivery failure and allow retry without duplicating writes. Keep immediate
 [location changes](./attendance-schedules-rooms.md#attendance-location) behind
 one row showing the school and room. Returning keeps the pending choice.
 
+**Delivery recovery, 2026-12-31.** After Back or reopening the same classroom
+and date, keep **Retry delivery** available for the saved schedule. A one-day
+retry covers just that date. A timing retry covers the original scheduling
+window, even after midnight. Retry only unconfirmed dates when a separate
+date falls outside that window. Returning to a date restores its warning and
+retry. Delivery for another date can clear it only if that delivery covers
+the outstanding window. A different local choice still requires explicit Apply. If the latest
+schedules cannot load, show **Hours saved** and **Reload schedules**. Hide
+stale choices, keep Location usable and return keyboard focus to the retry
+after reloading. Only clear the warning after delivery is confirmed.
+
 **Try without hints.** “Friday ends early this week. Set attendance to close at
 noon that day and check when it closes on Monday.” Observe whether the teacher
 can predict the scope before saving. Verify Friday changed and Monday kept
 regular hours. With a simulated Bara failure, check whether the teacher can tell
-what Pika saved and what still needs attention.
+what Pika saved and what still needs attention. Close, fail the next read,
+check Location, reload and retry. Verify one save and two delivery attempts.
 
 ## Test actions
 

@@ -2222,6 +2222,9 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   await applyProjectTheme(page, testInfo)
   await page.clock.setFixedTime(new Date('2026-08-31T18:30:00Z'))
   let policyReadFails = false
+  let schedulesFail = false
+  let deliveryAttempts = 0
+  const writes: string[] = []
   let finishSave!: () => void
   const saveGate = new Promise<void>((resolve) => { finishSave = resolve })
   let policy = {
@@ -2233,6 +2236,7 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   }
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
+    if (route.request().method() !== 'GET' && url.pathname !== '/api/teacher/attendance/rooms') writes.push(url.pathname)
     let body: unknown
     let status = 200
     if (url.pathname.endsWith('/class-days')) {
@@ -2244,11 +2248,17 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
       } else if (policyReadFails) status = 503
       body = status === 200 ? { policy } : { error: 'Attendance settings are temporarily unavailable' }
     } else if (url.pathname === '/api/teacher/attendance/schedules') {
-      if (policyReadFails) status = 503
+      if (policyReadFails || schedulesFail) status = 503
       body = status === 200 ? { schedules: [{ id: null, name: 'Regular schedule', policy }], selectedId: null } : { error: 'Attendance settings are temporarily unavailable' }
     } else if (url.pathname === '/api/teacher/attendance/sync') {
-      status = 503
-      body = { error: 'Attendance schedule is temporarily unavailable' }
+      const ack = { outcome: 'applied', revision: policy.revision }
+      if (++deliveryAttempts === 1) status = 503
+      body = status === 503 ? { error: 'Attendance schedule is temporarily unavailable' } : { roster: ack, schedule: ack }
+    } else if (url.pathname === '/api/teacher/attendance/rooms') {
+      expect(route.request().postDataJSON().operation).toBe('list')
+      const roomId = 'room1234567890123456'
+      body = { ok: true, rooms: [{ room_id: roomId, label: 'Room 223', paired: true, can_manage: false }],
+        default_room_id: roomId, meeting: { room_id: roomId, revision: 1, accepting_until: null } }
     } else if (url.pathname === '/api/teacher/attendance/session') {
       body = {
         classroomId: ATTENDANCE_FIXTURE_CLASSROOM_ID, classDate: url.searchParams.get('date'), integration: 'ready',
@@ -2268,7 +2278,7 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   const openHours = async (name: string) => {
     await page.getByRole('button', { name }).click()
   }
-  await page.goto('/e2e-fixtures/teacher-daily-attendance', { waitUntil: 'domcontentloaded' })
+  await page.goto('/e2e-fixtures/teacher-daily-attendance?rooms=on', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('button', { name: 'Select Daily date' })).toContainText('Mon Aug 31')
   await expect(page.getByRole('button', { name: 'Attendance hours, 2:00 PM to 3:00 PM' })).toBeVisible()
   await capture('today-date')
@@ -2290,6 +2300,32 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   await expect(page.getByRole('alert').filter({ hasText: 'Timing saved, but schedule delivery was not confirmed' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Retry delivery' })).toBeVisible()
   await capture('saved-delivery-unconfirmed')
+  schedulesFail = true
+  await page.keyboard.press('Escape')
+  const recovery = page.getByText(/Reopen attendance hours to retry delivery/)
+  await expect(recovery).toBeVisible()
+  await page.getByRole('button', { name: 'Previous day' }).click()
+  await expect(recovery).toHaveCount(0)
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(recovery).toBeVisible()
+  await openHours('Attendance hours, 2:00 PM to 3:00 PM')
+  const dialog = page.getByRole('dialog', { name: 'Attendance hours' })
+  await expect(dialog.getByRole('button', { name: 'Reload schedules' })).toBeVisible()
+  await expect(dialog.getByRole('radio')).toHaveCount(0)
+  await capture('reload-schedules')
+  await dialog.getByRole('button', { name: /^Location/ }).click()
+  await expect(page.getByRole('combobox', { name: 'Attendance Location' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  schedulesFail = false
+  await dialog.getByRole('button', { name: 'Reload schedules' }).click()
+  const retry = dialog.getByRole('button', { name: 'Retry delivery' })
+  await expect(retry).toBeFocused()
+  await capture('retry-delivery')
+  await retry.click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText(/Reopen attendance hours to retry delivery/)).toHaveCount(0)
+  expect(writes).toEqual(['/api/teacher/attendance/policy', '/api/teacher/attendance/sync', '/api/teacher/attendance/sync'])
+
   policyReadFails = true
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('alert').filter({ hasText: 'Attendance hours could not be loaded' })).toBeVisible()

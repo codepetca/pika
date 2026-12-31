@@ -242,6 +242,8 @@ describe('product intent hierarchy', () => {
       ['src/components/StudentTestForm.tsx', 'student-screen-intent.md#test-attempt'],
       ['src/components/gradebook/TeacherGradebookVisibilityControl.tsx', 'teacher-screen-intent.md#gradebook-visibility'],
       ['src/app/classrooms/[classroomId]/TeacherAttendanceTab.tsx', 'teacher-screen-intent.md#daily-attendance'],
+      ['src/hooks/useAttendanceDelivery.ts', 'teacher-screen-intent.md#daily-attendance'],
+      ['src/hooks/useAttendanceDelivery.ts', 'teacher-screen-intent.md#attendance-schedule-dialog'],
       ['src/app/classrooms/[classroomId]/AttendanceWindowDialog.tsx', 'teacher-screen-intent.md#attendance-schedule-dialog'],
       ['src/app/classrooms/[classroomId]/AttendanceWindowDialog.tsx', 'attendance-schedules-rooms.md#attendance-location'],
       ['src/app/classrooms/[classroomId]/TeacherAttendanceRoomsDialog.tsx', 'attendance-schedules-rooms.md#attendance-location'],
