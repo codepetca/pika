@@ -61,6 +61,64 @@ console.log(' Tests  12 passed (12)');
 }
 
 describe('focused local checks', () => {
+  it('keeps the cloud plan readable and preserves screen guidance and every selected command', () => {
+    const f = fixture()
+    f.write('.git/info/exclude', 'bin/\ncalls.jsonl\n')
+    f.write('src/components/TeacherTodayWeek.tsx')
+    const result = f.run(['--dry-run', '--max-workers', '2'])
+    expect(result.status, result.output).toBe(0)
+    expect(result.calls).toEqual([])
+    const [title, ...rest] = result.stdout.split('\n')
+    expect(title).toMatch(/^Focused checks: application-browser/)
+    expect(JSON.parse(rest.slice(0, rest.indexOf('}') + 1).join('\n'))).toMatchObject({
+      mode: 'application-browser', runTestBuild: true, runBrowser: true, runDatabase: false,
+    })
+    expect(result.stdout).toContain('teacher-today.md#plan-the-week')
+    const commands = rest.filter(line => line.startsWith('$ '))
+    expect(commands).toHaveLength(6)
+    expect(commands[0]).toContain('"src/components/TeacherTodayWeek.tsx"')
+    expect(commands[0]).toContain('"--maxWorkers" "2"')
+    expect(commands[5]).toBe('$ "pnpm" "run" "lint"')
+  })
+
+  it('keeps filenames out of the cloud result transcript without suppressing screen guidance', () => {
+    const f = fixture()
+    f.write('.git/info/exclude', 'bin/\ncalls.jsonl\n')
+    const path = 'src/app/classrooms/[classroomId]/error.tsx'
+    f.write(path)
+    const result = f.run(['--max-workers', '2'])
+    expect(result.status, result.output).toBe(0)
+    const [guidance, transcript] = result.stdout.split('Focused checks:')
+    expect(guidance).toContain(path)
+    expect(transcript).toContain('PASS workflow and affected tests')
+    expect(transcript).not.toContain(path)
+    expect(result.calls[0]).toContain(path)
+    expect(result.calls).toHaveLength(6)
+  })
+
+  it('catches a conflicting base before running any checks without changing either branch or the index', () => {
+    const f = fixture()
+    const commit = (body: string) => {
+      f.write('.ai/SESSION-LOG.md', body)
+      f.git('add', '.ai/SESSION-LOG.md')
+      f.git('-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-qm', body)
+    }
+    f.git('checkout', '-qb', 'upstream')
+    commit('other session')
+    f.git('checkout', '-qb', 'feature', 'HEAD^')
+    commit('this session')
+    const state = () => ['rev-parse HEAD upstream', 'write-tree', 'status --porcelain'].map(cmd => f.git(...cmd.split(' ')).toString())
+    const before = state()
+    for (const flags of [['--dry-run'], []]) {
+      const result = f.run(flags, false, false, 'upstream')
+      expect(result.status).not.toBe(0)
+      expect(result.output).toContain('Resolve merge conflicts')
+      expect(result.output).toContain('.ai/SESSION-LOG.md')
+      expect(result.calls).toEqual([])
+      expect(state()).toEqual(before)
+    }
+  })
+
   it('runs only the canonical workflow tests for a documentation-only diff', () => {
     const f = fixture()
     // Ignore the tool fixture so it does not intentionally trigger full classification.

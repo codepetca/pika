@@ -117,7 +117,10 @@ try {
   if (!verifyOnly) for (const [index, path] of paths.entries()) {
     if (!selectedPartitionIds.includes(index + 1)) continue
     console.log(`Running light partition ${index + 1}/${paths.length}`)
-    const result = spawnSync('pnpm', ['exec', ...script, ...flags, `--test-list=${path}`], { stdio: 'inherit' })
+    const warmMenu = partitions[index].some(row => row.file === 'account-menu-hydration.ui-pattern-lab.spec.ts')
+    const result = spawnSync('pnpm', ['exec', ...script, ...flags, `--test-list=${path}`], {
+      stdio: 'inherit', env: { ...process.env, PIKA_WARM_ACCOUNT_MENU: warmMenu ? '1' : '0' },
+    })
     if (result.status !== 0) throw new Error(`Light partition ${index + 1} failed${result.signal ? ` (${result.signal})` : ''}`)
   }
 } finally {
