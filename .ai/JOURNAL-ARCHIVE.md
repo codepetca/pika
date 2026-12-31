@@ -55575,3 +55575,10 @@ Verified the signed-in local teacher route with controlled mixed submissions acr
 ## 2026-12-25 Read archived Classwork without editing
 
 [Archived Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms) now explains when students regain access. Unreleased assignments open in the existing preview. The local browser rehearsal checks that viewing a draft avoids authoring requests, rejects direct authoring access, and preserves both assignments and the graded submission until the teacher unarchives the classroom.
+
+<!-- pika-session-log-archive-batch:417a613c50c0c05e218945899e714a099918ef55780e894ecc56c86ee47497c1 -->
+## 2026-12-26 Teacher test workspace and exit review
+
+- Kept the per-student access switches, named the access scope and added submission progress. Mixed rosters initially show open students first. Checked rows reveal batch actions.
+- Added a session-only exit review dialog. New increases remain pending until explicitly reviewed for each student. Earlier totals stay visible. No changes to detection, grades or storage. The incident timeline remains deferred.
+- Updated teacher screen intent, table guidance and coverage for make-ups, sorting, polling and review. Checked the local teacher workspace at desktop and phone widths with both themes.

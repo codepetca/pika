@@ -11,12 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-26 Teacher test workspace and exit review
-
-- Kept the per-student access switches, named the access scope and added submission progress. Mixed rosters initially show open students first. Checked rows reveal batch actions.
-- Added a session-only exit review dialog. New increases remain pending until explicitly reviewed for each student. Earlier totals stay visible. No changes to detection, grades or storage. The incident timeline remains deferred.
-- Updated teacher screen intent, table guidance and coverage for make-ups, sorting, polling and review. Checked the local teacher workspace at desktop and phone widths with both themes.
-
 ## 2026-12-26 — Classroom onboarding
 
 Made classroom creation explicit on empty teaching lists and reused code entry
@@ -195,3 +189,7 @@ Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in T
 ## 2026-12-30 — School email and screen intent
 
 Updated [Prepare email](../docs/guidance/ui/changes/teacher-today.md#prepare-email) with field-level copy feedback, Save draft, recipient changes and manual recovery. Sending and recording contact remain separate. Expanded [screen intent](../docs/guidance/ui/screen-intent.md#before-editing) hints across indexed tasks, including mixed changes with missing routes. Check the actual task and role before changing a screen.
+
+## 2026-12-30 — Teaching periods and attendance hours
+
+Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable), [attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) and [location](../docs/guidance/ui/changes/attendance-schedules-rooms.md#attendance-location). Kept one-day choices separate from reusable schedules and immediate room changes. Connected the dialog, picker and poster to the intent workflow. Verified split classes, setup, draft return and room recovery with synthetic data, including 17 targeted browser cases and local desktop and phone views. No change to Bara transport or student flows.

@@ -239,6 +239,19 @@ regular or short hours across devices. Never infer a split period merely from
 a matching label or time. Distinguish Today’s teaching periods from a
 [classroom attendance schedule](./teacher-screen-intent.md#attendance-schedule-dialog).
 
+**Short day, 2026-12-30.** In **Teaching periods**, show the Toronto date
+and “All scheduled classes” above Regular and Short day. Keep split classes
+together under one period, with hours aligned for scanning. State that
+attendance hours stay the same. **Edit periods** changes the reusable timetable.
+**Apply for today** changes the selected day only. Keep setup on the left and
+Apply on the right, visible while the preview scrolls. Use the same dialog
+layout for [attendance hours](./teacher-screen-intent.md#attendance-schedule-dialog).
+
+**Try without hints.** “School ends early today. Check when both P3 classes
+and P5 will meet, then switch just today. When will attendance close?” Check
+that the teacher predicts the independent hours and tomorrow's regular day.
+Close a preview without applying and check that the original choice remains.
+
 When both teacher Today and teacher timetable server gates are enabled, extend the same Today cards, date, schedule dialog and Pattern Lab controls with account persistence. Account mode takes precedence over the development device preview and never reads or transfers its periods. Remove the device label in account mode. Save quietly; keep the editor and draft open on failure and retry against the same revision. Unavailable schedules leave classroom actions usable with an explicit retry. A conflicting revision shows a fixed warning and offers an explicit reload; a successful reload closes the editor and discards the stale draft, while a failed reload keeps the warning and permits another reload. Removing all visible periods clears visible entries while hidden assignments remain saved. A short-day selection applies only to its Toronto date. Verify the account and device modes, failed saves, retry and cross-device refresh with synthetic examples.
 
 Keep the schedule launcher unavailable while a timetable read or explicit retry is in progress, so an older draft never receives a newer revision. A foreground refresh waits for an open dialog and for any in-flight request. At Toronto midnight, keep an open period draft in place and refresh Today after it closes. Editing hours can be saved for the current Toronto date, dropping a prior-day override. A chooser left open from yesterday cannot apply its choice; explain that closing refreshes the day. A stale-day response has its own close-to-refresh message, distinct from a revision conflict. Reads and writes are time-bounded. Hidden or archived classrooms remain assigned in the saved timetable so they can return on unarchive; only currently available classrooms appear in the chooser and grouping.
