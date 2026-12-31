@@ -3,6 +3,8 @@ import type { GradingTokenUsage } from '@/lib/grading/contracts'
 import {
   GradingProviderError,
   gradingProviderAttemptSignal,
+  observeResponseUsage,
+  type ResponseUsageObserver,
   type StructuredOutputProvider,
   type StructuredOutputRequest,
   type StructuredOutputResponse,
@@ -58,20 +60,22 @@ ${JSON.stringify(request.jsonSchema)}`
 export function createDeepSeekChatProvider(opts: {
   apiKey: string
   fetchImpl?: typeof fetch
+  onResponseUsage?: ResponseUsageObserver
 }): StructuredOutputProvider {
   const fetchImpl = opts.fetchImpl ?? fetch
+  const readUsage = (payload: unknown) => observeResponseUsage(readTokenUsage(payload), opts.onResponseUsage)
 
   return {
     id: 'deepseek',
     async generate(request): Promise<StructuredOutputResponse> {
       let requestCount = 1
       let payload = await fetchPayload(fetchImpl, opts.apiKey, request, request.initialMaxOutputTokens)
-      let tokenUsage = readTokenUsage(payload)
+      let tokenUsage = readUsage(payload)
 
       if (isMaxOutputIncomplete(payload)) {
         requestCount += 1
         payload = await fetchPayload(fetchImpl, opts.apiKey, request, request.fallbackMaxOutputTokens)
-        tokenUsage = addTokenUsage(tokenUsage, readTokenUsage(payload))
+        tokenUsage = addTokenUsage(tokenUsage, readUsage(payload))
       }
 
       let reasoningEffortUsed = request.reasoningEffort
@@ -85,7 +89,7 @@ export function createDeepSeekChatProvider(opts: {
           request.fallbackMaxOutputTokens,
           reducedEffort,
         )
-        tokenUsage = addTokenUsage(tokenUsage, readTokenUsage(payload))
+        tokenUsage = addTokenUsage(tokenUsage, readUsage(payload))
         reasoningEffortUsed = reducedEffort
       }
 

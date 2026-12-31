@@ -1,9 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import type { ResponseUsageObserver } from '@/lib/grading/providers/types'
+import {
+  addPaperUsage, createPaperTokenCoverage, logPaperTokenCoverage, type PaperLane as Lane,
+} from '@/lib/server/paper-token-coverage'
 
-type Lane = 'openAiImage' | 'openAiText' | 'deepSeekText'
 type Counters = Record<Lane, number> & {
   httpFailures: number
   transportFailures: number
+  coverage?: ReturnType<typeof createPaperTokenCoverage>
 }
 
 // Only numeric counters travel with the work. Never retain a request, response,
@@ -23,6 +27,7 @@ export async function withPaperDispatchWatch<T>(work: () => Promise<T>): Promise
   const limit = reviewLimit()
   if (limit === null) return work()
   const counts: Counters = {
+    coverage: createPaperTokenCoverage(),
     openAiImage: 0, openAiText: 0, deepSeekText: 0, httpFailures: 0, transportFailures: 0,
   }
   try {
@@ -31,13 +36,23 @@ export async function withPaperDispatchWatch<T>(work: () => Promise<T>): Promise
     const attempts = counts.openAiImage + counts.openAiText + counts.deepSeekText
     if (attempts > 0 && reviewLimit() === limit) {
       try {
+        const { coverage, ...dispatch } = counts
         console.info('[paper-dispatch-watch]', JSON.stringify({
-          ...counts, attempts, limit, overLimit: attempts > limit,
+          ...dispatch, attempts, limit, overLimit: attempts > limit,
         }))
+        logPaperTokenCoverage(coverage, dispatch)
       } catch {
         // An unavailable diagnostic sink must not change the suggestion or trigger a retry.
       }
     }
+  }
+}
+
+export function paperUsageObserver(lane: Lane): ResponseUsageObserver | undefined {
+  const coverage = watch.getStore()?.coverage
+  if (!coverage) return undefined
+  return usage => {
+    addPaperUsage(coverage[lane], usage)
   }
 }
 

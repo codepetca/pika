@@ -65,6 +65,7 @@ describe('paper writing grader', () => {
     vi.stubEnv('PIKA_AI_GRADING_PROVIDER', 'openai')
     vi.stubEnv('PIKA_PAPER_HANDWRITING_ENABLED', 'true')
     vi.stubEnv('PIKA_AI_API_ENABLED', 'true')
+    vi.stubEnv('PIKA_PAPER_TOKEN_COVERAGE_ENABLED', undefined)
 
     access = testRoster()
     input = { images: [png], language: 'python', question, classroomId, supabase: access.supabase }
@@ -450,6 +451,22 @@ describe('paper writing grader', () => {
         openAiImage: 2, openAiText: 2, deepSeekText: 0, attempts: 4, limit: 4,
         httpFailures: 0, transportFailures: 0, overLimit: false,
       }])
+    })
+
+    it('keeps reported image usage when one transcript is unusable', async () => {
+      vi.stubEnv('PIKA_PAPER_TOKEN_COVERAGE_ENABLED', 'true')
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+      request.mockResolvedValueOnce(Response.json({
+        usage: { input_tokens: 12, output_tokens: 2, total_tokens: 14 },
+        output: [], model: 'private-model',
+      })).mockResolvedValueOnce(read(answer))
+      expect((await suggestPaperWriting(input)).score).toBeNull()
+      expect(request).toHaveBeenCalledTimes(2)
+      const events = info.mock.calls.filter(([tag]) => tag === '[paper-token-coverage]')
+      expect(events).toHaveLength(1)
+      expect(JSON.parse(events[0][1]).openAiImage).toEqual({
+        attempts: 2, unknown: 1, knownInputTokens: 12, knownOutputTokens: 2,
+      })
     })
 
     it('observes attempts even when no draft can be saved and does not retry', async () => {

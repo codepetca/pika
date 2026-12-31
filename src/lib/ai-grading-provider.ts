@@ -2,7 +2,7 @@ import { createDeepSeekChatProvider } from '@/lib/grading/providers/deepseek-cha
 import { createOpenAiResponsesProvider, OpenAiSpendLimitError } from '@/lib/grading/providers/openai-responses'
 import { DEFAULT_OPENAI_MODEL, DEFAULT_OPENAI_REASONING_EFFORT } from '@/lib/openai-defaults'
 import { GradingProviderError, type StructuredOutputProvider, type StructuredOutputRequest } from '@/lib/grading/providers/types'
-import { paperDispatchFetch } from '@/lib/server/paper-dispatch-watch'
+import { paperDispatchFetch, paperUsageObserver } from '@/lib/server/paper-dispatch-watch'
 import { assertAIOutboundEnabled } from '@/lib/grading/providers/ai-outbound-gate'
 
 function providerMode(): 'openai' | 'deepseek' {
@@ -49,6 +49,7 @@ export function createGradingProvider(
       if (mode === 'deepseek') {
         const result = await createDeepSeekChatProvider({
           apiKey: key('DEEPSEEK_API_KEY'), fetchImpl: paperDispatchFetch('deepSeekText'),
+          onResponseUsage: paperUsageObserver('deepSeekText'),
         }).generate({ ...request, model: deepseekModel })
         return { ...result, providerUsed: 'deepseek', modelUsed: deepseekModel }
       }
@@ -59,6 +60,7 @@ export function createGradingProvider(
       try {
         const result = await createOpenAiResponsesProvider({
           apiKey: key('OPENAI_API_KEY'), fetchImpl: paperDispatchFetch('openAiText'),
+          onResponseUsage: paperUsageObserver('openAiText'),
         }).generate({
           ...request,
           model: openaiModel,
@@ -70,6 +72,7 @@ export function createGradingProvider(
         if (scope === 'repo-review' && error.spendLimitCode === 'credit_balance_exhausted') throw error
         const result = await createDeepSeekChatProvider({
           apiKey: key('DEEPSEEK_API_KEY'), fetchImpl: paperDispatchFetch('deepSeekText'),
+          onResponseUsage: paperUsageObserver('deepSeekText'),
         }).generate({ ...request, model: deepseekModel })
         // The rejected OpenAI request reports no usage, so the cross-provider
         // total is unknown even if earlier and fallback responses were metered.

@@ -8,6 +8,7 @@ describe('per-answer dispatch diagnostics', () => {
     vi.stubGlobal('fetch', request)
     vi.stubEnv('PIKA_PAPER_USAGE_TELEMETRY_ENABLED', 'true')
     vi.stubEnv('PIKA_PAPER_DISPATCH_REVIEW_LIMIT', '2')
+    vi.stubEnv('PIKA_PAPER_TOKEN_COVERAGE_ENABLED', undefined)
   })
   afterEach(() => {
     vi.restoreAllMocks()
