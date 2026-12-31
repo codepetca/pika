@@ -156,10 +156,27 @@ sticky footer. Select all excludes contacts from the last seven days, but a
 teacher can select them manually. Changing scope keeps the reason and clears
 selection. Back preserves the review state.
 
+**Review order, 2026-12-30.** A teacher should see students with overlapping
+concerns before scanning a long list. Within the selected classroom and reason,
+count each kind of concern once per student. Show Multiple concerns first
+(three types before two), then One concern. Keep the existing contact and name
+order for ties. Put Recently contacted last, even for multiple concerns.
+Show counts on nonempty groups. Do not infer urgency or select anyone by default.
+
+Use the full filter names Missing work, Missed tests and Below 60% with counts
+including zero. Stack counts above labels on a phone. Put the classroom beside
+the name when space allows, with reasons and any applicable grade underneath.
+Wrap longer names and classroom lists. Keep details and email actions separate
+from selection. Select all shows how many students are eligible and how many
+recent contacts it excludes. The same rules apply from a classroom.
+
 **Scope.** Details show only selected-scope work, Toronto due
 dates, missed tests labelled No attempt and applicable grades.
 
-**Try without hints.** Find a student with concerns in two classes, narrow
+**Try without hints.** In a 32-student list, locate the student with missing
+work, a missed test and 56% on the first phone screen. Check that Select all
+skips a recent contact and that you can still choose them manually.
+Find a student with concerns in two classes, narrow
 the review to one classroom and check that only that classroom's work appears.
 Return from details without losing the filter.
 
