@@ -296,7 +296,7 @@ available through More and hidden by default. Show P, L and A on the totals
 and the selected marks so color alone never conveys the decision. This is
 specific to Daily. Keep the [general attendance counts](./status-catalog-audit.md#shared-catalog-boundary)
 number-only. Preserve undo, scan evidence, sorting and the existing rules for
-manual corrections. If saved hours haven’t reached Bara, point the teacher
+manual corrections. If Bara hasn’t confirmed saved hours, point the teacher
 back to [Attendance hours](#attendance-schedule-dialog) to retry delivery.
 Never ask them to save the same hours again.
 
@@ -350,7 +350,9 @@ one row showing the school and room. Returning keeps the pending choice.
 **Delivery recovery, 2026-12-31.** After Back or reopening the same classroom
 and date, keep **Retry delivery** available for the saved schedule. A one-day
 retry covers just that date. A timing retry covers the original scheduling
-window. A different local choice still requires explicit Apply. If the latest
+window, even after midnight. Returning to a date restores its warning and
+retry. Delivery for another date can clear it only if that delivery covers
+the outstanding window. A different local choice still requires explicit Apply. If the latest
 schedules cannot load, show **Hours saved** and **Reload schedules**. Hide
 stale choices, keep Location usable and return keyboard focus to the retry
 after reloading. Only clear the warning after delivery is confirmed.

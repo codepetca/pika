@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { addDays, format, parseISO } from 'date-fns'
+import { format, parseISO } from 'date-fns'
+import { useAttendanceDelivery, timingWindows, type ScheduleWindow } from '@/hooks/useAttendanceDelivery'
 import { fetchJSON } from '@/lib/request-cache'
 import { ChevronLeft, ChevronRight, MapPin, Plus, Settings2 } from 'lucide-react'
 import {
@@ -33,6 +34,7 @@ import {
 interface AttendanceWindowDialogProps {
   classroomId: string
   classroomTitle?: string
+  delivery?: ReturnType<typeof useAttendanceDelivery>
   date: string
   isOpen: boolean
   onClose: () => void
@@ -57,18 +59,20 @@ function readClampedMinutes(input: HTMLInputElement, maximum: number) {
 }
 
 export function AttendanceWindowDialog(props: AttendanceWindowDialogProps) {
-  return <AttendanceWindowDialogContent key={`${props.classroomId}:${props.date}`} {...props} />
+  const localDelivery = useAttendanceDelivery(props.classroomId, props.date)
+  return <AttendanceWindowDialogContent key={`${props.classroomId}:${props.date}`} {...props} delivery={props.delivery ?? localDelivery} />
 }
 
 function AttendanceWindowDialogContent({
   classroomId,
   classroomTitle,
+  delivery,
   date,
   isOpen,
   onClose,
   onSaved,
   roomAttendanceAvailable = false,
-}: AttendanceWindowDialogProps) {
+}: AttendanceWindowDialogProps & { delivery: ReturnType<typeof useAttendanceDelivery> }) {
   const { showMessage } = useAppMessage()
   const [panel, setPanel] = useState<'hours' | 'location' | 'manage'>('hours')
   const [today, setToday] = useState(getTodayInToronto)
@@ -83,9 +87,7 @@ function AttendanceWindowDialogContent({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editing, setEditing] = useState<Schedule | 'new' | null>(null)
   const [name, setName] = useState('')
-  // The editor locks the saved fields. Only the delivery scope survives Back
-  // or closing the dialog, never a policy snapshot from a previous opening.
-  const [retryScope, setRetryScope] = useState<'day' | 'timing' | null>(null)
+  const retryWindows = delivery.pending
   const [pendingDelivery, setPendingDelivery] = useState<{ policy: TeacherAttendancePolicy; regular: boolean } | null>(null)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -135,7 +137,6 @@ function AttendanceWindowDialogContent({
         (schedule.id === null || typeof schedule.id === 'string') && typeof schedule.name === 'string' &&
         (schedule.policy === null || parseTeacherAttendancePolicy({ policy: schedule.policy }, classroomId) !== null),
       )) throw new Error('Attendance schedules are temporarily unavailable')
-      if (!result.schedules.some(item => item.id === null && item.policy)) setRetryScope(null)
       setSchedules(result.schedules.length ? result.schedules : [{ id: null, name: 'Regular schedule', policy: null }])
       setSelectedId(result.selectedId)
       setAppliedId(result.selectedId)
@@ -213,25 +214,22 @@ function AttendanceWindowDialogContent({
     setEditing(schedule)
   }
 
-  async function syncSchedule(policy: TeacherAttendancePolicy, selectionOnly = false) {
-    const today = getTodayInToronto()
-    const end = format(addDays(parseISO(today), 90), 'yyyy-MM-dd')
-    const send = async (windowStart: string, windowEnd: string) => fetchJSON<unknown>('/api/teacher/attendance/sync', {
-      init: {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ classroom_id: classroomId, window_start: windowStart, window_end: windowEnd }),
-      },
-      errorMessage: 'Attendance schedule delivery is temporarily unavailable',
-    })
-    if (selectionOnly) return isTeacherAttendanceScheduleAcknowledged(await send(date, date), policy)
-    const regular = isTeacherAttendanceScheduleAcknowledged(await send(today, end), policy)
-    if (date >= today && date <= end) return regular
-    const selected = isTeacherAttendanceScheduleAcknowledged(await send(date, date), policy)
-    return regular && selected
+  async function syncSchedule(policy: TeacherAttendancePolicy, windows: ScheduleWindow[]) {
+    for (const { start, end } of windows) {
+      const response = await fetchJSON<unknown>('/api/teacher/attendance/sync', {
+        init: {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ classroom_id: classroomId, window_start: start, window_end: end }),
+        },
+        errorMessage: 'Attendance schedule delivery is temporarily unavailable',
+      })
+      if (!isTeacherAttendanceScheduleAcknowledged(response, policy)) return false
+    }
+    return true
   }
 
-  const retrying = retryScope !== null && selectedId === appliedId
+  const retrying = retryWindows !== null && selectedId === appliedId
 
   async function applySchedule() {
     if (saving || roomBusy) return
@@ -247,15 +245,13 @@ function AttendanceWindowDialogContent({
         errorMessage: 'Could not select attendance schedule',
       })
       if (current() && result) { setRevision(result.revision); setAppliedId(selectedId) }
+      const windows = retrying ? retryWindows : [{ start: date, end: date }]
       let synced = false
-      try { synced = await syncSchedule(selected.policy, retryScope !== 'timing') } catch { /* Report the unconfirmed delivery below. */ }
+      try { synced = await syncSchedule(selected.policy, windows) } catch { /* Report the unconfirmed delivery below. */ }
       if (!current()) return
       invalidateTeacherAttendancePolicy(classroomId)
-      if (!synced) {
-        setRetryScope(retryScope ?? 'day')
-        return
-      }
-      setRetryScope(null)
+      delivery.record(windows, synced)
+      if (!synced) return
       showMessage({ text: retrying ? 'Schedule delivered' : 'Attendance schedule applied', tone: 'success' })
       onSaved(schedules.find((schedule) => schedule.id === null)?.policy ?? selected.policy, true)
       onClose()
@@ -299,16 +295,16 @@ function AttendanceWindowDialogContent({
     setSaving(true)
     setError('')
     async function deliverTiming(policy: TeacherAttendancePolicy, regular: boolean) {
+      const windows = pendingDelivery && retryWindows ? retryWindows : timingWindows(date)
       let synced = false
-      try { synced = await syncSchedule(policy) } catch { /* A failed request can still have reached Bara. */ }
+      try { synced = await syncSchedule(policy, windows) } catch { /* A failed request can still have reached Bara. */ }
       if (!current()) return
+      delivery.record(windows, synced)
       if (regular && (!pendingDelivery || synced)) onSaved(policy, synced)
       if (!synced) {
-        setRetryScope('timing')
         setError('Timing saved, but schedule delivery was not confirmed.')
         return
       }
-      setRetryScope(null)
       showMessage({ text: pendingDelivery ? 'Schedule delivered' : 'Attendance timing saved', tone: 'success' })
       await loadPolicy()
     }
@@ -425,15 +421,15 @@ function AttendanceWindowDialogContent({
           ) : error && !hasSchedules ? (
             <PageState
               kind="error"
-              title={retryScope ? 'Hours saved' : 'Attendance hours unavailable'}
-              description={retryScope ? 'Couldn’t load the latest schedules to retry delivery.' : error}
+              title={retryWindows ? 'Hours saved' : 'Attendance hours unavailable'}
+              description={retryWindows ? 'Couldn’t load the latest schedules to retry delivery.' : error}
               compact
               action={
                 <Button ref={recoveryRef} type="button" onClick={() => {
                   reloadRequested.current = true
                   void loadPolicy()
                 }}>
-                  {retryScope ? 'Reload schedules' : 'Try again'}
+                  {retryWindows ? 'Reload schedules' : 'Try again'}
                 </Button>
               }
             />
@@ -464,7 +460,7 @@ function AttendanceWindowDialogContent({
               </Button>
             </div>
           )}
-          {hasSchedules && (error || retryScope) && (
+          {hasSchedules && (error || retryWindows) && (
             <p role="alert" className="text-sm text-danger">
               {error || 'Schedule saved, but delivery was not confirmed.'}
             </p>

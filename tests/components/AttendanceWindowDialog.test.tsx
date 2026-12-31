@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AttendanceWindowDialog } from '@/app/classrooms/[classroomId]/AttendanceWindowDialog'
 import { AppMessageProvider, TooltipProvider } from '@/ui'
+import { getTodayInToronto } from '@/lib/timezone'
 
-vi.mock('@/lib/timezone', () => ({ getTodayInToronto: () => '2026-08-17' }))
+vi.mock('@/lib/timezone', () => ({ getTodayInToronto: vi.fn(() => '2026-08-17') }))
 const classroomId = '10000000-0000-4000-8000-000000000001'
 const policy = {
   classroomId, timezone: 'America/Toronto', sessionStartsLocal: '08:45', sessionEndsLocal: '09:45',
@@ -310,6 +311,62 @@ describe('AttendanceWindowDialog', () => {
     expect(vi.mocked(fetch).mock.calls[4][0]).toBe('/api/teacher/attendance/sync')
     expect(vi.mocked(fetch).mock.calls[4][1]?.body).toEqual(vi.mocked(fetch).mock.calls[2][1]?.body)
     expect(vi.mocked(fetch).mock.calls.filter(([url, init]) => String(url) === '/api/teacher/attendance/schedules' && init?.method === 'POST')).toHaveLength(1)
+  })
+
+  it('keeps the original timing window after a different day succeeds and Toronto midnight passes', async () => {
+    const latest = { ...schedules, schedules: [{ id: null, name: 'Regular schedule', policy: { ...policy, revision: 4 } }] }
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(response(schedules))
+      .mockResolvedValueOnce(response({ policy: latest.schedules[0].policy }))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(response(latest))
+      .mockResolvedValueOnce(response(delivery))
+      .mockResolvedValueOnce(response(latest))
+      .mockResolvedValueOnce(response(delivery))
+    const onClose = vi.fn()
+    const dialog = (date: string) => <TooltipProvider><AppMessageProvider>
+      <AttendanceWindowDialog classroomId={classroomId} date={date} isOpen onSaved={vi.fn()} onClose={onClose} />
+    </AppMessageProvider></TooltipProvider>
+    const view = render(dialog('2026-08-18'))
+    await startEditing()
+    fireEvent.click(screen.getByRole('button', { name: 'Save timing' }))
+    await screen.findByRole('alert')
+    view.rerender(dialog('2026-08-19'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply for Aug 19' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    vi.mocked(getTodayInToronto).mockReturnValue('2026-08-18')
+    try {
+      view.rerender(dialog('2026-08-18'))
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry delivery' }))
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2))
+      const windows = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/sync'))
+        .map(([, init]) => JSON.parse(String(init?.body)))
+      expect(windows[0]).toMatchObject({ window_start: '2026-08-17', window_end: '2026-11-15' })
+      expect(windows[1]).toMatchObject({ window_start: '2026-08-19', window_end: '2026-08-19' })
+      expect(windows[2]).toEqual(windows[0])
+    } finally {
+      vi.mocked(getTodayInToronto).mockReturnValue('2026-08-17')
+    }
+  })
+
+  it('clears an earlier regular timing failure when a named edit delivers the same window', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(response(schedules))
+      .mockResolvedValueOnce(response({ policy: { ...policy, revision: 4 } }))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(response({ id: 'alternate', revision: 5 }))
+      .mockResolvedValueOnce(response(delivery))
+      .mockResolvedValueOnce(response(schedules))
+    renderDialog()
+    await startEditing()
+    fireEvent.click(screen.getByRole('button', { name: 'Save timing' }))
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('button', { name: 'Retry delivery' })).toBeEnabled()
+    await startEditing('Edit Assembly settings')
+    fireEvent.click(screen.getByRole('button', { name: 'Save timing' }))
+    await screen.findByRole('button', { name: 'Apply for Aug 18' })
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('allows setting up regular timing when no policy exists', async () => {

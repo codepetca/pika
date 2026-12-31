@@ -2302,7 +2302,12 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   await capture('saved-delivery-unconfirmed')
   schedulesFail = true
   await page.keyboard.press('Escape')
-  await expect(page.getByText(/Reopen attendance hours to retry delivery/)).toBeVisible()
+  const recovery = page.getByText(/Reopen attendance hours to retry delivery/)
+  await expect(recovery).toBeVisible()
+  await page.getByRole('button', { name: 'Previous day' }).click()
+  await expect(recovery).toHaveCount(0)
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(recovery).toBeVisible()
   await openHours('Attendance hours, 2:00 PM to 3:00 PM')
   const dialog = page.getByRole('dialog', { name: 'Attendance hours' })
   await expect(dialog.getByRole('button', { name: 'Reload schedules' })).toBeVisible()
