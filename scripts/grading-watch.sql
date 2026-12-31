@@ -44,6 +44,24 @@ with bounds as (
          count(*) filter (where attempts >= 5) as repeats
     from per_target
    group by feature, case when attempts >= 5 then task end
+), task_rooms as (
+  select p.*, coalesce(a.classroom_id, t.classroom_id) as room_id
+    from per_task p
+    left join public.assignments a on a.id = case when p.feature = 'assignments' then p.repeated_task end
+    left join public.tests t on t.id = case when p.feature = 'tests' then p.repeated_task end
+), owner_counts as (
+  -- One current owner per room. Deduplicate across both queues before
+  -- counting rooms per owner. Never join this grouping to the quota ledger.
+  select count(*) as rooms
+    from (select distinct room_id from task_rooms where repeats > 0) r
+    join public.classrooms c on c.id = r.room_id
+   group by c.teacher_id
+), reach as (
+  select jsonb_build_object(
+    'classrooms', coalesce(sum(rooms), 0),
+    'owners', count(*),
+    'peakClassroomsPerOwner', coalesce(max(rooms), 0)
+  ) as metrics from owner_counts
 ), queues as (
   select f.feature, jsonb_build_object(
     'created', coalesce(sum(created), 0),
@@ -54,12 +72,10 @@ with bounds as (
     'attempts', coalesce(sum(attempts), 0),
     'peakAttemptsPerTarget', coalesce(max(peak), 0),
     'repeatedTargets', coalesce(sum(repeats), 0),
-    'repeatedClassrooms', count(distinct coalesce(a.classroom_id, t.classroom_id))
+    'repeatedClassrooms', count(distinct p.room_id)
   ) as metrics
     from (values ('assignments'), ('tests')) f(feature)
-    left join per_task p using (feature)
-    left join public.assignments a on a.id = case when p.feature = 'assignments' then p.repeated_task end
-    left join public.tests t on t.id = case when p.feature = 'tests' then p.repeated_task end
+    left join task_rooms p using (feature)
    group by f.feature
 ), reserved as (
   -- Mirror the live admission calculation across entitlement revisions.
@@ -96,6 +112,7 @@ with bounds as (
   ) as metrics from owners
 )
 select jsonb_build_object('observedAt', at_time, 'ledger', ledger.metrics,
+  'repeatReach', reach.metrics,
   'queues', (select jsonb_object_agg(feature,metrics) from queues))
-from bounds cross join ledger;
+from bounds cross join ledger cross join reach;
 rollback;

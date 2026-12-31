@@ -50,6 +50,35 @@ describe('operator grading watch', () => {
       ledger: { ...ledger, ownersAtOrAbove: { review: 0, high: 0, critical: 0 } } }, undefined, now))
       .toEqual({ observedAt: ago(15), status: 'stale', review: true })
   })
+  it('distinguishes a single owner across both queues from unrelated classrooms', () => {
+    const twoRooms = { ...repeated, attempts: 10, repeatedTargets: 2, repeatedClassrooms: 2 }
+    const queues = { assignments: twoRooms, tests: { ...twoRooms, outsideMeter: 2, touchedOutsideMeter: 2 } }
+    for (const [classrooms, owners, peakClassroomsPerOwner] of [[2, 1, 2], [3, 2, 2], [4, 4, 1]]) {
+      const repeatReach = { classrooms, owners, peakClassroomsPerOwner }
+      expect(gradingWatch({ ...sample, queues, repeatReach }, { ...sample, observedAt: ago(2) }, now)).toMatchObject({
+        repeatReach, signals: ['assignments.repeatWork', 'tests.repeatWork'], pressure: 'normal',
+      })
+    }
+    expect(gradingWatch({ ...sample, queues }, undefined, now)).not.toHaveProperty('repeatReach')
+  })
+  it('reports no repeated owners only from a measured zero and suppresses stale reach', () => {
+    const queues = { assignments: { ...batch, repeatedClassrooms: 0 }, tests: { ...empty, repeatedClassrooms: 0 } }
+    const repeatReach = { classrooms: 0, owners: 0, peakClassroomsPerOwner: 0 }
+    const measured = { ...sample, queues, repeatReach }
+    expect(gradingWatch(measured, undefined, now)).toMatchObject({ repeatReach, review: false })
+    expect(gradingWatch({ ...measured, observedAt: ago(15) }, undefined, now)).not.toHaveProperty('repeatReach')
+    expect(() => gradingWatch({ ...sample, repeatReach }, undefined, now)).toThrow()
+  })
+  it('rejects impossible classroom unions, owner counts and concentrations', () => {
+    const group = { ...repeated, touchedItems: 4, attempts: 20, repeatedTargets: 4, repeatedClassrooms: 4 }
+    const queues = { assignments: group, tests: { ...group, outsideMeter: 2, touchedOutsideMeter: 4 } }
+    for (const [classrooms, owners, peakClassroomsPerOwner] of [
+      [3, 1, 3], [9, 1, 9], [4, 0, 0], [4, 5, 1], [4, 2, 4], [5, 2, 2], [5, 2, 0],
+    ]) {
+      const repeatReach = { classrooms, owners, peakClassroomsPerOwner }
+      expect(() => gradingWatch({ ...sample, queues, repeatReach }, undefined, now)).toThrow()
+    }
+  })
   it('rejects inconsistent counts before they can hide a coverage gap or a repeated target', () => {
     for (const invalid of [
       { ...batch, repeatedClassrooms: 1 },
@@ -160,7 +189,7 @@ describe('grading watch CLI', () => {
   })
   it('never echoes unexpected input or metadata in errors', () => {
     for (const input of ['private-marker', JSON.stringify({ ...live, ledger: { ...ledger, email: 'private-marker' } }),
-      'private-marker'.repeat(2000), JSON.stringify(live) + '\nprivate-marker\n{}']) {
+      JSON.stringify({ ...live, repeatReach: { teacher_id: 'private-marker' } }), 'private-marker'.repeat(2000), JSON.stringify(live) + '\nprivate-marker\n{}']) {
       const result = run(input)
       expect(result.status).toBe(2)
       expect(result.stdout).toBe('')

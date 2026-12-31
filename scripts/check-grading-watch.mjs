@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 
 const sql = readFileSync(new URL('./grading-watch.sql', import.meta.url), 'utf8')
 const fixture = `
+  classrooms(id,teacher_id) as (values (101,7),(102,8),(103,8),(104,9)),
   assignments(id,classroom_id) as (values (1,101),(2,102),(3,103),(4,104)),
   tests(id,classroom_id) as (values (1,102),(2,102),(3,103)),
   assignment_ai_grading_runs(id,worker_contract_version) as (values (1,1),(2,0),(3,1)),
@@ -63,6 +64,7 @@ const prefix = base.slice(0, index).replace(anchor, `), times as (
 process.stdout.write(prefix + ', snapshot(result) as (' + base.slice(index, end) + `
 )
 select 1 / case when result - 'observedAt' = '{
+  "repeatReach":{"classrooms":2,"owners":1,"peakClassroomsPerOwner":2},
   "queues": {
     "assignments":{"created":37,"comparison":1,"outsideMeter":1,"touchedOutsideMeter":2,"touchedItems":38,
       "attempts":41,"peakAttemptsPerTarget":5,"repeatedTargets":1,"repeatedClassrooms":1},

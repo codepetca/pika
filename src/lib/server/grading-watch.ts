@@ -37,6 +37,11 @@ const tests = queue.refine(q => q.outsideMeter === q.created
 const snapshot = z.strictObject({
   observedAt: z.iso.datetime({ offset: true }).transform(s => Date.parse(s)).pipe(z.number().finite()),
   queues: z.strictObject({ assignments: queue, tests }),
+  repeatReach: z.strictObject({
+    classrooms: count,
+    owners: count,
+    peakClassroomsPerOwner: count,
+  }).optional(),
   ledger: z.strictObject({
     limitedOwners: count,
     uncappedOwners: count,
@@ -55,6 +60,18 @@ const snapshot = z.strictObject({
         && (high > 0) === (peak >= 9000)
         && (critical > 0) === (peak >= 9500)
     }),
+}).refine(({ queues, repeatReach }) => {
+  if (!repeatReach) return true
+  const a = queues.assignments.repeatedClassrooms
+  const t = queues.tests.repeatedClassrooms
+  if (a === undefined || t === undefined) return false
+  const { classrooms, owners, peakClassroomsPerOwner: peak } = repeatReach
+  // The same room can contribute to both queues. Each counted owner has
+  // at least one room, and one owner has exactly the reported peak.
+  if (classrooms < Math.max(a, t) || classrooms - a > t) return false
+  if (classrooms === 0) return owners === 0 && peak === 0
+  return owners > 0 && peak > 0 && peak <= classrooms - (owners - 1)
+    && BigInt(peak) * BigInt(owners) >= BigInt(classrooms)
 })
 
 const minute = 60_000
@@ -116,5 +133,6 @@ export function gradingWatch(current: unknown, previous: unknown, now: number) {
     observedAt, status: 'fresh',
     review: result.signals.length > 0 || result.gaps.length > 0,
     ...result, changes, queues: latest.queues, ledger: latest.ledger,
+    ...(latest.repeatReach && { repeatReach: latest.repeatReach }),
   } as const
 }

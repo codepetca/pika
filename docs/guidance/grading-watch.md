@@ -46,6 +46,15 @@ Git in an owner-only directory and discard them after investigation.
   responses with five attempts each might all come from one class. A class
   counts once per queue, even across tasks. The two queues can include the
   same class. Do not add their classroom counts.
+- `repeatReach` counts distinct classrooms with repeated work across both
+  queues, their current owners and the largest number of those classrooms
+  belonging to any one owner (`peakClassroomsPerOwner`). For example, two
+  assignment rooms and two test rooms can represent three rooms if one
+  appears in both. With two owners the peak in that case is two. Check for
+  shared marking schedules or a retry problem before investigating abuse.
+  No identifiers leave the database. This count does not establish who
+  requested grading, who pays or whether the owner reached a quota.
+  Older snapshots omit this section. Never interpret missing reach as zero.
 - Compare `ledger.ownersAtOrAbove` with `limitedOwners`. The counts are
   cumulative. An owner at 95% counts toward `review` (80%), `high` (90%)
   and `critical` (95%). A peak of 95% with one of six owners at review
@@ -111,6 +120,6 @@ pnpm exec vitest run tests/lib/server/grading-watch.test.ts
 The SQL fixture uses invented rows and expects a single 1. It covers window
 edges, a normal class, repeat work across runs, mixed metering coverage,
 entitlement changes, unmatched open holds, older retries, expiry, distinct
-classrooms and cumulative quota thresholds. Also check that both anonymous and authenticated
+classrooms, owners shared across queues and cumulative quota thresholds. Also check that both anonymous and authenticated
 application roles fail without rows on a verified local
 schema. Never change role permissions to make this check pass.
