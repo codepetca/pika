@@ -43,9 +43,18 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
   const [confirm, setConfirm] = useState<'close' | 'mark' | 'delete' | null>(null)
   const [batch, setBatch] = useState<string | null>(null)
   const manualCopy = useRef<HTMLPreElement>(null)
-  const [fallback, setFallback] = useState('')
+  const [fallback, setFallback] = useState<{ text: string } | null>(null)
   useEffect(() => {
-    if (fallback) manualCopy.current?.focus()
+    const field = manualCopy.current
+    if (!fallback || !field) return
+    field.focus()
+    // CSS user-select alone does not create a selection for keyboard copying.
+    const selection = window.getSelection()
+    if (!selection) return
+    const range = document.createRange()
+    range.selectNodeContents(field)
+    selection.removeAllRanges()
+    selection.addRange(range)
   }, [fallback])
   const [addresses, setAddresses] = useState<string[]>([])
   const [copied, setCopied] = useState<Partial<Record<CopyField, boolean>>>({})
@@ -70,7 +79,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
   const run = useCallback(async (action: () => Promise<void>) => {
     if (pending.current) return
     pending.current = true
-    const token = ++operation.current; setBusy(true); setError(''); setFallback('')
+    const token = ++operation.current; setBusy(true); setError(''); setFallback(null)
     try { await action() } catch (e) { if (alive.current && token === operation.current) setError(message(e)) }
     finally { if (alive.current && token === operation.current) { pending.current = false; setBusy(false) } }
   }, [])
@@ -141,7 +150,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
     setSaved(null); setDraftChanged(false); setDirty(true); setDetail(null); setNotice(''); setBatch(null)
   })
   const clearRecipients = () => {
-    setAddresses([]); setFallback(''); setNotice('')
+    setAddresses([]); setFallback(null); setNotice('')
     setCopied(previous => ({ ...previous, addresses: false }))
   }
   const verify = async (p: FollowUpDraftPayload): Promise<FollowUpPrepared> => {
@@ -191,7 +200,9 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
       } catch {
         if (!alive.current) return
         setCopied(previous => ({ ...previous, [kind]: false }))
-        setFallback(text); setError('Clipboard unavailable. Copy the text below.')
+        const bcc = kind === 'addresses' && !payload.personalized
+        setFallback({ text })
+        setError(bcc ? 'Clipboard unavailable. Copy the addresses below and paste into BCC.' : 'Clipboard unavailable. Copy the text below.')
       }
     } finally {
       if (alive.current) setCopying(null)
@@ -216,7 +227,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
     catch (error) { if (alive.current) { clearRecipients() }; throw error }
     if (!alive.current) return
     markedDrafts.current.add(current.id)
-    setBatch(result.batchId); setPayload(null); setDraftChanged(false); setDirty(false); setSaved(null); setSelected([]); setShowSaved(false); setAddresses([]); setFallback('')
+    setBatch(result.batchId); setPayload(null); setDraftChanged(false); setDirty(false); setSaved(null); setSelected([]); setShowSaved(false); setAddresses([]); setFallback(null)
     setNotice('Contact recorded.')
     await refresh(); onChanged?.()
   }) }
@@ -226,7 +237,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
       if (!saved) return
       await followUpRequest(userId, { action: 'delete', id: saved.id, revision: saved.revision })
       if (!alive.current) return
-      setPayload(null); setSaved(null); setDraftChanged(false); setDirty(false); setAddresses([]); setFallback('')
+      setPayload(null); setSaved(null); setDraftChanged(false); setDirty(false); setAddresses([]); setFallback(null)
       setNotice('Draft deleted.')
       await refresh(); onChanged?.()
     })
@@ -234,11 +245,11 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
   const change = (field: 'subject' | 'body', value: string) => {
     setPayload(p => p && ({ ...p, [field]: value }))
     setCopied(previous => ({ ...previous, [field]: false }))
-    if (fallback) { setFallback(''); setError('') }
+    if (fallback) { setFallback(null); setError('') }
     setDirty(true); setNotice('')
   }
   const back = () => {
-    setFallback(''); setError(''); setNotice('')
+    setFallback(null); setError(''); setNotice('')
     if (payload) {
       if (dirty) { setCloseDialog(false); setConfirm('close') }
       else { setPayload(null); setSaved(null); setDraftChanged(false) }
@@ -266,7 +277,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
       </div>
       {reviewing && details && <FollowUpFilters reason={reason} counts={counts} busy={busy} onChange={value => { setReason(value); setSelected([]) }} />}
       <div key={JSON.stringify([room, reason])} className="min-h-0 flex-1 overflow-y-auto">
-        {error && <p role="alert" className="px-3 py-2 text-sm text-danger">{error} {!fallback && <Button variant="ghost" size="sm" disabled={busy} className="underline" onClick={() => void run(() => refresh(true))}>{details ? "Refresh list" : "Retry"}</Button>}</p>}
+        {error && <p id={`${titleId}-error`} role="alert" className="px-3 py-2 text-sm text-danger">{error} {!fallback && <Button variant="ghost" size="sm" disabled={busy} className="underline" onClick={() => void run(() => refresh(true))}>{details ? "Refresh list" : "Retry"}</Button>}</p>}
         {payload && draftChanged && <div className="px-3 py-2 text-sm text-text-muted">
           This saved email changed or is no longer in the list. Your edits are retained.
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(async () => {
@@ -282,14 +293,14 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
             await refresh(); onChanged?.()
           })}>Undo contact</Button>}
         </div>}
-        {fallback && <div className="px-3 pb-3 text-sm"><pre ref={manualCopy} aria-label="Copy manually" tabIndex={0} className="select-all whitespace-pre-wrap break-words rounded-control border border-border bg-surface p-2 font-sans">{fallback}</pre></div>}
+        {fallback && <div className="px-3 pb-3 text-sm"><pre ref={manualCopy} aria-label="Copy manually" aria-describedby={`${titleId}-error`} tabIndex={0} className="select-all whitespace-pre-wrap break-words rounded-control border border-border bg-surface p-2 font-sans">{fallback.text}</pre></div>}
         {((busy && !copying) || (!details && !error)) && <p role="status" className="px-3 text-sm text-text-muted">Working…</p>}
         {reviewing && details && <>
-          {Boolean(summary?.drafts.length) && <Button type="button" variant="ghost" size="sm" className="text-primary underline" onClick={() => { setFallback(''); setError(''); setShowSaved(true) }}>Saved emails ({summary?.drafts.length})</Button>}
+          {Boolean(summary?.drafts.length) && <Button type="button" variant="ghost" size="sm" className="text-primary underline" onClick={() => { setFallback(null); setError(''); setShowSaved(true) }}>Saved emails ({summary?.drafts.length})</Button>}
           <TeacherFollowUpList grouped={grouped} rowsFor={rowsFor} room={room} roomTitle={roomTitle} selected={selected} busy={busy} onSelect={setSelected} onDetail={setDetail} />
         </>}
         {showSaved && !payload && <div className="divide-y divide-border">{summary?.hasMoreDrafts && <p className="px-3 py-2 text-sm text-text-muted">Showing the newest 300 saved emails. Delete one to reveal older emails.</p>}{summary?.drafts.map(d => <div key={d.id} className="flex items-center gap-2 px-3">
-          <Button type="button" variant="ghost" size="sm" className="min-w-0 flex-1 justify-start text-left" disabled={busy || markedDrafts.current.has(d.id)} onClick={() => { setFallback(''); openDraft(d.id) }}>
+          <Button type="button" variant="ghost" size="sm" className="min-w-0 flex-1 justify-start text-left" disabled={busy || markedDrafts.current.has(d.id)} onClick={() => { setFallback(null); openDraft(d.id) }}>
             Open saved email · {followUpDateTime(d.updatedAt)}{markedDrafts.current.has(d.id) ? ' · contact recorded' : d.stale ? ' · review needed' : ''}
           </Button>
           <Button type="button" variant="ghost" size="sm" className="text-danger" disabled={busy} onClick={() => { setSaved({ id: d.id, revision: d.revision }); setConfirm('delete') }}>Delete</Button>
@@ -324,7 +335,7 @@ export function TeacherFollowUp({ userId, initialClassroomId, onClose, onChanged
         if (confirm === 'mark') mark()
         else if (confirm === 'delete') remove()
         else {
-          setConfirm(null); setDirty(false); setDraftChanged(false); setFallback(''); setError('')
+          setConfirm(null); setDirty(false); setDraftChanged(false); setFallback(null); setError('')
           if (closeDialog) onClose()
           else { setPayload(null); setSaved(null); setDraftChanged(false) }
         }

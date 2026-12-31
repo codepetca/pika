@@ -19,6 +19,7 @@ const routes = [
   [/TeacherFollowUp|teacher-follow-up|\/today\/follow-up\//, link(today, 'follow-up', 'prepare-email').concat(link(teacher, 'follow-up-from-a-classroom'))],
   [/useFollowUpHistoryGuard/, link(today, 'follow-up', 'prepare-email').concat(link(teacher, 'follow-up-from-a-classroom', 'review-before-returning'))],
   [/TeacherRosterTab|ClassroomPageClient/, link(teacher, 'follow-up-from-a-classroom')],
+  [/^src\/app\/classrooms\/page\.tsx$/, [...link(onboarding, 'teaching-and-joining-from-classrooms'), ...link(billing, 'finding-support')]],
   [/TeacherHomeSwitcher|classroom-home|^src\/app\/classrooms\/page\.tsx$/, link(today, 'find-and-resume-the-day')],
   [/TeacherClassroomsIndex|StudentClassroomsIndex|CreateClassroomModal|JoinedHomeClassrooms/, link(onboarding, 'teaching-and-joining-from-classrooms')],
   [/ClassroomJoinCodeForm|src\/app\/join\/page\.tsx$/, link(onboarding, 'student-code-entry', 'join-recovery')],
@@ -85,7 +86,7 @@ export function printIntentContext(paths) {
     for (const path of gaps) console.log('  ' + path)
   }
   if (paths.some(sharedPath)) console.log('Shared UI paths: inspect affected callers and their role/task notes.')
-  if (paths.some(path => /TeacherRosterTab|ClassroomPageClient|Teacher(ClassroomView|GradebookTab)/.test(path))) {
+  if (paths.some(path => /TeacherRosterTab|ClassroomPageClient|Teacher(ClassroomView|GradebookTab)|^src\/app\/classrooms\/page\.tsx$/.test(path))) {
     console.log('Partial coverage for classroom screens. Check the affected task against the index, including any gaps.')
   }
   const unchanged = [...new Set(notes.filter(note => note.includes('#')).map(note => note.split('#')[0]))]

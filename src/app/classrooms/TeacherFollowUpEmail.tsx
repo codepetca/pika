@@ -15,17 +15,18 @@ export function TeacherFollowUpEmail({ payload, addresses, classroom, busy, copi
 }) {
   const id = useId()
   const next = order.find(field => !copied[field])
-  const copyButton = (kind: CopyField, label: string) => {
+  const copyButton = (kind: CopyField, field: string) => {
     const done = copied[kind]
     const statusId = `${id}-${kind}-status`
+    const action = copying === kind ? 'Copying' : done ? 'Copied' : 'Copy'
     const Icon = done ? Check : Copy
-    return <Button type="button" variant="ghost" size="sm" aria-label={label} aria-describedby={statusId}
+    return <Button type="button" variant="ghost" size="sm" aria-label={action + ' ' + field} aria-describedby={statusId}
       aria-disabled={busy} onClick={() => { if (!busy) onCopy(kind) }}
       className={`min-w-20 shrink-0 gap-1.5 whitespace-nowrap px-2 sm:min-w-24 ${done ? 'text-success hover:text-success' : kind === next ? 'bg-surface-selected font-semibold text-primary' : 'text-primary'}`}>
       <Icon className="h-4 w-4" aria-hidden="true" />
-      {copying === kind ? 'Copying…' : done ? 'Copied' : 'Copy'}
+      {action}
       <span id={statusId} role="status" className="sr-only">
-        {copying === kind ? 'Copying' : done ? 'Copied. Select to copy again.' : kind === next ? 'Next to copy' : ''}
+        {copying === kind ? 'Working' : done ? 'Select to copy again.' : kind === next ? 'Next to copy' : ''}
       </span>
     </Button>
   }
@@ -41,13 +42,13 @@ export function TeacherFollowUpEmail({ payload, addresses, classroom, busy, copi
         </details>}
         <p className="break-words text-xs text-text-muted">{classroom}{payload.selection.reason && ` · ${{ missing: 'Missing work', missed: 'Missed tests', below60: 'Below 60%' }[payload.selection.reason]}`}</p>
       </div>
-      {copyButton('addresses', payload.personalized ? 'Copy address' : 'Copy BCC')}
+      {copyButton('addresses', payload.personalized ? 'address' : 'BCC')}
     </div>
     {recipientNotice && <p role="status" className="rounded-control bg-surface-3 px-3 py-2 text-sm text-text-muted">{recipientNotice}</p>}
     {(['subject', 'body'] as const).map(kind => <div key={kind} className="mt-2 text-sm">
       <div className="mb-1 flex items-center justify-between">
         <label htmlFor={`${id}-${kind}`} className="font-semibold">{kind === 'subject' ? 'Subject' : 'Message'}</label>
-        {copyButton(kind, kind === 'body' ? 'Copy message' : 'Copy subject')}
+        {copyButton(kind, kind === 'body' ? 'message' : 'subject')}
       </div>
       {kind === 'subject' ? <Input id={`${id}-${kind}`} disabled={busy} value={payload.subject} maxLength={500} onChange={event => onChange(kind, event.target.value)} /> :
         <textarea id={`${id}-${kind}`} className="block w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-text-default" disabled={busy} value={payload.body} rows={8} maxLength={30000} onChange={event => onChange(kind, event.target.value)} />}

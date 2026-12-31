@@ -235,6 +235,8 @@ describe('product intent hierarchy', () => {
   it('routes representative role and modal tasks, and reports unmapped paths in mixed diffs', () => {
     const cases: [string, string][] = [
       ['src/app/classrooms/page.tsx', 'teacher-today.md#find-and-resume-the-day'],
+      ['src/app/classrooms/page.tsx', 'classroom-onboarding.md#teaching-and-joining-from-classrooms'],
+      ['src/app/classrooms/page.tsx', 'billing-help.md#finding-support'],
       ['src/app/classrooms/[classroomId]/TeacherClassroomView.tsx', 'teacher-screen-intent.md#classwork-list'],
       ['src/app/classrooms/[classroomId]/StudentTestsTab.tsx', 'student-screen-intent.md#tests-list'],
       ['src/components/StudentTestForm.tsx', 'student-screen-intent.md#test-attempt'],

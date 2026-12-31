@@ -75,20 +75,29 @@ export async function verifyTodayFollowUp(page: Page, info: TestInfo) {
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
     value: { writeText: async () => {} }, configurable: true,
   }))
-  const bcc = dialog.getByRole('button', { name: 'Copy BCC' })
-  const subject = dialog.getByRole('button', { name: 'Copy subject' })
+  const bcc = dialog.getByRole('button', { name: /^Cop(y|ied|ying) BCC$/ })
+  const subject = dialog.getByRole('button', { name: /^Cop(y|ied|ying) subject$/ })
   const message = dialog.getByRole('button', { name: 'Copy message' })
   await expect(bcc).toHaveAccessibleDescription('Next to copy')
   await bcc.press('Enter')
-  await expect(bcc).toHaveAccessibleDescription(/Copied/)
+  await expect(bcc).toHaveAccessibleName('Copied BCC')
   await expect(bcc).toBeFocused()
   await subject.click()
   await expect(message).toHaveAccessibleDescription('Next to copy')
   await dialog.getByRole('textbox', { name: 'Subject' }).fill('New subject')
   await expect(subject).toHaveAccessibleDescription('Next to copy')
-  await expect(bcc).toHaveAccessibleDescription(/Copied/)
+  await expect(bcc).toHaveAccessibleName('Copied BCC')
   for (const button of [bcc, subject, message, dialog.getByRole('button', { name: 'Save draft' })]) {
     await expect(button).toBeInViewport({ ratio: 1 })
   }
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async () => { throw new Error('Unavailable') } }, configurable: true,
+  }))
+  await bcc.press('Enter')
+  const fallback = dialog.getByLabel('Copy manually')
+  await expect(fallback).toBeFocused()
+  await expect(fallback).toHaveAccessibleDescription(/paste into BCC/i)
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('alex@example.invalid; maya@example.invalid')
+  await expect(bcc).toHaveAccessibleName('Copy BCC')
 }
