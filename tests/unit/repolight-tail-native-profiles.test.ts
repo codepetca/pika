@@ -48,12 +48,12 @@ describe('sealed 300 native source profiles (offline only)', () => {
     expect(() => classroomTestQuotaProofCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current)).toThrow()
     expect(actual.length).toBeGreaterThan(332)
     expect(() => validateTestMemberListReviewedMigrations(actual)).not.toThrow()
-    expect(testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, actual)).toEqual([...testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current), 'private.paper_test_forms', 'private.paper_scan_batches', 'private.test_paper_submissions', 'private.paper_test_review_settings', 'private.paper_writing_drafts', 'private.student_recovery_mutations', 'private.classwork_authoring_drafts', 'public.teacher_today_timetables', 'public.teacher_follow_up_contacts', 'public.teacher_follow_up_drafts', 'public.teacher_follow_up_test_access', 'private.paper_usage_windows'].sort())
+    expect(testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, actual)).toEqual([...testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current), 'private.paper_test_forms', 'private.paper_scan_batches', 'private.test_paper_submissions', 'private.paper_test_review_settings', 'private.paper_writing_drafts', 'private.student_recovery_mutations', 'private.classwork_authoring_drafts', 'public.teacher_today_timetables', 'public.teacher_follow_up_contacts', 'public.teacher_follow_up_drafts', 'public.teacher_follow_up_test_access', 'private.paper_usage_windows', 'private.nightly_summary_claims'].sort())
     expect(() => createOfflineTestLearnerRepository(repository)).toThrow()
   })
 
   it('checks exact reviewed member-list tails and the paper table fingerprints', () => {
-    expect(actual).toHaveLength(365)
+    expect(actual).toHaveLength(368)
     const expected = testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, current)
     for (const count of [333, 334, 335, 336, 337, 338]) {
       const inventory = actual.slice(0, count)
@@ -64,7 +64,11 @@ describe('sealed 300 native source profiles (offline only)', () => {
     const recoveryCatalog = [...previousCatalog, 'private.student_recovery_mutations'].sort()
     const at359 = [...recoveryCatalog, 'private.classwork_authoring_drafts'].sort()
     const at364 = [...at359, 'public.teacher_today_timetables', 'public.teacher_follow_up_contacts', 'public.teacher_follow_up_drafts', 'public.teacher_follow_up_test_access'].sort()
-    const currentCatalog = [...at364, 'private.paper_usage_windows'].sort()
+    const at367 = [...at364, 'private.paper_usage_windows'].sort()
+    const currentCatalog = [...at367, 'private.nightly_summary_claims'].sort()
+    expect(testMemberListReviewedIsolatedCatalog(at367, actual.slice(0, 367))).toEqual(at367)
+    expect(testMemberListReviewedIsolatedCatalog(at367, actual)).toEqual(currentCatalog)
+    expect(() => testMemberListReviewedIsolatedCatalog(currentCatalog, actual.slice(0, 367))).toThrow()
     expect(testMemberListReviewedIsolatedCatalog(at364, actual.slice(0, 364))).toEqual(at364)
     expect(testMemberListReviewedIsolatedCatalog(at364, actual)).toEqual(currentCatalog)
     expect(() => testMemberListReviewedIsolatedCatalog(currentCatalog, actual.slice(0, 364))).toThrow()
@@ -94,7 +98,7 @@ describe('sealed 300 native source profiles (offline only)', () => {
       expect(() => validateTestMemberListReviewedMigrations(changed)).toThrow()
       expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, changed)).toThrow()
     }
-    const future = [...actual, { name: '366_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
+    const future = [...actual, { name: '369_unknown.sql', sql: 'select 1;', sha256: hash('select 1;') }]
     expect(() => validateTestMemberListReviewedMigrations(future)).toThrow()
     expect(() => testMemberListReviewedIsolatedCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, future)).toThrow()
   }, 30_000)

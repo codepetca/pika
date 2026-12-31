@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
+import { Printer } from 'lucide-react'
 import { Button, DialogPanel, FormField, Select } from '@/ui'
 import { fetchJSON } from '@/lib/request-cache'
 import { TeacherRoomPosterDialog } from './TeacherRoomPosterDialog'
@@ -21,7 +22,7 @@ export function TeacherAttendanceRoomsDialog({ classroomId, date, isOpen, onClos
   return <>
     <DialogPanel isOpen={isOpen && !posterRoom} onClose={onClose} closeDisabled={busy} maxWidth="max-w-lg" ariaLabelledBy={titleId}>
       <h2 id={titleId} className="text-lg font-semibold text-text-default">Attendance Location</h2>
-      <div className="min-h-0 overflow-y-auto">{rooms}</div>
+      <div className="min-h-0 overflow-y-auto">{rooms.content}{rooms.posterButton}</div>
     </DialogPanel>
     {isOpen && posterRoom && <TeacherRoomPosterDialog key={posterRoom} classroomId={classroomId} roomId={posterRoom} onClose={() => setPosterRoom(null)} />}
   </>
@@ -192,12 +193,26 @@ export function useTeacherAttendanceRoomsContent({ classroomId, date, enabled, d
   const partialUndo = Boolean(undo?.meetingUndone && undo.restoreDefault)
   const options = rooms.map(room => ({ value: room.room_id, label: (room.attendance_ready ?? room.paired) ? room.label : `${room.label} (unpaired)`, disabled: !ready(room) }))
   if (location && !selected) options.unshift({ value: location, label: 'Current location unavailable', disabled: true })
-  return <div className="space-y-4 p-1">
+  const school = list?.locations?.find(item => item.location_id === list.location_id)?.label
+  const summary = needsRefresh || missingSchool || (location && !selected) || (!list && error)
+    ? 'Unavailable'
+    : !list ? 'Loading…'
+    : selected ? [school, selected.label].filter(Boolean).join(' · ')
+    : school ? `${school} · Choose a room`
+    : list.locations && !list.location_id ? 'Custom' : 'Choose a room'
+  // A viewed date only has a meeting when the service returns an open occurrence.
+  const scope = !list || needsRefresh ? null : list.meeting ? 'Current and future classes' : 'Class default'
+  const posterButton = list?.shared_catalog && selected && selected.selectable !== false ? (
+    <Button type="button" size="sm" className="gap-1 px-2 sm:gap-2 sm:px-3" variant="secondary" disabled={busy || disabled || partialUndo || needsRefresh} onClick={() => onPoster(selected.room_id)}>
+      <Printer className="h-4 w-4" aria-hidden="true" /> Print student poster
+    </Button>
+  ) : null
+  const content = <div className="space-y-4 p-1">
     {listState?.generation === generation && error && <p role="alert" className="text-sm text-danger">{error}</p>}
     {!list && (listState?.generation !== generation || !error) && <p>Loading rooms…</p>}
     {noticeGeneration === generation && <p role="status" className="text-sm text-text-muted">Previous location unavailable. Undo is unavailable.</p>}
     {needsRefresh && <Button variant="secondary" disabled={busy || disabled} onClick={() => void retryRefresh()}>Refresh location</Button>}
-    {list?.locations && <FormField label="School location">
+    {list?.locations && <FormField label="School location" hint="Changing schools clears the default room and switches open sessions to class QR.">
       <Select value={list.location_id ?? ''} disabled={busy || disabled || needsRefresh} onChange={event => void chooseSchool(event.target.value || null)}
         options={[{ value: '', label: 'Custom' }, ...(missingSchool ? [{ value: missingSchool, label: 'Current location unavailable', disabled: true }] : []), ...list.locations.map(item => ({ value: item.location_id, label: item.label, disabled: item.selectable === false }))]} />
     </FormField>}
@@ -209,10 +224,8 @@ export function useTeacherAttendanceRoomsContent({ classroomId, date, enabled, d
           options={[{ value: '', label: 'Choose a room', disabled: true }, ...options]} />
       </FormField>
       {pendingRoom !== null && <p role="status" className="text-sm text-text-muted">Updating attendance location…</p>}
-      {(undo || list.shared_catalog && selected && selected.selectable !== false) && <div className="flex flex-wrap gap-2">
-        {undo && <Button variant="secondary" disabled={busy || disabled || needsRefresh} onClick={() => void undoLocation()}>{partialUndo ? 'Retry undo' : 'Undo location change'}</Button>}
-        {list.shared_catalog && selected && selected.selectable !== false && <Button variant="secondary" disabled={busy || disabled || partialUndo || needsRefresh} onClick={() => onPoster(selected.room_id)}>Print student poster</Button>}
-      </div>}
+      {undo && <Button variant="secondary" disabled={busy || disabled || needsRefresh} onClick={() => void undoLocation()}>{partialUndo ? 'Retry undo' : 'Undo location change'}</Button>}
     </>)}
   </div>
+  return { content, summary, scope, posterButton }
 }

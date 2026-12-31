@@ -58,7 +58,7 @@ function renderNotice(notice: Notice) {
   return {
     to: notice.recipient,
     subject: details.subject,
-    textContent: `${details.body}\n\nExisting student work remains available.\n\n${action}\n${PRODUCTION_APP_ORIGIN}/billing`,
+    textContent: `${details.body}\n\nExisting student work remains available.\n\n${action}\n${PRODUCTION_APP_ORIGIN}/billing\n\nCan’t sign in or open billing? Get help without signing in.\n${PRODUCTION_APP_ORIGIN}/billing/help`,
     tags: [`pika-billing-${notice.id}`],
   }
 }
