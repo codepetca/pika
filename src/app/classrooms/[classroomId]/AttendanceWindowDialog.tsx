@@ -214,19 +214,27 @@ function AttendanceWindowDialogContent({
     setEditing(schedule)
   }
 
+  // A date outside the normal window requires a second delivery. Preserve
+  // each acknowledgement even when a later request fails or times out.
   async function syncSchedule(policy: TeacherAttendancePolicy, windows: ScheduleWindow[]) {
+    let confirmed = 0
     for (const { start, end } of windows) {
-      const response = await fetchJSON<unknown>('/api/teacher/attendance/sync', {
-        init: {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ classroom_id: classroomId, window_start: start, window_end: end }),
-        },
-        errorMessage: 'Attendance schedule delivery is temporarily unavailable',
-      })
-      if (!isTeacherAttendanceScheduleAcknowledged(response, policy)) return false
+      try {
+        const response = await fetchJSON<unknown>('/api/teacher/attendance/sync', {
+          init: {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ classroom_id: classroomId, window_start: start, window_end: end }),
+          },
+          errorMessage: 'Attendance schedule delivery is temporarily unavailable',
+        })
+        if (!isTeacherAttendanceScheduleAcknowledged(response, policy)) break
+        confirmed++
+      } catch {
+        break
+      }
     }
-    return true
+    return confirmed
   }
 
   const retrying = retryWindows !== null && selectedId === appliedId
@@ -246,12 +254,10 @@ function AttendanceWindowDialogContent({
       })
       if (current() && result) { setRevision(result.revision); setAppliedId(selectedId) }
       const windows = retrying ? retryWindows : [{ start: date, end: date }]
-      let synced = false
-      try { synced = await syncSchedule(selected.policy, windows) } catch { /* Report the unconfirmed delivery below. */ }
+      const confirmed = await syncSchedule(selected.policy, windows)
       if (!current()) return
       invalidateTeacherAttendancePolicy(classroomId)
-      delivery.record(windows, synced)
-      if (!synced) return
+      if (!delivery.record(windows, confirmed)) return
       showMessage({ text: retrying ? 'Schedule delivered' : 'Attendance schedule applied', tone: 'success' })
       onSaved(schedules.find((schedule) => schedule.id === null)?.policy ?? selected.policy, true)
       onClose()
@@ -296,10 +302,9 @@ function AttendanceWindowDialogContent({
     setError('')
     async function deliverTiming(policy: TeacherAttendancePolicy, regular: boolean) {
       const windows = pendingDelivery && retryWindows ? retryWindows : timingWindows(date)
-      let synced = false
-      try { synced = await syncSchedule(policy, windows) } catch { /* A failed request can still have reached Bara. */ }
+      const confirmed = await syncSchedule(policy, windows)
       if (!current()) return
-      delivery.record(windows, synced)
+      const synced = delivery.record(windows, confirmed)
       if (regular && (!pendingDelivery || synced)) onSaved(policy, synced)
       if (!synced) {
         setError('Timing saved, but schedule delivery was not confirmed.')

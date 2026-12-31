@@ -349,6 +349,29 @@ describe('AttendanceWindowDialog', () => {
     }
   })
 
+  it('retries only the outstanding date after the regular window was acknowledged', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(response(schedules))
+      .mockResolvedValueOnce(response({ policy: { ...policy, revision: 4 } }))
+      .mockResolvedValueOnce(response(delivery))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(response(delivery))
+      .mockResolvedValueOnce(response(schedules))
+    renderDialog('2026-12-01')
+    await startEditing()
+    fireEvent.click(screen.getByRole('button', { name: 'Save timing' }))
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry delivery' }))
+    await screen.findByRole('radio', { name: /Regular/ })
+    const windows = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/sync'))
+      .map(([, init]) => JSON.parse(String(init?.body)))
+    expect(windows).toEqual([
+      { classroom_id: classroomId, window_start: '2026-08-17', window_end: '2026-11-15' },
+      { classroom_id: classroomId, window_start: '2026-12-01', window_end: '2026-12-01' },
+      { classroom_id: classroomId, window_start: '2026-12-01', window_end: '2026-12-01' },
+    ])
+  })
+
   it('clears an earlier regular timing failure when a named edit delivers the same window', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(response(schedules))

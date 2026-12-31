@@ -22,25 +22,26 @@ export function useAttendanceDelivery(classroomId: string, date: string) {
   const [pending, setPending] = useState<Record<string, ScheduleWindow[]>>({})
   const owner = `${classroomId}:${date}`
 
-  function record(windows: ScheduleWindow[], confirmed: boolean) {
+  function record(windows: ScheduleWindow[], confirmedCount: number) {
+    const confirmed = windows.slice(0, confirmedCount)
+    const missing = windows.slice(confirmedCount)
     setPending(previous => {
       const next = { ...previous }
-      if (!confirmed) {
-        const missing = (previous[owner] ?? []).filter(saved => !windows.some(sent => covers(sent, saved)))
-        for (const window of windows) {
-          if (!missing.some(saved => covers(saved, window))) missing.push(window)
-        }
-        next[owner] = missing
-        return next
-      }
       for (const [key, outstanding] of Object.entries(previous)) {
         if (!key.startsWith(`${classroomId}:`)) continue
-        const remaining = outstanding.filter(saved => !windows.some(sent => covers(sent, saved)))
+        const remaining = outstanding.filter(saved => !confirmed.some(sent => covers(sent, saved)))
         if (remaining.length) next[key] = remaining
         else delete next[key]
       }
+      for (const window of missing) {
+        const outstanding = next[owner] ?? []
+        if (!outstanding.some(saved => covers(saved, window))) {
+          next[owner] = [...outstanding.filter(saved => !covers(window, saved)), window]
+        }
+      }
       return next
     })
+    return missing.length === 0
   }
 
   return { pending: pending[owner] ?? null, record }

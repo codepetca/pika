@@ -350,7 +350,8 @@ one row showing the school and room. Returning keeps the pending choice.
 **Delivery recovery, 2026-12-31.** After Back or reopening the same classroom
 and date, keep **Retry delivery** available for the saved schedule. A one-day
 retry covers just that date. A timing retry covers the original scheduling
-window, even after midnight. Returning to a date restores its warning and
+window, even after midnight. Retry only unconfirmed dates when a separate
+date falls outside that window. Returning to a date restores its warning and
 retry. Delivery for another date can clear it only if that delivery covers
 the outstanding window. A different local choice still requires explicit Apply. If the latest
 schedules cannot load, show **Hours saved** and **Reload schedules**. Hide
