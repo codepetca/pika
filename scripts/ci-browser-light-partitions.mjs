@@ -117,9 +117,14 @@ try {
   if (!verifyOnly) for (const [index, path] of paths.entries()) {
     if (!selectedPartitionIds.includes(index + 1)) continue
     console.log(`Running light partition ${index + 1}/${paths.length}`)
-    const warmMenu = partitions[index].some(row => row.file === 'account-menu-hydration.ui-pattern-lab.spec.ts')
+    const partition = partitions[index]
+    const includesGroup = title => partition.some(row => row.file === 'experience-matrix.spec.ts' && row.path[0] === title)
+    const fixtures = []
+    if (partition.some(row => row.file === 'account-menu-hydration.ui-pattern-lab.spec.ts')) fixtures.push('menu')
+    if (includesGroup('student Grades continuity')) fixtures.push('grades')
+    if (includesGroup('Teacher settings clipboard feedback')) fixtures.push('settings')
     const result = spawnSync('pnpm', ['exec', ...script, ...flags, `--test-list=${path}`], {
-      stdio: 'inherit', env: { ...process.env, PIKA_WARM_ACCOUNT_MENU: warmMenu ? '1' : '0' },
+      stdio: 'inherit', env: { ...process.env, PIKA_WARM_LIGHT_FIXTURES: fixtures.join(',') },
     })
     if (result.status !== 0) throw new Error(`Light partition ${index + 1} failed${result.signal ? ` (${result.signal})` : ''}`)
   }

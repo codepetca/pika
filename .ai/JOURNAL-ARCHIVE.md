@@ -55606,3 +55606,8 @@ Kept each summary directly under the student's name in Test exits, matching Earl
 ## 2026-12-26 Teacher exit review groups
 
 Separated students with whitespace and added a single divider between To review and Earlier. Shortened the reminder and hid it for empty reports. Updated teacher intent and checked both groups and single groups in the local app on desktop and mobile.
+
+<!-- pika-session-log-archive-batch:a6e0bbf3228a1df46392682ff1ba364540df68e412fa9d86031e8b38e130567c -->
+## 2026-12-26 Teacher exit review cards
+
+Made each pending student card a single checkmark action, with read-only Earlier cards. Updated intent and browser coverage. Checked card taps, keyboard focus, dismissal and review on desktop and mobile in the local app.
