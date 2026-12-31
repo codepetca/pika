@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { closeSync, mkdtempSync, openSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -56,6 +56,28 @@ function run(command, args, dryRun, label) {
   const summary = output.split('\n').filter((line) => /^\s*(Test Files|Tests)\s/.test(line))
   console.log(`PASS ${label} (${((performance.now() - started) / 1000).toFixed(1)}s)`)
   if (summary.length) console.log(summary.map((line) => line.trim()).join('\n'))
+}
+
+// Catch known conflicts during the cheap preview, then recheck when a queued
+// job starts. Never stage working files or merge into the developer's checkout.
+function checkIntegration(base) {
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+  const unresolved = git('diff', '--name-only', '--diff-filter=U')
+  if (unresolved) throw new Error('Resolve merge conflicts before focused checks:\n' + unresolved)
+  const target = git('rev-parse', '--verify', '--end-of-options', `${base}^{commit}`)
+  const fork = git('merge-base', 'HEAD', target)
+  if (target === fork) return
+  // Allow verification of an already resolved, staged merge before commit.
+  const pending = spawnSync('git', ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { encoding: 'utf8' })
+  if (pending.status === 0 && pending.stdout.trim() === target) return
+  const merge = spawnSync('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', target, 'HEAD'], { encoding: 'utf8' })
+  if (merge.status === 1) {
+    throw new Error('Resolve merge conflicts before focused checks:\n' + merge.stdout.trim().split('\n').slice(1).join('\n'))
+  }
+  if (merge.status !== 0) throw new Error('Cannot preview the Git merge: ' + (merge.error?.message ?? merge.stderr))
+  const upstream = new Set(git('diff', '--name-only', fork, target).split('\n'))
+  const overlap = git('diff', '--name-only', 'HEAD').split('\n').filter(path => path && upstream.has(path))
+  if (overlap.length) console.warn('Check uncommitted edits also changed upstream before queueing:\n' + overlap.join('\n'))
 }
 
 function readChangedPaths(base) {
@@ -128,11 +150,13 @@ function workflowTestFiles() {
 
 try {
   const args = parseArguments(process.argv.slice(2))
+  checkIntegration(args.base)
   const paths = readChangedPaths(args.base)
-  printIntentContext(paths)
   const classification = classifyChangedPaths(paths, { targetBranch: args.targetBranch })
   console.log(`Focused checks: ${classification.mode} (${paths.length} changed paths)`)
   if (args.dryRun) console.log(JSON.stringify(classification, null, 2))
+  // The cloud verifier reads the title and JSON first, then the command lines.
+  printIntentContext(paths)
 
   const changedTests = classification.runTestBuild ? paths.filter(isTestFile) : []
   const relatedSources = classification.runTestBuild ? relatedSourcesFor(paths) : []

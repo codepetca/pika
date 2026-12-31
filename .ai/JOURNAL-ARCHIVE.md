@@ -55596,3 +55596,8 @@ denial, wrong-code recovery, joining and repeat access with one enrollment.
 The test configured the class code, enrollment and roster directly. Reviewed
 both roles at desktop and mobile widths in light and dark. No access policy,
 schema, deployment or live classroom changes.
+
+<!-- pika-session-log-archive-batch:0f7ebcf96e074d5552964810ed7410b6971dd654d4c19de934745ba86b684530 -->
+## 2026-12-26 Teacher exit review spacing
+
+Kept each summary directly under the student's name in Test exits, matching Earlier. Mark reviewed spans the name and summary while preserving its tap target. Updated the teacher intent and checked long names and narrow phones in the local app.

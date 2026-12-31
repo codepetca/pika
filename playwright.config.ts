@@ -49,6 +49,8 @@ const mobile = {
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: process.env.CI && process.env.PIKA_WARM_ACCOUNT_MENU === '1'
+    ? './e2e/helpers/warm-account-menu.ts' : undefined,
 
   // Output directories
   snapshotDir: './e2e/__snapshots__',

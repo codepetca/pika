@@ -62,7 +62,8 @@ describe('light browser rollout', () => {
         'github.repository': 'owner/pika', 'github.event.pull_request.head.sha': 'a'.repeat(40),
         'steps.classify.outputs.mode': 'application-browser',
         'needs.appearance-classify.result': 'success', 'needs.appearance-classify.outputs.selection': 'skip',
-        'steps.runner.outputs.heavy_runner': '["ubuntu-24.04"]', 'vars.PIKA_LIGHT_BROWSER_CI': '', ...overrides,
+        'steps.runner.outputs.heavy_runner': '["ubuntu-24.04"]', 'vars.PIKA_LIGHT_BROWSER_CI': '',
+        'vars.PIKA_MIXED_LIGHT_BROWSER_CI': '', 'vars.PIKA_FULL_LIGHT_BROWSER_CI': '', ...overrides,
       }
       const js = modeExpression!.replace(/github\.[\w.-]+|needs\.[\w.-]+|vars\.[\w.-]+|steps\.[\w.-]+/g, key => {
         expect(Object.hasOwn(values, key)).toBe(true)
@@ -74,6 +75,30 @@ describe('light browser rollout', () => {
     }
     const serial = [{ shard: 0, advisory: false }]
     const required = [{ shard: 1, advisory: false }, { shard: 2, advisory: false }]
+    for (const [classification, variable] of [
+      ['application-browser', 'vars.PIKA_LIGHT_BROWSER_CI'],
+      ['application-database-browser', 'vars.PIKA_MIXED_LIGHT_BROWSER_CI'],
+      ['full', 'vars.PIKA_FULL_LIGHT_BROWSER_CI'],
+    ]) {
+      const route = { 'steps.classify.outputs.mode': classification }
+      const enabled = { ...route, [variable]: 'enabled' }
+      expect(select(enabled)).toEqual(required)
+      expect(select({ ...route, [variable]: 'a'.repeat(40) })).toEqual(required)
+      expect(select({ ...route, [variable]: 'shadow:' + 'a'.repeat(40) })).toEqual([
+        ...serial, { shard: 1, advisory: true }, { shard: 2, advisory: true },
+      ])
+      for (const value of ['', 'off', 'other', 'b'.repeat(40), 'shadow:' + 'b'.repeat(40)]) {
+        expect(select({ ...route, 'vars.PIKA_LIGHT_BROWSER_CI': 'enabled', 'vars.PIKA_MIXED_LIGHT_BROWSER_CI': 'enabled',
+          'vars.PIKA_FULL_LIGHT_BROWSER_CI': 'enabled', [variable]: value })).toEqual(serial)
+      }
+      for (const override of [
+        { 'github.event_name': 'workflow_dispatch' }, { 'github.event.action': 'synchronize' },
+        { 'github.event.pull_request.base.ref': 'production' }, { 'github.event.pull_request.head.repo.full_name': 'fork/pika' },
+        { 'github.event.pull_request.head.sha': '' }, { 'steps.classify.outputs.mode': 'application-database' },
+        { 'steps.runner.outputs.heavy_runner': '["self-hosted"]' },
+        { 'needs.appearance-classify.outputs.selection': 'gate' },
+      ]) expect(select({ ...enabled, ...override })).toEqual(serial)
+    }
     expect(select()).toEqual(serial)
     expect(select({ 'vars.PIKA_LIGHT_BROWSER_CI': 'enabled' })).toEqual(required)
     expect(select({ 'vars.PIKA_LIGHT_BROWSER_CI': 'a'.repeat(40) })).toEqual(required)
@@ -134,6 +159,30 @@ describe('light browser rollout', () => {
     expect(runGate(shadow).status).toBe(0)
     expect(runGate({ ...shadow, LIGHT_BROWSER_SERIAL_RECEIPT: '' }).status).toBe(1)
     expect(runGate({ ...shadow, LIGHT_BROWSER_SERIAL_RECEIPT: `${prefix}:parallel:0` }).status).toBe(1)
+  })
+
+  it.each(['application-database-browser', 'full'])('preserves every required result for %s', CI_MODE => {
+    const prefix = `12345:${'a'.repeat(40)}`
+    const parallel = { CI_MODE, BROWSER_REQUIRED: 'true', BROWSER_RESULT: 'success',
+      BROWSER_DARK_RESULT: 'success', BROWSER_PATTERN_DARK_RESULT: 'success', LIGHT_BROWSER_MODE: 'parallel',
+      LIGHT_BROWSER_SHARD_ONE_RECEIPT: `${prefix}:parallel:1`, LIGHT_BROWSER_SHARD_TWO_RECEIPT: `${prefix}:parallel:2` }
+    expect(runGate(parallel).status).toBe(0)
+    for (const key of ['LIGHT_BROWSER_SHARD_ONE_RECEIPT', 'LIGHT_BROWSER_SHARD_TWO_RECEIPT']) {
+      expect(runGate({ ...parallel, [key]: '' }).status).toBe(1)
+      expect(runGate({ ...parallel, [key]: `12344:${'a'.repeat(40)}:parallel:1` }).status).toBe(1)
+    }
+    for (const key of ['BROWSER_RESULT', 'BROWSER_DARK_RESULT', 'BROWSER_PATTERN_DARK_RESULT', 'TEST_BUILD_RESULT',
+      'DATABASE_RESULT', 'DATABASE_LIFECYCLE_RESULT', 'TEST_OWNER_SDK_RESULT', 'TEST_OWNER_SDK_LIFECYCLE_RESULT']) {
+      for (const result of ['cancelled', 'skipped', 'failure']) expect(runGate({ ...parallel, [key]: result }).status).toBe(1)
+    }
+    const shadow = { ...parallel, LIGHT_BROWSER_MODE: 'shadow', LIGHT_BROWSER_SERIAL_RECEIPT: `${prefix}:shadow:0`,
+      LIGHT_BROWSER_SHARD_ONE_RECEIPT: `${prefix}:shadow:1`, LIGHT_BROWSER_SHARD_TWO_RECEIPT: `${prefix}:shadow:2` }
+    expect(runGate(shadow).status).toBe(0)
+    expect(runGate({ ...shadow, LIGHT_BROWSER_SHARD_ONE_RECEIPT: '' }).status).toBe(1)
+    expect(runGate({ ...shadow, LIGHT_BROWSER_SHARD_TWO_RECEIPT: '' }).status).toBe(1)
+    expect(runGate({ ...shadow, LIGHT_BROWSER_SERIAL_RECEIPT: '' }).status).toBe(1)
+    expect(runGate({ ...parallel, DATABASE_REQUIRED: 'false' }).status).toBe(1)
+    expect(runGate({ ...parallel, LIGHT_BROWSER_MODE: 'unknown' }).status).toBe(1)
   })
 
   it('wires the matrix aggregate directly into the original Bash gate', () => {
@@ -376,7 +425,12 @@ describe('CI workflow', () => {
       writeFileSync(join(dir, 'pnpm'), `#!/bin/sh
 case " $* " in *" --list "*) exec "$REAL_PNPM" "$@" ;; esac
 for arg in "$@"; do
-  case "$arg" in --test-list=*) path="\${arg#--test-list=}"; cp "$path" "$CAPTURE_DIR/$(basename "$path")" ;; esac
+  case "$arg" in --test-list=*) path="\${arg#--test-list=}"; cp "$path" "$CAPTURE_DIR/$(basename "$path")"
+    if grep -q 'account-menu-hydration.ui-pattern-lab.spec.ts' "$path"; then
+      test "$PIKA_WARM_ACCOUNT_MENU" = 1 || exit 21
+    else
+      test "$PIKA_WARM_ACCOUNT_MENU" = 0 || exit 22
+    fi ;; esac
 done
 `, { mode: 0o755 })
       const run = (args: string[], ids: number[]) => {
