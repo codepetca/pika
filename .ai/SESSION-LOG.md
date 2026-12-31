@@ -89,6 +89,12 @@ Owner also approved live periods. Stage live activation after the [lesson naviga
 
 Teacher and student Grid alternate two backgrounds by calendar month. List and Today keep their treatments. Checked the September–October split and December–January rollover with synthetic lessons in both themes on desktop and mobile. See [Calendar planning](../docs/guidance/ui/changes/calendar-planning.md).
 
+## 2026-12-29 — Observe retained revision storage across classrooms
+
+- Added [private operator reporting](../docs/guidance/revision-usage.md) for retained patch and snapshot bytes with temporary classroom and owner ranks, recorded plan groups, optional investigation thresholds and visible coverage gaps.
+- Synthetic PostgreSQL fixture and 16 targeted checks passed. Local anonymous and authenticated roles received no results. No access, retention, provider or schema changes.
+- Reconciled with main at 6d2283800 and added an optional project trend from two same-scope observations. No joins across temporary ranks, changes to SQL or additional scheduled reads. All 23 targeted tests and the SQL fixture passed. A socket-only synthetic PostgreSQL rehearsal grew from 42,015 to 53,040 revisions with a simulated one-week interval. The 12 MB scenario flagged 17 days to budget below the current 80% threshold. The 20 MB scenario stayed below review. Both are illustrative.
+
 ## 2026-12-29 — Share a lesson across sections
 
 [Week](../docs/guidance/ui/changes/teacher-today.md#offer-a-selective-lesson-update) and [Calendar](../docs/guidance/ui/changes/calendar-planning.md#offer-a-selective-lesson-update) offer an explicit per-section update after a confirmed linked edit. Compare and adjust local differences, dismiss, or undo against the returned revision. Calendar waits for the final edit and save. Reuse the guarded Week writer. Migration 364 advances revisions for changes including Blueprint rewrites. Apply it before release. No provider calls.
@@ -175,6 +181,10 @@ Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable),
 ## 2026-12-31 — Verification throughput
 
 On codex/verification-speed, added independently controlled mixed and full light-browser comparisons with serial and both shard receipts. Preserved the complete test selection, restored the focused cloud plan format for UI edits and added Git conflict checks. Warm the synthetic account-menu fixture before concurrent login. Eight local desktop/mobile cases passed without retries. See [rollout and checks](../docs/dev-workflow.md#light-browser-matrix) and the reviewed PR for hosted evidence.
+
+## 2026-12-31 — Review revision storage after the classroom end date
+
+On codex/revision-usage, reconciled the report with main b0e01782a. Distinguish assignment submissions from other assignment history and test revisions in older classrooms. Check for recent work before interpreting storage pressure. No retention or access changes.
 
 ## 2026-12-31 — Browser interaction readiness
 
