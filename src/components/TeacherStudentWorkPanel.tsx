@@ -46,6 +46,7 @@ interface TeacherStudentWorkPanelProps {
   mode?: AssignmentWorkspaceMode | 'workspace'
   classPane?: ReactNode
   /** Classwork owns the stable table split; this panel supplies its selected inspector. */
+  showInboxWork?: boolean
   workspaceInspectorOnly?: boolean
   splitPaneView?: AssignmentSplitPaneView
   studentHeader?: ReactNode
@@ -88,6 +89,20 @@ export interface TeacherAssignmentGradeTemplate {
   feedbackDraft: string
   gradeMode: 'draft' | 'graded'
   expectedDocUpdatedAt: string | null
+}
+
+export function SubmissionPreview({ data }: { data: import('./assignment-workspace/types').StudentWorkData }) {
+  const requirements = data.assignment.submission_requirements ?? []
+  const rawArtifacts = data.submission_artifacts ?? []
+  const artifacts = submissionArtifactsToAssignmentArtifacts(rawArtifacts, requirements)
+  const content = data.doc?.content
+  return (
+    <>
+      {content && hasRenderableContent(content) ? <RichTextViewer content={content} chrome="flush" />
+        : !requirements.length && !artifacts.length ? <p className="text-sm text-text-muted">No written response.</p> : null}
+      <RequiredSubmissionsList artifacts={artifacts} rawArtifacts={rawArtifacts} requirements={requirements} />
+    </>
+  )
 }
 
 function RequiredSubmissionsList({
@@ -265,6 +280,7 @@ export function TeacherStudentWorkPanel({
   refreshKey = 0,
   mode = 'details',
   classPane,
+  showInboxWork = false,
   workspaceInspectorOnly = false,
   splitPaneView = 'students-grading',
   studentHeader,
@@ -520,6 +536,11 @@ export function TeacherStudentWorkPanel({
         <h3 className="shrink-0 break-words px-3 pt-2 text-sm font-semibold">
           {data.student.name?.trim() || data.student.email}
         </h3>
+      )}
+      {showInboxWork && (
+        <div className="max-h-40 shrink-0 overflow-auto border-b border-border p-3">
+          <SubmissionPreview data={data} />
+        </div>
       )}
       <TeacherWorkInspector
         data={data}

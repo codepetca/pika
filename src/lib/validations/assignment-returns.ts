@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ASSIGNMENT_GRADING_BATCH_LIMIT } from '@/lib/assignment-grading-limits'
 
 function normalizeRequestObject(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -11,7 +12,8 @@ function addIssue(ctx: z.RefinementCtx, message: string): void {
 }
 
 const uuidSchema = z.string().uuid()
-const requestRevisionSchema = z.string().datetime({ offset: true }).nullable()
+const timestampSchema = z.string().datetime({ offset: true })
+const requestRevisionSchema = timestampSchema.nullable()
 
 export const returnAssignmentFeedbackSchema = z.preprocess(
   normalizeRequestObject,
@@ -42,12 +44,9 @@ export const returnAssignmentFeedbackSchema = z.preprocess(
   }
 })
 
-export const returnAssignmentsSchema = z.preprocess(
-  normalizeRequestObject,
-  z.object({
-    student_ids: z.unknown().optional(),
-  }),
-).transform((body, ctx) => {
+const ordinaryAssignmentReturnSchema = z.object({
+  student_ids: z.unknown().optional(),
+}).transform((body, ctx) => {
   if (!Array.isArray(body.student_ids) || body.student_ids.length === 0) {
     addIssue(ctx, 'student_ids array is required')
     return z.NEVER
@@ -71,6 +70,67 @@ export const returnAssignmentsSchema = z.preprocess(
   }
 
   return { studentIds: Array.from(new Set(stringStudentIds)) }
+})
+
+const reviewedScoreSchema = z.number().int().min(0).max(10)
+const reviewedGradeEditSchema = z.object({
+  score_completion: reviewedScoreSchema,
+  score_thinking: reviewedScoreSchema,
+  score_workflow: reviewedScoreSchema,
+  feedback: z.string(),
+}).strict()
+
+// Zod records drop this property before checking keys. Reviewed maps require
+// every input key to participate in the exact selection and edit checks.
+const reviewedMapInputSchema = z.unknown().refine(
+  (value) => !Object.hasOwn(normalizeRequestObject(value), '__proto__'),
+  'Invalid reviewed student key',
+)
+
+const reviewedAssignmentReturnSchema = z.object({
+  student_ids: z.array(uuidSchema).min(1).max(ASSIGNMENT_GRADING_BATCH_LIMIT),
+  revisions: reviewedMapInputSchema.pipe(z.record(uuidSchema, timestampSchema)),
+  edits: reviewedMapInputSchema.pipe(z.record(uuidSchema, reviewedGradeEditSchema)).optional(),
+}).strict().transform((body, ctx) => {
+  const studentIds = body.student_ids.map((id) => id.toLowerCase())
+  const requested = new Set(studentIds)
+  if (requested.size !== studentIds.length) {
+    addIssue(ctx, 'Reviewed return students must be unique')
+    return z.NEVER
+  }
+
+  const revisionEntries = Object.entries(body.revisions)
+  const revisions = Object.fromEntries(revisionEntries.map(([id, revision]) => [id.toLowerCase(), revision]))
+  if (revisionEntries.length !== requested.size || studentIds.some((id) => !Object.hasOwn(revisions, id))) {
+    addIssue(ctx, 'Revisions must match the selected students')
+    return z.NEVER
+  }
+
+  if (body.edits === undefined) return { studentIds, revisions }
+
+  const editEntries = Object.entries(body.edits)
+  const edits = Object.fromEntries(editEntries.map(([id, edit]) => [id.toLowerCase(), edit]))
+  if (Object.keys(edits).length !== editEntries.length || Object.keys(edits).some((id) => !requested.has(id))) {
+    addIssue(ctx, 'Edits must identify unique selected students')
+    return z.NEVER
+  }
+  return { studentIds, revisions, edits }
+})
+
+export type ReviewedAssignmentReturn = z.infer<typeof reviewedAssignmentReturnSchema>
+
+type AssignmentReturnRequest = ReviewedAssignmentReturn | z.infer<typeof ordinaryAssignmentReturnSchema>
+
+export const returnAssignmentsSchema = z.unknown().transform<AssignmentReturnRequest>((value, ctx) => {
+  const body = normalizeRequestObject(value)
+  const schema = Object.hasOwn(body, 'revisions') || Object.hasOwn(body, 'edits')
+    ? reviewedAssignmentReturnSchema
+    : ordinaryAssignmentReturnSchema
+  const parsed = schema.safeParse(body)
+  if (parsed.success) return parsed.data
+
+  for (const issue of parsed.error.issues) ctx.addIssue({ code: 'custom', path: issue.path, message: issue.message })
+  return z.NEVER
 })
 
 const uuidArraySchema = z.array(uuidSchema)

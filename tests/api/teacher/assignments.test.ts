@@ -258,6 +258,7 @@ describe('GET /api/teacher/assignments', () => {
         is_submitted: true,
         submitted_at: '2026-03-13T10:00:00.000Z',
         graded_at: '2026-03-13T11:00:00.000Z',
+        score_completion: 0, score_thinking: 8, score_workflow: 9,
         returned_at: null,
         teacher_cleared_at: null,
       },
@@ -349,12 +350,12 @@ describe('GET /api/teacher/assignments', () => {
       progress: { submitted: 4, review: 0, resubmitted: 1, ready: 1, returned: 1 },
     })
     expect(assignmentDocInCalls).toContainEqual({
-      columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
+      columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, score_completion, score_thinking, score_workflow, returned_at, teacher_cleared_at',
       column: 'assignment_id',
       values: ['assignment-1'],
     })
     expect(assignmentDocInCalls).toContainEqual({
-      columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
+      columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, score_completion, score_thinking, score_workflow, returned_at, teacher_cleared_at',
       column: 'student_id',
       values: ['student-1', 'student-2', 'student-3', 'student-4'],
     })
@@ -549,34 +550,34 @@ describe('GET /api/teacher/assignments', () => {
     })
     expect(assignmentDocOrderCalls).toEqual([
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, score_completion, score_thinking, score_workflow, returned_at, teacher_cleared_at',
         column: 'id',
         options: { ascending: true },
       },
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, score_completion, score_thinking, score_workflow, returned_at, teacher_cleared_at',
         column: 'id',
         options: { ascending: true },
       },
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, score_completion, score_thinking, score_workflow, returned_at, teacher_cleared_at',
         column: 'id',
         options: { ascending: true },
       },
     ])
     expect(assignmentDocRangeCalls).toEqual([
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, score_completion, score_thinking, score_workflow, returned_at, teacher_cleared_at',
         from: 0,
         to: 999,
       },
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, score_completion, score_thinking, score_workflow, returned_at, teacher_cleared_at',
         from: 1000,
         to: 1999,
       },
       {
-        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at, teacher_cleared_at',
+        columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, score_completion, score_thinking, score_workflow, returned_at, teacher_cleared_at',
         from: 2000,
         to: 2999,
       },
@@ -667,7 +668,7 @@ describe('GET /api/teacher/assignments', () => {
     })
     expect(assignmentDocInCalls.filter((call) => call.column === 'student_id')).toHaveLength(2)
     expect(assignmentDocInCalls).toContainEqual({
-      columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, returned_at',
+      columns: 'assignment_id, student_id, is_submitted, submitted_at, graded_at, score_completion, score_thinking, score_workflow, returned_at',
       column: 'student_id',
       values: ['student-1', 'student-2'],
     })
