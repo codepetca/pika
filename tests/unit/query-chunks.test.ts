@@ -10,6 +10,23 @@ describe('query chunk helpers', () => {
     ])
   })
 
+  it('stops paging immediately when the caller rejects a repeated full page', async () => {
+    const range = vi.fn(async (offset: number) => ({
+      data: offset < 4 ? [{ id: 'a' }, { id: 'b' }] : [],
+      error: null,
+    }))
+    const query = { select: () => query, in: () => query, range }
+    const validatePage = vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
+    const result = await loadChunkedRows({
+      supabase: { from: () => query },
+      table: 'tests', select: 'id', filters: [{ column: 'classroom_id', values: ['1'] }],
+      pageSize: 2, validatePage,
+    })
+    expect(result.error).toMatchObject({ code: 'PIKA_INVALID_PAGE' })
+    expect(result.rows).toEqual([])
+    expect(range).toHaveBeenCalledTimes(2)
+  })
+
   it('loads rows across chunked filters and paginated pages', async () => {
     const inCalls: Array<{ column: string; values: string[] }> = []
     const rangeCalls: Array<{ from: number; to: number }> = []

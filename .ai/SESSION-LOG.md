@@ -107,6 +107,10 @@ Added a default-off [per-answer request diagnostic](../docs/guidance/paper-dispa
 
 Added a [default-off owner and shared demand check](../docs/guidance/paper-usage-windows.md) for fresh paper grading claims. Migration 365 and the service-only observer leave authorization, cache reads and provider decisions intact. Verified full isolated replay, permissions, generated types, rollback checks and 111 mocked route and observer tests. Twenty concurrent attempts on one lease counted once. Thirty-six unique claims across three synthetic rooms counted 24 and 12 by owner, unchanged on replay. Deployment and activation remain separate decisions.
 
+## 2026-12-29 Scheduled history cleanup evidence
+
+Added a [private two-week ledger report](../docs/guidance/managed-deletion-monitoring.md#does-daily-history-cleanup-keep-finding-work) separating empty scans, missing evidence and manual runs. Missing result pages and invalid counts now fail the run. Nine database error paths omit raw details. All 67 targeted tests passed. Kept the existing queries after synthetic filters reduced traffic but increased database work. No retention, schedule, access or production changes.
+
 ## 2026-12-29 Classwork grading and reviewed returns
 
 Teacher [Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) prioritizes the combined inbox, switches to a graded return count and shows Toronto deadlines separately. The inbox opens a filtered selection with eligible AI grading. The return dialog stages rubric and feedback edits until a revision-checked return. Migration 366 adds the guarded owner RPC and rollback contract. Publication to production and production migration application remain separate.
@@ -179,6 +183,10 @@ On codex/verification-speed, added independently controlled mixed and full light
 ## 2026-12-31 — Browser interaction readiness
 
 On codex/verification-browser-readiness, wait for the hydrated menu before opening Week and for native Calendar reading-region scroll completion before reversing direction. All 20 targeted light and dark browser cases passed locally with retries disabled. Preserve all assertions and use the mixed CI comparison before wider rollout.
+
+## 2026-12-31 — Toronto retention boundary and cleanup coverage
+
+On codex/quiet-history, reconciled the cleanup report with main b0e01782a. Check the 30-day history boundary across clock changes and reject incomplete ID inventories. Preserve assignment submission revisions, the once-daily schedule and the existing scope of maintenance.
 
 ## 2026-12-31 — Browser fixture startup
 

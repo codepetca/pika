@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { formatInTimeZone } from 'date-fns-tz'
 import { subDays } from 'date-fns'
+import { addDaysToDateString } from '@/lib/date-string'
+import { getTodayInToronto } from '@/lib/timezone'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { withErrorHandler } from '@/lib/api-handler'
 import {
@@ -27,7 +28,6 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 export const maxDuration = 60
 
-const TIMEZONE = 'America/Toronto'
 const DELETE_CHUNK_SIZE = 200
 const CLEANUP_PAGE_SIZE = 1000
 const SAVE_OPERATION_RETENTION_DAYS = 35
@@ -124,6 +124,24 @@ function getCronAuthHeader(request: NextRequest): string | null {
   return request.headers.get('authorization') ?? request.headers.get('Authorization')
 }
 
+// PostgreSQL returns UUIDs in canonical lowercase form. Each ID belongs to
+// one parent, so a repeated ID across pages or chunks means coverage is uncertain.
+const POSTGRES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+function createInventoryCheck() {
+  const seen = new Set<string>()
+  return (rows: readonly unknown[]) => {
+    if (rows.length > CLEANUP_PAGE_SIZE) return false
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || !('id' in row)) return false
+      const { id } = row
+      if (typeof id !== 'string' || !POSTGRES_UUID.test(id) || seen.has(id)) return false
+      seen.add(id)
+    }
+    return true
+  }
+}
+
 async function loadExpiredClassroomIds(
   supabase: any,
   cutoffDate: string
@@ -134,7 +152,7 @@ async function loadExpiredClassroomIds(
       .select('id')
       .not('end_date', 'is', null)
       .lt('end_date', cutoffDate),
-    CLEANUP_PAGE_SIZE
+    CLEANUP_PAGE_SIZE, 'id', true, createInventoryCheck()
   )
 
   if (error) return { ids: [], error }
@@ -155,6 +173,8 @@ async function loadIdsByParentIds(
     select: 'id',
     filters: [{ column: parentColumn, values: parentIds }],
     pageSize: CLEANUP_PAGE_SIZE,
+    requireDataArray: true,
+    validatePage: createInventoryCheck(),
   })
 
   if (error) return { ids: [], error }
@@ -180,7 +200,10 @@ async function deleteHistoryByParentIds(
     const { count, error } = await deleteQuery.in(parentColumn, parentIdChunk)
 
     if (error) return { deleted, error }
-    deleted += count ?? 0
+    if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(deleted + count)) {
+      return { deleted, error: new Error('Missing or invalid history deletion count') }
+    }
+    deleted += count
   }
 
   return { deleted, error: null }
@@ -196,11 +219,8 @@ async function runCleanupHistory(
       { status: 503 },
     )
   }
-  const cutoffDate = formatInTimeZone(
-    subDays(new Date(), 30),
-    TIMEZONE,
-    'yyyy-MM-dd'
-  )
+  // Classroom end dates are Toronto calendar days, even across clock changes.
+  const cutoffDate = addDaysToDateString(getTodayInToronto(), -30)
 
   const classroomPurge = await runClassroomPurgeSafetyNet()
   const coldClassroomPurge = await runColdClassroomPurgeSafetyNet(10)
@@ -250,7 +270,7 @@ async function runCleanupHistory(
       || !Number.isSafeInteger(response.data)
       || response.data < 0
     ) {
-      console.error('Error cleaning expired classroom archive staging:', response.error)
+      console.error('Error cleaning expired classroom archive staging')
       return NextResponse.json(
         { error: 'Failed to clean classroom archive staging' },
         { status: 500 },
@@ -298,7 +318,7 @@ async function runCleanupHistory(
     || !Number.isSafeInteger(saveOperationCleanupCount)
     || saveOperationCleanupCount < 0
   ) {
-    console.error('Error cleaning assignment save operation digests:', saveOperationCleanup.error)
+    console.error('Error cleaning assignment save operation digests')
     return NextResponse.json(
       { error: 'Failed to clean assignment save operations' },
       { status: 500 }
@@ -312,7 +332,7 @@ async function runCleanupHistory(
   )
 
   if (classroomsError) {
-    console.error('Error fetching classrooms for cleanup:', classroomsError)
+    console.error('Error fetching classrooms for cleanup')
     return NextResponse.json(
       { error: 'Failed to fetch classrooms' },
       { status: 500 }
@@ -358,7 +378,7 @@ async function runCleanupHistory(
   )
 
   if (assignmentsError) {
-    console.error('Error fetching assignments for cleanup:', assignmentsError)
+    console.error('Error fetching assignments for cleanup')
     return NextResponse.json(
       { error: 'Failed to fetch assignments' },
       { status: 500 }
@@ -373,7 +393,7 @@ async function runCleanupHistory(
   )
 
   if (docsError) {
-    console.error('Error fetching assignment docs for cleanup:', docsError)
+    console.error('Error fetching assignment docs for cleanup')
     return NextResponse.json(
       { error: 'Failed to fetch assignment docs' },
       { status: 500 }
@@ -390,7 +410,7 @@ async function runCleanupHistory(
     )
 
   if (assignmentHistoryError) {
-    console.error('Error deleting assignment doc history:', assignmentHistoryError)
+    console.error('Error deleting assignment doc history')
     return NextResponse.json(
       { error: 'Failed to delete history' },
       { status: 500 }
@@ -407,7 +427,7 @@ async function runCleanupHistory(
   )
 
   if (testsError) {
-    console.error('Error fetching tests for cleanup:', testsError)
+    console.error('Error fetching tests for cleanup')
     return NextResponse.json(
       { error: 'Failed to fetch tests' },
       { status: 500 }
@@ -422,7 +442,7 @@ async function runCleanupHistory(
   )
 
   if (attemptsError) {
-    console.error('Error fetching test attempts for cleanup:', attemptsError)
+    console.error('Error fetching test attempts for cleanup')
     return NextResponse.json(
       { error: 'Failed to fetch test attempts' },
       { status: 500 }
@@ -438,7 +458,7 @@ async function runCleanupHistory(
     )
 
   if (testHistoryError) {
-    console.error('Error deleting test attempt history:', testHistoryError)
+    console.error('Error deleting test attempt history')
     return NextResponse.json(
       { error: 'Failed to delete history' },
       { status: 500 }
