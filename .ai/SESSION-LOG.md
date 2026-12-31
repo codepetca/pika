@@ -99,6 +99,14 @@ Synthetic local browser checks covered both directions, unrelated same-title les
 
 The shared lesson database check now verifies that restoring content advances the revision and preserves every other field. Member visibility is compared against that verified owner row. Reproduced the stale timestamp expectation on an isolated replay through migration 364, then passed the corrected read contract, Week writer and revision guard.
 
+## 2026-12-29 — Cost controls before wider admission
+
+[Subscription readiness](../docs/plans/subscription-readiness.md) keeps Free ownership at zero. Added an offline [resource report](../docs/guidance/resource-report.md). Local read-only SQL, isolated activity comparisons and synthetic pressure and privacy checks passed. Transfer figures still require current provider evidence. No rollout or account changes.
+
+Reconciled with main 6d2283800. Added optional same-cycle transfer comparisons, retaining separate cached and uncached readings. A synthetic 40% reading projected to 60% on average and 120% at the recent pace. Either reaching the limit prompts review. All 23 targeted tests, the isolated PostgreSQL activity check and ShellCheck passed. No hosted query, recurring monitoring, access or provider changes.
+
+Independent review requested explicit signal cleanup for the disposable activity harness. SIGTERM, SIGINT and SIGHUP now exit through cleanup with 143, 130 and 129. Verified the server stopped and temporary files were removed, including on a second signal during shutdown.
+
 ## 2026-12-29 Paper grading request diagnostics
 
 Added a default-off [per-answer request diagnostic](../docs/guidance/paper-dispatch-watch.md) for handwriting reads, grading, retries, fallback and failed transport. Only numeric counters and a threshold flag are emitted. The four targeted suites passed 259 mocked tests covering concurrency, the outbound stop, fallback parity and unavailable logging. No live providers or activation.
@@ -114,14 +122,6 @@ Teacher [Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#classwo
 ## 2026-12-29 Shared assignment editing
 
 Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits) for posted assignments with matching Blueprint lineage. Preserve section dates, private edits and submission history. A protected section can receive a separate private follow-up. Verified migration 367 on an isolated replay, rollback and grants checks, desktop and phone edits, a submission during review and student access. Production migration and deployment are separate.
-
-## 2026-12-29 — Cost controls before wider admission
-
-[Subscription readiness](../docs/plans/subscription-readiness.md) keeps Free ownership at zero. Added an offline [resource report](../docs/guidance/resource-report.md). Local read-only SQL, isolated activity comparisons and synthetic pressure and privacy checks passed. Transfer figures still require current provider evidence. No rollout or account changes.
-
-Reconciled with main 6d2283800. Added optional same-cycle transfer comparisons, retaining separate cached and uncached readings. A synthetic 40% reading projected to 60% on average and 120% at the recent pace. Either reaching the limit prompts review. All 23 targeted tests, the isolated PostgreSQL activity check and ShellCheck passed. No hosted query, recurring monitoring, access or provider changes.
-
-Independent review requested explicit signal cleanup for the disposable activity harness. SIGTERM, SIGINT and SIGHUP now exit through cleanup with 143, 130 and 129. Verified the server stopped and temporary files were removed, including on a second signal during shutdown.
 
 ## 2026-12-30 Classwork action snapshots
 
@@ -160,9 +160,6 @@ Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-
 
 Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#split-class-attendance) with pinned classroom shortcuts, Done and aligned P/L/A totals. Verified jumping, marking, correcting and reopening with two local 14-student sections. Browser coverage includes both themes and both layouts. Manual saves used local Supabase. Bara remains simulated.
 
-## 2026-12-30 Resource report integration (#2055)
-- Reconciled with main through #2083. Reject inconsistent database sizes, classroom counts and file totals before printing an operator report. Free creation stays at zero.
-
 ## 2026-12-30 — Today Week planning
 
 Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-week) for the two-week desktop grid and pinned phone dates. Reproduced Wednesday opening below the fold, checked both themes and exercised a P3 lesson save and restore with P5 unchanged on local Supabase. Browser coverage includes keyboard jumps, the move dialog and weekend visibility.
@@ -170,6 +167,9 @@ Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-we
 ## 2026-12-30 — Teacher Follow up review
 
 Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in Today and classroom entry. Show distinct overlapping concerns first, keep recent contacts separate and use full filter labels on phones. Local synthetic review covered all 32 students, selection of 31 eligible contacts, P3 filtering and single-recipient email preparation without sending. Added browser checks for scope, empty results and keyboard navigation.
+
+## 2026-12-30 Resource report integration (#2055)
+- Reconciled with main through #2083. Reject inconsistent database sizes, classroom counts and file totals before printing an operator report. Free creation stays at zero.
 
 ## 2026-12-30 — School email and screen intent
 
