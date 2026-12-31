@@ -124,7 +124,7 @@ try {
     if (includesGroup('student Grades continuity')) fixtures.push('grades')
     if (includesGroup('Teacher settings clipboard feedback')) fixtures.push('settings')
     const result = spawnSync('pnpm', ['exec', ...script, ...flags, `--test-list=${path}`], {
-      stdio: 'inherit', env: { ...process.env, PIKA_WARM_LIGHT_FIXTURES: fixtures.join(',') },
+      stdio: 'inherit', env: { ...process.env, PIKA_WARM_BROWSER_FIXTURES: fixtures.join(',') },
     })
     if (result.status !== 0) throw new Error(`Light partition ${index + 1} failed${result.signal ? ` (${result.signal})` : ''}`)
   }

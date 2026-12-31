@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { collectCiDiagnostics } from '../../scripts/ci-diagnostics.mjs'
 import { CiProcessGroupError, executeStep, extractWorkflow, importedEnvironment, localEnvironment, parseArguments, runLane, selectPlan, shouldRun } from '../../scripts/run-ci-local.mjs'
-import { serialLightWorkflow } from '../helpers/ci-workflow-fixtures'
+import { serialBrowserWorkflow } from '../helpers/ci-workflow-fixtures'
 
 const workflow = () => readFileSync(resolve('.github/workflows/ci.yml'), 'utf8')
 const classworkProof = /^      - name: Verify Classwork authoring drafts and publication contracts\n[\s\S]*?(?=^      - name:)/m
@@ -204,7 +204,7 @@ function combinedDatabaseWorkflow(source = workflow()) {
 
 // Preserve the reviewed two-job browser generation separately from the family split.
 function combinedDarkWorkflow(source = workflow()) {
-  source = serialLightWorkflow(source).replace('        # Light inventory is validated before any partition executes.\n        run: node scripts/ci-browser-light-partitions.mjs', '        run: pnpm e2e:ci --project=chromium-desktop --project=chromium-mobile-light --project=pattern-lab-desktop-light --project=pattern-lab-mobile-light')
+  source = serialBrowserWorkflow(source).replace('        # Light inventory is validated before any partition executes.\n        run: node scripts/ci-browser-light-partitions.mjs', '        run: pnpm e2e:ci --project=chromium-desktop --project=chromium-mobile-light --project=pattern-lab-desktop-light --project=pattern-lab-mobile-light')
   return source.replace(/^  browser-pattern-lab-dark:\n[\s\S]*?(?=^  [a-z][a-z-]*:\n)/m, '')
     .replace('run: node scripts/ci-browser-dark-partitions.mjs\n',
       'run: pnpm e2e:ci --project=chromium-desktop-dark --project=chromium-mobile-dark --project=pattern-lab-desktop-dark --project=pattern-lab-mobile-dark\n')
@@ -358,10 +358,20 @@ describe('local canonical CI', () => {
     expect(() => extractWorkflow(mutate(workflow()))).toThrow()
   })
 
-  it('runs the parsed hosted browser profile locally once with complete serial light coverage', async () => {
+  it.each([
+    ['gate receipt owner', 'needs.browser-experience-dark.outputs.shard_one_receipt', 'needs.browser-experience-matrix.outputs.shard_one_receipt'],
+    ['receipt identity', '{0}:{1}:dark:{2}:1', '{0}:{1}:{2}:1'],
+    ['matrix', '{"shard":1},{"shard":2}', '{"shard":1},{"shard":1}'],
+    ['failure artifact', 'browser-experience-dark-shard-{0}-failure', 'browser-experience-dark-failure'],
+    ['command', 'ci-browser-dark-partitions.mjs', 'ci-browser-light-partitions.mjs'],
+  ])('rejects drift in the hosted dark %s', (_, from, to) => {
+    expect(() => extractWorkflow(workflow().replace(from, to))).toThrow()
+  })
+
+  it('runs the parsed hosted browser profile locally once with complete serial light and dark coverage', async () => {
     const source = workflow()
     const jobs = selectPlan(extractWorkflow(source), 'browser')
-    const serial = selectPlan(extractWorkflow(serialLightWorkflow(source)), 'browser')
+    const serial = selectPlan(extractWorkflow(serialBrowserWorkflow(source)), 'browser')
     expect(jobs.map(job => job.id)).toEqual(serial.map(job => job.id))
     expect(jobs.map(job => ({ ...job, steps: job.steps.map(({ localOverride: _override, ...step }) => step) })))
       .toEqual(serial.map(job => ({ ...job, steps: job.steps.map(({ localOverride: _override, ...step }) => step) })))
@@ -386,6 +396,7 @@ describe('local canonical CI', () => {
         expect(active).toBe(false)
       }
       expect(calls.filter(script => script === 'node scripts/ci-browser-light-partitions.mjs')).toHaveLength(1)
+      expect(calls.filter(script => script === 'node scripts/ci-browser-dark-partitions.mjs')).toHaveLength(1)
       expect(calls.filter(script => script === 'pnpm seed')).toHaveLength(3)
       expect(calls.filter(script => script === 'supabase stop --no-backup')).toHaveLength(3)
       expect(jobs[0].steps.find(step => step.uses === 'actions/upload-artifact@v7')?.with.name)
@@ -418,8 +429,8 @@ describe('local canonical CI', () => {
     ['upload expression drift', (s: string) => s.replace("format('browser-experience-matrix-shard-{0}-failure', matrix.shard)", 'inputs.artifact')],
     ['upload expression omission', (s: string) => s.replace(/^          name: \$\{\{ matrix\.shard[^\n]+/m, '          name: browser-experience-matrix-failure')],
     ['metadata in another job', (s: string) => s.replace('  browser-experience-dark:\n', '  browser-experience-dark:\n    continue-on-error: ${{ matrix.advisory }}\n')],
-    ['expression name in another job', (s: string) => s.replace('    name: Browser Experience Matrix Dark', '    name: ${{ matrix.shard }}')],
-    ['expression command without metadata', (s: string) => serialLightWorkflow(s).replace('run: node scripts/ci-browser-light-partitions.mjs', 'run: node scripts/ci-browser-light-partitions.mjs ${{ matrix.shard }}')],
+    ['expression name in another job', (s: string) => s.replace(/^(  browser-experience-dark:\n)    name: .+$/m, '$1    name: ${{ matrix.shard }}')],
+    ['expression command without metadata', (s: string) => serialBrowserWorkflow(s).replace('run: node scripts/ci-browser-light-partitions.mjs', 'run: node scripts/ci-browser-light-partitions.mjs ${{ matrix.shard }}')],
     ['expression command in another job', (s: string) => s.replace('run: node scripts/ci-browser-dark-partitions.mjs', "run: node scripts/ci-browser-light-partitions.mjs ${{ matrix.shard != 0 && format('--shard={0}', matrix.shard) || '' }}")],
   ])('rejects unsupported hosted light shard %s', (_, mutate) => {
     expect(() => extractWorkflow(mutate(workflow()))).toThrow()
