@@ -55507,8 +55507,71 @@ Keep the resizable References panel pinned on desktop whenever a test has refere
 
 - Daily keeps the signed-in teacher’s choice of name and direction across classes in this browser. More groups the two choices under Sort by. Student restores the saved order after a temporary sort and otherwise reverses it. Updated the Daily intent and Pattern Lab example. Verified local teacher and student views, keyboard access in a short viewport, 124 component tests and 20 Daily browser cases.
 
-<!-- pika-session-log-archive-batch:16a55d050c936592b2ebf64f797b0daa8e9dc5060caa3439f78a50d3475ea265 -->
+<!-- pika-session-log-archive-batch:2f2550aea8c4147e7b63b669d00812e4339236bdd5940a45bf60dc29eed03178 -->
 ## 2026-12-24 Daily alphabetical name switch and log cells
 - Leave missing logs visually blank. Keep the accessible status, desktop previews and compact completion checks.
 - Tap the name heading to alternate first and last name A–Z. Remember the field per teacher in this browser and ignore legacy directions. Removed name choices from More and aligned the Daily example and intent.
 - Checked the local classroom, mobile and desktop in both themes, keyboard navigation, reloads and temporary sorts. No changes to attendance data or Bara.
+
+<!-- pika-session-log-archive-batch:1b5f9053337c78adab95a6b0984abc4945714bcffd21b1f098ab10b0178ff07f -->
+## 2026-12-24 Student Daily Log save feedback
+- Promoted #1997 through #2008 in #2009 and verified production c724c1ffe and the public login page.
+- Student Daily now reserves Saved for confirmed text. Empty logs stay quiet and pending changes, failed clears and retry actions remain visible. Added the Daily Log intent and regression checks. The writing layout and autosave logic are unchanged.
+
+<!-- pika-session-log-archive-batch:0faf68b27e13cac3e9fbf802f18ec06fcf531aa2d0f459addfe289602d976580 -->
+## 2026-12-24 Student Daily writing field
+
+Student Daily keeps the dated, outlined editor inline with the lesson. Past logs opens beneath the editor on phones. Both layouts label the current lesson Today and earlier lessons by date. [Intent and first-tap task](../docs/guidance/ui/changes/student-screen-intent.md#daily-log). Exercise field-edge focus, autosave recovery and separate history controls in the local classroom.
+
+## 2026-12-24 Student Classwork views
+
+[Classwork intent](../docs/guidance/ui/changes/student-screen-intent.md#classwork-list) puts unfinished work in deadline order by default. View also offers the newest-first feed and remembers each student's choice across classes in this browser. Check Toronto midnight, compact materials, returned work, keyboard focus and reload in both themes.
+
+<!-- pika-session-log-archive-batch:a14b8827e10cdfd4b1c1bea6dddf7509f49fdf5795c132374f7e1f60c09bbb29 -->
+## 2026-12-24 Student Tests list
+
+[Up next](../docs/guidance/ui/changes/student-screen-intent.md#tests-list) puts open tests and individual make-ups ahead of today's locked tests. Test history keeps submitted, returned and closed rows compact. The visible list refreshes access without starting an attempt. Check Toronto midnight, keyboard return, touch and individual overrides.
+
+<!-- pika-session-log-archive-batch:e092a5f63b3b17e439e6820fe88ba6f5df8b9cf4a3e7221d0ad25969354fdef3 -->
+## 2026-12-25 Teacher Tests list
+
+[Tests list intent](../docs/guidance/ui/changes/teacher-screen-intent.md#tests-list) distinguishes whole-class access, individual make-ups and future publication. Teachers can open the workspace from the title, count or badge and still preview separately. Check a make-up beside a class test, scheduled publication at Toronto midnight, and pending statistics on phones.
+
+<!-- pika-session-log-archive-batch:74558719d28c620ebe223442d9d9bdfd29f4e1e836791724c481aa27ae53e922 -->
+## 2026-12-25 Teacher Classwork assessment symbols
+
+Recorded the [shared assessment symbols](../DESIGN.md#assessment-status-symbols) and [Classwork list task](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list). Checked the local teacher list, the sample prototype and Pattern Lab. The current list counts work awaiting return, so it cannot distinguish an empty inbox from an assignment with no submissions. The new counts remain a design target.
+
+<!-- pika-session-log-archive-batch:1f2045ced20ba42d1005ec46fe3d7c2e8b31de1db52a3250e6d7c75d37ce6527 -->
+## 2026-12-25 Teacher Classwork participation and next actions
+
+Implemented the [teacher Classwork list](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) with shared symbols, separate participation and grading queues, and a refresh on return from grading. Migration 358 adds an owner summary alongside v1. The existing awaiting-return metric and student list remain intact. Verified local phone and expanded desktop layouts, loading and retry, and the disposable database progress contract. Production migration and promotion remain separate.
+
+<!-- pika-session-log-archive-batch:9fe91282c0502f6c59b0836703a4fb2064de1e069a06f626fa8a9791040f159c -->
+## 2026-12-25 Teacher archive recovery
+
+[Archive intent](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms). Reject unreadable lists before caching. Keep check-only recovery beside the classroom until status is confirmed. Synthetic component and desktop/mobile browser checks covered lookup after a failed refresh without a second restore. Local only. No database or production changes.
+
+<!-- pika-session-log-archive-batch:392ca229eb7f39929ce5399f663ac9d40dd983b9890f88f9c4f81bf63f229456 -->
+## 2026-12-25 Archive recovery browser rehearsal
+
+Added an [isolated local browser rehearsal](../docs/guidance/classroom-lifecycle-archives.md#non-production-recovery-rehearsal) for a lost restore response, a read-only status check, preserved graded work and student access through explicit unarchive. Match the visual assertion to the confirmation that the classroom stays archived and no data is removed.
+
+<!-- pika-session-log-archive-batch:3f1bb439bab95a58aa8d4eca10e08b1de9f12c404d138cc6ba9c349ba1d60990 -->
+## 2026-12-25 Teacher Classwork production rollout
+
+The [preview](https://github.com/codepetca/pika/actions/runs/51794490626) identified only migration 358 from [reviewed main](https://github.com/codepetca/pika/commit/480e4c8e0de02c11418c57c4d9cc199dad645a5d). The [production rollout](https://github.com/codepetca/pika/actions/runs/51806777870) applied 358 once and verified history 001–358. Read-only checks matched the v2 owner summary body to the reviewed SQL, confirmed service role access, denied anonymous and authenticated execution, checked rejection of a missing owner and confirmed v1 remains installed.
+
+[Production PR #2019](https://github.com/codepetca/pika/pull/2019) shipped #2013–#2017 at [973ea4648](https://github.com/codepetca/pika/commit/973ea4648166ffaa29bafe268cdba5e641c04e68). Hosting reported success for that commit. The public login page served the new deployment and its JavaScript bundle returned HTTP 200. Classroom recovery #2018 remains on main.
+
+<!-- pika-session-log-archive-batch:dbf60d66bbd58263e7d7841564254317c8556a14d248662420e4b4e2a92703ee -->
+## 2026-12-25 — Teacher assignment grading
+
+Added [assignment grading intent](../docs/guidance/ui/changes/teacher-screen-intent.md#assignment-grading), group review and counted AI grading. Reuse Classwork classification, preserve the open response after a save and keep manual checkboxes separate. Protect group creation against stale, missing and blank work. Blank rubric cells autosave as draft values. No migration.
+
+Verified the signed-in local teacher route with controlled mixed submissions across desktop and phone, including the resubmission warning and manual selection. The experience matrix covers cancellation, returning to the roster and exact selected recipients. Used mocked grading requests without running a model or returning work to students.
+
+<!-- pika-session-log-archive-batch:ce4877250fd5b71742b9a5ea32806e31061822cf2ae2c50aedb6ad4480798551 -->
+## 2026-12-25 Read archived Classwork without editing
+
+[Archived Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms) now explains when students regain access. Unreleased assignments open in the existing preview. The local browser rehearsal checks that viewing a draft avoids authoring requests, rejects direct authoring access, and preserves both assignments and the graded submission until the teacher unarchives the classroom.

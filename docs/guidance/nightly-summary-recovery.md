@@ -18,9 +18,58 @@ curl --fail-with-body --silent --show-error --get \
 
 Omit the classroom argument for a whole-date retry. Dates must be real calendar dates no later than yesterday in America/Toronto; the optional classroom selector must be a UUID. Authentication precedes parsing and discovery. Do not log secrets or private summary bodies. These command templates were not executed during remediation.
 
-Concurrent authorized invocations can repeat provider work; the existing classroom/date upsert preserves one result row. This is not an exactly-once lease. A server write accepted just before cancellation can complete; recovery reads its checkpoint. Optional feedback is not durably queued and reused summaries do not regenerate skipped feedback.
+With the optional guard off, concurrent authorized invocations can repeat provider work; the existing classroom/date upsert preserves one result row. This is not an exactly-once lease. A server write accepted just before cancellation can complete; recovery reads its checkpoint. Optional feedback is not durably queued and reused summaries do not regenerate skipped feedback.
 
 Verification is source and mocked transport evidence: required-provider stalls, response-body stalls, cancellation,50second budget, partial-write recovery, targeted retries after permanent early failures, preserved checkpoints and changed-input regeneration. Hosted latency, limits and scheduling behavior remain unverified.
+
+## Optional protection against overlapping work
+
+Leave `PIKA_NIGHTLY_SUMMARY_GUARD_ENABLED` unset or exactly `false` for
+the existing path. No switch here enables AI. A malformed value stops new
+summaries. A valid cached result is still reusable. This change adds no
+schedule, notification service, charge calculation or automatic retry.
+
+For a separately approved rollout, first verify migration 368, then drain
+older workers before setting the switch to exactly `true` on every worker.
+Mixed versions can bypass the check. Test one authorized classroom and date.
+Verify persistence, a cache hit, a competing invocation and the counts below.
+For rollback, stop new job starts and drain workers. Reconcile all outstanding
+attempts before restoring the old path. Keep the additive schema in place.
+
+- After a cache miss, the service claims a classroom and Toronto journal date
+  just before the provider call. The current worker must still have the same
+  saved checkpoint and enrolled entry versions, with an eligible class day.
+  Only one worker can start that attempt. A claim that never started becomes
+  reclaimable after 75 seconds on a subsequent invocation. The entry check
+  does not cover roster or profile name changes alone. As on the existing
+  path, an in-flight rename can leave the initials map stale until a rerun.
+- A started attempt may have spent money. Expiry never authorizes a repeat.
+  Only a confirmed save starts optional feedback processing. A competing
+  change, lost reply, missing RPC or uncertain commit leaves the classroom
+  pending. Coordinate one retry after checking the state. A committed result
+  can be reused even if the response was lost. Optional feedback might be
+  skipped. A busy classroom lock or an active student purge fence during save
+  retains the started hold because the source could not be verified.
+  Timeouts and retries can still incur costs.
+- Run [the private aggregate report](../../scripts/nightly-summary-holds.sql)
+  only with read authorization on the reviewed target. A failed query means
+  unknown coverage. Investigate any `needs_review` count above zero.
+  The 75-second threshold exceeds this job's 60-second route duration.
+  Check the pending room and date in a restricted operator session. Never
+  copy claims, journal content or classroom identifiers to diagnostic logs.
+- For a started attempt without a saved result, keep it pending until an
+  operator verifies the worker has stopped and reconciles the provider
+  outcome, including any charge. Use separate approval for any database
+  intervention or new paid attempt. Match the exact ticket, start time,
+  classroom and date inside one transaction, lock and recheck the claim,
+  and require exactly one affected row. Never clear all holds by age.
+  Unknown outcomes remain held. The worker has no release RPC. Normal
+  student work and manual review do not depend on these claims.
+
+The [rollback-only contract](../../scripts/check-nightly-summary-guard.sql)
+runs on an owned disposable database through the classroom home visibility
+runner. Verify both switch states with
+`pnpm exec vitest run tests/api/cron/nightly-log-summaries.test.ts tests/unit/summary-runtime-deadlines.test.ts`.
 
 ## Read scope and idle classrooms
 

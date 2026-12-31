@@ -11,6 +11,14 @@
 
 Local app + local Supabase → local smoke/database checks → reviewed `main` PR → `production`. No hosted staging database or staging/Preview prerequisite. See `docs/dev-workflow.md`.
 
+## Product intent
+
+For every product or interaction change, start with [product intent](docs/product-intent.md).
+Follow the role, design rules, feature and task before editing. Reconcile the
+approved intent and verification in the same PR. Reviewers check the same chain.
+Carry proposals separately until approved. Use the existing workflow for purely
+mechanical edits.
+
 ## UI/UX Changes: MUST Verify Visually (MANDATORY)
 
 For every page, tab or modal change, follow the [screen intent workflow](docs/guidance/ui/screen-intent.md).

@@ -4,7 +4,7 @@ import { GET } from '@/app/api/cron/nightly-log-summaries/route'
 import { callOpenAIForSummary } from '@/lib/log-summary'
 import { extractAndStoreDeveloperFeedbackCandidates } from '@/lib/developer-log-feedback'
 
-const mockSupabaseClient = { from: vi.fn() }
+const mockSupabaseClient = { from: vi.fn(), rpc: vi.fn() }
 
 type QueryLog = {
   inCalls: Array<{ table: string; column: string; values: string[] }>
@@ -1012,6 +1012,111 @@ describe('nightly summary runtime and continuation', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
+  })
+
+  describe('optional dispatch guard', () => {
+    const ticket = 'a3680000-0000-4000-8000-000000000001'
+    const provider = vi.fn()
+    beforeEach(() => {
+      vi.stubEnv('PIKA_NIGHTLY_SUMMARY_GUARD_ENABLED', 'true')
+      mockSupabaseClient.rpc.mockReset()
+      vi.mocked(callOpenAIForSummary).mockImplementation(async (_system, _user, _sources, options) => {
+        await options?.beforeDispatch?.(options.signal!)
+        provider()
+        return summary
+      })
+    })
+
+    it('does not silently fall back on a malformed switch', async () => {
+      const { upsert } = fixture(1)
+      vi.stubEnv('PIKA_NIGHTLY_SUMMARY_GUARD_ENABLED', 'TRUE')
+      expect((await GET(request())).status).toBe(503)
+      expect(provider).not.toHaveBeenCalled()
+      expect(upsert).not.toHaveBeenCalled()
+    })
+
+    it.each(['busy', 'unavailable', 'invalid', 'lost', 'conflict'] as const)(
+      'keeps %s work pending without a legacy write or feedback', async (failure) => {
+        const { upsert } = fixture(1)
+        mockSupabaseClient.rpc.mockResolvedValueOnce({
+          data: failure === 'busy' ? null : failure === 'invalid' ? 'wrong' : ticket,
+          error: failure === 'unavailable' ? { message: 'private failure' } : null,
+        }).mockResolvedValueOnce({ data: failure !== 'lost', error: null })
+          .mockResolvedValueOnce({ data: false, error: null })
+        const res = await GET(request())
+        expect(res.status).toBe(503)
+        expect(await res.json()).toMatchObject({ remaining: 1, pendingClassroomIds: ['classroom-1'] })
+        expect(provider).toHaveBeenCalledTimes(failure === 'conflict' ? 1 : 0)
+        expect(upsert).not.toHaveBeenCalled()
+        expect(extractAndStoreDeveloperFeedbackCandidates).not.toHaveBeenCalled()
+      },
+    )
+
+    it('dispatches once and reuses a committed result without claiming again', async () => {
+      const { saved, upsert } = fixture(1)
+      mockSupabaseClient.rpc.mockResolvedValueOnce({ data: ticket, error: null })
+        .mockResolvedValueOnce({ data: true, error: null })
+        .mockImplementationOnce(async (_name, args) => {
+          saved.set('classroom-1', { classroom_id: 'classroom-1', ...args.p_result })
+          return { data: true, error: null }
+        })
+      expect(await (await GET(request())).json()).toMatchObject({ generated: 1 })
+      expect(await (await GET(request())).json()).toMatchObject({ skipped: 1 })
+      expect(mockSupabaseClient.rpc.mock.calls.map(([name]) => name)).toEqual([
+        'claim_nightly_summary_v1', 'start_nightly_summary_v1', 'save_nightly_summary_v1',
+      ])
+      expect(mockSupabaseClient.rpc.mock.calls[1][1]).toEqual({
+        p_ticket: ticket, p_versions: { 'entry-0': '2026-10-02T12:00:00.000Z' },
+      })
+      expect(provider).toHaveBeenCalledTimes(1)
+      expect(extractAndStoreDeveloperFeedbackCandidates).toHaveBeenCalledTimes(1)
+      expect(upsert).not.toHaveBeenCalled()
+    })
+
+    it('claims only the selected classroom and includes its blank entries in source validation', async () => {
+      const target = 'b3680000-0000-4000-8000-000000000002'
+      const { entries, upsert } = fixture(2, ['b3680000-0000-4000-8000-000000000001', target])
+      entries[1].text = '  '
+      const retry = () => GET(new NextRequest(`http://localhost:3000/api/cron/nightly-log-summaries?date=2026-10-02&classroomId=${target}`, {
+        headers: { authorization: 'Bearer secret' },
+      }))
+      expect(await (await retry()).json()).toEqual({ status: 'ok', generated: 0, skipped: 1 })
+      expect(mockSupabaseClient.rpc).not.toHaveBeenCalled()
+      expect(mockSupabaseClient.from).not.toHaveBeenCalledWith('student_profiles')
+      expect(mockSupabaseClient.from).not.toHaveBeenCalledWith('classroom_roster')
+
+      const original = mockSupabaseClient.from.getMockImplementation()!
+      mockSupabaseClient.from.mockImplementation((table: string) => {
+        if (table === 'classroom_enrollments') return mockPagedTable([
+          { classroom_id: target, student_id: 'student-1' },
+          { classroom_id: target, student_id: 'student-2' },
+        ])
+        return original(table)
+      })
+      entries.push({ ...entries[1], student_id: 'student-2', id: 'edited', text: 'A new reflection', updated_at: '2026-10-02T13:00:00.000Z' })
+      mockSupabaseClient.rpc.mockResolvedValueOnce({ data: ticket, error: null })
+        .mockResolvedValueOnce({ data: true, error: null })
+        .mockResolvedValueOnce({ data: true, error: null })
+      expect(await (await retry()).json()).toEqual({ status: 'ok', generated: 1, skipped: 0 })
+      expect(mockSupabaseClient.rpc).toHaveBeenNthCalledWith(1, 'claim_nightly_summary_v1', {
+        p_room: target, p_day: '2026-10-02', p_previous: {},
+      })
+      expect(mockSupabaseClient.rpc).toHaveBeenNthCalledWith(2, 'start_nightly_summary_v1', {
+        p_ticket: ticket, p_versions: { 'entry-1': entries[1].updated_at, edited: entries[2].updated_at },
+      })
+      expect(provider).toHaveBeenCalledTimes(1)
+      expect(upsert).not.toHaveBeenCalled()
+    })
+
+    it('never releases a claim when the provider outcome is uncertain', async () => {
+      fixture(1)
+      mockSupabaseClient.rpc.mockResolvedValueOnce({ data: ticket, error: null })
+        .mockResolvedValueOnce({ data: true, error: null })
+      provider.mockImplementationOnce(() => { throw new Error('No response') })
+      expect((await GET(request())).status).toBe(503)
+      expect(mockSupabaseClient.rpc).toHaveBeenCalledTimes(2)
+      expect(extractAndStoreDeveloperFeedbackCandidates).not.toHaveBeenCalled()
+    })
   })
 
   it('bounds a hung provider, preserves other results, and retries only unfinished work', async () => {
