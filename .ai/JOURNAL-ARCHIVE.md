@@ -55601,3 +55601,8 @@ schema, deployment or live classroom changes.
 ## 2026-12-26 Teacher exit review spacing
 
 Kept each summary directly under the student's name in Test exits, matching Earlier. Mark reviewed spans the name and summary while preserving its tap target. Updated the teacher intent and checked long names and narrow phones in the local app.
+
+<!-- pika-session-log-archive-batch:959a897afb0290bfd099b1f92eb71b31a45b21a6eb821b33ce6b759607d55741 -->
+## 2026-12-26 Teacher exit review groups
+
+Separated students with whitespace and added a single divider between To review and Earlier. Shortened the reminder and hid it for empty reports. Updated teacher intent and checked both groups and single groups in the local app on desktop and mobile.
