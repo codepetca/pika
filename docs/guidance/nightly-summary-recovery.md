@@ -70,3 +70,27 @@ The [rollback-only contract](../../scripts/check-nightly-summary-guard.sql)
 runs on an owned disposable database through the classroom home visibility
 runner. Verify both switch states with
 `pnpm exec vitest run tests/api/cron/nightly-log-summaries.test.ts tests/unit/summary-runtime-deadlines.test.ts`.
+
+## Read scope and idle classrooms
+
+A classroom retry filters entries by the validated classroom ID and date before
+pagination. Both entry queries use the classroom join to exclude archived and
+out-of-term rooms without returning the joined fields. A full-date run still
+discovers all matching classrooms. The worker rechecks the classroom and class
+day and reads only enrolled students' entries before building a prompt.
+
+A room with no eligible entries is absent from discovery or skipped during
+processing. All-blank journals skip name lookups and provider work. With any
+nonblank content, the full roster still participates in redaction and all
+eligible entries, including blanks, contribute to the checkpoint. A later edit
+can be picked up on the next authorized run for that date. This does not pause
+a classroom, schedule retries or change access.
+
+For a local regression check, run
+`pnpm exec vitest run tests/api/cron/nightly-log-summaries.test.ts`.
+When measuring transport, compare response bytes and requests for the same
+synthetic date, retry selector and cache state. Include archived, out-of-term,
+missing, non-class-day and blank cases. Compare prompts and saved fields
+excluding generation time. Keep names, journal content, credentials and full
+request URLs out of diagnostics. Smaller responses do not establish a reduction
+in database scans, provider charges or billed transfer.

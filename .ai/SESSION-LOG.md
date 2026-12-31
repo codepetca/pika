@@ -127,6 +127,10 @@ Teacher [Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#classwo
 
 Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits) for posted assignments with matching Blueprint lineage. Preserve section dates, private edits and submission history. A protected section can receive a separate private follow-up. Verified migration 367 on an isolated replay, rollback and grants checks, desktop and phone edits, a submission during review and student access. Production migration and deployment are separate.
 
+## 2026-12-29 Nightly journal read scope
+
+Scoped [summary retries](../docs/guidance/nightly-summary-recovery.md) before paging, reduced entry projections and skipped name reads for blank journals. Verified 84 targeted tests and compared ten synthetic scenarios through local PostgREST. The single-room retry read 14,666 response bytes versus 332,803 on the baseline. Prompt and saved fields other than generation time matched. No cron, provider, permission or production changes.
+
 ## 2026-12-30 Classwork action snapshots
 
 Refreshed the eight teacher Pattern Lab contract snapshots for the [Classwork actions](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) example after reviewing its 156-pixel addition. The screenshot and [review before returning](../docs/guidance/ui/changes/teacher-screen-intent.md#review-before-returning) flows passed on macOS and Linux ARM64 in both themes at desktop and mobile sizes. Comparison settings are unchanged.
@@ -179,6 +183,10 @@ Updated [Prepare email](../docs/guidance/ui/changes/teacher-today.md#prepare-ema
 ## 2026-12-30 — Guard overlapping nightly summaries
 
 Added opt-in classroom and date claims in migration 368. Check the source before dispatch and again on save. Keep uncertain requests pending for [operator review](../docs/guidance/nightly-summary-recovery.md#optional-protection-against-overlapping-work). The switch remains off by default. No schedule, access, production or provider change.
+
+## 2026-12-30 — Targeted retry with nightly protection
+
+Reconciled [nightly recovery](../docs/guidance/nightly-summary-recovery.md) with the optional guard. Added a regression for a blank target and subsequent nonblank work. Only the selected classroom may be claimed, and blank entries still count in source validation. No change to the schedule, guard switch, access or provider holds.
 
 ## 2026-12-30 — Teaching periods and attendance hours
 
