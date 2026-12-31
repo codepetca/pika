@@ -74,6 +74,30 @@ earlier=$(cat earlier.json) && latest=$(cat latest.json) &&
   changes, full database capacity or charges. Check comparable teaching weeks
   before acting. Keep both exports private and discard after the comparison.
 
+## Check for recent work after the term
+
+The optional `pastTerm` section covers classrooms whose end date is earlier
+than the Toronto observation date minus 30 days. This includes archives.
+Exactly 30 days, missing dates and unlinked history are outside this subset.
+It describes the date filter at observation, independent of when an individual
+revision was saved. It cannot predict a cleanup run or establish inactivity.
+
+- The existing history cleanup makes an exception for assignment revisions
+  triggered by `submit`. Their row and byte counts are `keptAssignmentRows`
+  and `keptAssignmentBytes`. This exception is specific to that cleanup.
+- `otherAssignmentBytes` and `testBytes` cover the other assignment history
+  and all test history in those rooms. `testSubmitBytes` is already part of
+  `testBytes`. The assignment exception does not extend to test history.
+  These are revision payloads, not the underlying documents or attempts.
+- `reviewRows` counts those other assignment and test revisions. A positive
+  `recentReviewRows` means at least one was created in the last 168 hours,
+  including the observation instant. The CLI requests review (exit 1) even
+  below budget. Check end dates, active tests, recent submissions and
+  recovery needs. A zero count does not prove a room is inactive.
+- Use SQL and CLI from the same revision. Earlier exports omit the section.
+  Empty or stale results carry no breakdown. Never infer zero from a missing
+  section. This is neither a deletion list nor an estimate of disk savings.
+
 ## Interpret the snapshot
 
 - **Scope.** Byte totals are PostgreSQL column sizes at observation time,

@@ -44,10 +44,35 @@ const report = z.strictObject({
 }).refine(({ project, ...groups }) => Object.values(groups).every(group =>
   keys.every(key => Object.values(group).reduce((sum, m) => sum + m[key], 0) === project.all[key])))
 
+const pastTerm = z.strictObject({
+  keptAssignmentRows: count, keptAssignmentBytes: count, otherAssignmentBytes: count,
+  testBytes: count, testSubmitBytes: count, reviewRows: count, recentReviewRows: count,
+})
+
 const snapshot = z.strictObject({
   observedAt: z.iso.datetime({ offset: true }).transform(value => Date.parse(value)).pipe(z.number().finite()),
   historyRows: count,
+  pastTerm: pastTerm.optional(),
   report: z.union([report, z.strictObject({})]),
+}).refine(({ report, pastTerm: p }) => {
+  if (!p) return true // Older queries did not measure this subset.
+  const states = 'states' in report ? report.states : {}
+  // All ended rooms qualify, plus the subset of archives past the cutoff.
+  const within = (value: number, metric: (m: Metrics) => number) => {
+    const min = states.ended ? metric(states.ended) : 0
+    const extra = states.archived ? metric(states.archived) : 0
+    return Number.isSafeInteger(value) && value >= min && value - min <= extra
+  }
+  const assignments = p.keptAssignmentBytes + p.otherAssignmentBytes
+  const submitted = p.keptAssignmentBytes + p.testSubmitBytes
+  return within(p.keptAssignmentRows + p.reviewRows, m => m.rows)
+    && within(assignments, m => m.assignmentBytes)
+    && within(p.testBytes, m => m.bytes - m.assignmentBytes)
+    && within(submitted, m => m.submissionBytes)
+    && within(assignments + p.testBytes - submitted, m => m.bytes - m.submissionBytes)
+    && p.testSubmitBytes <= p.testBytes && p.recentReviewRows <= p.reviewRows
+    && (p.keptAssignmentRows > 0 || p.keptAssignmentBytes === 0)
+    && (p.reviewRows > 0 || (p.otherAssignmentBytes === 0 && p.testBytes === 0))
 })
 const limits = z.strictObject({ project: count.positive(), owner: count.positive(), room: count.positive() })
 
@@ -76,11 +101,11 @@ const day = 86_400_000
 const hour = 3_600_000
 
 function readSnapshot(input: unknown) {
-  const { observedAt, historyRows, report: data } = snapshot.parse(input)
+  const { observedAt, historyRows, report: data, pastTerm } = snapshot.parse(input)
   if (('project' in data ? data.project.all.rows : 0) !== historyRows) {
     throw new Error('Invalid revision snapshot')
   }
-  return { observedAt, data: 'project' in data ? data : null }
+  return { observedAt, pastTerm, data: 'project' in data ? data : null }
 }
 
 // Compare only project totals. Rank 1 can be a different owner in every export.
@@ -142,9 +167,12 @@ export function revisionUsage(input: unknown, budgets: unknown, now: number, pre
     gaps.push('unattributed')
   }
   if (data.plans.unassigned || data.plans.unknown) gaps.push('missingPlan')
+  const recentWork = Boolean(current.pastTerm?.recentReviewRows)
   return {
     ...base, status: 'current', project, owners, rooms, gaps, ...(trend && { trend }),
+    ...(current.pastTerm && { pastTerm: current.pastTerm }),
     total: { ...total, testBytes: total.bytes - total.assignmentBytes },
-    review: trendReview || gaps.length > 0 || project !== 'below' || owners.alerts.length > 0 || rooms.alerts.length > 0,
+    review: recentWork || trendReview || gaps.length > 0 || project !== 'below'
+      || owners.alerts.length > 0 || rooms.alerts.length > 0,
   } as const
 }

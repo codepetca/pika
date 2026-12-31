@@ -211,3 +211,45 @@ describe('project revision trend', () => {
     }
   }, 20_000)
 })
+
+describe('history in classrooms past the end-date cutoff', () => {
+  const pastTerm = {
+    keptAssignmentRows: 1, keptAssignmentBytes: 10, otherAssignmentBytes: 15,
+    testBytes: 25, testSubmitBytes: 5, reviewRows: 2, recentReviewRows: 1,
+  }
+  const group = { ...metric(50, 3), submissionBytes: 15 }
+  const data = {
+    observedAt, historyRows: 3, pastTerm,
+    report: {
+      project: { all: group }, rooms: { rank1: group }, owners: { rank1: group },
+      plans: { legacy_basic: group }, states: { ended: group },
+    },
+  }
+  it('flags recent work below all budgets and keeps test submissions inside test bytes', () => {
+    expect(revisionUsage(data, budgets, now)).toMatchObject({ project: 'below', review: true, pastTerm })
+    const older = { ...pastTerm, recentReviewRows: 0 }
+    expect(revisionUsage({ ...data, pastTerm: older }, budgets, now)).toMatchObject({ pastTerm: older, review: false })
+  })
+  it('allows archived rooms on either side of the cutoff and keeps old exports usable', () => {
+    const archived = { ...data, report: { ...data.report, states: { archived: group } } }
+    expect(revisionUsage(archived, budgets, now)).toMatchObject({ pastTerm })
+    const zero = Object.fromEntries(Object.keys(pastTerm).map(k => [k, 0]))
+    expect(revisionUsage({ ...archived, pastTerm: zero }, budgets, now)).toMatchObject({ pastTerm: zero })
+    expect(revisionUsage(input, budgets, now)).not.toHaveProperty('pastTerm')
+    expect(revisionUsage(data, budgets, now + 86_400_000)).not.toHaveProperty('pastTerm')
+  })
+  it('rejects inconsistent end-date counts, partitions and extra fields', () => {
+    for (const overrides of [
+      { keptAssignmentBytes: 11 }, { testSubmitBytes: 26 }, { testSubmitBytes: 4 },
+      { reviewRows: 1 }, { recentReviewRows: 3 }, { keptAssignmentRows: 0, reviewRows: 3 },
+      { otherAssignmentBytes: 14 }, { testBytes: 26 }, { room: 'private-marker' },
+    ]) expect(() => revisionUsage({ ...data, pastTerm: { ...pastTerm, ...overrides } }, budgets, now)).toThrow()
+    const tooEarly = { ...data.report, states: { currentOrRecent: group } }
+    expect(() => revisionUsage({ ...data, report: tooEarly }, budgets, now)).toThrow()
+    expect(() => revisionUsage({ observedAt, historyRows: 0, report: {}, pastTerm }, budgets, now)).toThrow()
+    const invalid = cli(JSON.stringify({ ...data, pastTerm: { ...pastTerm, room: 'private-marker' } }))
+    expect(invalid.status).toBe(2)
+    expect(invalid.stdout).toBe('')
+    expect(invalid.stderr).not.toContain('private-marker')
+  })
+})

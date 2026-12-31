@@ -27,12 +27,17 @@ with history as (
          sum(case when submitted then bytes else 0 end) as submissions,
          sum(case when created_at >= current_date - 7 and created_at < current_date then bytes else 0 end) as recent,
          sum(case when created_at >= current_date - 14 and created_at < current_date - 7 then bytes else 0 end) as prior,
+         count(*) filter (where assignment and submitted) as kept_rows,
+         sum(case when assignment and submitted then bytes else 0 end) as kept_bytes,
+         count(*) filter (where not (assignment and submitted)
+           and created_at >= statement_timestamp() - interval '168 hours'
+           and created_at <= statement_timestamp()) as recent_review,
          count(*) filter (where bytes = 0) as missing,
          count(*) filter (where created_at is null or created_at > statement_timestamp()) as bad_times
     from (select *, patch_bytes + snapshot_bytes as bytes from history) as revisions
     group by classroom_id
 ), scoped as (
-  select r.*, c.id as room_id, c.teacher_id,
+  select r.*, c.id as room_id, c.teacher_id, c.end_date,
          case when c.id is null then 'unattributed'
               when c.archived_at is not null then 'archived'
               when c.end_date is null then 'undated'
@@ -46,6 +51,18 @@ with history as (
               else 'unknown' end as plan
     from rooms r left join public.classrooms c on c.id = r.classroom_id
     left join public.account_plans p on p.subject_user_id = c.teacher_id
+), past_term as (
+  -- The end-date filter also covers archives. The assignment submit
+  -- exception does not apply to test history. Count only, never delete.
+  select jsonb_build_object(
+    'keptAssignmentRows', coalesce(sum(kept_rows), 0),
+    'keptAssignmentBytes', coalesce(sum(kept_bytes), 0),
+    'otherAssignmentBytes', coalesce(sum(assignments - kept_bytes), 0),
+    'testBytes', coalesce(sum(bytes - assignments), 0),
+    'testSubmitBytes', coalesce(sum(submissions - kept_bytes), 0),
+    'reviewRows', coalesce(sum(rows - kept_rows), 0),
+    'recentReviewRows', coalesce(sum(recent_review), 0)
+  ) as metrics from scoped where end_date < current_date - 30
 ), room_ranks as (
   select room_id, row_number() over (order by bytes desc, room_id) as pos
     from scoped where room_id is not null
@@ -75,6 +92,7 @@ with history as (
 )
 select jsonb_build_object(
   'observedAt', statement_timestamp(),
+  'pastTerm', (select metrics from past_term),
   'historyRows', (select coalesce(sum(rows), 0) from rooms),
   'report', coalesce(jsonb_object_agg(dimension, groups), '{}'::jsonb)
 ) from reports;
