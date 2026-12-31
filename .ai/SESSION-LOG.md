@@ -11,18 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-25 Teacher Classwork production rollout
-
-The [preview](https://github.com/codepetca/pika/actions/runs/51794490626) identified only migration 358 from [reviewed main](https://github.com/codepetca/pika/commit/480e4c8e0de02c11418c57c4d9cc199dad645a5d). The [production rollout](https://github.com/codepetca/pika/actions/runs/51806777870) applied 358 once and verified history 001–358. Read-only checks matched the v2 owner summary body to the reviewed SQL, confirmed service role access, denied anonymous and authenticated execution, checked rejection of a missing owner and confirmed v1 remains installed.
-
-[Production PR #2019](https://github.com/codepetca/pika/pull/2019) shipped #2013–#2017 at [973ea4648](https://github.com/codepetca/pika/commit/973ea4648166ffaa29bafe268cdba5e641c04e68). Hosting reported success for that commit. The public login page served the new deployment and its JavaScript bundle returned HTTP 200. Classroom recovery #2018 remains on main.
-
-## 2026-12-25 — Teacher assignment grading
-
-Added [assignment grading intent](../docs/guidance/ui/changes/teacher-screen-intent.md#assignment-grading), group review and counted AI grading. Reuse Classwork classification, preserve the open response after a save and keep manual checkboxes separate. Protect group creation against stale, missing and blank work. Blank rubric cells autosave as draft values. No migration.
-
-Verified the signed-in local teacher route with controlled mixed submissions across desktop and phone, including the resubmission warning and manual selection. The experience matrix covers cancellation, returning to the roster and exact selected recipients. Used mocked grading requests without running a model or returning work to students.
-
 ## 2026-12-25 Read archived Classwork without editing
 
 [Archived Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms) now explains when students regain access. Unreleased assignments open in the existing preview. The local browser rehearsal checks that viewing a draft avoids authoring requests, rejects direct authoring access, and preserves both assignments and the graded submission until the teacher unarchives the classroom.
@@ -204,9 +192,17 @@ Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-
 
 Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#split-class-attendance) with pinned classroom shortcuts, Done and aligned P/L/A totals. Verified jumping, marking, correcting and reopening with two local 14-student sections. Browser coverage includes both themes and both layouts. Manual saves used local Supabase. Bara remains simulated.
 
+## 2026-12-30 AI reporting integration (#2057)
+- Reconciled the journal with main through #2083 and checked every feature file against the prior review. Paper diagnostics remain off by default.
+
 ## 2026-12-30 Verify attribution after billing help
 
 Reconciled AI usage attribution with main through billing recovery. Preserve separate approval for observation, provider actions and production. Retained request counts exclude overwritten work and cannot establish a bill.
 
-## 2026-12-30 AI reporting integration (#2057)
-- Reconciled the journal with main through #2083 and checked every feature file against the prior review. Paper diagnostics remain off by default.
+## 2026-12-30 — Today Week planning
+
+Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-week) for the two-week desktop grid and pinned phone dates. Reproduced Wednesday opening below the fold, checked both themes and exercised a P3 lesson save and restore with P5 unchanged on local Supabase. Browser coverage includes keyboard jumps, the move dialog and weekend visibility.
+
+## 2026-12-30 — Teacher Follow up review
+
+Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in Today and classroom entry. Show distinct overlapping concerns first, keep recent contacts separate and use full filter labels on phones. Local synthetic review covered all 32 students, selection of 31 eligible contacts, P3 filtering and single-recipient email preparation without sending. Added browser checks for scope, empty results and keyboard navigation.
