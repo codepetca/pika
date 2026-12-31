@@ -180,6 +180,10 @@ Added opt-in classroom and date claims in migration 368. Check the source before
 
 Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable), [attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) and [location](../docs/guidance/ui/changes/attendance-schedules-rooms.md#attendance-location). Kept one-day choices separate from reusable schedules and immediate room changes. Connected the dialog, picker and poster to the intent workflow. Verified split classes, setup, draft return and room recovery with synthetic data, including 17 targeted browser cases and local desktop and phone views. No change to Bara transport or student flows.
 
+## 2026-12-31 — Review classroom creation and retention
+
+Added an [aggregate operator query](../docs/guidance/classroom-creation-review.md) for repeat creators, archived results, current inventory and gaps. Five local contracts passed. A disposable 368-migration run retained eight submitted snapshots across eight creations and eight replays. Both app roles were denied. Restore history remains unknown. No live run, enforcement or access change.
+
 ## 2026-12-31 — Verification throughput
 
 On codex/verification-speed, added independently controlled mixed and full light-browser comparisons with serial and both shard receipts. Preserved the complete test selection, restored the focused cloud plan format for UI edits and added Git conflict checks. Warm the synthetic account-menu fixture before concurrent login. Eight local desktop/mobile cases passed without retries. See [rollout and checks](../docs/dev-workflow.md#light-browser-matrix) and the reviewed PR for hosted evidence.
