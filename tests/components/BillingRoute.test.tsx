@@ -40,7 +40,11 @@ describe('billing page access', () => {
 
   it('redirects student accounts before reading billing configuration', async () => {
     mocks.getCurrentUser.mockResolvedValue({ id: 'student', role: 'student' })
-    await expect(Page()).rejects.toThrow('/classrooms')
+    await expect(Page()).rejects.toThrow('/billing/help')
+    expect(mocks.redirect).toHaveBeenCalledExactlyOnceWith('/billing/help')
+    expect(mocks.isBillingLivePaymentAvailable).not.toHaveBeenCalled()
+    expect(mocks.readBillingPortalConfig).not.toHaveBeenCalled()
+    expect(mocks.readBillingUpgradeConfig).not.toHaveBeenCalled()
     expect(mocks.isBillingPurchaseAvailable).not.toHaveBeenCalled()
     expect(mocks.isBillingLiveTrialAvailable).not.toHaveBeenCalled()
   })

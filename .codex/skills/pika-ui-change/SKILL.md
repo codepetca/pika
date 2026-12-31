@@ -11,7 +11,7 @@ Keep each change recognizable as Pika while avoiding unnecessary component proli
 
 1. Complete the normal Pika session-start workflow.
 2. Read the UI sources routed by `docs/ai-instructions.md`: `DESIGN.md`, `src/ui/README.md`, the stable UI canon, the UI change brief, and the visual-testing guide. Load family guidance only for the affected family.
-3. Follow [screen intent](../../../docs/guidance/ui/screen-intent.md) for each affected page, tab and modal, including small fixes. Read or create the role-specific note and name the task to try without hints.
+3. Read the affected role in [product intent](../../../docs/product-intent.md) and the feature overview. Follow [screen intent](../../../docs/guidance/ui/screen-intent.md) for each affected page, tab and modal, including small fixes. Read or create the role-specific note and name the task to try without hints.
 4. Inspect the target surface, its nearest approved Pika reference, and the relevant entries in `/pattern-lab`. Screenshots and historical code are evidence; the authority order in `DESIGN.md` still applies.
 5. Record the UI change brief with the intent link. Name the surface, reference, roles, viewports, themes, affected states, primary signal, exclusions, and composite-widget review requirement.
 
@@ -52,5 +52,5 @@ Call out nearby duplication as a refactor candidate, but do not expand the reque
 3. Cover the declared role, viewport, theme, and interaction-state matrix. Both roles are mandatory unless one is explicitly `n/a` with a reason.
 4. Compare the implementation with the named reference at the same viewport and state, then fix visible drift before reporting success.
 5. Treat snapshot updates as reviewed acceptance changes. Never refresh a failing baseline without inspecting the difference.
-6. Reconcile each note with the agreed intent. Update it in the same change if needed. Report the link, `created`, `updated` or `unchanged`, and the task result or gap.
+6. Reconcile each note with its parent and the agreed intent. Keep proposals separate. Update it in the same change if needed. Report the link, `created`, `updated` or `unchanged`, and the task result or gap.
 7. Report the reuse decisions, refactor candidates, verification matrix, and any experimental pattern that still needs human promotion.

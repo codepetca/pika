@@ -2,26 +2,41 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatInTimeZone } from 'date-fns-tz'
-import { BookOpen, Check, ChevronDown, ChevronRight, ClipboardCheck } from 'lucide-react'
-import { Button, DialogPanel, FormField, Input, SegmentedControl } from '@/ui'
+import { BookOpen, Check, ChevronDown, ChevronRight, ClipboardCheck, Settings2 } from 'lucide-react'
+import { Button, FormField, Input, SegmentedControl } from '@/ui'
 import { effectiveSchedule, formatPeriodRange, hasEligiblePeriods, periodGroups, validatePeriods, type PeriodDraft } from '@/lib/teacher-today-periods'
 import { useTeacherTimetable } from '@/hooks/use-teacher-timetable'
-import { TeacherTodayAttendance } from './TeacherTodayAttendance'
+import { attendanceLabels, TeacherTodayAttendanceNav } from './TeacherTodayAttendanceNav'
+import { TeacherTodayAttendance, type AttendanceState } from './TeacherTodayAttendance'
+import { TeacherScheduleDialog } from './TeacherScheduleDialog'
 import { TeacherTodayLesson } from './TeacherTodayLesson'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
 import type { TeacherTodayRoom } from '@/lib/server/teacher-today'
 
+export type TodayRoomSlots = {
+  summary?: ReactNode
+  panel?: ReactNode
+  lesson?: (link: ReactNode) => ReactNode
+  open?: boolean
+  splitLabel?: ReturnType<typeof attendanceLabels>[number]
+  columns?: ReactNode
+}
+
 const blank = (): PeriodDraft => ({ name: '', roomIds: [], regular: { start: '', end: '' }, short: null })
 
-export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false, liveEnabled = false, onDialogChange, viewControl }: { userId: string; date: string; account?: boolean; liveEnabled?: boolean; onDialogChange?: (open: boolean) => void; viewControl?: ReactNode; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom, slots?: { summary?: ReactNode; panel?: ReactNode; lesson?: (link: ReactNode) => ReactNode; open?: boolean }) => ReactNode }) {
+export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account = false, liveEnabled = false, onDialogChange, viewControl }: { userId: string; date: string; account?: boolean; liveEnabled?: boolean; onDialogChange?: (open: boolean) => void; viewControl?: ReactNode; rooms: TeacherTodayRoom[]; renderRoom: (room: TeacherTodayRoom, slots?: TodayRoomSlots) => ReactNode }) {
   const [now, setNow] = useState(() => new Date())
   const [clock, setClock] = useState(() => new Date())
   const [dialog, setDialog] = useState<'choose' | 'edit' | null>(null)
   const [attendanceOpen, setAttendanceOpen] = useState(false)
   const [editingRoom, setEditingRoom] = useState<string | null>(null)
-  const [attendanceStates, setAttendanceStates] = useState<Record<string, { complete: boolean; pending: boolean }>>({})
-  const onAttendanceState = useCallback((roomId: string, state: { complete: boolean; pending: boolean }) => {
-    setAttendanceStates(previous => previous[roomId]?.complete === state.complete && previous[roomId]?.pending === state.pending ? previous : { ...previous, [roomId]: state })
+  const [attendanceStates, setAttendanceStates] = useState<Record<string, AttendanceState>>({})
+  const onAttendanceState = useCallback((roomId: string, state: AttendanceState) => {
+    setAttendanceStates(previous => {
+      const current = previous[roomId]
+      if (current?.complete === state.complete && current.pending === state.pending && current.progress === state.progress) return previous
+      return { ...previous, [roomId]: state }
+    })
   }, [])
   const actionOpen = attendanceOpen || editingRoom !== null || Object.values(attendanceStates).some(state => state.pending)
   const { config, loaded, error: accountError, staleApply, saving, save: persist, reload, clearSaveError, canOpen } = useTeacherTimetable(userId, date, account, dialog !== null || actionOpen, rooms.map(room => room.id))
@@ -135,7 +150,9 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
         const unknownClassDay = config?.periods[group.index]?.roomIds.some(id => rooms.some(room => room.id.toLowerCase() === id.toLowerCase() && room.classDay === 'unknown')) ?? false
         const complete = !unknownClassDay && group.rooms.length > 0 && group.rooms.every(room => attendanceStates[room.id]?.complete)
         const pending = group.rooms.some(room => attendanceStates[room.id]?.pending)
-        const cards = live ? group.rooms.map(room => (
+        const split = live && attendanceOpen && group.rooms.length > 1
+        const labels = split ? attendanceLabels(group.name, group.rooms) : undefined
+        const cards = live ? group.rooms.map((room, index) => (
           <TeacherTodayAttendance
             key={`${userId}:${date}:${room.id}`}
             roomId={room.id}
@@ -143,13 +160,16 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
             date={date}
             userId={userId}
             open={attendanceOpen}
+            split={split}
             disabled={editingRoom !== null || (!attendanceOpen && !pending && (entryBlocked || !currentDay || unknownClassDay))}
             onOpen={() => {
               if (!unknownClassDay && canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date) setAttendanceOpen(true)
             }}
             onState={onAttendanceState}
           >
-            {(summary, panel) => renderRoom(room, {
+            {(summary, panel, columns) => renderRoom(room, {
+              columns,
+              splitLabel: labels?.[index],
               summary,
               panel,
               open: attendanceOpen,
@@ -186,18 +206,22 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
           </summary>
           <div className="space-y-2 pb-2">{cards}</div>
         </details>
-        return <section key={group.index} aria-label={group.name} className="space-y-2 rounded-card bg-surface-2 p-2 sm:p-3">
-          <div className={`flex flex-wrap justify-between gap-2 px-1 ${live ? 'items-start' : 'items-center'}`}>
-            <h2 className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold text-text-default ${live ? 'min-w-0 flex-1' : ''}`}>
+        return <section key={group.index} aria-label={group.name} className={`space-y-2 rounded-card bg-surface-2 p-2 sm:p-3 ${split ? '-mx-3 sm:mx-0' : ''}`}>
+          <div className={split
+            ? 'sticky top-12 z-local-menu flex h-12 items-center gap-1 bg-surface-2 sm:gap-2'
+            : `flex flex-wrap justify-between gap-2 px-1 ${live ? 'items-start' : 'items-center'}`}>
+            {labels ? (
+              <TeacherTodayAttendanceNav labels={labels} name={group.name} rooms={group.rooms} states={attendanceStates} />
+            ) : <h2 className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold text-text-default ${live ? 'min-w-0 flex-1' : ''}`}>
               <span className="min-w-0 break-words">{group.name}</span>
               {live && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Now</span>}
               <span className={`${live ? 'basis-full sm:basis-auto' : ''} font-normal text-text-muted`}>{formatPeriodRange(group.times.start, group.times.end)}</span>
               {!live && group.indicator && <span className="text-xs text-primary">{group.indicator}</span>}
-            </h2>
+            </h2>}
             {live && <Button
               variant={complete && !attendanceOpen ? 'secondary' : 'primary'}
               size="sm"
-              className="min-h-11 shrink-0"
+              className={`ml-auto min-h-11 shrink-0 ${split ? 'gap-1 px-1 sm:gap-2 sm:px-3' : ''}`}
               disabled={editingRoom !== null || (pending && !attendanceOpen) || (!attendanceOpen && (entryBlocked || !currentDay || unknownClassDay))}
               onClick={() => setAttendanceOpen(value => value ? false : !unknownClassDay && canStartAction() && formatInTimeZone(new Date(), 'America/Toronto', 'yyyy-MM-dd') === date)}
             >
@@ -210,24 +234,38 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
       })}
       {rooms.filter(room => !grouped.has(room.id)).map(room => renderRoom(room))}
     </div>
-    <DialogPanel isOpen={dialog !== null} onClose={() => { if (!saving) { setDialog(null); setError(''); clearSaveError() } }} maxWidth="max-w-lg" ariaLabelledBy="today-periods-title">
-      <h2 id="today-periods-title" className="text-lg font-semibold text-text-default">{dialog === 'edit' ? 'Edit periods' : 'Schedule for today'}</h2>
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto py-3">
+    <TeacherScheduleDialog
+      isOpen={dialog !== null}
+      busy={saving}
+      onClose={() => { setDialog(null); setError(''); clearSaveError() }}
+      title={dialog === 'edit' ? 'Edit periods' : 'Teaching periods'}
+      context={dialog === 'choose' ? `${formatInTimeZone(`${date}T12:00:00Z`, 'America/Toronto', 'EEE, MMM d')} · All scheduled classes` : undefined}
+      footer={<>
+        {roomsChanged && refreshToday}
+        {account && !roomsChanged && accountError === 'conflict' && <div role="alert" className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-danger"><span>Schedule changed on another device.</span><Button variant="ghost" size="sm" className="min-h-11" disabled={recoveryBlocked} onClick={async () => { if (!recoveryBlocked && await reload(true)) { setDraft([]); setError(''); setDialog(null) } }}>Reload latest</Button></div>}
+        {account && !roomsChanged && accountError === 'save' && <p role="alert" className="self-center text-sm text-danger">Could not save. Try again.</p>}
+        {dialog === 'choose' && config && <Button ref={editRef} variant="ghost" size="sm" className="mr-auto min-h-11 gap-1 px-0 sm:gap-2 sm:px-1" disabled={saving || roomsChanged} onClick={edit}>
+          <Settings2 aria-hidden="true" className="h-4 w-4" />Edit periods
+        </Button>}
+        {accountError !== 'conflict' && dialog === 'edit' && config && <Button variant="secondary" size="sm" className="min-h-11" disabled={saving} onClick={() => { setDialog('choose'); setError(''); clearSaveError(); setFocusBack(true) }}>Back</Button>}
+        {accountError !== 'conflict' && <Button size="sm" className="min-h-11" disabled={saving || roomsChanged || (dialog === 'choose' && (!canApply || staleDay))} onClick={dialog === 'edit' ? save : apply}>{dialog === 'edit' ? 'Save periods' : 'Apply for today'}</Button>}
+      </>}
+    >
       <fieldset disabled={saving || roomsChanged} className="min-w-0 space-y-3">
         {dialog === 'choose' && config && <>
-          <SegmentedControl ariaLabel="Schedule" value={choice} onChange={setChoice} options={[
-            { value: 'regular', label: 'Regular' },
-            { value: 'short', label: 'Short day' },
+          <SegmentedControl ariaLabel="Schedule" className="grid w-full grid-cols-2" value={choice} onChange={setChoice} options={[
+            { value: 'regular', label: 'Regular', className: 'w-full text-sm' },
+            { value: 'short', label: 'Short day', className: 'w-full text-sm' },
           ]} />
           {staleDay && <p role="status" className="text-sm text-text-muted">The day has changed. Close to refresh.</p>}
           {!canApply && <p className="text-sm text-text-muted">No periods with {choice === 'short' ? 'short day' : 'regular'} hours meet today.</p>}
-          <ul className="space-y-3 text-sm">{config.periods.map((item, i) => {
+          <ul className="divide-y divide-border text-sm">{config.periods.map((item, i) => {
             const titles = item.roomIds.flatMap(id => rooms.filter(room => room.id.toLowerCase() === id.toLowerCase()).map(room => room.title))
             if (!titles.length) return null
             const hours = item[choice]
-            return <li key={i} className="min-w-0"><div className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-words font-medium text-text-default">{item.name}</span><span className="text-text-muted">{hours ? formatPeriodRange(hours.start, hours.end) : 'Hours not set'}</span></div><p className="break-words text-text-muted">{titles.join(', ')}</p></li>
+            return <li key={i} className="min-w-0 py-3 first:pt-0 last:pb-0"><div className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-words font-medium text-text-default">{item.name}</span><span className="font-medium tabular-nums text-text-default">{hours ? formatPeriodRange(hours.start, hours.end) : 'Hours not set'}</span></div><p className="break-words text-text-muted">{titles.join(', ')}</p></li>
           })}</ul>
-          <Button ref={editRef} variant="ghost" size="sm" className="min-h-11" onClick={edit}>Edit periods</Button>
+          <p className="text-sm text-text-muted">Attendance hours stay the same.</p>
         </>}
         {dialog === 'edit' && <>
           {!account && <p className="text-sm text-text-muted">On this device</p>}
@@ -251,14 +289,6 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
         </>}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       </fieldset>
-      </div>
-      {roomsChanged && refreshToday}
-      {account && !roomsChanged && accountError === 'conflict' && <div role="alert" className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-danger"><span>Schedule changed on another device.</span><Button variant="ghost" size="sm" className="min-h-11" disabled={recoveryBlocked} onClick={async () => { if (!recoveryBlocked && await reload(true)) { setDraft([]); setError(''); setDialog(null) } }}>Reload latest</Button></div>}
-      <div className="flex flex-wrap justify-end gap-2 pt-2">
-        {account && !roomsChanged && accountError === 'save' && <p role="alert" className="self-center text-sm text-danger">Could not save. Try again.</p>}
-        {accountError !== 'conflict' && dialog === 'edit' && config && <Button variant="secondary" size="sm" className="min-h-11" disabled={saving} onClick={() => { setDialog('choose'); setError(''); clearSaveError(); setFocusBack(true) }}>Back</Button>}
-        {accountError !== 'conflict' && <Button size="sm" className="min-h-11" disabled={saving || roomsChanged || (dialog === 'choose' && (!canApply || staleDay))} onClick={dialog === 'edit' ? save : apply}>{dialog === 'edit' ? 'Save periods' : 'Apply for today'}</Button>}
-      </div>
-    </DialogPanel>
+    </TeacherScheduleDialog>
   </>
 }

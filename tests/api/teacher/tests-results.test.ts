@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { expectContentFreeDiagnostic, privateDiagnosticError } from '../../helpers/diagnostics'
 import { NextRequest } from 'next/server'
+import { assertTeacherOwnsTest } from '@/lib/server/tests'
 import { GET } from '@/app/api/teacher/tests/[id]/results/route'
 
 const { getActiveTestAiGradingRunSummary } = vi.hoisted(() => ({
@@ -169,6 +170,75 @@ describe('GET /api/teacher/tests/[id]/results', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     getActiveTestAiGradingRunSummary.mockResolvedValue(null)
+  })
+
+  function ownerQuery(teacherId: string, archivedAt: string | null = null) {
+    return {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({
+        data: {
+          id: 'test-1', title: 'Test', classroom_id: 'room', status: 'active', show_results: false,
+          classrooms: { id: 'room', teacher_id: teacherId, archived_at: archivedAt },
+        },
+        error: null,
+      }),
+    }
+  }
+
+  it('keeps the full default read and archive checks for both projections', async () => {
+    const actual = await vi.importActual<typeof import('@/lib/server/tests')>('@/lib/server/tests')
+    const owner = ownerQuery('teacher-1', '2026-01-01T00:00:00Z')
+    mockSupabaseClient.from = vi.fn(() => owner)
+    const denied = { ok: false, status: 403, error: 'Classroom is archived' }
+    expect(await actual.assertTeacherOwnsTest('teacher-1', 'test-1', { checkArchived: true })).toEqual(denied)
+    expect(owner.select.mock.calls[0][0]).toContain('*')
+    expect(await actual.assertTeacherOwnsTest('teacher-1', 'test-1', {
+      checkArchived: true, projection: 'results',
+    })).toEqual(denied)
+    expect(owner.select.mock.calls[1][0]).not.toMatch(/\*|documents/)
+  })
+
+  it.each(['teacher-1', 'other-teacher'])('checks ownership on each narrow results read for %s', async teacherId => {
+    const actual = await vi.importActual<typeof import('@/lib/server/tests')>('@/lib/server/tests')
+    vi.mocked(assertTeacherOwnsTest).mockImplementationOnce(actual.assertTeacherOwnsTest)
+    const owner = ownerQuery(teacherId)
+    const questions = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockResolvedValue({ data: [], error: null }),
+    }
+    const responses = mockTestResponsesQuery([])
+    mockSupabaseClient.from = vi.fn((table: string) => {
+      if (table === 'tests') return owner
+      if (table === 'test_questions') return questions
+      if (table === 'classroom_enrollments') return mockEnrollmentQuery(['student-1'])
+      if (table === 'test_responses') return responses
+      return mockChunkedTable([])
+    })
+
+    const response = await GET(
+      new NextRequest('http://localhost:3000/api/teacher/tests/test-1/results'),
+      { params: Promise.resolve({ id: 'test-1' }) }
+    )
+    expect(owner.eq).toHaveBeenCalledWith('id', 'test-1')
+    expect(owner.select.mock.calls[0][0].replace(/\s/g, '')).toContain('classrooms!inner(id,teacher_id,archived_at)')
+    if (teacherId !== 'teacher-1') {
+      expect(response.status).toBe(403)
+      expect(mockSupabaseClient.from).toHaveBeenCalledTimes(1)
+      expect(getActiveTestAiGradingRunSummary).not.toHaveBeenCalled()
+      return
+    }
+    expect(response.status).toBe(200)
+    expect(owner.select.mock.calls[0][0].replace(/\s/g, '')).toBe(
+      'id,classroom_id,title,status,show_results,classrooms!inner(id,teacher_id,archived_at)'
+    )
+    expect(questions.select.mock.calls[0][0]).not.toMatch(/\*|answer_key|sample_solution/)
+    expect(responses.select.mock.calls[0][0]).not.toMatch(/\*|test_id|graded_by/)
+    expect(await response.json()).toMatchObject({
+      test: { id: 'test-1', title: 'Test', status: 'active', show_results: false },
+      students: [{ student_id: 'student-1' }],
+    })
   })
 
   it('falls back when test_attempts return columns are missing', async () => {
