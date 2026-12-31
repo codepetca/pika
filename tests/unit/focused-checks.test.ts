@@ -81,6 +81,21 @@ describe('focused local checks', () => {
     expect(commands[5]).toBe('$ "pnpm" "run" "lint"')
   })
 
+  it('keeps filenames out of the cloud result transcript without suppressing screen guidance', () => {
+    const f = fixture()
+    f.write('.git/info/exclude', 'bin/\ncalls.jsonl\n')
+    const path = 'src/app/classrooms/[classroomId]/error.tsx'
+    f.write(path)
+    const result = f.run(['--max-workers', '2'])
+    expect(result.status, result.output).toBe(0)
+    const [guidance, transcript] = result.stdout.split('Focused checks:')
+    expect(guidance).toContain(path)
+    expect(transcript).toContain('PASS workflow and affected tests')
+    expect(transcript).not.toContain(path)
+    expect(result.calls[0]).toContain(path)
+    expect(result.calls).toHaveLength(6)
+  })
+
   it('catches a conflicting base before running any checks without changing either branch or the index', () => {
     const f = fixture()
     const commit = (body: string) => {

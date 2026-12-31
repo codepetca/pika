@@ -153,10 +153,14 @@ try {
   checkIntegration(args.base)
   const paths = readChangedPaths(args.base)
   const classification = classifyChangedPaths(paths, { targetBranch: args.targetBranch })
+  // The worker reads the title and JSON first in previews. During execution
+  // it captures results from the title, excluding advisory paths like error.tsx.
+  if (!args.dryRun) printIntentContext(paths)
   console.log(`Focused checks: ${classification.mode} (${paths.length} changed paths)`)
-  if (args.dryRun) console.log(JSON.stringify(classification, null, 2))
-  // The cloud verifier reads the title and JSON first, then the command lines.
-  printIntentContext(paths)
+  if (args.dryRun) {
+    console.log(JSON.stringify(classification, null, 2))
+    printIntentContext(paths)
+  }
 
   const changedTests = classification.runTestBuild ? paths.filter(isTestFile) : []
   const relatedSources = classification.runTestBuild ? relatedSourcesFor(paths) : []
