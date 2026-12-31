@@ -95,6 +95,12 @@ Teacher and student Grid alternate two backgrounds by calendar month. List and T
 
 Synthetic local browser checks covered both directions, unrelated same-title lessons, independent dates, preserved exit tickets, dismissals, conflicts and Undo on desktop and phone. Checked the Week writer, student denial and other-teacher denial. Keep comparisons and Undo across rotation, end offers on Calendar departure and protect ambiguous edits and uncertain writes.
 
+## 2026-12-29 — Grading queue alerts
+
+Added [read-only operator alerts](../docs/guidance/grading-watch.md) for unusual volume, repeated work, quota pressure and missing coverage. Synthetic SQL, local application-role denials and CLI checks passed. Thresholds are advisory. No schedule, provider calls, automatic enforcement or classroom access changes.
+
+Refreshed against main at 6d2283800. The report flags older unmetered retries, open holds without active entitlements and incomplete exports. All 20 targeted tests and synthetic SQL passed. On disposable local 001–365, disabling then restoring a grant moved unmatched holds from 0 to 35 and back to 0 despite normal quota pressure. Both application roles were denied. Rolled back and retired the disposable database.
+
 ## 2026-12-29 — Verify restored lesson revisions
 
 The shared lesson database check now verifies that restoring content advances the revision and preserves every other field. Member visibility is compared against that verified owner row. Reproduced the stale timestamp expectation on an isolated replay through migration 364, then passed the corrected read contract, Week writer and revision guard.
@@ -136,6 +142,9 @@ The owner approved the Pika-only migration credential renewal and migrations 365
 
 Recovery must retain the reviewed grade return handler, its validation and migrations 365–367. Reverting to `b5a96c08b` could return old marks because that handler ignores edits and revisions from newer browser tabs. Prefer a forward fix. Verify ordinary and reviewed returns, including stale revisions, before serving a recovery build.
 
+## 2026-12-30 Grading alert integration (#2058)
+- Count distinct classrooms with repeated targets per queue and owners at or above each quota threshold. Group repeated targets by task before looking up classrooms. Keep older exports readable and reject inconsistent reports. Manual, read-only and aggregate only.
+
 ## 2026-12-30 Reduce teacher test results transfer
 
 The legacy results route retains its owner join and skips handouts, grading references and redundant response fields on refresh. In a local 30-learner fixture with a handout and references, database response bodies fell from 173,168 to 112,495 bytes. All 34 paired outcomes matched, including the unchanged contextual workflow and access failures. No timing, admission, grading or schema changes.
@@ -171,6 +180,10 @@ Added opt-in classroom and date claims in migration 368. Check the source before
 ## 2026-12-30 — Teaching periods and attendance hours
 
 Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable), [attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) and [location](../docs/guidance/ui/changes/attendance-schedules-rooms.md#attendance-location). Kept one-day choices separate from reusable schedules and immediate room changes. Connected the dialog, picker and poster to the intent workflow. Verified split classes, setup, draft return and room recovery with synthetic data, including 17 targeted browser cases and local desktop and phone views. No change to Bara transport or student flows.
+
+## 2026-12-31 — Grading alert reach across queues
+
+Reconciled codex/usage-alerts with main b0e01782a. Count current owners and classrooms with repeated grading work once across both queues. Keep identities inside the read-only query and preserve all student access and provider holds.
 
 ## 2026-12-31 — Verification throughput
 
