@@ -27,6 +27,9 @@ export async function verifyTodayWeek(page: Page, info: TestInfo) {
   })
   await page.goto('/e2e-fixtures/classroom-home?state=split-attendance')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
+  // Week is already visible in the server HTML. Wait for the shell's
+  // client-only menu relationship before sending the one navigation click.
+  await expect(button('User menu')).toHaveAttribute('id', /.+-trigger$/)
   await button('Week').click()
   const toolbar = page.locator('.teacher-week-toolbar')
   const jump = (date: string) => button('Jump to ' + date)
