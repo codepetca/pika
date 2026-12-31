@@ -147,7 +147,10 @@ export async function callOpenAIForSummary(
   systemPrompt: string,
   userPrompt: string,
   sourceMap: Record<string, string>,
-  options: AIRequestDeadlineOptions & { sanitizationContext?: AiSanitizationContext } = {},
+  options: AIRequestDeadlineOptions & {
+    sanitizationContext?: AiSanitizationContext
+    beforeDispatch?: (signal: AbortSignal) => Promise<void>
+  } = {},
 ): Promise<RawSummaryResponse> {
   const apiKey = getOpenAIKey()
   if (!apiKey) {
@@ -158,6 +161,11 @@ export async function callOpenAIForSummary(
 
   return withAIRequestDeadline(async (signal) => {
     assertAIOutboundEnabled()
+    if (options.beforeDispatch) {
+      await options.beforeDispatch(signal)
+      signal.throwIfAborted()
+      assertAIOutboundEnabled()
+    }
     const res = await fetch('https://api.openai.com/v1/responses', {
       signal,
       method: 'POST',

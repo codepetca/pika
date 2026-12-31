@@ -7,7 +7,9 @@ The tasks below are review scenarios. They do not establish what has shipped.
 
 **Agreed 2026-12-28.** From an active classroom's teacher navigation, open the
 same [Follow up](./teacher-today.md#follow-up) dialog with that classroom
-selected. Offer it in Roster, Gradebook, Classwork and Tests on desktop and
+selected. Apply the same concern groups and recent-contact exclusions within
+that classroom. Hide redundant classroom names until the teacher switches to
+all classrooms. Offer it in Roster, Gradebook, Classwork and Tests on desktop and
 phone, without changing the current tab or losing work. It is unavailable to
 students, in archived classrooms and during exams. Both Today and Follow up
 must be enabled. Returning focus and closing the phone drawer follow the
@@ -34,42 +36,48 @@ as the reference when evaluating the assignment layout.
 
 ## Classwork list
 
-**Agreed 2026-12-25.** Help a teacher see how many students handed in
-an assignment and what still needs attention. Keep the teacher’s order,
-the existing toolbar and one action to open the assignment.
+**Agreed 2026-12-29.** Show a teacher what needs attention first. Keep
+the teacher’s order, toolbar and assignment title action. Preserve drafts,
+scheduled releases, loading and unavailable states.
 
-**Submission progress.** Show a quiet “26/28 submitted” beside the due
-date on phones and in an aligned column on desktop. Count each student
-once. Returning a submission preserves that count. A second submission
-reopens review for the same student. A teacher-entered mark for missing
-work does not count as a submission.
+**Next task.** Highlight each assignment with ungraded submissions. The
+inbox button counts new submissions and resubmissions once per student.
+Once the inbox is empty, show a green reply arrow for graded work awaiting
+return. Use an icon and fraction of the class with an accessible action
+name. Leave the space empty when neither task applies. Keep individual
+[work status symbols](../../../../DESIGN.md#assessment-status-symbols)
+inside the workspace.
 
-**Next task.** Use the [shared assessment symbols](../../../../DESIGN.md#assessment-status-symbols)
-with short labels. Show “5 to review” for submitted work and “3 to return”
-for graded work that students have yet to receive. Show both when both
-apply. Highlight a resubmission with the amber arrow. Count it only once
-across the visible groups. Keep “28 returned” quiet when no work remains.
-Omit empty task badges. Keep drafts and scheduled releases explicit.
-While counts load or fail, preserve the title and show the actual state
-of the read. Never substitute zero for an unknown count.
+**Due date.** Use the Toronto deadline, including the time. Switch from
+“Due” to “Was due” and use the past-due inbox blue after it passes.
+Align dates in their own column and move them below titles on narrow cards.
 
-**Layout and freshness.** Use “Due today” and “Due tomorrow” on the
-Toronto calendar. Use a date otherwise. When the sidebar opens or the
-screen narrows, let the task counts move below the title. Keep each
-symbol beside its label. On the narrowest phones, shorten the date
-before splitting the submitted count. After grading, refresh progress
-when the teacher comes back to the list. Multiple saves need one refresh.
+**Try without hints.** Find two new papers and a resubmission on the same
+assignment. Open the inbox, mark all three and return to the list. Find
+graded work still to return. Repeat on a phone and across a same-day deadline.
 
-**Try without hints.** Find the assignment with all 28 papers returned
-and the one where nobody has submitted. Of two assignments with eight
-papers outstanding, which has eight ready to return and which has five
-to review and three to return? Find the student work submitted again.
-Repeat on a phone. Opening a row must leave grades private.
+## Review before returning
+
+**Agreed 2026-12-29.** The green shortcut opens a checked list of graded
+submissions. Show names and totals. Review work opens selected submissions
+one at a time with the existing rubric, feedback, undo and inclusion controls.
+Carry private edits between students and back to the list. Confirm before
+discarding edits on close. Only Return publishes checked work. If work
+changed, stop the whole return and offer a fresh review.
+
+**Try without hints.** Change a mark and feedback, leave one student out
+and check the names and totals before returning. Verify that the remaining
+count updates and a resubmission during review prevents the stale return.
 
 ## Assignment grading
 
 **Agreed 2026-12-25.** A teacher can work through new submissions,
 regrade a group or choose students by hand from the full roster.
+
+**From Classwork, 2026-12-29.** Open the inbox with only the outstanding
+submissions checked. Show their work alongside grading. Offer AI grade for
+eligible checked work and All students for the ordinary roster. Retain the
+opened group while marking, excluding completed papers from the AI action.
 
 **Start and move.** Offer review and AI grading with counts. Keep the roster
 one switch away. In individual view show the group, position and student
@@ -125,6 +133,41 @@ without sharing it.” Observe where the teacher goes first. Verify the heading,
 numbered steps and bold text survive in preview and after reopening the draft.
 Check the deadline and both requested photos. Try again with no attachments
 and with long instructions on a phone. Check that nothing was posted or scheduled.
+
+## Shared assignment edits
+
+**Teacher’s goal.** Change a posted assignment once and choose whether another
+section gets the edit. Keep the familiar single-column editor. A teacher making
+a local adjustment should never have to manage links or dismiss a sync prompt.
+
+**What should be obvious.** After a change to the title, instructions or
+requirements, offer **Also update P5 ICS3U** beside its own deadline above
+the action bar. Start unchecked. Name the current section on Apply and change
+it to **Apply to both** only after selection. Keep dates, release state and
+student work local. Changing only a deadline needs no sharing decision.
+
+If the other version differs, show **Compare changes**. Keep local wording in
+the editable proposal. Show requirement differences and let the teacher edit the proposed list. Let the
+teacher keep the other section as is. Inclusion prepares a choice without
+saving. Changing the source content clears that choice. Protect private edits
+and recheck both assignments at Apply. A conflict leaves both live versions
+alone and keeps the teacher’s draft available. A delayed check for related
+sections must preserve focus and undo history. When the parent replaces the
+assignment, reset focus to the new title unless the teacher has already
+chosen a control in the new editor. If a save response is lost,
+check every selected assignment before reporting success.
+
+**After submission.** Show the protected section as unchanged with its count
+or submission history, even after withdrawal. Offer **Draft follow-up** in
+place of inclusion. Start from the new work, let the teacher edit it, and save
+a separate private draft only in that section. Keep the original, grades and
+submission status intact. Return to the source edit without applying it.
+
+**Try without hints.** “Ask for five guesses in P3 and P5. P5 works in pairs
+and has an extra day.” Verify both local details survive. Repeat with an
+unrelated class of the same name, a P5 edit saved in another tab, and a
+student submitting during review. On a phone, prepare the extra task privately
+and confirm students still see only their original assignment.
 
 ## Tests list
 
@@ -291,6 +334,16 @@ Changing one date to a short day should leave the regular schedule intact.
 **What should be obvious.** Which date and hours apply, whether an edit changes
 one day or a reusable schedule, and whether a saved change in Pika has reached
 Bara. If a time is locked, make the limit clear where the teacher would edit it.
+
+**Decision, 2026-12-30.** Use the [Today timetable](./teacher-today.md#account-timetable)
+layout for Daily and live attendance. Show **Attendance hours**, the date and
+classroom, and a selectable row with hours for each schedule. Keep the default
+recognizable. Offer **Set up hours** for first use. Keep **Edit schedules**
+(add and edit reusable schedules) separate from **Apply for today** or the
+selected date. A choice stays local until Apply. Keep the schedule visible on
+delivery failure and allow retry without duplicating writes. Keep immediate
+[location changes](./attendance-schedules-rooms.md#attendance-location) behind
+one row showing the school and room. Returning keeps the pending choice.
 
 **Try without hints.** “Friday ends early this week. Set attendance to close at
 noon that day and check when it closes on Monday.” Observe whether the teacher

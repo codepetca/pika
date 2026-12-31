@@ -35,6 +35,14 @@ const student1 = '10000000-0000-4000-8000-000000000001'
 const student2 = '10000000-0000-4000-8000-000000000002'
 const student3 = '10000000-0000-4000-8000-000000000003'
 const student4 = '10000000-0000-4000-8000-000000000004'
+const assignmentId = 'a0000000-0000-4000-8000-000000000001'
+const reviewedRevision = '2026-12-29T12:00:00.123456Z'
+const reviewedEdit = {
+  score_completion: 8,
+  score_thinking: 9,
+  score_workflow: 10,
+  feedback: 'Revised comments',
+}
 
 const successfulResult = {
   returned_count: 3,
@@ -52,6 +60,31 @@ const successfulResult = {
   not_enrolled_count: 0,
   not_enrolled_student_ids: [],
   mailbox_tracking_available: true,
+}
+
+const reviewedResult = {
+  ...successfulResult,
+  returned_count: 1,
+  cleared_count: 1,
+  updated_count: 1,
+  returned_student_ids: [student1],
+  created_count: 0,
+  created_student_ids: [],
+  blocked_count: 0,
+  blocked_student_ids: [],
+}
+
+const reviewedRequest = {
+  student_ids: [student1],
+  revisions: { [student1]: reviewedRevision },
+}
+
+function enableContextualReturn() {
+  process.env.PIKA_CLASSROOM_ASSIGNMENT_FEEDBACK_RETURN_ACCESS_ENABLED = 'true'
+  process.env.PIKA_CLASSROOM_ASSIGNMENT_FEEDBACK_RETURN_ACCESS_PAIRS = JSON.stringify([{
+    userId: '50000000-0000-4000-8000-000000000001',
+    assignmentId,
+  }])
 }
 
 function makeRequest(body: unknown) {
@@ -194,6 +227,102 @@ describe('POST /api/teacher/assignments/[id]/return', () => {
       assignmentId: 'a0000000-0000-4000-8000-000000000001',
       teacherId: 'teacher-1',
     })
+  })
+
+  it('sends an edited legacy return through one reviewed RPC after both access gates', async () => {
+    const { requireRole } = await import('@/lib/auth')
+    const edits = { [student1]: reviewedEdit }
+    mockSupabaseClient.rpc.mockResolvedValueOnce({ data: reviewedResult, error: null })
+
+    const response = await POST(makeRequest({ ...reviewedRequest, edits }), {
+      params: Promise.resolve({ id: assignmentId }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual(reviewedResult)
+    expect(requireRole).toHaveBeenCalledTimes(2)
+    expect(loadTeacherOwnedAssignment).toHaveBeenCalledWith({
+      supabase: mockSupabaseClient,
+      assignmentId,
+      teacherId: 'teacher-1',
+    })
+    expect(mockSupabaseClient.rpc).toHaveBeenCalledExactlyOnceWith(
+      'return_reviewed_assignment_docs_for_owner_v1',
+      {
+        p_actor_id: 'teacher-1',
+        p_assignment_id: assignmentId,
+        p_student_ids: [student1],
+        p_revisions: reviewedRequest.revisions,
+        p_edits: edits,
+        p_now: expect.any(String),
+      },
+    )
+  })
+
+  it('uses a contextual return grant for a student owner with no grade edits', async () => {
+    const { requireRole } = await import('@/lib/auth')
+    enableContextualReturn()
+    mockSupabaseClient.rpc.mockResolvedValueOnce({ data: reviewedResult, error: null })
+
+    const response = await POST(makeRequest(reviewedRequest), {
+      params: Promise.resolve({ id: assignmentId }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(requireRole).not.toHaveBeenCalled()
+    expect(loadTeacherOwnedAssignment).not.toHaveBeenCalled()
+    expect(mockSupabaseClient.rpc).toHaveBeenCalledExactlyOnceWith(
+      'return_reviewed_assignment_docs_for_owner_v1',
+      expect.objectContaining({
+        p_actor_id: '50000000-0000-4000-8000-000000000001',
+        p_edits: {},
+      }),
+    )
+  })
+
+  it('rejects grade edits when the owner has only the contextual return grant', async () => {
+    const { requireRole } = await import('@/lib/auth')
+    enableContextualReturn()
+    const denied = new Error('Forbidden')
+    denied.name = 'AuthorizationError'
+    vi.mocked(requireRole).mockRejectedValueOnce(denied)
+
+    const response = await POST(makeRequest({ ...reviewedRequest, edits: { [student1]: reviewedEdit } }), {
+      params: Promise.resolve({ id: assignmentId }),
+    })
+
+    expect(response.status).toBe(403)
+    expect(mockSupabaseClient.rpc).not.toHaveBeenCalled()
+  })
+
+  it('returns 409 on reviewed work conflict without falling back to an ordinary return', async () => {
+    mockSupabaseClient.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PT409', message: 'Reviewed assignment work changed' },
+    })
+
+    const response = await POST(makeRequest(reviewedRequest), {
+      params: Promise.resolve({ id: assignmentId }),
+    })
+
+    expect(response.status).toBe(409)
+    expect(mockSupabaseClient.rpc).toHaveBeenCalledExactlyOnceWith(
+      'return_reviewed_assignment_docs_for_owner_v1',
+      expect.objectContaining({ p_student_ids: [student1] }),
+    )
+  })
+
+  it('rejects a reviewed success for a different student', async () => {
+    mockSupabaseClient.rpc.mockResolvedValueOnce({
+      data: { ...reviewedResult, returned_student_ids: [student2] },
+      error: null,
+    })
+
+    const response = await POST(makeRequest(reviewedRequest), {
+      params: Promise.resolve({ id: assignmentId }),
+    })
+
+    expect(response.status).toBe(503)
   })
 
   it('uses the owner-fenced RPC for an exact contextual student-owner pair', async () => {

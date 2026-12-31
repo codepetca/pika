@@ -137,11 +137,17 @@ jobs:
            github.event.pull_request.base.ref == 'main' &&
            github.event.pull_request.head.repo.full_name == github.repository &&
            github.event.pull_request.head.sha != '' &&
-           steps.classify.outputs.mode == 'application-browser' &&
            (needs.appearance-classify.result != 'success' || needs.appearance-classify.outputs.selection != 'gate') &&
            steps.runner.outputs.heavy_runner == '["ubuntu-24.04"]' &&
-           ((vars.PIKA_LIGHT_BROWSER_CI == 'enabled' || vars.PIKA_LIGHT_BROWSER_CI == github.event.pull_request.head.sha) && 'parallel' ||
-            vars.PIKA_LIGHT_BROWSER_CI == format('shadow:{0}', github.event.pull_request.head.sha) && 'shadow') || 'serial' }}
+           ((steps.classify.outputs.mode == 'application-browser' &&
+             ((vars.PIKA_LIGHT_BROWSER_CI == 'enabled' || vars.PIKA_LIGHT_BROWSER_CI == github.event.pull_request.head.sha) && 'parallel' ||
+              vars.PIKA_LIGHT_BROWSER_CI == format('shadow:{0}', github.event.pull_request.head.sha) && 'shadow')) ||
+            (steps.classify.outputs.mode == 'application-database-browser' &&
+             ((vars.PIKA_MIXED_LIGHT_BROWSER_CI == 'enabled' || vars.PIKA_MIXED_LIGHT_BROWSER_CI == github.event.pull_request.head.sha) && 'parallel' ||
+              vars.PIKA_MIXED_LIGHT_BROWSER_CI == format('shadow:{0}', github.event.pull_request.head.sha) && 'shadow')) ||
+            (steps.classify.outputs.mode == 'full' &&
+             ((vars.PIKA_FULL_LIGHT_BROWSER_CI == 'enabled' || vars.PIKA_FULL_LIGHT_BROWSER_CI == github.event.pull_request.head.sha) && 'parallel' ||
+              vars.PIKA_FULL_LIGHT_BROWSER_CI == format('shadow:{0}', github.event.pull_request.head.sha) && 'shadow'))) || 'serial' }}
 
     steps:
       - name: Checkout code with change history
@@ -2288,7 +2294,11 @@ jobs:
             }
             light_browser_receipt="$GITHUB_RUN_ID:$GITHUB_SHA:$LIGHT_BROWSER_MODE"
             case "$CI_MODE:$LIGHT_BROWSER_MODE" in
-              application-browser:parallel)
+              application-browser:parallel | application-database-browser:parallel | full:parallel | application-database-browser:shadow | full:shadow)
+                if [[ "$LIGHT_BROWSER_MODE" == "shadow" && "$LIGHT_BROWSER_SERIAL_RECEIPT" != "$light_browser_receipt:0" ]]; then
+                  echo "Missing serial baseline for the light browser comparison"
+                  exit 1
+                fi
                 [[ "$LIGHT_BROWSER_SHARD_ONE_RECEIPT" == "$light_browser_receipt:1" ]] || {
                   echo "Missing completion evidence for light browser shard 1"
                   exit 1

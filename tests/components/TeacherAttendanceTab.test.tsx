@@ -1228,9 +1228,11 @@ describe('TeacherAttendanceTab', () => {
     expect(screen.queryByRole('menuitem', { name: 'Attendance rooms' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     await user.click(timingTrigger)
-    expect(await screen.findByRole('heading', { name: 'Attendance schedules' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Attendance hours' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /^Location/ }))
     expect(await screen.findByRole('option', { name: 'Room 1' })).toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: 'Edit Regular schedule settings' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(await screen.findByRole('button', { name: 'Set up hours' }))
     expect(screen.getByLabelText('Session starts*')).toHaveValue('09:00')
   })
 
