@@ -45,8 +45,9 @@ evidence of token use, even though both subtotals read zero.
 - HTTP errors, transport failures, unreadable bodies, missing usage and
   inconsistent totals leave the corresponding attempt unknown. Never replace
   these with output caps, estimates, or the next provider's usage.
-- Use one source per measure. The dispatch and prompt logs overlap this event.
-  Compare aggregate counts over the same complete window. Never add them.
+- Use one source per measure. The dispatch log covers the same requests.
+  If enabled, prompt logs can cover some of them too. Compare counts over
+  the same complete window. Never add them.
   No identifiers support deduplication or joining across logs. Interrupted
   work, log loss, sampling or duplicate delivery can bias any sample.
 - The event carries no content, account, classroom, student, model or error
