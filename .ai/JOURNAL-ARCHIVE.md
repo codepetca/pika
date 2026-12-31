@@ -55621,3 +55621,8 @@ Removed the group divider and gave To review and Earlier the same subtle backgro
 ## 2026-12-26 Teacher exit review grouped cards
 
 Grouped pending students and their heading on one pale amber card and earlier students on one grey card. Preserved per-student actions and keyboard focus. Updated intent and checked grouping, scrolling and review in both themes on desktop and mobile.
+
+<!-- pika-session-log-archive-batch:78f35b7157ce8c8077b73aca7cefc9113980332c1263d20a15d01e173895bbd2 -->
+## 2026-12-26 Calendar planning
+
+Teacher Calendar emphasizes the current week on desktop and starts in List on phones without an explicit preference. Added date-only assignment and test moves, keyboard and touch alternatives, late-count confirmation and Undo. Recorded teacher and student intent. Verified local signed-in screenshots and both roles' reads after dragging disposable work. Lesson, announcement and material moves remain deferred. Migration 359 rechecks ownership, date and impact in one transaction. Verified fresh disposable replay and rollback probes. Apply 359 before releasing the Calendar, and revert the app first for rollback. No hosted changes.
