@@ -10,7 +10,7 @@ set local row_security = off;
 with days as (
   select current_date - n as day from generate_series(1, 14) as n
 ), runs as (
-  select started_at::date as day, invocation_source, status,
+  select started_at::date as day, invocation_source, schedule, status,
     (metrics->>'expired_classrooms_scanned')::bigint as scanned,
     (metrics->>'assignment_history_deleted')::bigint as assignments,
     (metrics->>'test_history_deleted')::bigint as tests,
@@ -23,6 +23,8 @@ with days as (
   select days.day,
     count(*) filter (where invocation_source = 'manual') as manual_runs,
     count(*) filter (where invocation_source = 'vercel_cron') as scheduled_runs,
+    count(*) filter (where invocation_source = 'vercel_cron'
+      and schedule is distinct from '0 7 * * *') as wrong_schedule,
     count(*) filter (where invocation_source = 'vercel_cron' and status = 'failed') as failures,
     count(*) filter (where invocation_source = 'vercel_cron' and status = 'running') as running,
     count(*) filter (where invocation_source = 'vercel_cron' and status = 'skipped_overlap') as overlap_count,
@@ -39,6 +41,8 @@ with days as (
     when failures > 0 then 'failed'
     when running > 0 then 'running'
     when overlap_count > 0 then 'overlap'
+    -- Match the ledger health check. A different cadence cannot establish coverage.
+    when wrong_schedule > 0 then 'incomplete'
     when scanned is null or (assignments + tests = total) is not true
       or (scanned = 0 and total <> 0) then 'incomplete'
     when scanned = 0 then 'no_expired'

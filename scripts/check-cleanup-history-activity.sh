@@ -38,7 +38,8 @@ local_psql <<'SQL'
 set timezone = 'America/Toronto';
 insert into public.cleanup_history_cron_runs
   (invocation_source, schedule, deployment_id, status, started_at, completed_at, http_status, error_code, metrics)
-select source, case when source = 'vercel_cron' then '0 7 * * *' end, 'private-marker', status,
+select source, case when n = 3 then '0 8 * * *' when source = 'vercel_cron' then '0 7 * * *' end,
+  'private-marker', status,
   current_date - n, case when status <> 'running' then current_date - n end,
   case status when 'succeeded' then 200 when 'failed' then 500 when 'skipped_overlap' then 409 end,
   case status when 'failed' then 'private_error' when 'skipped_overlap' then 'overlap' end,
@@ -60,6 +61,7 @@ from (values
   (5, 'vercel_cron', 'succeeded', 0, 0, 0, 0),
   (4, 'vercel_cron', 'succeeded', 1, 3, 8, 11),
   (4, 'manual', 'succeeded', 100, 0, 0, 0),
+  (3, 'vercel_cron', 'succeeded', 1, 0, 0, 0),
   (0, 'vercel_cron', 'succeeded', 1, 2, 3, 5)
 ) v(n, source, status, scanned, assignments, tests, total);
 SQL
@@ -77,7 +79,7 @@ assert.equal(result.version, 1)
 assert.equal(days.at(-1).day, result.through)
 assert.deepEqual(days.map(day => day.outcome), [
   'empty_scan', 'missing', 'failed', 'running', 'overlap', 'incomplete', 'incomplete',
-  'incomplete', 'multiple', 'no_expired', 'removed', 'missing', 'missing', 'missing'
+  'incomplete', 'multiple', 'no_expired', 'removed', 'incomplete', 'missing', 'missing'
 ])
 for (const day of days) {
   assert.deepEqual(Object.keys(day).sort(), [
@@ -91,6 +93,8 @@ assert.equal(days[1].manual, 1)
 assert.equal(days[8].failed, 1)
 assert.equal(days[8].scheduled, 2)
 assert.deepEqual([days[10].scanned, days[10].assignments, days[10].tests], [1, 3, 8])
+assert.equal(days[11].scheduled, 1)
+assert(!read('mixed').includes('0 8 * * *'))
 assert(!read('mixed').includes('private'))
 console.log('Cleanup history activity contract passed.')
 JS

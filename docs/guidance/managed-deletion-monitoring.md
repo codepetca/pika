@@ -103,8 +103,10 @@ deployment are needed. Keep the single JSON result private.
 
 Each of the last 14 complete Toronto days has one entry, by start date.
 Check the through date before comparing results. Manual runs are separate.
-For a single successful scheduled run with consistent counters, read
-the classroom scan count and the assignment and test history rows removed.
+Only a single successful run on the configured `0 7 * * *` schedule with
+consistent counters contributes scan and removal counts. A single success
+with another schedule is `incomplete`. Check the schedule and counters
+before interpreting coverage. The export omits the schedule string.
 
 - **empty_scan** means expired classrooms were scanned and no history rows
   were removed. Repeated days justify checking request and database work.

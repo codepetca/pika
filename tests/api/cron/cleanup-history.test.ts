@@ -1021,7 +1021,8 @@ describe('cron cleanup-history route', () => {
         { id: fixtureId('doc', 3), assignment_id: fixtureId('assignment', 3) },
       ],
       assignmentHistory: [
-        { id: 'old-history', assignment_doc_id: fixtureId('doc', 1) },
+        { id: 'old-history', assignment_doc_id: fixtureId('doc', 1), trigger: 'autosave' },
+        { id: 'old-submit', assignment_doc_id: fixtureId('doc', 1), trigger: 'submit' },
         { id: 'boundary-history', assignment_doc_id: fixtureId('doc', 2) },
         { id: 'active-history', assignment_doc_id: fixtureId('doc', 3) },
       ],
