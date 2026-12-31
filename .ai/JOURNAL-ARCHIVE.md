@@ -55576,9 +55576,23 @@ Verified the signed-in local teacher route with controlled mixed submissions acr
 
 [Archived Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms) now explains when students regain access. Unreleased assignments open in the existing preview. The local browser rehearsal checks that viewing a draft avoids authoring requests, rejects direct authoring access, and preserves both assignments and the graded submission until the teacher unarchives the classroom.
 
-<!-- pika-session-log-archive-batch:417a613c50c0c05e218945899e714a099918ef55780e894ecc56c86ee47497c1 -->
+<!-- pika-session-log-archive-batch:c40cd295cf816c7e5608910d1b3985b43e3ddc29040577ae5ef45159cf60a88c -->
 ## 2026-12-26 Teacher test workspace and exit review
 
 - Kept the per-student access switches, named the access scope and added submission progress. Mixed rosters initially show open students first. Checked rows reveal batch actions.
 - Added a session-only exit review dialog. New increases remain pending until explicitly reviewed for each student. Earlier totals stay visible. No changes to detection, grades or storage. The incident timeline remains deferred.
 - Updated teacher screen intent, table guidance and coverage for make-ups, sorting, polling and review. Checked the local teacher workspace at desktop and phone widths with both themes.
+
+## 2026-12-26 — Classroom onboarding
+
+Made classroom creation explicit on empty teaching lists and reused code entry
+on empty student and join-only homes. Added code correction while keeping retry
+and code-only intent. One mounted invitation submits once even under effect
+replay. A late result cannot overwrite a different invitation or redirect it.
+
+The 92 component checks and four live home fixture scenarios passed. Chromium
+with synthetic accounts and a disposable local database covered creation, roster
+denial, wrong-code recovery, joining and repeat access with one enrollment.
+The test configured the class code, enrollment and roster directly. Reviewed
+both roles at desktop and mobile widths in light and dark. No access policy,
+schema, deployment or live classroom changes.
