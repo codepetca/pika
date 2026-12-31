@@ -55633,3 +55633,12 @@ Teacher Calendar emphasizes the current week on desktop and starts in List on ph
 The [preview](https://github.com/codepetca/pika/actions/runs/52018929054) identified only migration 359 from [reviewed main](https://github.com/codepetca/pika/commit/a23fa9174101880e07231d80cf046a90d2a7309b). The [production rollout](https://github.com/codepetca/pika/actions/runs/52019085673) applied 359 once and verified history 001–359. Read-only checks matched the Calendar move function body to the reviewed SQL and verified service-role execution with direct anonymous and authenticated access denied. No production fixtures were written.
 
 [Production PR #2032](https://github.com/codepetca/pika/pull/2032) shipped [Calendar planning and rescheduling](../docs/guidance/ui/changes/calendar-planning.md) from #2031 at [e3a2d8bc5](https://github.com/codepetca/pika/commit/e3a2d8bc5cefe226d44e8ba739d398ba6a0e7619). Vercel reported success for that commit. The public login page served a new deployment identifier and its login script returned HTTP 200. Teacher moves and student dates were tested locally.
+
+<!-- pika-session-log-archive-batch:8758821e32d449ed069441cbe64043338ac397d57db8c96bd4c9e42b7c3b256a -->
+## 2026-12-26 Teacher Announcements
+
+[Teacher Announcements intent](../docs/guidance/ui/changes/teacher-screen-intent.md#announcements) now keeps drafts and the next scheduled messages ahead of five posted previews. Expand to read links, use the pencil to edit and confirm deletion through the editor menu. One creation action. Verified the signed-in local teacher view at 1280, 1100, 390 and 320 px with synthetic posts. The older draft was immediately visible. Cancelling deletion preserved the edit and returned focus to More. Student reading and publication rules are unchanged.
+
+## 2026-12-26 Teacher Calendar readability and date selection
+
+[Calendar intent](../docs/guidance/ui/changes/calendar-planning.md#teacher-calendar) now records the Upcoming and Earlier choice before editing a date, readable populated weekends and a complete previous day on phone List when space allows. Keep direct chip moves, Toronto deadlines and the student read-only view. Local checks cover sample schedules, keyboard focus, touch, confirmation, Undo and rejected writes.

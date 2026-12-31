@@ -11,14 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-26 Teacher Announcements
-
-[Teacher Announcements intent](../docs/guidance/ui/changes/teacher-screen-intent.md#announcements) now keeps drafts and the next scheduled messages ahead of five posted previews. Expand to read links, use the pencil to edit and confirm deletion through the editor menu. One creation action. Verified the signed-in local teacher view at 1280, 1100, 390 and 320 px with synthetic posts. The older draft was immediately visible. Cancelling deletion preserved the edit and returned focus to More. Student reading and publication rules are unchanged.
-
-## 2026-12-26 Teacher Calendar readability and date selection
-
-[Calendar intent](../docs/guidance/ui/changes/calendar-planning.md#teacher-calendar) now records the Upcoming and Earlier choice before editing a date, readable populated weekends and a complete previous day on phone List when space allows. Keep direct chip moves, Toronto deadlines and the student read-only view. Local checks cover sample schedules, keyboard focus, touch, confirmation, Undo and rejected writes.
-
 ## 2026-12-27 — Reduce calendar bundle overhead and group related releases
 
 Separated Ontario holidays from routine calendar imports and shared UTC helpers. Local production builds estimated 433 kB → 215 kB of first-load JS on teacher Calendar. Preserve Toronto dates and all class-day rules. The promotion workflow groups compatible, authorized work already underway and keeps urgent, security and migration releases separate.
@@ -105,6 +97,12 @@ The [production preview](https://github.com/codepetca/pika/actions/runs/52520564
 
 [Intent](../docs/guidance/ui/changes/teacher-today.md#follow-up) and [implementation plan](../docs/plans/teacher-today.md#follow-up-implementation-contract). The release reviewer flagged adjacent percentages when low grades alone place a student on the All classrooms list in multiple sections. Add a regression for this case.
 
+## 2026-12-29 — Shared lessons production release
+
+The owner authorized migration 364 and deployment of [#2054](https://github.com/codepetca/pika/pull/2054). The [preview](https://github.com/codepetca/pika/actions/runs/52644267190) at merged main `95bf9e710` found only 364. [One apply](https://github.com/codepetca/pika/actions/runs/52644426174) returned applied-verified. Read-only checks confirmed contiguous history through 364, the enabled lesson revision trigger, invoker rights, empty search path and restricted execution. No backfill or flag change. Later paper grading changes and 365 stayed out of this release.
+
+[Promotion #2065](https://github.com/codepetca/pika/pull/2065) passed [full CI](https://github.com/codepetca/pika/actions/runs/52645029398). Vercel served production `b5a96c08b` on pika.codepet.ca. Login returned 200. Signed-out lesson sharing POST and PUT returned 401 with no-store. Desktop and phone checks of [Week](../docs/guidance/ui/changes/teacher-today.md#offer-a-selective-lesson-update) and [Calendar](../docs/guidance/ui/changes/calendar-planning.md#offer-a-selective-lesson-update) used synthetic local classrooms. An application rollback can retain the trigger.
+
 ## 2026-12-30 Classwork action snapshots
 
 Refreshed the eight teacher Pattern Lab contract snapshots for the [Classwork actions](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) example after reviewing its 156-pixel addition. The screenshot and [review before returning](../docs/guidance/ui/changes/teacher-screen-intent.md#review-before-returning) flows passed on macOS and Linux ARM64 in both themes at desktop and mobile sizes. Comparison settings are unchanged.
@@ -187,3 +185,7 @@ The production guard setting remains absent. No summary job or provider call was
 ## 2026-12-31 — Attendance delivery recovery
 
 Keep [Attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) recovery available after reopening the same classroom and date. A failed read hides stale choices while Location stays usable. Tested failed delivery, reload, keyboard focus and retry without another save on desktop and mobile, light and dark, using simulated attendance responses.
+
+## 2026-12-31 — Reconcile December release notes
+
+Restored the December 29 Follow up and shared lesson release notes in chronological order. Verified that each appears once across the session log and archive. The conflict repairs in #2053 and #2066 change only these records.
