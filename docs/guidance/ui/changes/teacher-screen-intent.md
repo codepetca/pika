@@ -335,6 +335,16 @@ Changing one date to a short day should leave the regular schedule intact.
 one day or a reusable schedule, and whether a saved change in Pika has reached
 Bara. If a time is locked, make the limit clear where the teacher would edit it.
 
+**Decision, 2026-12-30.** Use the [Today timetable](./teacher-today.md#account-timetable)
+layout for Daily and live attendance. Show **Attendance hours**, the date and
+classroom, and a selectable row with hours for each schedule. Keep the default
+recognizable. Offer **Set up hours** for first use. Keep **Edit schedules**
+(add and edit reusable schedules) separate from **Apply for today** or the
+selected date. A choice stays local until Apply. Keep the schedule visible on
+delivery failure and allow retry without duplicating writes. Keep immediate
+[location changes](./attendance-schedules-rooms.md#attendance-location) behind
+one row showing the school and room. Returning keeps the pending choice.
+
 **Try without hints.** “Friday ends early this week. Set attendance to close at
 noon that day and check when it closes on Monday.” Observe whether the teacher
 can predict the scope before saving. Verify Friday changed and Monday kept

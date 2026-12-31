@@ -47,7 +47,8 @@ Other surfaces can keep using their existing notes as they migrate.
 | Teacher | Calendar → related lesson | [Offer a selective lesson update](./changes/calendar-planning.md#offer-a-selective-lesson-update) |
 | Student | Calendar | [Check dates and availability](./changes/calendar-planning.md#student-calendar) |
 | Teacher | Daily → Attendance | [Identify a student, mark attendance and check the log](./changes/teacher-screen-intent.md#daily-attendance) |
-| Teacher | Attendance → Schedule | [Set regular hours and change one date](./changes/teacher-screen-intent.md#attendance-schedule-dialog) |
+| Teacher | Daily or live attendance → Attendance hours | [Set regular hours and change one date](./changes/teacher-screen-intent.md#attendance-schedule-dialog) |
+| Teacher | Attendance hours → Location | [Change the room, undo or print a poster](./changes/attendance-schedules-rooms.md#attendance-location) |
 | Teacher | Tests → Authoring | [Write questions, manage references and check a draft before publishing](./changes/teacher-screen-intent.md#test-actions) |
 | Teacher | Tests → Return work | [Check what students will see](./changes/teacher-screen-intent.md#return-test-work) |
 

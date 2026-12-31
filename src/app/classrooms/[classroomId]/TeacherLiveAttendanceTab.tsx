@@ -743,6 +743,7 @@ export function TeacherLiveAttendanceTab({
         ) : null}
       </ContentDialog>
       <AttendanceWindowDialog
+          classroomTitle={classroom.title}
           date={selectedDate}
         classroomId={classroom.id}
         isOpen={attendanceHoursOpen}
