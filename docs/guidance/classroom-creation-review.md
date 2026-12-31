@@ -38,11 +38,18 @@ cohort when combined with a roster.
   instantiations and cannot be assigned to the window. A deleted account can
   remove history. Compare recently created retained rooms with no matching
   window receipt. Legacy creation paths, purges and timing at the cutoff
-  can explain gaps. Operations and rooms have different units. Do not add
-  them or infer completeness from matching totals.
+  can explain gaps. Compaction can clear an ordinary creation link even when
+  a stored archive still exists. Operations and rooms have different units.
+  Do not add them or infer completeness from matching totals.
 - **Retained work.** Inventory counts each current room once by current owner,
-  regardless of age or creation method. Check the number of owners retaining
-  several rooms with zero or one unarchived. This includes fully archived
+  regardless of age or creation method. Archived rooms include stored
+  (cold) archives. The stored count is a subset. A tombstone records
+  compaction rather than the original creation, so only relational rooms
+  contribute to recent inventory counts. If both representations exist,
+  the report excludes the room from inventory and reports a conflict.
+  Related receipts count as unlinked. Investigate before relying on totals.
+  See [archive states](classroom-lifecycle-archives.md#lifecycle-states).
+  Check the number of owners retaining several rooms with zero or one unarchived. This includes fully archived
   portfolios. Unarchived rooms can still have separate billing restrictions.
   The largest owner and largest creator could be different people.
 - **Restores.** Ordinary restore clears the archive timestamp. There is no
@@ -58,8 +65,8 @@ cost. Preserve existing access, submissions and recovery. Follow the
 
 ## Check the contract
 
-Run `node scripts/check-classroom-creation-review.mjs` to emit five read-only
+Run `node scripts/check-classroom-creation-review.mjs` to emit seven read-only
 SQL cases. Run the output with error stop enabled against a disposable local
-Pika schema. Expect five single-row results of 1. Fixtures use synthetic
+Pika schema. Expect seven single-row results of 1. Fixtures use synthetic
 values with the database's actual column types. Run the unchanged report
 separately to verify permissions and actual operation history.

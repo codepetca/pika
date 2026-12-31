@@ -182,7 +182,7 @@ Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable),
 
 ## 2026-12-31 — Review classroom creation and retention
 
-Added an [aggregate operator query](../docs/guidance/classroom-creation-review.md) for repeat creators, archived results, current inventory and gaps. Five local contracts passed. A disposable 368-migration run retained eight submitted snapshots across eight creations and eight replays. Both app roles were denied. Restore history remains unknown. No live run, enforcement or access change.
+Added an [aggregate operator query](../docs/guidance/classroom-creation-review.md) for repeat creators, archived results, current inventory and gaps. Seven local contracts covered ordinary and cold archives, including conflicts. A disposable 368-migration run retained eight submitted snapshots across eight creations and eight replays. Both app roles were denied. Restore history remains unknown. No live run, enforcement or access change.
 
 ## 2026-12-31 — Verification throughput
 

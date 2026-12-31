@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 const source = readFileSync(new URL('./classroom-creation-review.sql', import.meta.url), 'utf8')
 const ordinary = 'classroom_creation_operations'
 const blueprint = 'course_blueprint_operations'
-const relations = ['classrooms', ordinary, blueprint]
+const relations = ['classrooms', ordinary, blueprint, 'classroom_cold_tombstones']
 assert.deepEqual(new Set(source.match(/\bpublic\.\w+/g)), new Set(relations.map(name => 'public.' + name)))
 const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
 const creator = id(100)
@@ -24,21 +24,21 @@ const instantiate = (n, status = 'completed', type = 'instantiate', time = start
   teacher_id: creator, result_classroom_id: id(n), completed_at: time, status, operation_type: type,
 })
 
-function check(label, { rooms = [], operations = [], blueprints = [], creations, inventory, unknown = 0 } = {}) {
+function check(label, { rooms = [], operations = [], blueprints = [], cold = [], creations, inventory, unknown = 0, conflicts = 0 } = {}) {
   const expected = {
-    fromInclusive: start, untilExclusive: end, unknownCompletionTime: unknown, restores: null,
+    fromInclusive: start, untilExclusive: end, unknownCompletionTime: unknown, conflictingRooms: conflicts, restores: null,
     creations: {
       ordinary: 0, blueprint: 0, creators: 0, repeatCreators: 0, mostByOneCreator: 0,
       repeatCreatorsWithArchivedResults: 0, archivedWithCreator: 0, differentOwner: 0, unlinked: 0,
       ...creations,
     },
     inventory: {
-      owners: 0, rooms: 0, createdInWindow: 0, createdWithoutWindowReceipt: 0, archived: 0,
+      owners: 0, rooms: 0, storedArchives: 0, createdInWindow: 0, createdWithoutWindowReceipt: 0, archived: 0,
       mostByOneOwner: 0, multipleRoomsAtMostOneUnarchived: 0, ...inventory,
     },
   }
   const fixtures = relations.map((name, i) => {
-    const data = JSON.stringify([rooms, operations, blueprints][i])
+    const data = JSON.stringify([rooms, operations, blueprints, cold][i])
     return name + " as (select * from jsonb_populate_recordset(null::public." + name + ", '" + data + "'))"
   })
   const query = source.replaceAll('statement_timestamp()', "'" + end + "'::timestamptz")
@@ -81,4 +81,18 @@ check('a repeated result link cannot multiply inventory or hide a missing receip
     repeatCreatorsWithArchivedResults: 1, archivedWithCreator: 2 },
   inventory: { owners: 1, rooms: 2, createdInWindow: 2, createdWithoutWindowReceipt: 1, archived: 2,
     mostByOneOwner: 2, multipleRoomsAtMostOneUnarchived: 1 },
+})
+
+const stored = n => ({ classroom_id: id(n), teacher_id: creator, archived_at: start, created_at: start })
+check('stored archives remain owned but compaction time is not creation time', {
+  rooms: [room(1)], operations: [create(1), create(null)], blueprints: [instantiate(2)],
+  cold: [stored(2), stored(3)],
+  creations: { ordinary: 2, blueprint: 1, creators: 1, repeatCreators: 1, mostByOneCreator: 3,
+    repeatCreatorsWithArchivedResults: 1, archivedWithCreator: 1, unlinked: 1 },
+  inventory: { owners: 1, rooms: 3, storedArchives: 2, createdInWindow: 1, archived: 2,
+    mostByOneOwner: 3, multipleRoomsAtMostOneUnarchived: 1 },
+})
+check('conflicting records never double count a classroom or assign it to either owner', {
+  rooms: [room(1, false, other)], operations: [create(1)], cold: [stored(1)], conflicts: 1,
+  creations: { ordinary: 1, creators: 1, mostByOneCreator: 1, unlinked: 1 },
 })
