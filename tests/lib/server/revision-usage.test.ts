@@ -215,11 +215,11 @@ describe('project revision trend', () => {
 describe('history in classrooms past the end-date cutoff', () => {
   const pastTerm = {
     keptAssignmentRows: 1, keptAssignmentBytes: 10, otherAssignmentBytes: 15,
-    testBytes: 25, testSubmitBytes: 5, reviewRows: 2, recentReviewRows: 1,
+    testBytes: 25, testSubmitBytes: 5, reviewRows: 3, recentReviewRows: 1,
   }
-  const group = { ...metric(50, 3), submissionBytes: 15 }
+  const group = { ...metric(50, 4), submissionBytes: 15 }
   const data = {
-    observedAt, historyRows: 3, pastTerm,
+    observedAt, historyRows: 4, pastTerm,
     report: {
       project: { all: group }, rooms: { rank1: group }, owners: { rank1: group },
       plans: { legacy_basic: group }, states: { ended: group },
@@ -238,10 +238,14 @@ describe('history in classrooms past the end-date cutoff', () => {
     expect(revisionUsage(input, budgets, now)).not.toHaveProperty('pastTerm')
     expect(revisionUsage(data, budgets, now + 86_400_000)).not.toHaveProperty('pastTerm')
   })
+  it('requires separate rows for other assignments, test submits and other test revisions', () => {
+    const twoRows = { ...pastTerm, reviewRows: 2, keptAssignmentRows: 2, recentReviewRows: 0 }
+    expect(() => revisionUsage({ ...data, pastTerm: twoRows }, budgets, now)).toThrow()
+  })
   it('rejects inconsistent end-date counts, partitions and extra fields', () => {
     for (const overrides of [
       { keptAssignmentBytes: 11 }, { testSubmitBytes: 26 }, { testSubmitBytes: 4 },
-      { reviewRows: 1 }, { recentReviewRows: 3 }, { keptAssignmentRows: 0, reviewRows: 3 },
+      { reviewRows: 1 }, { recentReviewRows: 4 }, { keptAssignmentRows: 0, reviewRows: 3 },
       { otherAssignmentBytes: 14 }, { testBytes: 26 }, { room: 'private-marker' },
     ]) expect(() => revisionUsage({ ...data, pastTerm: { ...pastTerm, ...overrides } }, budgets, now)).toThrow()
     const tooEarly = { ...data.report, states: { currentOrRecent: group } }

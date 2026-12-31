@@ -65,6 +65,9 @@ const snapshot = z.strictObject({
   }
   const assignments = p.keptAssignmentBytes + p.otherAssignmentBytes
   const submitted = p.keptAssignmentBytes + p.testSubmitBytes
+  // A revision belongs to exactly one of these three categories.
+  const nonempty = [p.otherAssignmentBytes, p.testSubmitBytes, p.testBytes - p.testSubmitBytes]
+    .filter(bytes => bytes > 0).length
   return within(p.keptAssignmentRows + p.reviewRows, m => m.rows)
     && within(assignments, m => m.assignmentBytes)
     && within(p.testBytes, m => m.bytes - m.assignmentBytes)
@@ -72,7 +75,7 @@ const snapshot = z.strictObject({
     && within(assignments + p.testBytes - submitted, m => m.bytes - m.submissionBytes)
     && p.testSubmitBytes <= p.testBytes && p.recentReviewRows <= p.reviewRows
     && (p.keptAssignmentRows > 0 || p.keptAssignmentBytes === 0)
-    && (p.reviewRows > 0 || (p.otherAssignmentBytes === 0 && p.testBytes === 0))
+    && p.reviewRows >= nonempty
 })
 const limits = z.strictObject({ project: count.positive(), owner: count.positive(), room: count.positive() })
 
