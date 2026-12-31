@@ -131,6 +131,19 @@ jobs:
            steps.classify.outputs.mode == 'application-browser' &&
            needs.appearance-classify.outputs.join || 'false' }}
 
+      dark_browser_mode: >-
+        ${{ github.event_name == 'pull_request' &&
+           github.event.action == 'ready_for_review' &&
+           github.event.pull_request.base.ref == 'main' &&
+           github.event.pull_request.head.repo.full_name == github.repository &&
+           github.event.pull_request.head.sha != '' &&
+           (needs.appearance-classify.result != 'success' || needs.appearance-classify.outputs.selection != 'gate') &&
+           steps.runner.outputs.heavy_runner == '["ubuntu-24.04"]' &&
+           (steps.classify.outputs.mode == 'application-browser' ||
+            steps.classify.outputs.mode == 'application-database-browser' ||
+            steps.classify.outputs.mode == 'full') &&
+           ((vars.PIKA_DARK_BROWSER_CI == 'enabled' || vars.PIKA_DARK_BROWSER_CI == github.event.pull_request.head.sha) && 'parallel' ||
+            vars.PIKA_DARK_BROWSER_CI == format('shadow:{0}', github.event.pull_request.head.sha) && 'shadow') || 'serial' }}
       light_browser_mode: >-
         ${{ github.event_name == 'pull_request' &&
            github.event.action == 'ready_for_review' &&
@@ -1905,7 +1918,7 @@ jobs:
         run: node scripts/ci-supabase-registry-auth.mjs cleanup
 
   browser-experience-dark:
-    name: Browser Experience Matrix Dark
+    name: ${{ matrix.shard == 0 && 'Browser Experience Matrix Dark' || format('Browser Experience Matrix Dark (dark shard {0})', matrix.shard) }}
     permissions:
       contents: read
       packages: read
@@ -1913,6 +1926,28 @@ jobs:
     if: ${{ !cancelled() && needs.classify-changes.result == 'success' && needs.classify-changes.outputs.run_browser == 'true' }}
     runs-on: ${{ fromJSON(needs.classify-changes.outputs.heavy_runner) }}
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: >-
+        ${{ fromJSON(
+          needs.classify-changes.outputs.dark_browser_mode == 'parallel' &&
+          '{"include":[{"shard":1},{"shard":2}]}' ||
+          needs.classify-changes.outputs.dark_browser_mode == 'shadow' &&
+          '{"include":[{"shard":0},{"shard":1},{"shard":2}]}' ||
+          '{"include":[{"shard":0}]}') }}
+    outputs:
+      serial_receipt: >-
+        ${{ matrix.shard == 0 && steps.browser-contracts.outcome == 'success' &&
+           steps.browser-stop-db.outcome == 'success' && steps.supabase-registry-cleanup.outcome == 'success' &&
+           format('{0}:{1}:dark:{2}:0', github.run_id, github.sha, needs.classify-changes.outputs.dark_browser_mode) || '' }}
+      shard_one_receipt: >-
+        ${{ matrix.shard == 1 && steps.browser-contracts.outcome == 'success' &&
+           steps.browser-stop-db.outcome == 'success' && steps.supabase-registry-cleanup.outcome == 'success' &&
+           format('{0}:{1}:dark:{2}:1', github.run_id, github.sha, needs.classify-changes.outputs.dark_browser_mode) || '' }}
+      shard_two_receipt: >-
+        ${{ matrix.shard == 2 && steps.browser-contracts.outcome == 'success' &&
+           steps.browser-stop-db.outcome == 'success' && steps.supabase-registry-cleanup.outcome == 'success' &&
+           format('{0}:{1}:dark:{2}:2', github.run_id, github.sha, needs.classify-changes.outputs.dark_browser_mode) || '' }}
     env:
       E2E_BASE_URL: http://localhost:3000
       NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -2013,7 +2048,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run combined browser contracts
-        run: node scripts/ci-browser-dark-partitions.mjs
+        id: browser-contracts
+        # Dark inventory is validated before any partition executes.
+        run: node scripts/ci-browser-dark-partitions.mjs ${{ matrix.shard != 0 && format('--shard={0}', matrix.shard) || '' }}
 
       - name: Prepare bounded failure diagnostics
         id: failure-diagnostics
@@ -2024,12 +2061,13 @@ jobs:
         if: failure() && steps.failure-diagnostics.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
-          name: browser-experience-dark-failure
+          name: ${{ matrix.shard == 0 && 'browser-experience-dark-failure' || format('browser-experience-dark-shard-{0}-failure', matrix.shard) }}
           path: ci-failure-diagnostics/
           retention-days: 1
           if-no-files-found: ignore
 
       - name: Stop ephemeral database
+        id: browser-stop-db
         if: always() && steps.ci-isolation.outcome == 'success' && steps.supabase-start.outcome != 'skipped'
         run: supabase stop --no-backup
 
@@ -2209,6 +2247,10 @@ jobs:
           LIGHT_BROWSER_SERIAL_RECEIPT: ${{ needs.browser-experience-matrix.outputs.serial_receipt }}
           LIGHT_BROWSER_SHARD_ONE_RECEIPT: ${{ needs.browser-experience-matrix.outputs.shard_one_receipt }}
           LIGHT_BROWSER_SHARD_TWO_RECEIPT: ${{ needs.browser-experience-matrix.outputs.shard_two_receipt }}
+          DARK_BROWSER_MODE: ${{ needs.classify-changes.outputs.dark_browser_mode }}
+          DARK_BROWSER_SERIAL_RECEIPT: ${{ needs.browser-experience-dark.outputs.serial_receipt }}
+          DARK_BROWSER_SHARD_ONE_RECEIPT: ${{ needs.browser-experience-dark.outputs.shard_one_receipt }}
+          DARK_BROWSER_SHARD_TWO_RECEIPT: ${{ needs.browser-experience-dark.outputs.shard_two_receipt }}
           BROWSER_DARK_RESULT: ${{ needs.browser-experience-dark.result }}
           BROWSER_PATTERN_DARK_RESULT: ${{ needs.browser-pattern-lab-dark.result }}
           CI_MODE: ${{ needs.classify-changes.outputs.mode }}
@@ -2323,6 +2365,30 @@ jobs:
           if [[ "$BROWSER_REQUIRED" == "true" && "$BROWSER_DARK_RESULT" != "success" ]]; then
             echo "Browser Experience Matrix Dark was required but ended: $BROWSER_DARK_RESULT"
             exit 1
+          fi
+          if [[ "$BROWSER_REQUIRED" == "true" ]]; then
+            echo "Dark browser mode: $DARK_BROWSER_MODE"
+            dark_browser_receipt="$GITHUB_RUN_ID:$GITHUB_SHA:dark:$DARK_BROWSER_MODE"
+            case "$DARK_BROWSER_MODE" in
+              serial | shadow)
+                [[ "$DARK_BROWSER_SERIAL_RECEIPT" == "$dark_browser_receipt:0" ]] || {
+                  echo "Missing completion evidence for the serial dark browser job"
+                  exit 1
+                }
+                ;;
+              parallel) ;;
+              *)
+                echo "Invalid dark browser mode"
+                exit 1
+                ;;
+            esac
+            if [[ "$DARK_BROWSER_MODE" != "serial" ]]; then
+              [[ "$DARK_BROWSER_SHARD_ONE_RECEIPT" == "$dark_browser_receipt:1" &&
+                 "$DARK_BROWSER_SHARD_TWO_RECEIPT" == "$dark_browser_receipt:2" ]] || {
+                echo "Missing completion evidence for the dark browser shards"
+                exit 1
+              }
+            fi
           fi
           if [[ "$BROWSER_REQUIRED" == "true" && "$BROWSER_PATTERN_DARK_RESULT" != "success" ]]; then
             echo "Browser Pattern Lab Dark was required but ended: $BROWSER_PATTERN_DARK_RESULT"
