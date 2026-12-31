@@ -12,6 +12,7 @@ type LoadChunkedRowsOptions = {
   pageSize?: number
   pageOrderColumn?: string
   requireDataArray?: boolean
+  validatePage?: (rows: readonly unknown[]) => boolean
 }
 
 const DEFAULT_FILTER_CHUNK_SIZE = 50
@@ -29,6 +30,7 @@ export async function loadPagedRows<T>(
   pageSize?: number,
   pageOrderColumn = 'id',
   requireDataArray = false,
+  validatePage?: LoadChunkedRowsOptions['validatePage'],
 ) {
   const rows: T[] = []
   let offset = 0
@@ -48,13 +50,19 @@ export async function loadPagedRows<T>(
     if (error) {
       return { rows: [] as T[], error }
     }
-    if (requireDataArray && !Array.isArray(data)) {
+    if ((requireDataArray || validatePage) && !Array.isArray(data)) {
       return {
         rows: [] as T[],
         error: { code: 'PIKA_NULL_DATA', message: 'Expected an array result' },
       }
     }
 
+    if (validatePage && !validatePage(data)) {
+      return {
+        rows: [] as T[],
+        error: { code: 'PIKA_INVALID_PAGE', message: 'Invalid query result page' },
+      }
+    }
     const pageRows = (data || []) as T[]
     rows.push(...pageRows)
 
@@ -86,6 +94,7 @@ export async function loadChunkedRows<T>(options: LoadChunkedRowsOptions): Promi
     pageSize,
     pageOrderColumn,
     requireDataArray = false,
+    validatePage,
   } = options
 
   const filters = normalizeFilters(options.filters)
@@ -111,7 +120,7 @@ export async function loadChunkedRows<T>(options: LoadChunkedRowsOptions): Promi
           query = query.in(activeChunk.column, activeChunk.values)
         }
         return query
-      }, pageSize, pageOrderColumn, requireDataArray)
+      }, pageSize, pageOrderColumn, requireDataArray, validatePage)
 
       if (result.error) {
         return result

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { formatInTimeZone } from 'date-fns-tz'
 import { subDays } from 'date-fns'
+import { addDaysToDateString } from '@/lib/date-string'
+import { getTodayInToronto } from '@/lib/timezone'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { withErrorHandler } from '@/lib/api-handler'
 import {
@@ -27,7 +28,6 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 export const maxDuration = 60
 
-const TIMEZONE = 'America/Toronto'
 const DELETE_CHUNK_SIZE = 200
 const CLEANUP_PAGE_SIZE = 1000
 const SAVE_OPERATION_RETENTION_DAYS = 35
@@ -124,6 +124,24 @@ function getCronAuthHeader(request: NextRequest): string | null {
   return request.headers.get('authorization') ?? request.headers.get('Authorization')
 }
 
+// PostgreSQL returns UUIDs in canonical lowercase form. Each ID belongs to
+// one parent, so a repeated ID across pages or chunks means coverage is uncertain.
+const POSTGRES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+function createInventoryCheck() {
+  const seen = new Set<string>()
+  return (rows: readonly unknown[]) => {
+    if (rows.length > CLEANUP_PAGE_SIZE) return false
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || !('id' in row)) return false
+      const { id } = row
+      if (typeof id !== 'string' || !POSTGRES_UUID.test(id) || seen.has(id)) return false
+      seen.add(id)
+    }
+    return true
+  }
+}
+
 async function loadExpiredClassroomIds(
   supabase: any,
   cutoffDate: string
@@ -134,7 +152,7 @@ async function loadExpiredClassroomIds(
       .select('id')
       .not('end_date', 'is', null)
       .lt('end_date', cutoffDate),
-    CLEANUP_PAGE_SIZE, 'id', true
+    CLEANUP_PAGE_SIZE, 'id', true, createInventoryCheck()
   )
 
   if (error) return { ids: [], error }
@@ -156,6 +174,7 @@ async function loadIdsByParentIds(
     filters: [{ column: parentColumn, values: parentIds }],
     pageSize: CLEANUP_PAGE_SIZE,
     requireDataArray: true,
+    validatePage: createInventoryCheck(),
   })
 
   if (error) return { ids: [], error }
@@ -200,11 +219,8 @@ async function runCleanupHistory(
       { status: 503 },
     )
   }
-  const cutoffDate = formatInTimeZone(
-    subDays(new Date(), 30),
-    TIMEZONE,
-    'yyyy-MM-dd'
-  )
+  // Classroom end dates are Toronto calendar days, even across clock changes.
+  const cutoffDate = addDaysToDateString(getTodayInToronto(), -30)
 
   const classroomPurge = await runClassroomPurgeSafetyNet()
   const coldClassroomPurge = await runColdClassroomPurgeSafetyNet(10)

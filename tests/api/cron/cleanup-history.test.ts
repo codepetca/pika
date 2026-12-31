@@ -163,6 +163,12 @@ function createDeleteTable(
   }
 }
 
+const idGroups = { classroom: 1, assignment: 2, doc: 3, test: 4, attempt: 5 }
+
+function fixtureId(kind: keyof typeof idGroups, n = 1) {
+  return `0000000${idGroups[kind]}-0000-4000-8000-${String(n).padStart(12, '0')}`
+}
+
 function createCleanupMock(opts: {
   classrooms?: Array<Record<string, unknown>>
   assignments?: Array<Record<string, unknown>>
@@ -176,25 +182,25 @@ function createCleanupMock(opts: {
 } = {}) {
   const log = opts.log ?? createQueryLog()
   const classrooms = opts.classrooms ?? [
-    { id: 'classroom-1', end_date: '2026-01-01' },
+    { id: fixtureId('classroom'), end_date: '2026-01-01' },
   ]
   const assignments = opts.assignments ?? [
-    { id: 'assignment-1', classroom_id: 'classroom-1' },
+    { id: fixtureId('assignment'), classroom_id: fixtureId('classroom') },
   ]
   const assignmentDocs = opts.assignmentDocs ?? [
-    { id: 'doc-1', assignment_id: 'assignment-1' },
+    { id: fixtureId('doc'), assignment_id: fixtureId('assignment') },
   ]
   const assignmentHistory = opts.assignmentHistory ?? [
-    { id: 'history-1', assignment_doc_id: 'doc-1' },
+    { id: 'history-1', assignment_doc_id: fixtureId('doc') },
   ]
   const tests = opts.tests ?? [
-    { id: 'test-1', classroom_id: 'classroom-1' },
+    { id: fixtureId('test'), classroom_id: fixtureId('classroom') },
   ]
   const testAttempts = opts.testAttempts ?? [
-    { id: 'attempt-1', test_id: 'test-1' },
+    { id: fixtureId('attempt'), test_id: fixtureId('test') },
   ]
   const testAttemptHistory = opts.testAttemptHistory ?? [
-    { id: 'test-history-1', test_attempt_id: 'attempt-1' },
+    { id: 'test-history-1', test_attempt_id: fixtureId('attempt') },
   ]
   const errors = opts.errors ?? {}
 
@@ -768,7 +774,19 @@ describe('cron cleanup-history route', () => {
     })
   })
 
-  it.each(['classrooms', 'assignments', 'assignment_docs', 'tests', 'test_attempts'])('fails closed on an incomplete %s page before deleting that inventory', async table => {
+  it.each([
+    ['classrooms', null],
+    ['assignments', null],
+    ['assignment_docs', null],
+    ['tests', null],
+    ['test_attempts', null],
+    ['classrooms', [null]],
+    ['assignments', [{}]],
+    ['assignment_docs', [{ id: 42 }]],
+    ['tests', [{ id: '' }]],
+    ['test_attempts', [{ id: 'private-marker' }]],
+    ['assignment_docs', [{ id: fixtureId('doc', 1) }]],
+  ] as const)('rejects an incomplete %s page before using that inventory (%#)', async (table, secondPage) => {
     vi.stubEnv('CRON_SECRET', 'secret')
     const log = createQueryLog()
     const mock = createCleanupMock({ assignmentHistory: [], log })
@@ -779,7 +797,7 @@ describe('cron cleanup-history route', () => {
       in: () => query,
       order: () => query,
       range: vi.fn(async (from: number) => ({
-        data: from === 0 ? Array.from({ length: 1000 }, (_, i) => ({ id: String(i) })) : null,
+        data: from === 0 ? Array.from({ length: 1000 }, (_, i) => ({ id: fixtureId('doc', i + 1) })) : secondPage,
         error: null,
       })),
     }
@@ -788,11 +806,36 @@ describe('cron cleanup-history route', () => {
     const response = await GET(cronRequest())
 
     expect(response.status).toBe(500)
+    expect(await response.text()).not.toContain('private-marker')
     expect(query.range).toHaveBeenLastCalledWith(1000, 1999)
     expect(log.deleteCalls.map(call => call.table)).toEqual(
       table === 'tests' || table === 'test_attempts' ? ['assignment_doc_history'] : []
     )
-    expect(ledgerMocks.finish).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }))
+    expect(ledgerMocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'failed', errorCode: expect.stringMatching(/_inventory_failed$/),
+    }))
+  })
+
+  it('stops if two classroom chunks return the same assignment', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-05-31T16:00:00Z'))
+    vi.stubEnv('CRON_SECRET', 'secret')
+    const classrooms = Array.from({ length: 51 }, (_, i) => ({
+      id: fixtureId('classroom', i + 1), end_date: '2026-01-01',
+    }))
+    const mock = createCleanupMock({
+      classrooms,
+      assignments: [classrooms[0], classrooms[50]].map(room => ({
+        id: fixtureId('assignment'), classroom_id: room.id,
+      })),
+    })
+    mockSupabaseClient.from = mock.from
+    expect((await GET(cronRequest())).status).toBe(500)
+    expect(mock.log.inCalls.map(call => call.table)).toEqual(['assignments', 'assignments'])
+    expect(mock.log.deleteCalls).toEqual([])
+    expect(ledgerMocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'failed', errorCode: 'assignment_inventory_failed',
+    }))
   })
 
   it.each([null, undefined, -1, 0.5, Number.MAX_SAFE_INTEGER + 1])(
@@ -817,15 +860,15 @@ describe('cron cleanup-history route', () => {
     vi.stubEnv('CRON_SECRET', 'secret')
     const log = createQueryLog()
     const classrooms = Array.from({ length: 1001 }, (_, index) => ({
-      id: `classroom-${index + 1}`,
+      id: fixtureId('classroom', index + 1),
       end_date: '2026-01-01',
     }))
     const assignments = classrooms.map((classroom, index) => ({
-      id: `assignment-${index + 1}`,
+      id: fixtureId('assignment', index + 1),
       classroom_id: classroom.id,
     }))
     const assignmentDocs = assignments.map((assignment, index) => ({
-      id: `doc-${index + 1}`,
+      id: fixtureId('doc', index + 1),
       assignment_id: assignment.id,
     }))
     const assignmentHistory = assignmentDocs.map((doc, index) => ({
@@ -833,11 +876,11 @@ describe('cron cleanup-history route', () => {
       assignment_doc_id: doc.id,
     }))
     const tests = classrooms.map((classroom, index) => ({
-      id: `test-${index + 1}`,
+      id: fixtureId('test', index + 1),
       classroom_id: classroom.id,
     }))
     const testAttempts = tests.map((test, index) => ({
-      id: `attempt-${index + 1}`,
+      id: fixtureId('attempt', index + 1),
       test_id: test.id,
     }))
     const testAttemptHistory = testAttempts.map((attempt, index) => ({
@@ -911,16 +954,16 @@ describe('cron cleanup-history route', () => {
     vi.stubEnv('CRON_SECRET', 'secret')
     const log = createQueryLog()
     const assignmentDocs = Array.from({ length: 1001 }, (_, index) => ({
-      id: `doc-${index + 1}`,
-      assignment_id: 'assignment-1',
+      id: fixtureId('doc', index + 1),
+      assignment_id: fixtureId('assignment'),
     }))
     const assignmentHistory = assignmentDocs.map((doc, index) => ({
       id: `history-${index + 1}`,
       assignment_doc_id: doc.id,
     }))
     const testAttempts = Array.from({ length: 1001 }, (_, index) => ({
-      id: `attempt-${index + 1}`,
-      test_id: 'test-1',
+      id: fixtureId('attempt', index + 1),
+      test_id: fixtureId('test'),
     }))
     const testAttemptHistory = testAttempts.map((attempt, index) => ({
       id: `test-history-${index + 1}`,
@@ -949,46 +992,53 @@ describe('cron cleanup-history route', () => {
     ])
   })
 
-  it('retains classrooms ending exactly 30 Toronto days ago and cleans older classrooms only', async () => {
+  it.each([
+    // Instant, last eligible end date, first protected end date.
+    ['2026-05-31T16:00:00Z', '2026-04-30', '2026-05-01'],
+    ['2026-11-16T04:30:00Z', '2026-10-15', '2026-10-16'], // 23:30 Toronto after fall back
+    ['2026-11-16T05:00:00Z', '2026-10-16', '2026-10-17'],
+    ['2026-03-18T04:30:00Z', '2026-02-15', '2026-02-16'], // 00:30 Toronto after spring forward
+    ['2026-11-16T07:00:00Z', '2026-10-16', '2026-10-17'], // scheduled run
+  ])('uses the exclusive 30-day Toronto history cutoff at %s', async (now, expired, protectedDate) => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-05-31T16:00:00.000Z'))
+    vi.setSystemTime(new Date(now))
     vi.stubEnv('CRON_SECRET', 'secret')
     const log = createQueryLog()
     const mock = createCleanupMock({
       classrooms: [
-        { id: 'old-classroom', end_date: '2026-04-30' },
-        { id: 'boundary-classroom', end_date: '2026-05-01' },
-        { id: 'active-classroom', end_date: null },
+        { id: fixtureId('classroom', 1), end_date: expired },
+        { id: fixtureId('classroom', 2), end_date: protectedDate },
+        { id: fixtureId('classroom', 3), end_date: null },
       ],
       assignments: [
-        { id: 'old-assignment', classroom_id: 'old-classroom' },
-        { id: 'boundary-assignment', classroom_id: 'boundary-classroom' },
-        { id: 'active-assignment', classroom_id: 'active-classroom' },
+        { id: fixtureId('assignment', 1), classroom_id: fixtureId('classroom', 1) },
+        { id: fixtureId('assignment', 2), classroom_id: fixtureId('classroom', 2) },
+        { id: fixtureId('assignment', 3), classroom_id: fixtureId('classroom', 3) },
       ],
       assignmentDocs: [
-        { id: 'old-doc', assignment_id: 'old-assignment' },
-        { id: 'boundary-doc', assignment_id: 'boundary-assignment' },
-        { id: 'active-doc', assignment_id: 'active-assignment' },
+        { id: fixtureId('doc', 1), assignment_id: fixtureId('assignment', 1) },
+        { id: fixtureId('doc', 2), assignment_id: fixtureId('assignment', 2) },
+        { id: fixtureId('doc', 3), assignment_id: fixtureId('assignment', 3) },
       ],
       assignmentHistory: [
-        { id: 'old-history', assignment_doc_id: 'old-doc' },
-        { id: 'boundary-history', assignment_doc_id: 'boundary-doc' },
-        { id: 'active-history', assignment_doc_id: 'active-doc' },
+        { id: 'old-history', assignment_doc_id: fixtureId('doc', 1) },
+        { id: 'boundary-history', assignment_doc_id: fixtureId('doc', 2) },
+        { id: 'active-history', assignment_doc_id: fixtureId('doc', 3) },
       ],
       tests: [
-        { id: 'old-test', classroom_id: 'old-classroom' },
-        { id: 'boundary-test', classroom_id: 'boundary-classroom' },
-        { id: 'active-test', classroom_id: 'active-classroom' },
+        { id: fixtureId('test', 1), classroom_id: fixtureId('classroom', 1) },
+        { id: fixtureId('test', 2), classroom_id: fixtureId('classroom', 2) },
+        { id: fixtureId('test', 3), classroom_id: fixtureId('classroom', 3) },
       ],
       testAttempts: [
-        { id: 'old-attempt', test_id: 'old-test' },
-        { id: 'boundary-attempt', test_id: 'boundary-test' },
-        { id: 'active-attempt', test_id: 'active-test' },
+        { id: fixtureId('attempt', 1), test_id: fixtureId('test', 1) },
+        { id: fixtureId('attempt', 2), test_id: fixtureId('test', 2) },
+        { id: fixtureId('attempt', 3), test_id: fixtureId('test', 3) },
       ],
       testAttemptHistory: [
-        { id: 'old-test-history', test_attempt_id: 'old-attempt' },
-        { id: 'boundary-test-history', test_attempt_id: 'boundary-attempt' },
-        { id: 'active-test-history', test_attempt_id: 'active-attempt' },
+        { id: 'old-test-history', test_attempt_id: fixtureId('attempt', 1) },
+        { id: 'boundary-test-history', test_attempt_id: fixtureId('attempt', 2) },
+        { id: 'active-test-history', test_attempt_id: fixtureId('attempt', 3) },
       ],
       log,
     })
@@ -1001,22 +1051,22 @@ describe('cron cleanup-history route', () => {
     expect(log.inCalls).toContainEqual({
       table: 'assignments',
       column: 'classroom_id',
-      values: ['old-classroom'],
+      values: [fixtureId('classroom', 1)],
     })
     expect(log.inCalls).toContainEqual({
       table: 'tests',
       column: 'classroom_id',
-      values: ['old-classroom'],
+      values: [fixtureId('classroom', 1)],
     })
     expect(log.deleteCalls).toContainEqual({
       table: 'assignment_doc_history',
       column: 'assignment_doc_id',
-      values: ['old-doc'],
+      values: [fixtureId('doc', 1)],
     })
     expect(log.deleteCalls).toContainEqual({
       table: 'test_attempt_history',
       column: 'test_attempt_id',
-      values: ['old-attempt'],
+      values: [fixtureId('attempt', 1)],
     })
   })
 

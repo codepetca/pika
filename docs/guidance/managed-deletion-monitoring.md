@@ -115,9 +115,19 @@ the classroom scan count and the assignment and test history rows removed.
   and health first. A failed run may have committed earlier batches.
   Manual retries cannot establish scheduled coverage.
 
-The route now treats a missing inventory page or invalid exact delete count
-as failure and omits raw database details at those failure sites. Prior
-successful rows may reflect the former zero defaults. Keep the deployment
+For a scheduled run or manual recovery, subtract 30 calendar days from
+today in Toronto. Only classrooms ending strictly before that date qualify.
+This keeps day 30 protected even near midnight after a clock change. The
+previous calculation could shift by a day on a UTC host. The daily schedule,
+assignment submission exception and separate save-operation cleanup are unchanged.
+
+A missing or oversized page, malformed or repeated inventory ID, or invalid
+exact delete count fails the run without logging raw database details. A
+repeated page stops discovery for that inventory. Check for concurrent
+changes before retrying. Pagination alone cannot guarantee a consistent
+snapshot of all classrooms.
+
+Prior successful rows may reflect the former zero defaults. Keep the deployment
 boundary with any comparison. The ledger cannot distinguish classrooms,
 count unique rooms across days, measure query cost, or show whether students
 were active. A zero here says nothing about other maintenance in the same
