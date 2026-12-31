@@ -40,11 +40,15 @@ try {
   const groups = Object.values(data.files)
   const missing = groups.some(group => group.missing > 0)
   const knownBytes = bytes.parse(groups.reduce((sum, group) => sum + group.knownBytes, 0))
+  const measuredFiles = reportPressure({ observedAt, usedBytes: knownBytes, limitBytes: limits.storageLimitBytes }, now)
+  // Missing sizes can only increase the total. Keep it unknown, but retain
+  // warnings already justified by fresh measured bytes alone.
+  const minimumStatus = ['review', 'high', 'critical'].includes(measuredFiles.status)
+    ? measuredFiles.status
+    : undefined
   const pressure = {
     database: reportPressure({ observedAt, usedBytes: data.databaseBytes, limitBytes: limits.databaseLimitBytes }, now),
-    projectFilesAgainstSharedLimit: reportPressure(missing ? null : {
-      observedAt, usedBytes: knownBytes, limitBytes: limits.storageLimitBytes,
-    }, now),
+    projectFilesAgainstSharedLimit: missing ? { status: 'unknown', minimumStatus } : measuredFiles,
     organizationUncached: reportPressure(limits.uncached, now),
     organizationCached: reportPressure(limits.cached, now),
   }

@@ -68,7 +68,15 @@ corrections before comparing. Never combine cached and uncached bytes.
   establish abuse, the cause of a spike or the resulting charges.
 
 Database and file totals have no transfer cycle. Project files divided by the shared limit
-are only this project's contribution. Unknown object sizes invalidate that ratio.
+are only this project's contribution. Unknown object sizes leave
+`projectFilesAgainstSharedLimit.status` at `unknown` and suppress the percentage.
+If fresh measured files alone reach 80%, 90% or 95% of the shared allowance,
+the same object includes `minimumStatus` of `review`, `high` or `critical`
+respectively. Respond to that warning while investigating the missing sizes.
+For example, 95 MB measured against a 100 MB allowance with one unknown file
+is already critical. The total could be larger. Missing sizes always require
+review, even without a minimum warning. Stale readings cannot establish
+current pressure.
 Database size includes indexes and system data. Selected table sizes are a
 partial breakdown. The report does not measure available disk, AI, hosting cost
 or billable dollars. Dates alone do not establish classroom inactivity.

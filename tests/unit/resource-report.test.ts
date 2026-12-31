@@ -75,6 +75,29 @@ describe('offline operator report', () => {
     })
   })
   it.each([
+    [79999, undefined], [80000, 'review'], [89999, 'review'],
+    [90000, 'high'], [94999, 'high'], [95000, 'critical'], [110000, 'critical'],
+  ] as const)('retains a provable warning with %i known bytes and one missing size', (knownBytes, minimumStatus) => {
+    const files = {
+      archives: { objects: 1, missing: 0, knownBytes: 70000 },
+      other: { objects: 2, missing: 1, knownBytes: knownBytes - 70000 },
+    }
+    const result = run({ ...sample, files }, { ...limits, storageLimitBytes: 100000 })
+    expect(result.status).toBe(1)
+    const report = JSON.parse(result.stdout)
+    expect(report.projectFileBytesKnown).toBe(knownBytes)
+    expect(report.pressure.projectFilesAgainstSharedLimit).toStrictEqual(
+      minimumStatus ? { status: 'unknown', minimumStatus } : { status: 'unknown' },
+    )
+    expect(report.pressure.database.status).toBe('normal')
+  })
+  it('does not turn stale partial file totals into current alerts', () => {
+    const files = { other: { objects: 2, missing: 1, knownBytes: 99 } }
+    const result = run({ ...sample, files, observedAt: new Date(now - 86400000).toISOString() })
+    expect(result.status).toBe(1)
+    expect(JSON.parse(result.stdout).pressure.projectFilesAgainstSharedLimit).toStrictEqual({ status: 'unknown' })
+  })
+  it.each([
     { ...transfer, observedAt: 'sensitive-marker' },
     { ...transfer, cycle: { ...cycle, start: 'sensitive-marker' } },
     { ...transfer, cycle: { ...cycle, end: 'sensitive-marker' } },
