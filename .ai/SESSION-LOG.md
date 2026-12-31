@@ -99,6 +99,14 @@ Synthetic local browser checks covered both directions, unrelated same-title les
 
 The shared lesson database check now verifies that restoring content advances the revision and preserves every other field. Member visibility is compared against that verified owner row. Reproduced the stale timestamp expectation on an isolated replay through migration 364, then passed the corrected read contract, Week writer and revision guard.
 
+## 2026-12-29 — Cost controls before wider admission
+
+[Subscription readiness](../docs/plans/subscription-readiness.md) keeps Free ownership at zero. Added an offline [resource report](../docs/guidance/resource-report.md). Local read-only SQL, isolated activity comparisons and synthetic pressure and privacy checks passed. Transfer figures still require current provider evidence. No rollout or account changes.
+
+Reconciled with main 6d2283800. Added optional same-cycle transfer comparisons, retaining separate cached and uncached readings. A synthetic 40% reading projected to 60% on average and 120% at the recent pace. Either reaching the limit prompts review. All 23 targeted tests, the isolated PostgreSQL activity check and ShellCheck passed. No hosted query, recurring monitoring, access or provider changes.
+
+Independent review requested explicit signal cleanup for the disposable activity harness. SIGTERM, SIGINT and SIGHUP now exit through cleanup with 143, 130 and 129. Verified the server stopped and temporary files were removed, including on a second signal during shutdown.
+
 ## 2026-12-29 Paper grading request diagnostics
 
 Added a default-off [per-answer request diagnostic](../docs/guidance/paper-dispatch-watch.md) for handwriting reads, grading, retries, fallback and failed transport. Only numeric counters and a threshold flag are emitted. The four targeted suites passed 259 mocked tests covering concurrency, the outbound stop, fallback parity and unavailable logging. No live providers or activation.
@@ -160,6 +168,9 @@ Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-we
 
 Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in Today and classroom entry. Show distinct overlapping concerns first, keep recent contacts separate and use full filter labels on phones. Local synthetic review covered all 32 students, selection of 31 eligible contacts, P3 filtering and single-recipient email preparation without sending. Added browser checks for scope, empty results and keyboard navigation.
 
+## 2026-12-30 Resource report integration (#2055)
+- Reconciled with main through #2083. Reject inconsistent database sizes, classroom counts and file totals before printing an operator report. Free creation stays at zero.
+
 ## 2026-12-30 — School email and screen intent
 
 Updated [Prepare email](../docs/guidance/ui/changes/teacher-today.md#prepare-email) with field-level copy feedback, Save draft, recipient changes and manual recovery. Sending and recording contact remain separate. Expanded [screen intent](../docs/guidance/ui/screen-intent.md#before-editing) hints across indexed tasks, including mixed changes with missing routes. Check the actual task and role before changing a screen.
@@ -183,3 +194,7 @@ On codex/verification-browser-readiness, wait for the hydrated menu before openi
 ## 2026-12-31 — Browser fixture startup
 
 On codex/verification-fixture-startup, compile synthetic Grades and teacher clipboard HTML before the matching light browser workers start. Repeated cold compilation delayed navigation and concurrent requests in both hosted comparisons. Verify warmup selection against the actual serial and sharded test lists and keep browser requests, timeouts, retries and assertions unchanged.
+
+## 2026-12-31 — Resource report and partial file measurements
+
+Reconciled codex/usage-readiness with main b0e01782a. Check for storage pressure from measured files even when a missing size prevents a complete total. Keep the report offline and preserve all access and provider holds.

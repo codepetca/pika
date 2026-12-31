@@ -50,6 +50,11 @@ join policy. Closed enrollment and roster-only restrictions remain meaningful.
 
 ### Monetization strategy
 
+The [subscription readiness plan](../plans/subscription-readiness.md) records the
+2026-12-29 cost controls and measurement requirements before wider adoption.
+Free retains zero active owned classrooms. A limited educator experiment remains
+a proposal pending measured costs and separate authorization.
+
 The [subscription policy](subscription-policy.md) is canonical for automated
 tier assignment and prorated upgrades. It distinguishes agreed product rules
 from provisional AI quantities and remaining launch prerequisites. This roadmap
