@@ -55,8 +55,11 @@ Other surfaces can keep using their existing notes as they migrate.
 
 For a path hint, run `node scripts/intent-context.mjs src/app/classrooms/TeacherTodayAttendance.tsx`
 with the files you plan to change. The focused check also reports hints for
-the actual diff, including its dry run. Today is the first feature with specific
-routes. A missing hint or unchanged document cannot establish conformance.
+the actual diff, including its dry run. Hints cover known implemented tasks across
+the index and identify unmapped UI paths even in a mixed diff. Shared controls
+require checking their callers; a route can cover only part of a screen. Hints
+are advisory, not an exhaustive inventory or proof of conformance. Future
+proposals are not binding decisions.
 
 1. Identify each affected role and task. Check the page and any changed modal.
    A modal can share its parent's note when they serve the same goal. Give a
@@ -74,8 +77,9 @@ routes. A missing hint or unchanged document cannot establish conformance.
 
 Keep each note short. Use the existing feature file and headings when possible.
 Give each indexed task a unique, stable heading and a relative Markdown link.
-When adding a Today path, check the focused preview and update
-`scripts/intent-context.mjs` if the task is missing.
+When adding or moving a screen, check the focused preview and update
+`scripts/intent-context.mjs` when a useful task route is missing. Keep routes
+specific to the affected task and check their links and headings.
 Keep proposals separate from the dated decisions. Use the PR for verification.
 Include the role, surface and date of the decision.
 
