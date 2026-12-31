@@ -74,7 +74,9 @@ begin
     and c.archived_at is null and p_day between c.start_date and c.end_date
     and exists (select from public.class_days d where d.classroom_id=c.id and d.date=p_day and d.is_class_day)
     and exists (select from public.classroom_enrollments m where m.classroom_id=c.id and m.student_id=e.student_id);
-  return versions;
+  -- NULL means validation was unavailable, including a busy operation lock.
+  -- An empty map means we checked and found no eligible entries.
+  return coalesce(versions,'{}'::jsonb);
 end $$;
 revoke all on function private.nightly_summary_versions(uuid,date) from public, anon, authenticated, service_role;
 
@@ -89,7 +91,7 @@ begin
     where ticket=p_ticket and started_at is null for update;
   if not found then return false; end if;
   versions := private.nightly_summary_versions(job.classroom_id,job.journal_date);
-  if versions is null or jsonb_typeof(p_versions) is distinct from 'object'
+  if versions is null or versions = '{}'::jsonb or jsonb_typeof(p_versions) is distinct from 'object'
     or versions is distinct from (
       select jsonb_object_agg(key,value::timestamptz) from jsonb_each_text(p_versions))
     or (select s.id from public.log_summaries s
@@ -119,6 +121,8 @@ begin
     where ticket=p_ticket and started_at is not null for update;
   if not found then return false; end if;
   versions := private.nightly_summary_versions(job.classroom_id,job.journal_date);
+  -- An unverified source may be identical. Keep the dispatched hold.
+  if versions is null then return false; end if;
   if sha256(convert_to(versions::text,'UTF8')) = job.source_version then
     select count(*),max(value::timestamptz) into n,latest from jsonb_each_text(versions);
     -- Never overwrite a competing insert or recreate a deleted checkpoint.

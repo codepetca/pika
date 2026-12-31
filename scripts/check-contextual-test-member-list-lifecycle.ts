@@ -124,7 +124,7 @@ export function testMemberListReviewedIsolatedCatalog(catalog: readonly string[]
   const laterPrefixes = [295, 296, 297, 298, 299, 300, 301]
     .filter(count => migrations.length >= count)
     .map(count => classroomTestQuotaProofCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, migrations.slice(0, count)))
-  const disposablePrefixes = [303, 304, 307, 310, 311, 312, 313, 314, 325, 327, 328, 339, 340, 341, 346, 349, 353, 354, 355, 356, 360, 363]
+  const disposablePrefixes = [303, 304, 307, 310, 311, 312, 313, 314, 325, 327, 328, 339, 340, 341, 346, 349, 353, 354, 355, 356, 360, 363, 365]
     .filter(count => migrations.length >= count)
     .map(count => disposableClassroomTestQuotaProofCatalog(TEST_MEMBER_LIST_CANONICAL_TABLES_248, migrations.slice(0, count)))
   const accepted = [TEST_MEMBER_LIST_CANONICAL_TABLES_248, historical, decommission, membership, adoption, learnerMembership, authoringImages, homeVisibility, repoLight, admission, ...laterPrefixes, ...disposablePrefixes, expected]

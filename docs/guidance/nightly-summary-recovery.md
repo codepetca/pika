@@ -40,13 +40,17 @@ attempts before restoring the old path. Keep the additive schema in place.
   just before the provider call. The current worker must still have the same
   saved checkpoint and enrolled entry versions, with an eligible class day.
   Only one worker can start that attempt. A claim that never started becomes
-  reclaimable after 75 seconds on a subsequent invocation.
+  reclaimable after 75 seconds on a subsequent invocation. The entry check
+  does not cover roster or profile name changes alone. As on the existing
+  path, an in-flight rename can leave the initials map stale until a rerun.
 - A started attempt may have spent money. Expiry never authorizes a repeat.
   Only a confirmed save starts optional feedback processing. A competing
   change, lost reply, missing RPC or uncertain commit leaves the classroom
   pending. Coordinate one retry after checking the state. A committed result
   can be reused even if the response was lost. Optional feedback might be
-  skipped. Timeouts and retries can still incur costs.
+  skipped. A busy classroom lock or an active purge fence during save
+  retains the started hold because the source could not be verified.
+  Timeouts and retries can still incur costs.
 - Run [the private aggregate report](../../scripts/nightly-summary-holds.sql)
   only with read authorization on the reviewed target. A failed query means
   unknown coverage. Investigate any `needs_review` count above zero.

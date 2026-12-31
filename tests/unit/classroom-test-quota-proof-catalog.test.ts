@@ -55,9 +55,9 @@ describe('externally sealed Test quota proof table addition', () => {
     }
     expect(disposableClassroomTestQuotaProofCatalog(canonical, actual.slice(0, 360))).toEqual([...at359, 'public.teacher_today_timetables'].sort())
     expect(disposableClassroomTestQuotaProofCatalog(canonical, actual.slice(0, 364))).toEqual([...at359, 'public.teacher_today_timetables', 'public.teacher_follow_up_contacts', 'public.teacher_follow_up_drafts', 'public.teacher_follow_up_test_access'].sort())
-    expect(disposableClassroomTestQuotaProofCatalog(canonical, actual)).toEqual([
-      ...disposableClassroomTestQuotaProofCatalog(canonical, actual.slice(0, 364)), 'private.paper_usage_windows',
-    ].sort())
+    const at367 = [...disposableClassroomTestQuotaProofCatalog(canonical, actual.slice(0, 364)), 'private.paper_usage_windows'].sort()
+    expect(disposableClassroomTestQuotaProofCatalog(canonical, actual.slice(0, 367))).toEqual(at367)
+    expect(disposableClassroomTestQuotaProofCatalog(canonical, actual)).toEqual([...at367, 'private.nightly_summary_claims'].sort())
     expect(() => classroomTestQuotaProofCatalog(canonical, actual)).toThrow()
     const changed = current.map(row => ({ ...row }))
     changed[301].sql += '\n'

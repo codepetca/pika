@@ -200,7 +200,7 @@ export function validateDisposableBillingReplayMigrations(migrations: Parameters
     [364, '365_paper_usage_windows.sql', '3efcfc7d9549a867948cf57da67fb2c9719a4b7f507f40f769680f2c3e0da837'],
     [365, '366_reviewed_assignment_return.sql', 'd50ae98dbd215abdff26006c362085f081ee90c7a091d6318bee0a4253159f35'],
     [366, '367_shared_assignment_edits.sql', '456f529c111f9cfeed3f23b5c436845b93979b2ac0c2b2aca5dfaecce7fdf6c5'],
-    [367, '368_nightly_summary_claims.sql', 'bcba0ea516d7c90aa59680a5384b904fab15070e59a88a8edb72de883c77d9ee'],
+    [367, '368_nightly_summary_claims.sql', '63924bcc902601d32e368f0fdc5680b0138bd408524d8565bbdf129e53871e5a'],
   ] as const) {
     if (migrations.length <= index) continue
     const migration = migrations[index]

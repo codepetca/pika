@@ -572,9 +572,9 @@ describe('reorder snapshot/completion admission', () => {
     expect(testOwnerReorderTableCatalogFromCanonical(canonical, inventory.slice(0, 360))).toEqual([...at359, 'public.teacher_today_timetables'].sort())
     expect(testOwnerReorderTableCatalogFromCanonical(canonical, inventory.slice(0, 362))).toEqual([...at359, 'public.teacher_today_timetables'].sort())
     expect(testOwnerReorderTableCatalogFromCanonical(canonical, inventory.slice(0, 364))).toEqual([...at359, 'public.teacher_today_timetables', 'public.teacher_follow_up_contacts', 'public.teacher_follow_up_drafts', 'public.teacher_follow_up_test_access'].sort())
-    expect(testOwnerReorderTableCatalogFromCanonical(canonical, inventory)).toEqual([
-      ...testOwnerReorderTableCatalogFromCanonical(canonical, inventory.slice(0, 364)), 'private.paper_usage_windows',
-    ].sort())
+    const at367 = [...testOwnerReorderTableCatalogFromCanonical(canonical, inventory.slice(0, 364)), 'private.paper_usage_windows'].sort()
+    expect(testOwnerReorderTableCatalogFromCanonical(canonical, inventory.slice(0, 367))).toEqual(at367)
+    expect(testOwnerReorderTableCatalogFromCanonical(canonical, inventory)).toEqual([...at367, 'private.nightly_summary_claims'].sort())
     expect(() => validateTestOwnerReorderReviewedMigrations(current)).not.toThrow()
     expect(() => validateTestOwnerReorderReviewedMigrations(current.slice(0, 303))).not.toThrow()
     const fullCatalog = testOwnerReorderTableCatalogFromCanonical(canonical, current)
