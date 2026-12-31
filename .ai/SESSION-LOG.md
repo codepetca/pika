@@ -182,6 +182,10 @@ The [preview](https://github.com/codepetca/pika/actions/runs/52954918279) at rev
 
 The production guard setting remains absent. No summary job or provider call was triggered by this rollout. Follow the [nightly summary recovery guide](../docs/guidance/nightly-summary-recovery.md) before any separately approved activation.
 
+## 2026-12-31 — Attendance delivery recovery
+
+Keep [Attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) recovery available after reopening the same classroom and date. A failed read hides stale choices while Location stays usable. Tested failed delivery, reload, keyboard focus and retry without another save on desktop and mobile, light and dark, using simulated attendance responses.
+
 ## 2026-12-31 — Paper grading token coverage
 
 On `codex/paper-token-coverage` from main 3fb79d3fd, keep a separate, default-off [token report](../docs/guidance/paper-token-coverage.md) for each observed paper suggestion. Count reported usage before validation or a later retry can discard it. Preserve missing counts through fallback, existing logs, grading results and provider stops. Local tests use synthetic responses only. When combining with the pending paper retry stop, use its paper scope for the usage observer too. Require separate privacy and observation approval before collecting anything.
