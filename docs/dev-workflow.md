@@ -511,11 +511,12 @@ jobs keep serial light coverage when selected. Local CI runs all seven partition
 serially. To roll back, set the affected variable to `off` and request a fresh
 gate for open PRs whose earlier result needs to be replaced.
 
-The light partition containing the account-menu hydration test first loads its
-synthetic HTML on the loopback dev server. This keeps the initial Next.js
-compilation out of concurrent login and menu navigation. It does not share
-cookies or browser state. The actual browser assertions and retry limits remain
-unchanged.
+Before starting workers, each light partition requests the synthetic HTML for
+any account-menu hydration, student Grades continuity or teacher settings
+clipboard cases it contains. Compiling these pages on the loopback dev server
+ahead of time keeps concurrent login, navigation and API requests from waiting
+on the compiler. Browser storage, clicks, assertions and retry limits stay
+independent of these requests.
 
 CI sets `SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io` before `setup-cli`.
 The seven Supabase jobs authenticate image downloads using their ephemeral

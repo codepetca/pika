@@ -1,33 +1,58 @@
 import type { FullConfig } from '@playwright/test'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import warmAccountMenu from '../../e2e/helpers/warm-account-menu'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import warmBrowserFixtures from '../../e2e/helpers/warm-browser-fixtures'
 
 const config = (baseURL: string) => ({ projects: [{ use: { baseURL } }] }) as FullConfig
-afterEach(() => { vi.unstubAllGlobals() })
+beforeEach(() => { vi.stubEnv('PIKA_WARM_LIGHT_FIXTURES', 'menu') })
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
 
-describe('account menu fixture warmup', () => {
+describe('light browser fixture warmup', () => {
   it('waits for the complete synthetic HTML before browser workers start', async () => {
     const arrayBuffer = vi.fn().mockResolvedValue(new ArrayBuffer(0))
     const get = vi.fn().mockResolvedValue({ status: 200, arrayBuffer })
     vi.stubGlobal('fetch', get)
-    await warmAccountMenu(config('http://localhost:3400'))
+    await warmBrowserFixtures(config('http://localhost:3400'))
     expect(get).toHaveBeenCalledOnce()
     expect(get.mock.calls[0][0].href).toBe('http://localhost:3400/e2e-fixtures/teacher-student-tables?role=teacher&tab=assignments')
     expect(get.mock.calls[0][1]).toMatchObject({ redirect: 'error', signal: expect.anything() })
     expect(arrayBuffer).toHaveBeenCalledOnce()
   })
 
+  it('loads only requested fixtures and waits for both bodies', async () => {
+    vi.stubEnv('PIKA_WARM_LIGHT_FIXTURES', 'grades,settings')
+    const arrayBuffer = vi.fn().mockResolvedValue(new ArrayBuffer(0))
+    const get = vi.fn().mockResolvedValue({ status: 200, arrayBuffer })
+    vi.stubGlobal('fetch', get)
+    await warmBrowserFixtures(config('http://localhost:3400'))
+    expect(get.mock.calls.map(([url]) => url.href)).toEqual([
+      'http://localhost:3400/e2e-fixtures/teacher-student-tables?role=student&grades=true&tab=grades',
+      'http://localhost:3400/e2e-fixtures/teacher-classroom-access?copyOwner=true',
+    ])
+    expect(arrayBuffer).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects paths supplied in place of fixture names', async () => {
+    vi.stubEnv('PIKA_WARM_LIGHT_FIXTURES', '/api')
+    const get = vi.fn()
+    vi.stubGlobal('fetch', get)
+    await expect(warmBrowserFixtures(config('http://localhost'))).rejects.toThrow('Unknown')
+    expect(get).not.toHaveBeenCalled()
+  })
+
   it.each(['https://example.org', 'http://localhost.example.org', 'https://localhost'])('never contacts %s', async base => {
     const get = vi.fn()
     vi.stubGlobal('fetch', get)
-    await expect(warmAccountMenu(config(base))).rejects.toThrow('loopback')
+    await expect(warmBrowserFixtures(config(base))).rejects.toThrow('loopback')
     expect(get).not.toHaveBeenCalled()
   })
 
   it('fails on a missing fixture or interrupted stream', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ status: 404 })
       .mockResolvedValueOnce({ status: 200, arrayBuffer: async () => { throw new Error('interrupted') } }))
-    await expect(warmAccountMenu(config('http://127.0.0.1'))).rejects.toThrow('HTTP 404')
-    await expect(warmAccountMenu(config('http://127.0.0.1'))).rejects.toThrow('interrupted')
+    await expect(warmBrowserFixtures(config('http://127.0.0.1'))).rejects.toThrow('HTTP 404')
+    await expect(warmBrowserFixtures(config('http://127.0.0.1'))).rejects.toThrow('interrupted')
   })
 })

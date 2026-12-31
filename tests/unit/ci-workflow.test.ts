@@ -426,11 +426,7 @@ describe('CI workflow', () => {
 case " $* " in *" --list "*) exec "$REAL_PNPM" "$@" ;; esac
 for arg in "$@"; do
   case "$arg" in --test-list=*) path="\${arg#--test-list=}"; cp "$path" "$CAPTURE_DIR/$(basename "$path")"
-    if grep -q 'account-menu-hydration.ui-pattern-lab.spec.ts' "$path"; then
-      test "$PIKA_WARM_ACCOUNT_MENU" = 1 || exit 21
-    else
-      test "$PIKA_WARM_ACCOUNT_MENU" = 0 || exit 22
-    fi ;; esac
+    printf '%s' "$PIKA_WARM_LIGHT_FIXTURES" > "$CAPTURE_DIR/$(basename "$path").warm" ;; esac
 done
 `, { mode: 0o755 })
       const run = (args: string[], ids: number[]) => {
@@ -440,9 +436,16 @@ done
         })
         expect(result.status, result.stderr).toBe(0)
         expect(result.stdout.match(/^Running light partition (\d+)\/7$/gm)?.map(line => Number(line.match(/partition (\d+)/)![1]))).toEqual(ids)
-        const names = readdirSync(capture).sort()
+        const names = readdirSync(capture).filter(name => !name.endsWith('.warm')).sort()
         expect(names).toEqual(ids.map(id => `part-${id}.txt`))
         const partitions = names.map(name => readFileSync(join(capture, name), 'utf8').trim().split('\n'))
+        const warmups = names.map(name => readFileSync(join(capture, name + '.warm'), 'utf8'))
+        expect(warmups).toEqual(partitions.map(part => [
+          ['account-menu-hydration.ui-pattern-lab.spec.ts', 'menu'],
+          ['experience-matrix.spec.ts > student Grades continuity >', 'grades'],
+          ['experience-matrix.spec.ts > Teacher settings clipboard feedback >', 'settings'],
+        ].filter(([title]) => part.some(row => row.includes(title))).map(([, key]) => key).join(',')))
+        if (ids.length === 7) expect(warmups.filter(Boolean).join(',').split(',').sort()).toEqual(['grades', 'menu', 'settings'])
         const records = result.stdout.split('\n').filter(line => line.startsWith('BROWSER_LIGHT_INVENTORY '))
         expect(records).toHaveLength(1)
         const record = JSON.parse(records[0].slice('BROWSER_LIGHT_INVENTORY '.length))
