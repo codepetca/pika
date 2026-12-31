@@ -3532,7 +3532,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     fireEvent.click(toggle)
     fireEvent.click(toggle)
     expect(history).toHaveBeenCalledTimes(1)
-    await act(async () => finish(Response.json({ history: [] })))
+    await act(async () => finish(Response.json({ docId: makeDoc().id, history: [] })))
     fireEvent.click(toggle)
     fireEvent.click(toggle)
     expect(screen.getAllByText('No saves yet').length).toBeGreaterThan(0)
@@ -3544,7 +3544,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
   it('loads visible standalone history immediately and retries on reopen after failure', async () => {
     const history = vi.fn()
       .mockResolvedValueOnce(Response.json({ error: 'History unavailable' }, { status: 503 }))
-      .mockResolvedValueOnce(Response.json({ history: [] }))
+      .mockResolvedValueOnce(Response.json({ docId: makeDoc().id, history: [] }))
     vi.mocked(fetch).mockImplementation(async url => String(url).endsWith('/history')
       ? history()
       : Response.json({ assignment: makeAssignment(), doc: makeDoc() }))
@@ -3563,23 +3563,57 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       if (String(url).endsWith('/assignment-1/history')) {
         return new Promise<Response>(resolve => { finish = resolve })
       }
-      if (String(url).endsWith('/history')) return Response.json({ history: [] })
+      if (String(url).endsWith('/history')) return Response.json({ docId: 'doc-2', history: [] })
       const id = String(url).split('/').pop()
-      return Response.json({ assignment: { ...makeAssignment(), id }, doc: null })
+      const doc = { ...makeDoc(), assignment_id: id, id: id === 'assignment-1' ? 'doc-1' : 'doc-2' }
+      return Response.json({ assignment: { ...makeAssignment(), id }, doc })
     })
     const { rerender } = render(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-1" />)
     await screen.findByTestId('editor-content')
     rerender(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-2" />)
     await screen.findAllByText('No saves yet')
-    await act(async () => finish(Response.json({ history: [{ id: 'stale' }] })))
+    await act(async () => finish(Response.json({ docId: 'doc-1', history: [{ id: 'stale', assignment_doc_id: 'doc-1' }] })))
     expect(screen.queryByTestId('history-list')).not.toBeInTheDocument()
     expect(screen.getAllByText('No saves yet').length).toBeGreaterThan(0)
   })
 
-  it.each(['new', 'coalesced'])('keeps a %s save confirmed during the first history read', async kind => {
-    const old = { id: 'first', created_at: '2026-07-01T12:00:00Z', word_count: 2 }
+  it('waits for a document before loading history and keeps an empty draft editable', async () => {
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ assignment: makeAssignment(), doc: null }))
+    render(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-1" />)
+    await screen.findAllByText('No saves yet')
+    fireEvent.click(screen.getByText('Edit response'))
+    expect(screen.getByTestId('editor-content')).toHaveTextContent('Latest unsaved answer')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['other-doc', 'other-doc'],
+    ['other-doc', 'doc-1'],
+    ['doc-1', 'other-doc'],
+  ])('rejects mismatched history for document %s with row owner %s', async (docId, rowOwner) => {
+    vi.mocked(fetch).mockImplementation(async url => String(url).endsWith('/history')
+      ? Response.json({ docId, history: [{ id: 'foreign', assignment_doc_id: rowOwner }] })
+      : Response.json({ assignment: makeAssignment(), doc: makeDoc() }))
+    render(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-1" variant="embedded" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Show history' }))
+    await screen.findAllByText('Failed to load history')
+    expect(screen.queryByTestId('history-list')).not.toBeInTheDocument()
+    expect(screen.getByTestId('editor-content')).toHaveTextContent('Older saved answer')
+  })
+
+  it.each([
+    ['new', '3,2'],
+    ['coalesced', '3'],
+    ['older than the coalesced read', '2'],
+  ])('reconciles a save that is %s during the first history read', async (kind, words) => {
+    const returned = {
+      id: 'first', assignment_doc_id: 'doc-1', created_at: '2026-07-01T12:00:00.123456+00:00', word_count: 2,
+    }
     const confirmed = {
-      id: kind === 'new' ? 'next' : old.id, created_at: '2026-07-01T12:01:00Z', word_count: 3,
+      ...returned,
+      id: kind === 'new' ? 'next' : returned.id,
+      created_at: kind.startsWith('older') ? '2026-07-01T12:00:00.12345Z' : '2026-07-01T12:00:01Z',
+      word_count: 3,
     }
     let finish!: (response: Response) => void
     vi.mocked(fetch).mockImplementation(async (url, init) => {
@@ -3594,9 +3628,9 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     fireEvent.click(screen.getByText('Edit response'))
     fireEvent.click(screen.getByText('Blur response'))
     await waitFor(() => expect(screen.getByTestId('assignment-save-status')).toHaveTextContent('Saved'))
-    await act(async () => finish(Response.json({ history: [old] })))
+    await act(async () => finish(Response.json({ docId: 'doc-1', history: [returned] })))
     const panel = within(screen.getByRole('region', { name: 'Version history' }))
-    expect(panel.getByTestId('history-list')).toHaveAttribute('data-words', kind === 'new' ? '3,2' : '3')
+    expect(panel.getByTestId('history-list')).toHaveAttribute('data-words', words)
     expect(screen.getByTestId('editor-content')).toHaveTextContent('Latest unsaved answer')
   })
 
@@ -3617,7 +3651,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.endsWith('/history')) {
-        return { ok: true, json: async () => ({ history: [historyEntry] }) }
+        return { ok: true, json: async () => ({ docId: makeDoc().id, history: [historyEntry] }) }
       }
       if (url.endsWith('/assignment-docs/assignment-1') && !init?.method) {
         return {
@@ -3690,7 +3724,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.endsWith('/history')) {
-        return { ok: true, json: async () => ({ history: [historyEntry] }) }
+        return { ok: true, json: async () => ({ docId: makeDoc().id, history: [historyEntry] }) }
       }
       if (url.endsWith('/assignment-docs/assignment-1') && !init?.method) {
         return {
@@ -3783,7 +3817,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.endsWith('/history')) {
-        return { ok: true, json: async () => ({ history: [historyEntry] }) }
+        return { ok: true, json: async () => ({ docId: makeDoc().id, history: [historyEntry] }) }
       }
       if (url.endsWith('/assignment-docs/assignment-1') && !init?.method) {
         return {
@@ -3849,7 +3883,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.endsWith('/history')) {
-        return { ok: true, json: async () => ({ history: [historyEntry] }) }
+        return { ok: true, json: async () => ({ docId: makeDoc().id, history: [historyEntry] }) }
       }
       if (url.endsWith('/assignment-docs/assignment-1') && !init?.method) {
         return {

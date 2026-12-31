@@ -248,7 +248,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
   const [lockedEntryId, setLockedEntryId] = useState<string | null>(null)
   const [isHistoryOpen, setIsHistoryOpen] = useState(!isEmbedded)
   const { historyEntries, historyLoading, historyError, setHistoryError, refreshHistory, recordHistorySave } =
-    useStudentAssignmentHistory(assignmentId, isHistoryOpen)
+    useStudentAssignmentHistory(assignmentId, assignment?.id === assignmentId ? doc?.id ?? null : null, isHistoryOpen)
   const [showRestoreModal, setShowRestoreModal] = useState(false)
   const [restoringId, setRestoringId] = useState<string | null>(null)
   const [missingAttachmentConfirmation, setMissingAttachmentConfirmation] = useState<{
