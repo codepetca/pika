@@ -23,12 +23,15 @@ permissions and incomplete schemas as unknown. Never disable row security or
 extend production timeouts to obtain a result.
 
 Run this once per investigation and reuse the private snapshot while reviewing
-it. Avoid polling or automatic retries. A local PostgreSQL 17 test with 7,200
-test responses and 7,200 assignment documents returned about 2.2 kB but wrote
-about 4.3 MB of temporary data. The output size alone says little about the
-cost of scanning and grouping history. Actual work depends on the data,
-memory settings and query plan. A lock wait can also abort the report after
-one second. Leave the last successful snapshot clearly dated on failure.
+it. Avoid polling or automatic retries. In a local PostgreSQL 17 comparison
+with 7,200 test responses, 7,200 assignment documents and 4 MB of work memory,
+grouping identical records before checking for conflicts avoided temporary
+writes for both ten-answer batches and single answers. Median query time in
+seven runs fell from 24.5 to 18.0 ms for batches and 34.5 to 31.2 ms for
+single answers. Both reports returned the same counters. Larger records,
+different memory settings and different plans can still cause temporary
+writes. A lock wait can abort the report after one second. Leave the last
+successful snapshot clearly dated on failure.
 
 The result covers current retained rows across all dates. Replacement,
 retention, deletion or restore can change counts without new provider work.
@@ -41,7 +44,10 @@ retention, deletion or restore can change counts without new provider work.
 - Assignment requests use the current document provenance, including copied
   repository review results. Test requests count one surviving consistent
   provenance per grading request ID, even for partially retained batches.
-  Conflicting or oversized groups are excluded and counted separately.
+  Group by test and full provenance before comparing request IDs. Two
+  variants can have identical counters but disagree about the model. Count
+  a conflicting or oversized request once in the excluded total and omit
+  every copy from classroom usage.
   Grading provenance can be replaced or supplied through a teacher workflow.
   Never use it for enforcement, payment or abuse decisions.
 - Known tokens cover positive-request operations with reconciled input, output

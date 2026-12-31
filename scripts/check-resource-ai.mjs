@@ -27,6 +27,15 @@ const source = `
       from grading_record cross join generate_series(1, 2) n
     union all select 1, data || '{"gradingRequestId":"private oversized"}'::jsonb
       from grading_record cross join generate_series(1, 4)
+    -- A copied request can have identical counters but inconsistent metadata.
+    union all select 1, data || jsonb_build_object('gradingRequestId', 'private changed model', 'model', n::text)
+      from grading_record cross join generate_series(1, 2) n
+    -- Oversized batches must be rejected even when all copies match exactly.
+    union all select 1, data || '{"gradingRequestId":"private repeated","batchSize":20}'::jsonb
+      from grading_record cross join generate_series(1, 2048)
+    -- Keep one complete batch at the limit, even when usage is unknown.
+    union all select 1, data || '{"gradingRequestId":"private complete","batchSize":20,"tokenUsage":{"inputTokens":80,"outputTokens":20,"totalTokens":null}}'::jsonb
+      from grading_record cross join generate_series(1, 20)
   ),
   assignment_docs(assignment_id, ai_grading_provenance) as (
     select 1, data from grading_record
@@ -43,11 +52,11 @@ if (start < 0 || end <= start || !query.includes(source)) throw new Error('Check
 process.stdout.write(query.slice(0, start) + ', snapshot(result) as (' + query.slice(start, end) + `
 ), expected as (
   select '{"assignmentRequests":6,"assignmentKnownTokens":100,"assignmentUnknownUsage":2,
-    "assignmentItems":2,"assignmentExtraAttempts":2,"testRequests":2,"testKnownTokens":100,
+    "assignmentItems":2,"assignmentExtraAttempts":2,"testRequests":4,"testUnknownUsage":1,"testKnownTokens":100,
     "testItems":1,"testExtraAttempts":1,"paperDrafts":1,"summaries":1}'::jsonb as metrics
 )
 select 1 / case when (
-  result->>'representedClassrooms' = '12' and result->>'excludedTestRequests' = '3'
+  result->>'representedClassrooms' = '12' and result->>'excludedTestRequests' = '5'
   and result#>'{retained,rank1}' = metrics
   and result#>'{retained,total}' = metrics || '{"summaries":13}'::jsonb
   and result#>'{retained,remaining}' = '{"summaries":2}'::jsonb

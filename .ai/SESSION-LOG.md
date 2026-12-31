@@ -206,3 +206,7 @@ Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-we
 ## 2026-12-30 — Teacher Follow up review
 
 Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in Today and classroom entry. Show distinct overlapping concerns first, keep recent contacts separate and use full filter labels on phones. Local synthetic review covered all 32 students, selection of 31 eligible contacts, P3 filtering and single-recipient email preparation without sending. Added browser checks for scope, empty results and keyboard navigation.
+
+## 2026-12-30 AI report batch checks
+
+Grouped identical test grading records before attributing requests. Verified matching counters in five synthetic workloads with 14,400 records each and no temporary writes in the revised PostgreSQL 17 runs. Tested conflicting models, oversized batches, incomplete tokens and lock recovery. Reporting stays manual and paper observation remains off.

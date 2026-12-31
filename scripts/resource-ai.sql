@@ -7,29 +7,37 @@ set local timezone = 'America/Toronto';
 set local row_security = off;
 
 with test_batches as (
-  -- Batch provenance is copied to every graded response. Collapse surviving
-  -- copies even when only part of a batch is still present. Exclude conflicts.
-  select (array_agg(t.classroom_id))[1] as classroom_id,
-         (array_agg(r.ai_grading_provenance))[1] as evidence,
-         count(distinct r.test_id) = 1
-           and count(distinct r.ai_grading_provenance) = 1
-           and count(*) <= min((r.ai_grading_provenance->>'batchSize')::numeric)
-           and r.ai_grading_provenance->>'gradingRequestId' is not null as consistent
-    from public.test_responses r
-    join public.tests t on t.id = r.test_id
-    where r.ai_grading_provenance is not null
-    group by r.ai_grading_provenance->>'gradingRequestId'
+  -- First collapse only identical evidence on the same test. Count those
+  -- variants per request before DISTINCT ON keeps one row per request ID.
+  -- If variants disagree, every row is inconsistent. Only the exclusion
+  -- count uses that row, so it never matters which copy survives.
+  select distinct on (r.request_id) t.classroom_id, r.requests, r.usage,
+         count(*) over (partition by r.request_id) = 1
+           and r.copies <= r.batch_size
+           and r.request_id is not null as consistent
+    from (
+      select test_id, count(*) as copies,
+             (ai_grading_provenance->>'batchSize')::numeric as batch_size,
+             (ai_grading_provenance->>'providerRequestCount')::numeric as requests,
+             ai_grading_provenance->'tokenUsage' as usage,
+             ai_grading_provenance->>'gradingRequestId' as request_id
+        from public.test_responses
+        where ai_grading_provenance is not null
+        group by test_id, ai_grading_provenance
+    ) r join public.tests t on t.id = r.test_id
 ), grades as (
-  select a.classroom_id, 'assignment' as kind, d.ai_grading_provenance as evidence
+  select a.classroom_id, 'assignment' as kind,
+         (d.ai_grading_provenance->>'providerRequestCount')::numeric as requests,
+         d.ai_grading_provenance->'tokenUsage' as usage
     from public.assignment_docs d join public.assignments a on a.id = d.assignment_id
     where d.ai_grading_provenance is not null
   union all
-  select classroom_id, 'test', evidence from test_batches where consistent
+  select classroom_id, 'test', requests, usage from test_batches where consistent
 ), usage_fields as (
-  select classroom_id, kind, (evidence->>'providerRequestCount')::numeric as requests,
-         (evidence#>>'{tokenUsage,inputTokens}')::numeric as inputs,
-         (evidence#>>'{tokenUsage,outputTokens}')::numeric as outputs,
-         (evidence#>>'{tokenUsage,totalTokens}')::numeric as tokens
+  select classroom_id, kind, requests,
+         (usage->>'inputTokens')::numeric as inputs,
+         (usage->>'outputTokens')::numeric as outputs,
+         (usage->>'totalTokens')::numeric as tokens
     from grades
 ), tasks as (
   select a.classroom_id, 'assignment' as kind, i.attempt_count
