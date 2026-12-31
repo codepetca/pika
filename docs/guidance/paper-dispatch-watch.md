@@ -5,6 +5,13 @@ transcriptions. An incomplete response can trigger another call. An existing
 provider fallback can add a call even when the first provider reports no
 usage. A failed pair of reads can still send both requests.
 
+The separate `PIKA_PAPER_HANDWRITING_ENABLED` switch must be exactly `true`
+for every paper request, including text retries and provider fallback. Once
+a worker receives a disabled setting it blocks further paper dispatches even
+if diagnostics are off. It cannot recall in-flight requests. Check that all
+workers have the updated settings before treating a pause as effective.
+Other grading retains its own checks and the server-wide AI stop still applies.
+
 For an approved, time-limited investigation only, the server needs both
 `PIKA_PAPER_USAGE_TELEMETRY_ENABLED=true` and
 `PIKA_PAPER_DISPATCH_REVIEW_LIMIT` set to a positive safe integer in plain

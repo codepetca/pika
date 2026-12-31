@@ -144,6 +144,10 @@ The legacy results route retains its owner join and skips handouts, grading refe
 
 Added [product and role intent](../docs/product-intent.md) and mapped [Today](../docs/guidance/ui/changes/teacher-today.md) from Day through Week, live teaching, scheduling and Follow up. Focused checks suggest related notes. Workflow tests validate the index and local links. Review the approved decision or unchanged rationale and evidence in each product PR. Pinned attendance controls remain a proposal. No application or deployment change.
 
+## 2026-12-30 Paper grading pause during retries
+
+[Handwriting requests](../docs/guidance/paper-dispatch-watch.md) now check the existing paper switch at each send, including text retries and fallback with diagnostics off. Four regression cases failed before the change and all 343 targeted tests passed after it. Synthetic providers only. No change to routing, quotas, settings or deployment.
+
 ## 2026-12-30 Review daily paper demand
 
 Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-todays-totals-privately) over migration 365. Count owners above the review limit once across classrooms and keep shared demand separate. Missing and inconsistent readings cannot establish recovery. The socket-only contract covers thresholds, Toronto rollover, incomplete evidence and application role rejection. Observation remains off pending separate approval.
@@ -183,3 +187,7 @@ On codex/verification-browser-readiness, wait for the hydrated menu before openi
 ## 2026-12-31 — Browser fixture startup
 
 On codex/verification-fixture-startup, compile synthetic Grades and teacher clipboard HTML before the matching light browser workers start. Repeated cold compilation delayed navigation and concurrent requests in both hosted comparisons. Verify warmup selection against the actual serial and sharded test lists and keep browser requests, timeouts, retries and assertions unchanged.
+
+## 2026-12-31 — Recheck paper grading pauses
+
+On codex/paper-retry-stop, reconciled the paper pause with main b0e01782a. Kept the previously reviewed dispatch guard, tests and operator guidance intact. New sends must respect a pause as soon as the worker receives it. Existing calls may finish. No observation or provider changes.
