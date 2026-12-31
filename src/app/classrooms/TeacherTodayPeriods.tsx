@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatInTimeZone } from 'date-fns-tz'
-import { BookOpen, Check, ChevronDown, ChevronRight, ClipboardCheck } from 'lucide-react'
-import { Button, DialogPanel, FormField, Input, SegmentedControl } from '@/ui'
+import { BookOpen, Check, ChevronDown, ChevronRight, ClipboardCheck, Settings2 } from 'lucide-react'
+import { Button, FormField, Input, SegmentedControl } from '@/ui'
 import { effectiveSchedule, formatPeriodRange, hasEligiblePeriods, periodGroups, validatePeriods, type PeriodDraft } from '@/lib/teacher-today-periods'
 import { useTeacherTimetable } from '@/hooks/use-teacher-timetable'
 import { attendanceLabels, TeacherTodayAttendanceNav } from './TeacherTodayAttendanceNav'
 import { TeacherTodayAttendance, type AttendanceState } from './TeacherTodayAttendance'
+import { TeacherScheduleDialog } from './TeacherScheduleDialog'
 import { TeacherTodayLesson } from './TeacherTodayLesson'
 import { getClassroomThemeStyle } from '@/lib/classroom-theme'
 import type { TeacherTodayRoom } from '@/lib/server/teacher-today'
@@ -233,24 +234,38 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
       })}
       {rooms.filter(room => !grouped.has(room.id)).map(room => renderRoom(room))}
     </div>
-    <DialogPanel isOpen={dialog !== null} onClose={() => { if (!saving) { setDialog(null); setError(''); clearSaveError() } }} maxWidth="max-w-lg" ariaLabelledBy="today-periods-title">
-      <h2 id="today-periods-title" className="text-lg font-semibold text-text-default">{dialog === 'edit' ? 'Edit periods' : 'Schedule for today'}</h2>
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto py-3">
+    <TeacherScheduleDialog
+      isOpen={dialog !== null}
+      busy={saving}
+      onClose={() => { setDialog(null); setError(''); clearSaveError() }}
+      title={dialog === 'edit' ? 'Edit periods' : 'Teaching periods'}
+      context={dialog === 'choose' ? `${formatInTimeZone(`${date}T12:00:00Z`, 'America/Toronto', 'EEE, MMM d')} · All scheduled classes` : undefined}
+      footer={<>
+        {roomsChanged && refreshToday}
+        {account && !roomsChanged && accountError === 'conflict' && <div role="alert" className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-danger"><span>Schedule changed on another device.</span><Button variant="ghost" size="sm" className="min-h-11" disabled={recoveryBlocked} onClick={async () => { if (!recoveryBlocked && await reload(true)) { setDraft([]); setError(''); setDialog(null) } }}>Reload latest</Button></div>}
+        {account && !roomsChanged && accountError === 'save' && <p role="alert" className="self-center text-sm text-danger">Could not save. Try again.</p>}
+        {dialog === 'choose' && config && <Button ref={editRef} variant="ghost" size="sm" className="mr-auto min-h-11 gap-1 px-0 sm:gap-2 sm:px-1" disabled={saving || roomsChanged} onClick={edit}>
+          <Settings2 aria-hidden="true" className="h-4 w-4" />Edit periods
+        </Button>}
+        {accountError !== 'conflict' && dialog === 'edit' && config && <Button variant="secondary" size="sm" className="min-h-11" disabled={saving} onClick={() => { setDialog('choose'); setError(''); clearSaveError(); setFocusBack(true) }}>Back</Button>}
+        {accountError !== 'conflict' && <Button size="sm" className="min-h-11" disabled={saving || roomsChanged || (dialog === 'choose' && (!canApply || staleDay))} onClick={dialog === 'edit' ? save : apply}>{dialog === 'edit' ? 'Save periods' : 'Apply for today'}</Button>}
+      </>}
+    >
       <fieldset disabled={saving || roomsChanged} className="min-w-0 space-y-3">
         {dialog === 'choose' && config && <>
-          <SegmentedControl ariaLabel="Schedule" value={choice} onChange={setChoice} options={[
-            { value: 'regular', label: 'Regular' },
-            { value: 'short', label: 'Short day' },
+          <SegmentedControl ariaLabel="Schedule" className="grid w-full grid-cols-2" value={choice} onChange={setChoice} options={[
+            { value: 'regular', label: 'Regular', className: 'w-full text-sm' },
+            { value: 'short', label: 'Short day', className: 'w-full text-sm' },
           ]} />
           {staleDay && <p role="status" className="text-sm text-text-muted">The day has changed. Close to refresh.</p>}
           {!canApply && <p className="text-sm text-text-muted">No periods with {choice === 'short' ? 'short day' : 'regular'} hours meet today.</p>}
-          <ul className="space-y-3 text-sm">{config.periods.map((item, i) => {
+          <ul className="divide-y divide-border text-sm">{config.periods.map((item, i) => {
             const titles = item.roomIds.flatMap(id => rooms.filter(room => room.id.toLowerCase() === id.toLowerCase()).map(room => room.title))
             if (!titles.length) return null
             const hours = item[choice]
-            return <li key={i} className="min-w-0"><div className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-words font-medium text-text-default">{item.name}</span><span className="text-text-muted">{hours ? formatPeriodRange(hours.start, hours.end) : 'Hours not set'}</span></div><p className="break-words text-text-muted">{titles.join(', ')}</p></li>
+            return <li key={i} className="min-w-0 py-3 first:pt-0 last:pb-0"><div className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-words font-medium text-text-default">{item.name}</span><span className="font-medium tabular-nums text-text-default">{hours ? formatPeriodRange(hours.start, hours.end) : 'Hours not set'}</span></div><p className="break-words text-text-muted">{titles.join(', ')}</p></li>
           })}</ul>
-          <Button ref={editRef} variant="ghost" size="sm" className="min-h-11" onClick={edit}>Edit periods</Button>
+          <p className="text-sm text-text-muted">Attendance hours stay the same.</p>
         </>}
         {dialog === 'edit' && <>
           {!account && <p className="text-sm text-text-muted">On this device</p>}
@@ -274,14 +289,6 @@ export function TeacherTodayPeriods({ userId, date, rooms, renderRoom, account =
         </>}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       </fieldset>
-      </div>
-      {roomsChanged && refreshToday}
-      {account && !roomsChanged && accountError === 'conflict' && <div role="alert" className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-danger"><span>Schedule changed on another device.</span><Button variant="ghost" size="sm" className="min-h-11" disabled={recoveryBlocked} onClick={async () => { if (!recoveryBlocked && await reload(true)) { setDraft([]); setError(''); setDialog(null) } }}>Reload latest</Button></div>}
-      <div className="flex flex-wrap justify-end gap-2 pt-2">
-        {account && !roomsChanged && accountError === 'save' && <p role="alert" className="self-center text-sm text-danger">Could not save. Try again.</p>}
-        {accountError !== 'conflict' && dialog === 'edit' && config && <Button variant="secondary" size="sm" className="min-h-11" disabled={saving} onClick={() => { setDialog('choose'); setError(''); clearSaveError(); setFocusBack(true) }}>Back</Button>}
-        {accountError !== 'conflict' && <Button size="sm" className="min-h-11" disabled={saving || roomsChanged || (dialog === 'choose' && (!canApply || staleDay))} onClick={dialog === 'edit' ? save : apply}>{dialog === 'edit' ? 'Save periods' : 'Apply for today'}</Button>}
-      </div>
-    </DialogPanel>
+    </TeacherScheduleDialog>
   </>
 }

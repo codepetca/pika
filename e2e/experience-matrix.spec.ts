@@ -1,3 +1,5 @@
+import { verifyTodayFollowUp } from './helpers/today-follow-up'
+import { verifyTodayWeek } from './helpers/today-week'
 import { verifySplitAttendance } from './helpers/today-split-attendance'
 import { verifyAssignmentReturnRefresh } from './helpers/assignment-return-refresh'
 import { verifyRepoLightQuotaResume } from './helpers/repolight-quota-resume'
@@ -70,6 +72,20 @@ const rolloverBlueprint = {
 
 test.setTimeout(90_000)
 test.use({ video: process.env.MOTION_RECORD_VIDEO === 'true' ? 'on' : 'off' })
+
+test.describe('Today Follow up', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('prioritizes overlapping concerns and preserves classroom and contact scope', async ({ page }, info) => {
+    await verifyTodayFollowUp(page, info)
+  })
+})
+
+test.describe('Today Week', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('opens at today and keeps date jumps clear of both headers', async ({ page }, info) => {
+    await verifyTodayWeek(page, info)
+  })
+})
 
 test.describe('Today split attendance', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -750,13 +766,13 @@ test('keeps the Attendance roster compact with inline status controls', async ({
     await expect(trailingActions.getByRole('button', { name: 'Refresh attendance' })).toBeVisible()
     await attendanceHours.click()
   }
-  await expect(page.getByRole('dialog', { name: 'Attendance schedules' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Attendance hours' })).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath(`attendance-${viewport}-hours-dialog.png`),
     animations: 'disabled',
   })
   if (viewport === 'mobile') {
-    await page.getByRole('button', { name: 'Apply schedule' }).scrollIntoViewIfNeeded()
+    await page.getByRole('button', { name: /^Apply for / }).scrollIntoViewIfNeeded()
     await page.screenshot({
       path: testInfo.outputPath(`attendance-${viewport}-hours-dialog-actions.png`),
       fullPage: true,
@@ -2182,16 +2198,17 @@ test('creates and selects a named attendance schedule for a class day', async ({
   })
   await page.goto('/e2e-fixtures/teacher-daily-attendance', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'Attendance hours, 2:00 PM to 3:00 PM' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Attendance schedules' })
-  await expect(dialog.getByRole('radio', { name: /Regular schedule/ })).toBeChecked()
-  await dialog.getByRole('button', { name: 'Add schedule' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Attendance hours' })
+  await expect(dialog.getByRole('radio', { name: /Regular/ })).toBeChecked()
+  await dialog.getByRole('button', { name: 'Edit schedules' }).click()
+  await page.getByRole('button', { name: 'Add schedule' }).click()
   await page.getByLabel('Schedule name*').fill('Short day')
   await page.getByLabel('Session starts*').fill('14:15')
   await page.getByLabel('Session ends*').fill('14:55')
   await page.getByRole('button', { name: 'Save timing' }).click()
   await expect(dialog.getByRole('radio', { name: /Short day/ })).toBeVisible()
   await dialog.getByRole('radio', { name: /Short day/ }).check()
-  await dialog.getByRole('button', { name: 'Apply schedule' }).click()
+  await dialog.getByRole('button', { name: /^Apply for / }).click()
   await expect(dialog).toBeHidden()
   expect(writes).toHaveLength(2)
   expect(writes[0]).toMatchObject({ method: 'POST', body: { name: 'Short day', expected_revision: 1, policy: { sessionStartsLocal: '14:15', sessionEndsLocal: '14:55' } } })
@@ -2258,6 +2275,7 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   await page.getByRole('button', { name: 'Next day' }).click()
   await expect(page.getByRole('button', { name: 'Select Daily date' })).toContainText('Tue Sep 1')
   await openHours('Attendance hours, 2:00 PM to 3:00 PM')
+  await page.getByRole('button', { name: 'Edit schedules' }).click()
   await page.getByRole('button', { name: 'Edit Regular schedule settings' }).click()
   await expect(page.getByLabel('Session starts*')).toHaveValue('14:00')
   await expect(page.getByLabel('Session ends*')).toHaveValue('15:00')
@@ -2281,6 +2299,7 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   await capture('dialog-read-failure')
   policyReadFails = false
   await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('button', { name: 'Edit schedules' }).click()
   await page.getByRole('button', { name: 'Edit Regular schedule settings' }).click()
   await expect(page.getByLabel('Session starts*')).toHaveValue('14:00')
   await page.keyboard.press('Escape')

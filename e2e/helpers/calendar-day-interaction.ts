@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from '@playwright/test'
+import { observeKeyboardScroll } from './keyboard-scroll'
 
 const longAnnouncementTitle = 'Calendar reading reminder: bring your notes and questions about the field observations to the next class'
 
@@ -144,17 +145,28 @@ export async function verifyCalendarDayInteraction(page: Page, testInfo: TestInf
   await expect(page.getByRole('button', { name: 'Next day', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(reading).toBeFocused()
+  // A positive scrollTop can be the first frame of PageDown. Home issued
+  // mid-animation can be coalesced with that movement on a busy runner.
+  async function scrollWithKey(key: 'PageDown' | 'Home' | 'Space' | 'ArrowDown') {
+    const movement = await reading.evaluateHandle(observeKeyboardScroll)
+    try {
+      await page.keyboard.press(key)
+      await expect.poll(() => movement.evaluate(state => state.complete)).toBe(true)
+    } finally {
+      await movement.dispose()
+    }
+  }
   const initial = await reading.evaluate(element => element.scrollTop)
-  await page.keyboard.press('PageDown')
+  await scrollWithKey('PageDown')
   await expect.poll(() => reading.evaluate(element => element.scrollTop)).toBeGreaterThan(initial)
   const afterPage = await reading.evaluate(element => element.scrollTop)
-  await page.keyboard.press('Home')
+  await scrollWithKey('Home')
   await expect.poll(() => reading.evaluate(element => element.scrollTop)).toBe(0)
-  await page.keyboard.press('Space')
+  await scrollWithKey('Space')
   await expect.poll(() => reading.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
-  await page.keyboard.press('Home')
+  await scrollWithKey('Home')
   await expect.poll(() => reading.evaluate(element => element.scrollTop)).toBe(0)
-  await page.keyboard.press('ArrowDown')
+  await scrollWithKey('ArrowDown')
   await expect.poll(() => reading.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
   await expect(dialog).toBeVisible()
   for (let index = 0; index < 8; index++) await page.keyboard.press('PageDown')
