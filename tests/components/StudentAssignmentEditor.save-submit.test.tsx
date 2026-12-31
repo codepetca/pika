@@ -28,6 +28,7 @@ vi.mock('@/components/HistoryList', () => ({
   HistoryList: ({ entries, hoverEnabled = true, onEntryClick, onEntryHover, ...props }: any) => (
     <div
       data-testid="history-list"
+      data-words={entries.map((entry: { word_count: number }) => entry.word_count).join(',')}
       data-has-lifecycle={'lifecycle' in props ? 'yes' : 'no'}
       data-hover-enabled={hoverEnabled ? 'yes' : 'no'}
     >
@@ -3037,6 +3038,7 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
       revisions.retrySave,
     ])
     await waitFor(() => expect(ref.current?.isSubmitted).toBe(true))
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/history'))).toBe(false)
   })
 
   it('requires reload when a revision conflict cannot refresh the saved document', async () => {
@@ -3513,6 +3515,89 @@ describe('StudentAssignmentEditor save-before-submit integrity', () => {
     expect(ref.current?.isSubmitted).toBe(false)
     expect(screen.queryByText(/unsubmit timed out/i)).not.toBeInTheDocument()
     expect(docReads).toBe(2)
+  })
+
+  it('loads embedded history only on demand and reuses pending and empty reads', async () => {
+    let finish!: (response: Response) => void
+    const history = vi.fn(() => new Promise<Response>(resolve => { finish = resolve }))
+    vi.mocked(fetch).mockImplementation(async url => String(url).endsWith('/history')
+      ? history()
+      : Response.json({ assignment: makeAssignment(), doc: makeDoc() }))
+
+    render(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-1" variant="embedded" />)
+    fireEvent.click(await screen.findByText('Edit response'))
+    expect(history).not.toHaveBeenCalled()
+    const toggle = screen.getByRole('button', { name: 'Show history' })
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    expect(history).toHaveBeenCalledTimes(1)
+    await act(async () => finish(Response.json({ history: [] })))
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    expect(screen.getAllByText('No saves yet').length).toBeGreaterThan(0)
+    expect(history).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(screen.getByTestId('editor-content')).toHaveTextContent('Latest unsaved answer')
+  })
+
+  it('loads visible standalone history immediately and retries on reopen after failure', async () => {
+    const history = vi.fn()
+      .mockResolvedValueOnce(Response.json({ error: 'History unavailable' }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ history: [] }))
+    vi.mocked(fetch).mockImplementation(async url => String(url).endsWith('/history')
+      ? history()
+      : Response.json({ assignment: makeAssignment(), doc: makeDoc() }))
+
+    render(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-1" />)
+    await screen.findAllByText('History unavailable')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide history' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show history' }))
+    await screen.findAllByText('No saves yet')
+    expect(history).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores delayed history from the previous standalone assignment', async () => {
+    let finish!: (response: Response) => void
+    vi.mocked(fetch).mockImplementation(async url => {
+      if (String(url).endsWith('/assignment-1/history')) {
+        return new Promise<Response>(resolve => { finish = resolve })
+      }
+      if (String(url).endsWith('/history')) return Response.json({ history: [] })
+      const id = String(url).split('/').pop()
+      return Response.json({ assignment: { ...makeAssignment(), id }, doc: null })
+    })
+    const { rerender } = render(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-1" />)
+    await screen.findByTestId('editor-content')
+    rerender(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-2" />)
+    await screen.findAllByText('No saves yet')
+    await act(async () => finish(Response.json({ history: [{ id: 'stale' }] })))
+    expect(screen.queryByTestId('history-list')).not.toBeInTheDocument()
+    expect(screen.getAllByText('No saves yet').length).toBeGreaterThan(0)
+  })
+
+  it.each(['new', 'coalesced'])('keeps a %s save confirmed during the first history read', async kind => {
+    const old = { id: 'first', created_at: '2026-07-01T12:00:00Z', word_count: 2 }
+    const confirmed = {
+      id: kind === 'new' ? 'next' : old.id, created_at: '2026-07-01T12:01:00Z', word_count: 3,
+    }
+    let finish!: (response: Response) => void
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/history')) return new Promise<Response>(resolve => { finish = resolve })
+      if (init?.method === 'PATCH') {
+        return Response.json({ doc: { ...makeDoc(), content: latestDraft }, historyEntry: confirmed })
+      }
+      return Response.json({ assignment: makeAssignment(), doc: makeDoc() })
+    })
+    render(<StudentAssignmentEditor classroomId="classroom-1" assignmentId="assignment-1" variant="embedded" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Show history' }))
+    fireEvent.click(screen.getByText('Edit response'))
+    fireEvent.click(screen.getByText('Blur response'))
+    await waitFor(() => expect(screen.getByTestId('assignment-save-status')).toHaveTextContent('Saved'))
+    await act(async () => finish(Response.json({ history: [old] })))
+    const panel = within(screen.getByRole('region', { name: 'Version history' }))
+    expect(panel.getByTestId('history-list')).toHaveAttribute('data-words', kind === 'new' ? '3,2' : '3')
+    expect(screen.getByTestId('editor-content')).toHaveTextContent('Latest unsaved answer')
   })
 
   it('focuses hovered history, pins clicked history at reading size, and exits to the draft', async () => {

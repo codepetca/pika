@@ -27,6 +27,7 @@ import {
 import { isValidTiptapContent } from '@/lib/tiptap-content'
 import { areJsonDocumentsEqual } from '@/lib/json-patch'
 import { areSubmittedAssignmentContentsEqual } from '@/lib/assignment-doc-content'
+import { useStudentAssignmentHistory } from '@/hooks/useStudentAssignmentHistory'
 import { fetchJSONWithCache } from '@/lib/request-cache'
 import { ApiError } from '@/lib/api-error'
 import { notifyImmediatePalDelivery } from '@/lib/pal-browser-events'
@@ -90,10 +91,6 @@ type AssignmentDocResponse = {
   wasFirstView?: boolean
   student_id?: string
   pal_delivery?: string
-}
-
-type AssignmentDocHistoryResponse = {
-  history?: AssignmentDocHistoryEntry[]
 }
 
 type SaveAttempt = {
@@ -245,14 +242,13 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
   initialReadOwnerRef.current = assignmentId
   const [error, setError] = useState('')
   const [saveError, setSaveError] = useState('')
-  const [historyEntries, setHistoryEntries] = useState<AssignmentDocHistoryEntry[]>([])
-  const [historyLoading, setHistoryLoading] = useState(false)
-  const [historyError, setHistoryError] = useState('')
   const [previewEntry, setPreviewEntry] = useState<AssignmentDocHistoryEntry | null>(null)
   const [previewContent, setPreviewContent] = useState<TiptapContent | null>(null)
   const [previewChange, setPreviewChange] = useState<AssignmentHistoryChange | null>(null)
   const [lockedEntryId, setLockedEntryId] = useState<string | null>(null)
   const [isHistoryOpen, setIsHistoryOpen] = useState(!isEmbedded)
+  const { historyEntries, historyLoading, historyError, setHistoryError, refreshHistory, recordHistorySave } =
+    useStudentAssignmentHistory(assignmentId, isHistoryOpen)
   const [showRestoreModal, setShowRestoreModal] = useState(false)
   const [restoringId, setRestoringId] = useState<string | null>(null)
   const [missingAttachmentConfirmation, setMissingAttachmentConfirmation] = useState<{
@@ -584,30 +580,6 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
     )
   }, [clearLocalDraft, persistLocalDraft, updatePreservedRecoveryContent])
 
-  const loadHistory = useCallback(async () => {
-    setHistoryLoading(true)
-    setHistoryError('')
-    try {
-      const data = await fetchJSONWithCache<AssignmentDocHistoryResponse>(
-        `assignment-doc-history:${assignmentId}`,
-        async () => {
-          const response = await fetch(`/api/assignment-docs/${assignmentId}/history`)
-          const data = await response.json()
-          if (!response.ok) {
-            throw new Error(data.error || 'Failed to load history')
-          }
-          return data
-        },
-        0,
-      )
-      setHistoryEntries(data.history || [])
-    } catch (err: any) {
-      setHistoryError(err.message || 'Failed to load history')
-    } finally {
-      setHistoryLoading(false)
-    }
-  }, [assignmentId])
-
   const refreshAfterRevisionConflict = useCallback(async (
     localDraft: TiptapContent,
     options?: { definitiveConflict?: boolean },
@@ -680,7 +652,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
             ? 'This assignment was submitted in another tab. Unsubmit it before editing again.'
             : 'This assignment was submitted and returned while this tab had newer work. The preserved draft is available below for review.'
         )
-        await loadHistory()
+        await refreshHistory()
         return true
       }
       updatePreservedRecoveryContent(null)
@@ -694,7 +666,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
           ? 'saved'
           : 'unsaved'
       )
-      await loadHistory()
+      await refreshHistory()
       return true
     } catch (refreshError) {
       console.error('Error refreshing assignment after revision conflict:', refreshError)
@@ -704,7 +676,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
     SAVE_REQUEST_TIMEOUT_MS,
     assignmentId,
     clearLocalDraft,
-    loadHistory,
+    refreshHistory,
     nextSaveSequence,
     persistLocalDraft,
     updatePreservedRecoveryContent,
@@ -712,7 +684,6 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
 
   useEffect(() => {
     loadAssignment()
-    loadHistory()
     return () => {
       initialReadRequestRef.current += 1
       if (saveTimeoutRef.current) {
@@ -722,7 +693,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
         clearTimeout(throttledSaveTimeoutRef.current)
       }
     }
-  }, [loadAssignment, loadHistory])
+  }, [loadAssignment])
 
   // Autosave with debouncing
   const saveContent = useCallback((
@@ -859,16 +830,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
         if (isMountedRef.current) {
           setDoc(data.doc)
           if (historyEntry) {
-            setHistoryEntries(prev => {
-              const existingIndex = prev.findIndex(entry => entry.id === historyEntry.id)
-              const next = existingIndex === -1 ? [historyEntry, ...prev] : [...prev]
-
-              if (existingIndex !== -1) {
-                next[existingIndex] = historyEntry
-              }
-
-              return next.sort((a, b) => b.created_at.localeCompare(a.created_at))
-            })
+            recordHistorySave(historyEntry)
             setPreviewEntry(prev => (prev?.id === historyEntry.id ? historyEntry : prev))
           }
           const pendingContent = pendingContentRef.current
@@ -940,6 +902,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
     clearLocalDraft,
     nextSaveSequence,
     persistLocalDraft,
+    recordHistorySave,
     refreshAfterRevisionConflict,
   ])
 
@@ -1476,7 +1439,7 @@ export const StudentAssignmentEditor = forwardRef<StudentAssignmentEditorHandle,
       setSaveStatus('saved')
       setSaveError('')
       clearLocalDraft()
-      await loadHistory()
+      await refreshHistory()
       handleExitPreview({ restoreDraft: false })
     } catch (err: any) {
       setHistoryError(err.message || 'Failed to restore')
