@@ -518,6 +518,25 @@ ahead of time keeps concurrent login, navigation and API requests from waiting
 on the compiler. Browser storage, clicks, assertions and retry limits stay
 independent of these requests.
 
+### Dark browser matrix
+
+For the same eligible hosted PRs, `PIKA_DARK_BROWSER_CI` independently controls
+the dark Experience job across all three browser classifications. Unset or
+`off` keeps all four partitions serial. Use `shadow:<reviewed-head-sha>` for
+the required serial job and both required shards on that commit. A reviewed
+head SHA selects both shards just for that PR head. Set `enabled` only after
+the same inventory, executed results, skip, cleanup and timing comparison
+described above. Roll back with `off` and request a fresh gate where needed.
+
+One runner executes partitions 1 and 2, the other 3 and 4. Each verifies the
+entire inventory before execution. The gate requires separate dark receipts
+for each selected job after tests and both cleanup steps. Dark Pattern Lab
+stays independently required. Local, manual, fork and self-hosted runs keep
+the serial wrapper. Each dark partition warms only its selected Calendar,
+Daily, Grades or settings pages and uses a loopback OPTIONS request to compile the
+class-days route for the student matrix. The authenticated schedule request
+and all browser assertions still run.
+
 CI sets `SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io` before `setup-cli`.
 The seven Supabase jobs authenticate image downloads using their ephemeral
 workflow token with job-scoped `packages: read`; CLI/image versions, commands,
