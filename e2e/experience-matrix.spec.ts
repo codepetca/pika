@@ -1,3 +1,6 @@
+import { verifyTodayFollowUp } from './helpers/today-follow-up'
+import { verifyTodayWeek } from './helpers/today-week'
+import { verifySplitAttendance } from './helpers/today-split-attendance'
 import { verifyAssignmentReturnRefresh } from './helpers/assignment-return-refresh'
 import { verifyRepoLightQuotaResume } from './helpers/repolight-quota-resume'
 import { verifyTestUnpublication } from './helpers/test-unpublication'
@@ -69,6 +72,27 @@ const rolloverBlueprint = {
 
 test.setTimeout(90_000)
 test.use({ video: process.env.MOTION_RECORD_VIDEO === 'true' ? 'on' : 'off' })
+
+test.describe('Today Follow up', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('prioritizes overlapping concerns and preserves classroom and contact scope', async ({ page }, info) => {
+    await verifyTodayFollowUp(page, info)
+  })
+})
+
+test.describe('Today Week', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('opens at today and keeps date jumps clear of both headers', async ({ page }, info) => {
+    await verifyTodayWeek(page, info)
+  })
+})
+
+test.describe('Today split attendance', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('retains classroom and columns through the last mark', async ({ page }, info) => {
+    await verifySplitAttendance(page, info)
+  })
+})
 
 test.describe('Signup owner continuity', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -742,13 +766,13 @@ test('keeps the Attendance roster compact with inline status controls', async ({
     await expect(trailingActions.getByRole('button', { name: 'Refresh attendance' })).toBeVisible()
     await attendanceHours.click()
   }
-  await expect(page.getByRole('dialog', { name: 'Attendance schedules' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Attendance hours' })).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath(`attendance-${viewport}-hours-dialog.png`),
     animations: 'disabled',
   })
   if (viewport === 'mobile') {
-    await page.getByRole('button', { name: 'Apply schedule' }).scrollIntoViewIfNeeded()
+    await page.getByRole('button', { name: /^Apply for / }).scrollIntoViewIfNeeded()
     await page.screenshot({
       path: testInfo.outputPath(`attendance-${viewport}-hours-dialog-actions.png`),
       fullPage: true,
@@ -2174,16 +2198,17 @@ test('creates and selects a named attendance schedule for a class day', async ({
   })
   await page.goto('/e2e-fixtures/teacher-daily-attendance', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'Attendance hours, 2:00 PM to 3:00 PM' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Attendance schedules' })
-  await expect(dialog.getByRole('radio', { name: /Regular schedule/ })).toBeChecked()
-  await dialog.getByRole('button', { name: 'Add schedule' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Attendance hours' })
+  await expect(dialog.getByRole('radio', { name: /Regular/ })).toBeChecked()
+  await dialog.getByRole('button', { name: 'Edit schedules' }).click()
+  await page.getByRole('button', { name: 'Add schedule' }).click()
   await page.getByLabel('Schedule name*').fill('Short day')
   await page.getByLabel('Session starts*').fill('14:15')
   await page.getByLabel('Session ends*').fill('14:55')
   await page.getByRole('button', { name: 'Save timing' }).click()
   await expect(dialog.getByRole('radio', { name: /Short day/ })).toBeVisible()
   await dialog.getByRole('radio', { name: /Short day/ }).check()
-  await dialog.getByRole('button', { name: 'Apply schedule' }).click()
+  await dialog.getByRole('button', { name: /^Apply for / }).click()
   await expect(dialog).toBeHidden()
   expect(writes).toHaveLength(2)
   expect(writes[0]).toMatchObject({ method: 'POST', body: { name: 'Short day', expected_revision: 1, policy: { sessionStartsLocal: '14:15', sessionEndsLocal: '14:55' } } })
@@ -2197,6 +2222,9 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   await applyProjectTheme(page, testInfo)
   await page.clock.setFixedTime(new Date('2026-08-31T18:30:00Z'))
   let policyReadFails = false
+  let schedulesFail = false
+  let deliveryAttempts = 0
+  const writes: string[] = []
   let finishSave!: () => void
   const saveGate = new Promise<void>((resolve) => { finishSave = resolve })
   let policy = {
@@ -2208,6 +2236,7 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   }
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
+    if (route.request().method() !== 'GET' && url.pathname !== '/api/teacher/attendance/rooms') writes.push(url.pathname)
     let body: unknown
     let status = 200
     if (url.pathname.endsWith('/class-days')) {
@@ -2219,11 +2248,17 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
       } else if (policyReadFails) status = 503
       body = status === 200 ? { policy } : { error: 'Attendance settings are temporarily unavailable' }
     } else if (url.pathname === '/api/teacher/attendance/schedules') {
-      if (policyReadFails) status = 503
+      if (policyReadFails || schedulesFail) status = 503
       body = status === 200 ? { schedules: [{ id: null, name: 'Regular schedule', policy }], selectedId: null } : { error: 'Attendance settings are temporarily unavailable' }
     } else if (url.pathname === '/api/teacher/attendance/sync') {
-      status = 503
-      body = { error: 'Attendance schedule is temporarily unavailable' }
+      const ack = { outcome: 'applied', revision: policy.revision }
+      if (++deliveryAttempts === 1) status = 503
+      body = status === 503 ? { error: 'Attendance schedule is temporarily unavailable' } : { roster: ack, schedule: ack }
+    } else if (url.pathname === '/api/teacher/attendance/rooms') {
+      expect(route.request().postDataJSON().operation).toBe('list')
+      const roomId = 'room1234567890123456'
+      body = { ok: true, rooms: [{ room_id: roomId, label: 'Room 223', paired: true, can_manage: false }],
+        default_room_id: roomId, meeting: { room_id: roomId, revision: 1, accepting_until: null } }
     } else if (url.pathname === '/api/teacher/attendance/session') {
       body = {
         classroomId: ATTENDANCE_FIXTURE_CLASSROOM_ID, classDate: url.searchParams.get('date'), integration: 'ready',
@@ -2243,13 +2278,14 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   const openHours = async (name: string) => {
     await page.getByRole('button', { name }).click()
   }
-  await page.goto('/e2e-fixtures/teacher-daily-attendance', { waitUntil: 'domcontentloaded' })
+  await page.goto('/e2e-fixtures/teacher-daily-attendance?rooms=on', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('button', { name: 'Select Daily date' })).toContainText('Mon Aug 31')
   await expect(page.getByRole('button', { name: 'Attendance hours, 2:00 PM to 3:00 PM' })).toBeVisible()
   await capture('today-date')
   await page.getByRole('button', { name: 'Next day' }).click()
   await expect(page.getByRole('button', { name: 'Select Daily date' })).toContainText('Tue Sep 1')
   await openHours('Attendance hours, 2:00 PM to 3:00 PM')
+  await page.getByRole('button', { name: 'Edit schedules' }).click()
   await page.getByRole('button', { name: 'Edit Regular schedule settings' }).click()
   await expect(page.getByLabel('Session starts*')).toHaveValue('14:00')
   await expect(page.getByLabel('Session ends*')).toHaveValue('15:00')
@@ -2264,6 +2300,32 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   await expect(page.getByRole('alert').filter({ hasText: 'Timing saved, but schedule delivery was not confirmed' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Retry delivery' })).toBeVisible()
   await capture('saved-delivery-unconfirmed')
+  schedulesFail = true
+  await page.keyboard.press('Escape')
+  const recovery = page.getByText(/Reopen attendance hours to retry delivery/)
+  await expect(recovery).toBeVisible()
+  await page.getByRole('button', { name: 'Previous day' }).click()
+  await expect(recovery).toHaveCount(0)
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(recovery).toBeVisible()
+  await openHours('Attendance hours, 2:00 PM to 3:00 PM')
+  const dialog = page.getByRole('dialog', { name: 'Attendance hours' })
+  await expect(dialog.getByRole('button', { name: 'Reload schedules' })).toBeVisible()
+  await expect(dialog.getByRole('radio')).toHaveCount(0)
+  await capture('reload-schedules')
+  await dialog.getByRole('button', { name: /^Location/ }).click()
+  await expect(page.getByRole('combobox', { name: 'Attendance Location' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  schedulesFail = false
+  await dialog.getByRole('button', { name: 'Reload schedules' }).click()
+  const retry = dialog.getByRole('button', { name: 'Retry delivery' })
+  await expect(retry).toBeFocused()
+  await capture('retry-delivery')
+  await retry.click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText(/Reopen attendance hours to retry delivery/)).toHaveCount(0)
+  expect(writes).toEqual(['/api/teacher/attendance/policy', '/api/teacher/attendance/sync', '/api/teacher/attendance/sync'])
+
   policyReadFails = true
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('alert').filter({ hasText: 'Attendance hours could not be loaded' })).toBeVisible()
@@ -2273,6 +2335,7 @@ test('shows saved classroom hours across dates and delivery failures', async ({ 
   await capture('dialog-read-failure')
   policyReadFails = false
   await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('button', { name: 'Edit schedules' }).click()
   await page.getByRole('button', { name: 'Edit Regular schedule settings' }).click()
   await expect(page.getByLabel('Session starts*')).toHaveValue('14:00')
   await page.keyboard.press('Escape')
@@ -4768,14 +4831,13 @@ test('retains teacher Classwork student editor and table through background refr
   releaseRefresh!(false)
   await expect(page.getByRole('region', { name: 'Classwork', exact: true }).getByRole('alert')).toContainText('Classwork could not be refreshed')
   await expect(page.getByRole('button', { name: 'A1 Classwork continuity', exact: true })).toBeVisible()
-  // Keep the last verified participation and remaining work distinct during a failed refresh.
+  // Keep the last verified inbox through a failed refresh, including resubmissions.
   const mixed = page.getByRole('button', { name: 'A1 Classwork continuity', exact: true })
-  await expect(mixed).toHaveAccessibleDescription(/32\/35 submitted.*5 to review.*1 resubmitted.*3 to return/)
-  await expect(mixed.getByText('3 to return', { exact: true })).toBeVisible()
-  await expect(mixed.getByText('23 returned')).toHaveCount(0)
-  const complete = page.getByRole('button', { name: 'A2 Next classwork item', exact: true })
-  await expect(complete.getByText('35/35 submitted', { exact: true })).toBeVisible()
-  await expect(complete.getByText('35 returned', { exact: true })).toBeVisible()
+  await expect(mixed).toHaveAccessibleDescription(/6 of 35 to review/)
+  await expect(page.getByRole('button', { name: /Review 6 of 35 for A1/ })).toHaveText('6/35')
+  await expect(page.getByRole('button', { name: /Return .* for A1/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'A2 Next classwork item', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /(?:Review|Return) .* for A2/ })).toHaveCount(0)
   expect(await mixed.evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true)
   await capture('navigation-summary-error')
   await page.getByRole('button', { name: 'Retry', exact: true }).evaluate((button: HTMLButtonElement) => button.click())

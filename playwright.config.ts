@@ -49,6 +49,8 @@ const mobile = {
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: process.env.CI && process.env.PIKA_WARM_BROWSER_FIXTURES
+    ? './e2e/helpers/warm-browser-fixtures.ts' : undefined,
 
   // Output directories
   snapshotDir: './e2e/__snapshots__',

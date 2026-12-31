@@ -17,6 +17,13 @@ export function followUpDateTime(value: string) {
     : 'Date unavailable'
 }
 
+// Across classrooms the same student may still be included through another enrollment.
+export function removedRecipientNotice(count: number, classroomId: string | null, stale?: boolean) {
+  if (!count) return stale ? 'Some recipients no longer match this list.' : ''
+  const item = classroomId ? 'student' : 'classroom selection'
+  return count === 1 ? `1 ${item} no longer matches this list.` : `${count} ${item}s no longer match this list.`
+}
+
 export function emailTemplate(selection: FollowUpDraftPayload['selection'], personalized: boolean) {
   if (selection.audience === 'guardian') {
     const topic = selection.reason === 'missing' ? 'missing work'

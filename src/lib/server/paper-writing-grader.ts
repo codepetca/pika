@@ -10,6 +10,7 @@ import { loadClassroomAiSanitizationContext } from '@/lib/server/ai-sanitization
 import type { PaperScanAccess } from '@/lib/server/paper-scan-store'
 import { paperWritingExamples, pythonDigitMembership, writingLanguage } from '@/lib/server/paper-writing-materials'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
+import { paperDispatchFetch, withPaperDispatchWatch } from '@/lib/server/paper-dispatch-watch'
 
 export { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
@@ -124,7 +125,7 @@ async function readWriting(
 ) {
   if (!isPaperWritingAiEnabled()) throw new UnavailableReading(true)
   const answer = language === 'other' ? 'written' : language
-  const response = await fetch('https://api.openai.com/v1/responses', {
+  const response = await paperDispatchFetch('openAiImage')('https://api.openai.com/v1/responses', {
     method: 'POST',
     redirect: 'error',
     cache: 'no-store',
@@ -363,14 +364,20 @@ function held(
  * page/region binding and marker registration before passing exact answer
  * crops here. A crop can still contain identifiers a writer put in the box.
  * Vision receives pixels, while only vetted text reaches the Test grader. */
-export async function suggestPaperWriting(input: {
+export async function suggestPaperWriting(input: WritingInput): Promise<PaperWritingSuggestion> {
+  return withPaperDispatchWatch(() => suggestWriting(input))
+}
+
+type WritingInput = {
   images: Buffer[]
   adjustedCrop?: boolean
   language: Language
   question: PaperWritingQuestion
   classroomId: string
   supabase: PaperScanAccess['supabase']
-}): Promise<PaperWritingSuggestion> {
+}
+
+async function suggestWriting(input: WritingInput): Promise<PaperWritingSuggestion> {
   if (!isPaperWritingAiEnabled()) return held('Handwriting suggestions are unavailable.')
   const apiKey = process.env.OPENAI_API_KEY?.trim()
   if (!apiKey) return held('The handwriting reader is unavailable. Read the scan.', { retryable: true })

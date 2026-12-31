@@ -185,7 +185,7 @@ describe('TeacherLiveAttendanceTab', () => {
     expect(within(trailingActions).getByRole('button', { name: 'Refresh attendance' })).toBeEnabled()
 
     fireEvent.click(attendanceHours)
-    expect(await screen.findByRole('dialog', { name: 'Attendance schedules' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Attendance hours' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
   })

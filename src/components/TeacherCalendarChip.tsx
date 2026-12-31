@@ -9,7 +9,7 @@ import type { CalendarItem } from '@/lib/calendar-move'
 import { Button, Tooltip } from '@/ui'
 import './LessonCalendarPlanning.css'
 
-export function TeacherCalendarChip({ item, onClick }: { item: CalendarItem; onClick: () => void }) {
+export function TeacherCalendarChip({ item, onClick, showTooltip = true }: { item: CalendarItem; onClick: () => void; showTooltip?: boolean }) {
   const assignment = 'due_at' in item
   const draft = assignment ? item.is_draft : item.status === 'draft'
   const dueTime = assignment && !Number.isNaN(new Date(item.due_at).getTime())
@@ -19,7 +19,7 @@ export function TeacherCalendarChip({ item, onClick }: { item: CalendarItem; onC
   const Icon = assignment ? ClipboardList : SquarePen
 
   return <CalendarChip item={item}>
-    <Tooltip content={`${label}${dueTime ? `, Due ${dueTime} Toronto` : ''}`}>
+    <Tooltip disabled={!showTooltip} content={`${label}${dueTime ? `, Due ${dueTime} Toronto` : ''}`}>
       <Button variant="ghost" size="sm" aria-label={label} aria-describedby={dueTime ? descriptionId : undefined} onClick={event => { event.stopPropagation(); onClick() }}
         className={`teacher-calendar-chip min-h-control h-auto min-w-0 max-w-full flex-wrap justify-start gap-1 rounded-full px-2 py-1 text-left whitespace-normal [@media(pointer:fine)]:min-h-6 ${assignment ? 'bg-calendar-assessment-bg text-calendar-assessment hover:bg-calendar-assessment-hover' : 'teacher-calendar-chip-test'}`}>
         <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />

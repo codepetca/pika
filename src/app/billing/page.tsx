@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic'
 export default async function Page() {
   const user = await getCurrentUser()
   if (!user) redirect(await getServerLoginRedirectPath())
-  if (user.role !== 'teacher') redirect('/classrooms')
+  if (user.role !== 'teacher') redirect('/billing/help')
   const sandboxPurchaseAvailable = isBillingPurchaseAvailable()
   const livePurchaseAvailable = isBillingLivePaymentAvailable()
   const purchaseAvailable = sandboxPurchaseAvailable || livePurchaseAvailable

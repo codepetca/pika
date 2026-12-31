@@ -6,10 +6,11 @@ import { LessonConflict } from '@/lib/teacher-today-lesson'
 import { readWeekLesson, saveWeekLesson } from '@/lib/teacher-week-lesson'
 import type { TeacherWeekDay, TeacherWeekRoom } from '@/lib/teacher-week'
 import { Button, DialogPanel, FormField } from '@/ui'
+import type { LessonShareOffer } from '@/lib/lesson-sharing-client'
 
 type Source = Awaited<ReturnType<typeof readWeekLesson>>
 
-export function TeacherWeekLesson({ userId, room, day, onClose }: { userId: string; room: TeacherWeekRoom; day: TeacherWeekDay; onClose: (saved: boolean) => void }) {
+export function TeacherWeekLesson({ userId, room, day, onClose }: { userId: string; room: TeacherWeekRoom; day: TeacherWeekDay; onClose: (saved: boolean, offer?: LessonShareOffer | null) => void }) {
   const titleId = useId()
   const [source, setSource] = useState<Source>(null)
   const [loaded, setLoaded] = useState(false)
@@ -53,8 +54,11 @@ export function TeacherWeekLesson({ userId, room, day, onClose }: { userId: stri
     const current = generation.current
     pending.current = true; setBusy(true); setSaving(true); setError('')
     try {
-      await saveWeekLesson(room.id, day.date, source, draft, userId)
-      if (generation.current === current && currentIdentity.current === identity) onClose(true)
+      const offer = await saveWeekLesson(room.id, day.date, source, draft, userId)
+      if (generation.current === current && currentIdentity.current === identity) {
+        if (offer) onClose(true, offer)
+        else onClose(true)
+      }
     } catch (err) {
       if (generation.current === current && currentIdentity.current === identity) { setError(err instanceof Error ? err.message : 'Could not save the lesson'); if (err instanceof LessonConflict) setConflict(true) }
     } finally { if (generation.current === current && currentIdentity.current === identity) { pending.current = false; setBusy(false); setSaving(false) } }

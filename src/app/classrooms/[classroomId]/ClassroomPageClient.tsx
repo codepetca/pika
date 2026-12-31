@@ -2110,6 +2110,7 @@ function ClassroomPageContent({
                   {mountedTabs.assignments && (
                     <TabContentTransition isActive={activeTab === 'assignments'}>
                       <TeacherClassroomView
+                        canAiGrade={user.role === 'teacher'}
                         classroom={classroom}
                         recoveryUserId={user.id}
                         onSelectAssignment={handleSelectAssignment}
@@ -2164,6 +2165,7 @@ function ClassroomPageContent({
                   {mountedTabs.calendar && (
                     <TabContentTransition isActive={activeTab === 'calendar'}>
                       <TeacherLessonCalendarTab
+                        isActive={activeTab === 'calendar'}
                         classroom={classroom}
                         showClasswork={availableTabs.includes('assignments')}
                         showAnnouncements={availableTabs.includes('announcements')}
