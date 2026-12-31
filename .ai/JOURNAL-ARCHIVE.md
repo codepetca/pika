@@ -55611,3 +55611,8 @@ Separated students with whitespace and added a single divider between To review 
 ## 2026-12-26 Teacher exit review cards
 
 Made each pending student card a single checkmark action, with read-only Earlier cards. Updated intent and browser coverage. Checked card taps, keyboard focus, dismissal and review on desktop and mobile in the local app.
+
+<!-- pika-session-log-archive-batch:0cadca49faa93a212a70a83982e10fa97292edf027f101422ddca852255aa25f -->
+## 2026-12-26 Teacher exit review headings
+
+Removed the group divider and gave To review and Earlier the same subtle background. Updated screen intent and checked mixed and single groups in the local app on desktop and mobile in both themes.

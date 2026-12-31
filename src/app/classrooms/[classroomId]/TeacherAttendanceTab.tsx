@@ -1281,7 +1281,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
           ? 'The latest attendance hours could not be loaded. Showing the last saved hours; reopen attendance hours to retry.'
           : 'Attendance hours could not be loaded. Open attendance hours to retry. Daily logs remain available.'
         : scheduleDeliveryFailure === classroom.id
-          ? 'Hours were saved, but the last save did not confirm schedule delivery. Reopen attendance hours and save to retry.'
+          ? 'Hours saved. Reopen attendance hours to retry delivery.'
           : attendance.hasUnconfirmedView
             ? 'Attendance sync is delayed. The selected day’s check-in status is not confirmed.'
             : attendance.error

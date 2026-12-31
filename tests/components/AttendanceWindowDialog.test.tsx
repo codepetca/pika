@@ -222,12 +222,20 @@ describe('AttendanceWindowDialog', () => {
 
   it('reports unconfirmed delivery and does not claim selection was applied', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(response(schedules)).mockResolvedValueOnce(response({ id: 'alternate', revision: 4 })).mockRejectedValueOnce(new Error('network'))
+    vi.mocked(fetch).mockResolvedValueOnce(response(delivery))
     const { onSaved, onClose } = renderDialog()
     fireEvent.click(await screen.findByRole('radio', { name: /Assembly/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Apply for Aug 18' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('delivery was not confirmed')
     expect(onSaved).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry delivery' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
+    const deliveries = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/sync'))
+    expect(deliveries.map(([, init]) => JSON.parse(String(init?.body)))).toEqual(
+      Array(2).fill({ classroom_id: classroomId, window_start: '2026-08-18', window_end: '2026-08-18' }),
+    )
   })
 
   it('retries delivery for an already selected schedule without writing the assignment', async () => {
@@ -287,6 +295,7 @@ describe('AttendanceWindowDialog', () => {
   it('loads the persisted schedule after closing and reopening following a delivery failure', async () => {
     const created = { id: 'short-day', name: 'Short day', policy }
     vi.mocked(fetch).mockResolvedValueOnce(response(schedules)).mockResolvedValueOnce(response({ id: created.id, revision: 4 })).mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(response({ ...schedules, schedules: [...schedules.schedules, created] }))
+    vi.mocked(fetch).mockResolvedValueOnce(response(delivery))
     const dialog = (isOpen: boolean) => <TooltipProvider><AppMessageProvider><AttendanceWindowDialog classroomId={classroomId} date="2026-08-18" isOpen={isOpen} onSaved={vi.fn()} onClose={vi.fn()} /></AppMessageProvider></TooltipProvider>
     const view = render(dialog(true))
     await startEditing('Add schedule')
@@ -296,6 +305,10 @@ describe('AttendanceWindowDialog', () => {
     view.rerender(dialog(false))
     view.rerender(dialog(true))
     expect(await screen.findByRole('radio', { name: /Short day/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry delivery' }))
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls).toHaveLength(5))
+    expect(vi.mocked(fetch).mock.calls[4][0]).toBe('/api/teacher/attendance/sync')
+    expect(vi.mocked(fetch).mock.calls[4][1]?.body).toEqual(vi.mocked(fetch).mock.calls[2][1]?.body)
     expect(vi.mocked(fetch).mock.calls.filter(([url, init]) => String(url) === '/api/teacher/attendance/schedules' && init?.method === 'POST')).toHaveLength(1)
   })
 
@@ -596,6 +609,39 @@ describe('AttendanceWindowDialog timing regressions', () => {
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByText('Timing saved, but schedule delivery was not confirmed.')).toBeInTheDocument()
     expect(onSaved).toHaveBeenCalledWith(savedPolicy({ revision: 2 }), false)
+  })
+
+  it('requires a fresh read after a failed reopen and retries current hours without saving twice', async () => {
+    const latest = savedPolicy({ revision: 3, sessionEndsLocal: '11:00' })
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(scheduleResponse({ policy: savedPolicy() }))
+      .mockResolvedValueOnce(jsonResponse({ policy: savedPolicy({ revision: 2 }) }))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(scheduleResponse({ policy: latest }))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(response(delivery))
+    const { onSaved, onClose, rerenderDialog } = renderTimingDialog()
+    await startEditing()
+    fireEvent.click(screen.getByRole('button', { name: 'Save timing' }))
+    await screen.findByRole('alert')
+    rerenderDialog(false)
+    rerenderDialog(true)
+    const reload = await screen.findByRole('button', { name: 'Reload schedules' })
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Retry delivery|Apply for/ })).toBeNull()
+    fireEvent.click(reload)
+    const retry = await screen.findByRole('button', { name: 'Retry delivery' })
+    expect(screen.getByRole('radio', { name: /Regular.*11:00/ })).toBeChecked()
+    fireEvent.click(retry)
+    await waitFor(() => expect(retry).toBeEnabled())
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(retry)
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(onSaved).toHaveBeenLastCalledWith(latest, true)
+    const writes = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method && init.method !== 'GET')
+    expect(writes.map(([url]) => String(url).split('/').pop())).toEqual(['policy', 'sync', 'sync', 'sync'])
+    expect(writes[3][1]?.body).toEqual(writes[1][1]?.body)
   })
 
   it('blocks an invalid same-day window before any write', async () => {
