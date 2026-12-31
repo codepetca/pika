@@ -48,7 +48,9 @@ const routes = [
   [/TeacherCalendarTab|CalendarMoves|src\/app\/teacher\/calendar\//, link(calendar, 'teacher-calendar')],
   [/StudentLessonCalendarTab|StudentCalendarDateContent/, link(calendar, 'student-calendar')],
   [/TeacherAttendanceTab|TeacherAttendanceControls/, link(teacher, 'daily-attendance')],
-  [/AttendanceWindowDialog/, link(teacher, 'attendance-schedule-dialog')],
+  [/TeacherScheduleDialog/, link(today, 'account-timetable')],
+  [/TeacherScheduleDialog|AttendanceWindowDialog|TeacherLiveAttendanceTab|TeacherAttendanceRoomsDialog/, link(teacher, 'attendance-schedule-dialog')],
+  [/AttendanceWindowDialog|TeacherAttendanceRoomsDialog|TeacherRoomPosterDialog/, link('attendance-schedules-rooms.md', 'attendance-location')],
 ]
 const uiPath = path => /^src\/(app\/(?!api\/)|(?:components|hooks|styles|ui)\/)/.test(path)
 // Shared primitives have no single screen owner; callers must inspect their uses.
