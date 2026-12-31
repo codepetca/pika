@@ -11,26 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-26 Teacher test workspace and exit review
-
-- Kept the per-student access switches, named the access scope and added submission progress. Mixed rosters initially show open students first. Checked rows reveal batch actions.
-- Added a session-only exit review dialog. New increases remain pending until explicitly reviewed for each student. Earlier totals stay visible. No changes to detection, grades or storage. The incident timeline remains deferred.
-- Updated teacher screen intent, table guidance and coverage for make-ups, sorting, polling and review. Checked the local teacher workspace at desktop and phone widths with both themes.
-
-## 2026-12-26 — Classroom onboarding
-
-Made classroom creation explicit on empty teaching lists and reused code entry
-on empty student and join-only homes. Added code correction while keeping retry
-and code-only intent. One mounted invitation submits once even under effect
-replay. A late result cannot overwrite a different invitation or redirect it.
-
-The 92 component checks and four live home fixture scenarios passed. Chromium
-with synthetic accounts and a disposable local database covered creation, roster
-denial, wrong-code recovery, joining and repeat access with one enrollment.
-The test configured the class code, enrollment and roster directly. Reviewed
-both roles at desktop and mobile widths in light and dark. No access policy,
-schema, deployment or live classroom changes.
-
 ## 2026-12-26 Teacher exit review spacing
 
 Kept each summary directly under the student's name in Test exits, matching Earlier. Mark reviewed spans the name and summary while preserving its tap target. Updated the teacher intent and checked long names and narrow phones in the local app.
@@ -195,3 +175,11 @@ Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in T
 ## 2026-12-30 — School email and screen intent
 
 Updated [Prepare email](../docs/guidance/ui/changes/teacher-today.md#prepare-email) with field-level copy feedback, Save draft, recipient changes and manual recovery. Sending and recording contact remain separate. Expanded [screen intent](../docs/guidance/ui/screen-intent.md#before-editing) hints across indexed tasks, including mixed changes with missing routes. Check the actual task and role before changing a screen.
+
+## 2026-12-30 — Guard overlapping nightly summaries
+
+Added opt-in classroom and date claims in migration 368. Check the source before dispatch and again on save. Keep uncertain requests pending for [operator review](../docs/guidance/nightly-summary-recovery.md#optional-protection-against-overlapping-work). The switch remains off by default. No schedule, access, production or provider change.
+
+## 2026-12-30 — Teaching periods and attendance hours
+
+Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable), [attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) and [location](../docs/guidance/ui/changes/attendance-schedules-rooms.md#attendance-location). Kept one-day choices separate from reusable schedules and immediate room changes. Connected the dialog, picker and poster to the intent workflow. Verified split classes, setup, draft return and room recovery with synthetic data, including 17 targeted browser cases and local desktop and phone views. No change to Bara transport or student flows.

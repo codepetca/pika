@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { logServerError } from '@/lib/server/diagnostics'
 import { formatInTimeZone } from 'date-fns-tz'
 import { subDays } from 'date-fns'
+import { nightlySummaryGuard } from '@/lib/server/nightly-summary-guard'
 import { getServiceRoleClient } from '@/lib/supabase'
 import { extractPlainText, isValidTiptapContent } from '@/lib/tiptap-content'
 import {
@@ -353,7 +354,7 @@ async function generateSummaryForClassroom(
     entries: entries.map((entry) => [entry.id, entry.updated_at]),
   })).digest('hex')
   const { data: existing, error: existingError } = await supabase.from('log_summaries')
-    .select('summary_items').eq('classroom_id', classroomId).eq('date', date).maybeSingle()
+    .select('id,generated_at,summary_items').eq('classroom_id', classroomId).eq('date', date).maybeSingle()
   if (existingError) throw existingError
   const existingItems = existing?.summary_items
   if (existingItems && typeof existingItems === 'object' && !Array.isArray(existingItems)
@@ -363,8 +364,18 @@ async function generateSummaryForClassroom(
     return { generated: false }
   }
   options.signal?.throwIfAborted()
+  const mode = process.env.PIKA_NIGHTLY_SUMMARY_GUARD_ENABLED
+  if (mode !== undefined && mode !== 'true' && mode !== 'false') {
+    throw new Error('Invalid nightly summary guard configuration')
+  }
+  const guard = mode === 'true'
+    ? nightlySummaryGuard(supabase, classroomId, date, existing, entries)
+    : null
   const rawResponse = await withAIRequestDeadline((signal) =>
-    callOpenAIForSummary(system, user, sourceMap, { ...options, signal, sanitizationContext: { students, initialsMap } }), options)
+    callOpenAIForSummary(system, user, sourceMap, {
+      ...options, signal, sanitizationContext: { students, initialsMap },
+      beforeDispatch: guard?.beforeDispatch,
+    }), options)
   options.signal?.throwIfAborted()
 
   const summaryItemsForStorage = {
@@ -378,28 +389,26 @@ async function generateSummaryForClassroom(
     })),
   }
 
-  // Get max updated_at from entries for staleness tracking
-  const maxUpdatedAt = entries.reduce<string | null>((max, e) => {
-    if (!e.updated_at) return max
-    return !max || e.updated_at > max ? e.updated_at : max
-  }, null)
-
-  const { error: upsertError } = await supabase.from('log_summaries').upsert(
-    {
-      classroom_id: classroomId,
-      date,
-      summary_items: summaryItemsForStorage,
-      initials_map: initialsMap,
-      entry_count: entries.length,
-      entries_updated_at: maxUpdatedAt,
-      model,
-      generated_at: new Date().toISOString(),
-    },
-    { onConflict: 'classroom_id,date' }
-  )
-
-  if (upsertError) {
-    throw upsertError
+  const result = { summary_items: summaryItemsForStorage, initials_map: initialsMap, model }
+  if (guard) {
+    await guard.save(result)
+  } else {
+    const maxUpdatedAt = entries.reduce<string | null>((max, e) => {
+      if (!e.updated_at) return max
+      return !max || e.updated_at > max ? e.updated_at : max
+    }, null)
+    const { error: upsertError } = await supabase.from('log_summaries').upsert(
+      {
+        ...result,
+        classroom_id: classroomId,
+        date,
+        entry_count: entries.length,
+        entries_updated_at: maxUpdatedAt,
+        generated_at: new Date().toISOString(),
+      },
+      { onConflict: 'classroom_id,date' }
+    )
+    if (upsertError) throw upsertError
   }
 
   return {

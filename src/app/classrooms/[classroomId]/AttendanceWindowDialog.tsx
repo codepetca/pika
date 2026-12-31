@@ -3,16 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { addDays, format, parseISO } from 'date-fns'
 import { fetchJSON } from '@/lib/request-cache'
-import { Plus, Settings2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MapPin, Plus, Settings2 } from 'lucide-react'
 import {
   invalidateTeacherAttendancePolicy,
   isTeacherAttendanceScheduleAcknowledged,
-  formatTeacherAttendancePolicyHours,
   parseTeacherAttendancePolicy,
   type TeacherAttendancePolicy,
 } from '@/lib/teacher-attendance-policy'
 import { useTeacherAttendanceRoomsContent } from './TeacherAttendanceRoomsDialog'
 import { TeacherRoomPosterDialog } from './TeacherRoomPosterDialog'
+import { TeacherScheduleDialog } from '../TeacherScheduleDialog'
+import { formatPeriodRange } from '@/lib/teacher-today-periods'
 import { getTodayInToronto } from '@/lib/timezone'
 import {
   ATTENDANCE_SESSION_TOO_LONG_MESSAGE,
@@ -21,9 +22,7 @@ import {
 } from '@/lib/attendance-session-duration'
 import {
   Button,
-  ContentDialog,
   FormField,
-  IconButton,
   Input,
   PageState,
   SegmentedControl,
@@ -33,6 +32,7 @@ import {
 
 interface AttendanceWindowDialogProps {
   classroomId: string
+  classroomTitle?: string
   date: string
   isOpen: boolean
   onClose: () => void
@@ -57,11 +57,12 @@ function readClampedMinutes(input: HTMLInputElement, maximum: number) {
 }
 
 export function AttendanceWindowDialog(props: AttendanceWindowDialogProps) {
-  return <AttendanceWindowDialogContent key={props.classroomId} {...props} />
+  return <AttendanceWindowDialogContent key={`${props.classroomId}:${props.date}`} {...props} />
 }
 
 function AttendanceWindowDialogContent({
   classroomId,
+  classroomTitle,
   date,
   isOpen,
   onClose,
@@ -69,6 +70,12 @@ function AttendanceWindowDialogContent({
   roomAttendanceAvailable = false,
 }: AttendanceWindowDialogProps) {
   const { showMessage } = useAppMessage()
+  const [panel, setPanel] = useState<'hours' | 'location' | 'manage'>('hours')
+  const [today, setToday] = useState(getTodayInToronto)
+  const locationRef = useRef<HTMLButtonElement>(null)
+  const manageRef = useRef<HTMLButtonElement>(null)
+  const backRef = useRef<HTMLButtonElement>(null)
+  const editorRef = useRef<HTMLFormElement>(null)
   const [schedules, setSchedules] = useState<Schedule[]>([])
   const [appliedId, setAppliedId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -92,7 +99,7 @@ function AttendanceWindowDialogContent({
   const [enabled, setEnabled] = useState(true)
   const owner = `${classroomId}:${date}`
   const currentPosterRoom = poster?.owner === owner ? poster.room : null
-  const roomContent = useTeacherAttendanceRoomsContent({ classroomId, date, enabled: isOpen && roomAttendanceAvailable, disabled: saving || Boolean(pendingDelivery), onBusyChange: setRoomBusy, onPoster: room => setPoster({ owner, room }) })
+  const rooms = useTeacherAttendanceRoomsContent({ classroomId, date, enabled: isOpen && roomAttendanceAvailable, disabled: saving || Boolean(pendingDelivery), onBusyChange: setRoomBusy, onPoster: room => setPoster({ owner, room }) })
   const mounted = useRef(true)
   const requestSequence = useRef(0)
   const dateRef = useRef(date)
@@ -142,7 +149,35 @@ function AttendanceWindowDialogContent({
     }
   }, [isOpen, date, loadPolicy])
 
+  useEffect(() => {
+    if (!isOpen) {
+      setPanel('hours')
+      setEditing(null)
+      return
+    }
+    const updateDay = () => setToday(getTodayInToronto())
+    updateDay()
+    const interval = window.setInterval(updateDay, 60_000)
+    document.addEventListener('visibilitychange', updateDay)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', updateDay)
+    }
+  }, [isOpen])
+
+  const screen = editing ? 'editor' : panel
+  const previousScreen = useRef(screen)
+  useEffect(() => {
+    const previous = previousScreen.current
+    previousScreen.current = screen
+    if (!isOpen || screen === previous) return
+    if (screen === 'editor') editorRef.current?.querySelector('input')?.focus()
+    else if (screen === 'hours') (previous === 'location' ? locationRef : manageRef).current?.focus()
+    else backRef.current?.focus()
+  }, [screen, isOpen])
+
   function editSchedule(schedule: Schedule | 'new') {
+    setPanel('hours')
     const policy = schedule === 'new' ? schedules.find((item) => item.id === null)?.policy : schedule.policy
     setName(schedule === 'new' ? '' : schedule.name)
     setSessionStartsLocal(policy?.sessionStartsLocal ?? '09:00')
@@ -303,22 +338,69 @@ function AttendanceWindowDialogContent({
     } finally { if (current()) setSaving(false) }
   }
 
+  const shortDate = date ? format(parseISO(date), 'MMM d') : ''
+  const isToday = today === date
+  const locationOpen = panel === 'location' && roomAttendanceAvailable
+  const managing = panel === 'manage'
+  const hasSchedules = !loading && schedules.length > 0
+  const regular = schedules.find(schedule => schedule.id === null)
+  const setup = regular && !regular.policy ? regular : null
+  const title = editing ? (editing === 'new' ? 'Add schedule' : `Edit ${editing.name}`)
+    : locationOpen ? 'Attendance location' : managing ? 'Edit schedules' : 'Attendance hours'
+  const scope = locationOpen ? rooms.scope : null
+  const context = locationOpen || managing || editing
+    ? [classroomTitle, scope].filter(Boolean).join(' · ')
+    : [date && format(parseISO(date), 'EEE, MMM d'), classroomTitle].filter(Boolean).join(' · ')
+  const back = (
+    <Button ref={backRef} type="button" variant="ghost" size="sm" className="mr-auto gap-1 px-0 sm:gap-2 sm:px-1" disabled={roomBusy || saving} onClick={() => setPanel('hours')}>
+      <ChevronLeft className="h-4 w-4" aria-hidden="true" />Back
+    </Button>
+  )
+  const actions = locationOpen ? <>{back}{rooms.posterButton}</> : managing ? <>
+    {back}
+    <Button type="button" size="sm" disabled={saving || roomBusy} onClick={() => editSchedule('new')}>
+      <Plus className="h-4 w-4" aria-hidden="true" />Add schedule
+    </Button>
+  </> : hasSchedules && !editing && setup ? (
+    <Button ref={manageRef} type="button" size="sm" onClick={() => editSchedule(setup)}>Set up hours</Button>
+  ) : hasSchedules && !editing ? <>
+    <Button ref={manageRef} type="button" variant="ghost" size="sm" className="mr-auto gap-1 px-0 sm:gap-2 sm:px-1" disabled={saving || roomBusy} onClick={() => setPanel('manage')}>
+      <Settings2 className="h-4 w-4" aria-hidden="true" />Edit schedules
+    </Button>
+    <Button type="button" size="sm" className="px-2 sm:px-3" loading={saving} disabled={roomBusy} onClick={() => void applySchedule()}>
+      Apply for {isToday ? 'today' : shortDate}
+    </Button>
+  </> : null
+
   return (
     <>
-    <ContentDialog
+    <TeacherScheduleDialog
       isOpen={isOpen && !currentPosterRoom}
-      onClose={() => { if (!saving && !roomBusy) onClose() }}
-      title={editing ? (editing === 'new' ? 'Add schedule' : `Edit ${editing.name}`) : 'Attendance schedules'}
-      maxWidth="max-w-lg"
-      showHeaderClose={!saving && !roomBusy}
-      closeDisabled={saving || roomBusy}
-      showFooterClose={false}
+      onClose={onClose}
+      title={title}
+      context={context}
+      busy={saving || roomBusy}
+      footer={actions}
     >
-      {!editing || loading ? (
-        <div className="space-y-4">
+      {locationOpen ? <>
+        {rooms.content}
+        <p className="mt-2 text-sm text-text-muted">Changes save immediately.</p>
+      </> : managing ? (
+        <div className="space-y-2">
+          {schedules.map(schedule => (
+            <Button key={schedule.id ?? 'regular'} type="button" variant="secondary" size="sm"
+              className="w-full justify-between text-left" aria-label={`Edit ${schedule.name} settings`}
+              onClick={() => editSchedule(schedule)}>
+              <span className="min-w-0 break-words">{schedule.name}</span>
+              <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </Button>
+          ))}
+        </div>
+      ) : !editing || loading ? (
+        <div className="space-y-3">
           {loading ? (
             <PageState kind="loading" title="Loading attendance hours" compact />
-          ) : error && schedules.length === 0 ? (
+          ) : error && !hasSchedules ? (
             <PageState
               kind="error"
               title="Attendance hours unavailable"
@@ -326,33 +408,38 @@ function AttendanceWindowDialogContent({
               compact
               action={<Button type="button" onClick={() => void loadPolicy()}>Try again</Button>}
             />
-          ) : <>
-          <p className="text-sm text-text-muted">Choose the attendance schedule for {date ? format(parseISO(date), 'EEEE, MMMM d') : 'the selected date'}.</p>
-          <fieldset className="space-y-2">
-            <legend className="sr-only">Attendance schedule</legend>
-            {schedules.map((schedule) => (
-              <div key={schedule.id ?? 'regular'} className={`flex items-center gap-2 rounded-control border p-3 ${selectedId === schedule.id ? 'border-primary bg-surface' : 'border-border bg-surface-2'}`}>
-                <label className="flex min-h-control flex-1 cursor-pointer items-center gap-3">
-                  <Input type="radio" name="attendance-schedule" className="h-4 min-h-0 w-4 shrink-0 p-0" checked={selectedId === schedule.id} disabled={saving || roomBusy} onChange={() => setSelectedId(schedule.id)} />
-                  <span><span className="block text-sm font-medium text-text-default">{schedule.name}{schedule.id === null ? ' · Default' : ''}</span><span className="block text-sm text-text-muted">{schedule.policy ? formatTeacherAttendancePolicyHours(schedule.policy) : 'Set up timing'}</span></span>
+          ) : (
+            <fieldset className="min-w-0 space-y-2" disabled={saving || roomBusy}>
+              <legend className="sr-only">Attendance schedule</legend>
+              {schedules.map(({ id, name, policy }) => (
+                <label key={id ?? 'regular'} className={`flex min-h-14 cursor-pointer items-center gap-2.5 rounded-control border px-2.5 py-2 text-sm font-medium text-text-default has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-focus ${selectedId === id ? 'border-primary bg-info-bg' : 'border-border bg-surface'}`}>
+                  <Input type="radio" name="attendance-schedule" className="h-4 min-h-0 w-4 shrink-0 p-0" checked={selectedId === id} onChange={() => setSelectedId(id)} />
+                  <span className="min-w-0 flex-1 break-words">
+                    {id === null ? <>Regular<span className="block text-xs font-normal text-text-muted">Default</span></> : name}
+                  </span>
+                  <span className="max-w-36 sm:max-w-none text-right tabular-nums">
+                    {policy ? formatPeriodRange(policy.sessionStartsLocal, policy.sessionEndsLocal) : 'Set up timing'}
+                    {policy?.sessionEndDayOffset ? ' (next day)' : ''}
+                  </span>
                 </label>
-                <IconButton type="button" variant="ghost" label={`Edit ${schedule.name} settings`} icon={Settings2} disabled={saving || roomBusy} onClick={() => editSchedule(schedule)} />
-              </div>
-            ))}
-          </fieldset>
-          <Button type="button" variant="secondary" disabled={saving || roomBusy} onClick={() => editSchedule('new')}><Plus className="h-4 w-4" aria-hidden="true" /> Add schedule</Button>
-          </>}
-          {roomAttendanceAvailable && <section className="space-y-3 border-t border-border pt-4"><h4 className="text-sm font-semibold">Attendance Location</h4>{roomContent}</section>}
-          {!loading && !(error && schedules.length === 0) && <>
-            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" disabled={saving || roomBusy} onClick={onClose}>Cancel</Button>
-              <Button type="button" variant="primary" loading={saving} disabled={roomBusy} onClick={() => void applySchedule()}>Apply schedule</Button>
+              ))}
+            </fieldset>
+          )}
+          {roomAttendanceAvailable && !editing && (
+            <div className="border-t border-border pt-1">
+              <Button type="button" ref={locationRef} size="sm" variant="ghost" className="w-full px-0 font-normal"
+                disabled={saving || roomBusy} onClick={() => setPanel('location')}>
+                <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />Location
+                <span className="ml-auto min-w-0 break-words text-right font-medium text-text-default">{rooms.summary}</span>
+                <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </Button>
             </div>
-          </>}
+          )}
+          {error && hasSchedules && <p role="alert" className="text-sm text-danger">{error}</p>}
         </div>
       ) : (
         <form
+          ref={editorRef}
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault()
@@ -474,14 +561,19 @@ function AttendanceWindowDialogContent({
           ) : null}
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" disabled={saving} onClick={() => { setEditing(null); setPendingDelivery(null); setError('') }}>Back</Button>
+            <Button type="button" variant="secondary" disabled={saving} onClick={() => {
+              if (!setup && !pendingDelivery) setPanel('manage')
+              setEditing(null)
+              setPendingDelivery(null)
+              setError('')
+            }}>Back</Button>
             <Button type="submit" variant="primary" loading={saving} disabled={Boolean(validationError) || ((editing === 'new' || editing.id !== null) && !name.trim())}>
               {pendingDelivery ? 'Retry delivery' : 'Save timing'}
             </Button>
           </div>
         </form>
       )}
-    </ContentDialog>
+    </TeacherScheduleDialog>
     {isOpen && currentPosterRoom && <TeacherRoomPosterDialog key={currentPosterRoom} classroomId={classroomId} roomId={currentPosterRoom} onClose={() => setPoster(null)} />}
     </>
   )
