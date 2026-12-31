@@ -27,6 +27,20 @@ export class GradingProviderError extends Error {
   }
 }
 
+export type ResponseUsageObserver = (usage: Readonly<GradingTokenUsage>) => undefined
+
+/** Report each parsed attempt before retries or validation can discard it. */
+export function observeResponseUsage(usage: GradingTokenUsage, observe?: ResponseUsageObserver) {
+  if (observe) {
+    try {
+      observe({ ...usage })
+    } catch {
+      // Diagnostics must never change the provider result or cause another call.
+    }
+  }
+  return usage
+}
+
 export interface StructuredOutputRequest {
   model: string
   systemPrompt: string

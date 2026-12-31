@@ -3,6 +3,8 @@ import { assertAIOutboundEnabled } from '@/lib/grading/providers/ai-outbound-gat
 import {
   GradingProviderError,
   gradingProviderAttemptSignal,
+  observeResponseUsage,
+  type ResponseUsageObserver,
   type StructuredOutputProvider,
   type StructuredOutputRequest,
   type StructuredOutputResponse,
@@ -36,15 +38,17 @@ function isTimeoutError(error: unknown): boolean {
 export function createOpenAiResponsesProvider(opts: {
   apiKey: string
   fetchImpl?: typeof fetch
+  onResponseUsage?: ResponseUsageObserver
 }): StructuredOutputProvider {
   const fetchImpl = opts.fetchImpl ?? fetch
+  const readUsage = (payload: unknown) => observeResponseUsage(readOpenAiTokenUsage(payload), opts.onResponseUsage)
 
   return {
     id: 'openai',
     async generate(request): Promise<StructuredOutputResponse> {
       let requestCount = 1
       let payload = await fetchPayload(fetchImpl, opts.apiKey, request, request.initialMaxOutputTokens)
-      let tokenUsage = readTokenUsage(payload)
+      let tokenUsage = readUsage(payload)
 
       if (isMaxOutputIncomplete(payload)) {
         requestCount += 1
@@ -57,7 +61,7 @@ export function createOpenAiResponsesProvider(opts: {
           }
           throw error
         }
-        tokenUsage = addTokenUsage(tokenUsage, readTokenUsage(payload))
+        tokenUsage = addTokenUsage(tokenUsage, readUsage(payload))
       }
 
       if (isMaxOutputIncomplete(payload)) {
@@ -234,7 +238,7 @@ function isMaxOutputIncomplete(payload: unknown): boolean {
   return record?.status === 'incomplete' && record.incomplete_details?.reason === 'max_output_tokens'
 }
 
-function readTokenUsage(payload: unknown): GradingTokenUsage {
+export function readOpenAiTokenUsage(payload: unknown): GradingTokenUsage {
   const usage = (payload as { usage?: Record<string, unknown> })?.usage ?? {}
   return {
     inputTokens: finiteInteger(usage.input_tokens),

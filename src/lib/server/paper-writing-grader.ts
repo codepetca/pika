@@ -10,7 +10,8 @@ import { loadClassroomAiSanitizationContext } from '@/lib/server/ai-sanitization
 import type { PaperScanAccess } from '@/lib/server/paper-scan-store'
 import { paperWritingExamples, pythonDigitMembership, writingLanguage } from '@/lib/server/paper-writing-materials'
 import { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
-import { paperDispatchFetch, withPaperDispatchWatch } from '@/lib/server/paper-dispatch-watch'
+import { readOpenAiTokenUsage } from '@/lib/grading/providers/openai-responses'
+import { paperDispatchFetch, paperUsageObserver, withPaperDispatchWatch } from '@/lib/server/paper-dispatch-watch'
 
 export { isPaperWritingAiEnabled } from '@/lib/server/paper-writing-enabled'
 
@@ -105,7 +106,9 @@ async function readBoundedProviderJson(response: Response): Promise<unknown> {
       if (size > MAX_READER_RESPONSE_BYTES) throw new UnavailableReading(true)
       chunks.push(Buffer.from(value))
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    const payload: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    paperUsageObserver('openAiImage')?.(readOpenAiTokenUsage(payload))
+    return payload
   } finally {
     void reader.cancel().catch(() => {})
   }

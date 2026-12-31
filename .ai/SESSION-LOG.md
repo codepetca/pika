@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-26 Calendar planning
-
-Teacher Calendar emphasizes the current week on desktop and starts in List on phones without an explicit preference. Added date-only assignment and test moves, keyboard and touch alternatives, late-count confirmation and Undo. Recorded teacher and student intent. Verified local signed-in screenshots and both roles' reads after dragging disposable work. Lesson, announcement and material moves remain deferred. Migration 359 rechecks ownership, date and impact in one transaction. Verified fresh disposable replay and rollback probes. Apply 359 before releasing the Calendar, and revert the app first for rollback. No hosted changes.
-
 ## 2026-12-26 Calendar production rollout
 
 The [preview](https://github.com/codepetca/pika/actions/runs/52018929054) identified only migration 359 from [reviewed main](https://github.com/codepetca/pika/commit/a23fa9174101880e07231d80cf046a90d2a7309b). The [production rollout](https://github.com/codepetca/pika/actions/runs/52019085673) applied 359 once and verified history 001–359. Read-only checks matched the Calendar move function body to the reviewed SQL and verified service-role execution with direct anonymous and authenticated access denied. No production fixtures were written.
@@ -185,3 +181,7 @@ On codex/verification-dark, compare two dark Experience jobs against the same fo
 The [preview](https://github.com/codepetca/pika/actions/runs/52954918279) at reviewed main `b0e01782a` found only migration 368. The owner approved that migration for Pika production with the nightly summary guard off. [One apply](https://github.com/codepetca/pika/actions/runs/52955101986) verified the full history through 368. Read-only checks matched all four function bodies and their privileges, the private table’s row security, access restrictions and constraints. No claims were outstanding.
 
 The production guard setting remains absent. No summary job or provider call was triggered by this rollout. Follow the [nightly summary recovery guide](../docs/guidance/nightly-summary-recovery.md) before any separately approved activation.
+
+## 2026-12-31 — Paper grading token coverage
+
+On `codex/paper-token-coverage` from main 3fb79d3fd, keep a separate, default-off [token report](../docs/guidance/paper-token-coverage.md) for each observed paper suggestion. Count reported usage before validation or a later retry can discard it. Preserve missing counts through fallback, existing logs, grading results and provider stops. Local tests use synthetic responses only. When combining with the pending paper retry stop, use its paper scope for the usage observer too. Require separate privacy and observation approval before collecting anything.
