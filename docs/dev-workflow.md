@@ -533,7 +533,7 @@ entire inventory before execution. The gate requires separate dark receipts
 for each selected job after tests and both cleanup steps. Dark Pattern Lab
 stays independently required. Local, manual, fork and self-hosted runs keep
 the serial wrapper. Each dark partition warms only its selected Calendar,
-Grades or settings pages and uses a loopback OPTIONS request to compile the
+Daily, Grades or settings pages and uses a loopback OPTIONS request to compile the
 class-days route for the student matrix. The authenticated schedule request
 and all browser assertions still run.
 

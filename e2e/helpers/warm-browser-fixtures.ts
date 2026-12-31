@@ -2,6 +2,7 @@ import type { FullConfig } from '@playwright/test'
 
 const fixtures = new Map([
   ['calendar', '/e2e-fixtures/teacher-student-tables?role=teacher&tab=calendar&calendarTerm=true'],
+  ['daily', '/e2e-fixtures/teacher-student-tables?role=student&tab=today'],
   ['classDays', '/api/classrooms/00000000-0000-4000-8000-000000000000/class-days'],
   ['menu', '/e2e-fixtures/teacher-student-tables?role=teacher&tab=assignments'],
   ['grades', '/e2e-fixtures/teacher-student-tables?role=student&grades=true&tab=grades'],

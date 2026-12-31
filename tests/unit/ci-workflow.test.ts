@@ -505,6 +505,7 @@ done
         const targets = theme === 'dark' ? [
           ['experience-matrix.spec.ts > Calendar day interaction >', 'calendar'],
           ['experience-matrix.spec.ts > student Grades continuity >', 'grades'],
+          ['experience-matrix.spec.ts > preserves student Daily layout with long past logs', 'daily'],
           ['experience-matrix.spec.ts > student experience matrix >', 'classDays'],
           ['experience-matrix.spec.ts > Teacher settings clipboard feedback >', 'settings'],
         ] : [

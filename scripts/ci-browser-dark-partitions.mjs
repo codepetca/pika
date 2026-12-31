@@ -99,6 +99,7 @@ try {
     const fixtures = []
     if (includesGroup('Calendar day interaction')) fixtures.push('calendar')
     if (includesGroup('student Grades continuity')) fixtures.push('grades')
+    if (includesGroup('preserves student Daily layout with long past logs')) fixtures.push('daily')
     if (includesGroup('student experience matrix')) fixtures.push('classDays')
     if (includesGroup('Teacher settings clipboard feedback')) fixtures.push('settings')
     const result = spawnSync('pnpm', ['exec', ...script, ...flags, `--test-list=${path}`], {

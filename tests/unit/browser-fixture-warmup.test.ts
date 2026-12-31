@@ -34,6 +34,16 @@ describe('browser fixture warmup', () => {
     expect(arrayBuffer).toHaveBeenCalledTimes(2)
   })
 
+  it('warms the synthetic Daily page before the long-history layout check', async () => {
+    vi.stubEnv('PIKA_WARM_BROWSER_FIXTURES', 'daily')
+    const get = vi.fn().mockResolvedValue({ status: 200, arrayBuffer: async () => new ArrayBuffer(0) })
+    vi.stubGlobal('fetch', get)
+    await warmBrowserFixtures(config('http://localhost:3400'))
+    expect(get).toHaveBeenCalledOnce()
+    expect(get.mock.calls[0][0].href).toBe('http://localhost:3400/e2e-fixtures/teacher-student-tables?role=student&tab=today')
+    expect(get.mock.calls[0][1]).toMatchObject({ method: 'GET', redirect: 'error' })
+  })
+
   it('compiles Calendar HTML and probes the class-days route without reading a schedule', async () => {
     vi.stubEnv('PIKA_WARM_BROWSER_FIXTURES', 'calendar,classDays')
     const arrayBuffer = vi.fn().mockResolvedValue(new ArrayBuffer(0))
