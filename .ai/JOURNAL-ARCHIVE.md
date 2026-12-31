@@ -55563,3 +55563,51 @@ Added an [isolated local browser rehearsal](../docs/guidance/classroom-lifecycle
 The [preview](https://github.com/codepetca/pika/actions/runs/51794490626) identified only migration 358 from [reviewed main](https://github.com/codepetca/pika/commit/480e4c8e0de02c11418c57c4d9cc199dad645a5d). The [production rollout](https://github.com/codepetca/pika/actions/runs/51806777870) applied 358 once and verified history 001–358. Read-only checks matched the v2 owner summary body to the reviewed SQL, confirmed service role access, denied anonymous and authenticated execution, checked rejection of a missing owner and confirmed v1 remains installed.
 
 [Production PR #2019](https://github.com/codepetca/pika/pull/2019) shipped #2013–#2017 at [973ea4648](https://github.com/codepetca/pika/commit/973ea4648166ffaa29bafe268cdba5e641c04e68). Hosting reported success for that commit. The public login page served the new deployment and its JavaScript bundle returned HTTP 200. Classroom recovery #2018 remains on main.
+
+<!-- pika-session-log-archive-batch:dbf60d66bbd58263e7d7841564254317c8556a14d248662420e4b4e2a92703ee -->
+## 2026-12-25 — Teacher assignment grading
+
+Added [assignment grading intent](../docs/guidance/ui/changes/teacher-screen-intent.md#assignment-grading), group review and counted AI grading. Reuse Classwork classification, preserve the open response after a save and keep manual checkboxes separate. Protect group creation against stale, missing and blank work. Blank rubric cells autosave as draft values. No migration.
+
+Verified the signed-in local teacher route with controlled mixed submissions across desktop and phone, including the resubmission warning and manual selection. The experience matrix covers cancellation, returning to the roster and exact selected recipients. Used mocked grading requests without running a model or returning work to students.
+
+<!-- pika-session-log-archive-batch:ce4877250fd5b71742b9a5ea32806e31061822cf2ae2c50aedb6ad4480798551 -->
+## 2026-12-25 Read archived Classwork without editing
+
+[Archived Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms) now explains when students regain access. Unreleased assignments open in the existing preview. The local browser rehearsal checks that viewing a draft avoids authoring requests, rejects direct authoring access, and preserves both assignments and the graded submission until the teacher unarchives the classroom.
+
+<!-- pika-session-log-archive-batch:c40cd295cf816c7e5608910d1b3985b43e3ddc29040577ae5ef45159cf60a88c -->
+## 2026-12-26 Teacher test workspace and exit review
+
+- Kept the per-student access switches, named the access scope and added submission progress. Mixed rosters initially show open students first. Checked rows reveal batch actions.
+- Added a session-only exit review dialog. New increases remain pending until explicitly reviewed for each student. Earlier totals stay visible. No changes to detection, grades or storage. The incident timeline remains deferred.
+- Updated teacher screen intent, table guidance and coverage for make-ups, sorting, polling and review. Checked the local teacher workspace at desktop and phone widths with both themes.
+
+## 2026-12-26 — Classroom onboarding
+
+Made classroom creation explicit on empty teaching lists and reused code entry
+on empty student and join-only homes. Added code correction while keeping retry
+and code-only intent. One mounted invitation submits once even under effect
+replay. A late result cannot overwrite a different invitation or redirect it.
+
+The 92 component checks and four live home fixture scenarios passed. Chromium
+with synthetic accounts and a disposable local database covered creation, roster
+denial, wrong-code recovery, joining and repeat access with one enrollment.
+The test configured the class code, enrollment and roster directly. Reviewed
+both roles at desktop and mobile widths in light and dark. No access policy,
+schema, deployment or live classroom changes.
+
+<!-- pika-session-log-archive-batch:0f7ebcf96e074d5552964810ed7410b6971dd654d4c19de934745ba86b684530 -->
+## 2026-12-26 Teacher exit review spacing
+
+Kept each summary directly under the student's name in Test exits, matching Earlier. Mark reviewed spans the name and summary while preserving its tap target. Updated the teacher intent and checked long names and narrow phones in the local app.
+
+<!-- pika-session-log-archive-batch:959a897afb0290bfd099b1f92eb71b31a45b21a6eb821b33ce6b759607d55741 -->
+## 2026-12-26 Teacher exit review groups
+
+Separated students with whitespace and added a single divider between To review and Earlier. Shortened the reminder and hid it for empty reports. Updated teacher intent and checked both groups and single groups in the local app on desktop and mobile.
+
+<!-- pika-session-log-archive-batch:a6e0bbf3228a1df46392682ff1ba364540df68e412fa9d86031e8b38e130567c -->
+## 2026-12-26 Teacher exit review cards
+
+Made each pending student card a single checkmark action, with read-only Earlier cards. Updated intent and browser coverage. Checked card taps, keyboard focus, dismissal and review on desktop and mobile in the local app.

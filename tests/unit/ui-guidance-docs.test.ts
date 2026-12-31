@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { intentContext } from '../../scripts/intent-context.mjs'
+import { intentContext, unmappedIntentPaths } from '../../scripts/intent-context.mjs'
 
 const testDir = dirname(fileURLToPath(import.meta.url))
 
@@ -230,6 +230,79 @@ describe('product intent hierarchy', () => {
     expect(generic).toContain(index)
     expect(generic.some((link: string) => link.startsWith(today))).toBe(false)
     expect(intentContext(['docs/dev-workflow.md'])).toEqual([])
+  })
+
+  it('routes representative role and modal tasks, and reports unmapped paths in mixed diffs', () => {
+    const cases: [string, string][] = [
+      ['src/app/classrooms/page.tsx', 'teacher-today.md#find-and-resume-the-day'],
+      ['src/app/classrooms/page.tsx', 'classroom-onboarding.md#teaching-and-joining-from-classrooms'],
+      ['src/app/classrooms/page.tsx', 'billing-help.md#finding-support'],
+      ['src/app/classrooms/[classroomId]/TeacherClassroomView.tsx', 'teacher-screen-intent.md#classwork-list'],
+      ['src/app/classrooms/[classroomId]/StudentTestsTab.tsx', 'student-screen-intent.md#tests-list'],
+      ['src/components/StudentTestForm.tsx', 'student-screen-intent.md#test-attempt'],
+      ['src/components/gradebook/TeacherGradebookVisibilityControl.tsx', 'teacher-screen-intent.md#gradebook-visibility'],
+      ['src/app/classrooms/[classroomId]/TeacherAttendanceTab.tsx', 'teacher-screen-intent.md#daily-attendance'],
+      ['src/app/classrooms/[classroomId]/AttendanceWindowDialog.tsx', 'teacher-screen-intent.md#attendance-schedule-dialog'],
+      ['src/app/classrooms/[classroomId]/AttendanceWindowDialog.tsx', 'attendance-schedules-rooms.md#attendance-location'],
+      ['src/app/classrooms/[classroomId]/TeacherAttendanceRoomsDialog.tsx', 'attendance-schedules-rooms.md#attendance-location'],
+      ['src/app/classrooms/[classroomId]/TeacherRoomPosterDialog.tsx', 'attendance-schedules-rooms.md#attendance-location'],
+      ['src/app/classrooms/[classroomId]/TeacherLiveAttendanceTab.tsx', 'teacher-screen-intent.md#attendance-schedule-dialog'],
+      ['src/app/classrooms/TeacherScheduleDialog.tsx', 'teacher-today.md#account-timetable'],
+      ['src/app/classrooms/TeacherScheduleDialog.tsx', 'teacher-screen-intent.md#attendance-schedule-dialog'],
+      ['src/components/assignment-workspace/AssignmentReturnReviewDialog.tsx', 'teacher-screen-intent.md#review-before-returning'],
+      ['src/components/test-workspace/TestExitReviewDialog.tsx', 'teacher-screen-intent.md#test-exits'],
+      ['src/app/classrooms/[classroomId]/TeacherRosterTab.tsx', 'teacher-screen-intent.md#follow-up-from-a-classroom'],
+      ['src/app/classrooms/[classroomId]/StudentLessonCalendarTab.tsx', 'calendar-planning.md#student-calendar'],
+    ]
+    for (const [path, suffix] of cases) {
+      expect(existsSync(resolve(testDir, '../..', path)), path).toBe(true)
+      expect(intentContext([path]), path).toContain('docs/guidance/ui/changes/' + suffix)
+    }
+    const mixed = ['src/app/classrooms/[classroomId]/StudentTestsTab.tsx', 'src/app/classrooms/[classroomId]/TeacherResourcesTab.tsx', 'src/ui/Button.tsx']
+    expect(unmappedIntentPaths(mixed)).toEqual([mixed[1]])
+    expect(intentContext(mixed)).toContain('docs/guidance/ui/changes/student-screen-intent.md#tests-list')
+    expect(intentContext(['src/ui/Button.tsx'])).toContain(index)
+    expect(intentContext(['src/api/example.ts'])).toEqual([])
+  })
+
+  it('keeps suggested task links in the index and resolves their headings', () => {
+    // Representatives cover implemented task routes, including shared entry points.
+    const paths = [
+      'src/app/classrooms/TeacherTodayAttendance.tsx', 'src/app/classrooms/TeacherTodayLesson.tsx',
+      'src/app/classrooms/TeacherTodayPeriods.tsx', 'src/app/classrooms/TeacherTodayWeek.tsx',
+      'src/app/classrooms/TeacherFollowUpEmail.tsx', 'src/components/LessonSharing.tsx',
+      'src/components/ClassroomJoinCodeForm.tsx', 'src/app/classrooms/TeacherClassroomsIndex.tsx',
+      'src/app/login/LoginClient.tsx', 'src/app/billing/help/page.tsx',
+      'src/app/classrooms/[classroomId]/StudentTodayTab.tsx', 'src/app/classrooms/[classroomId]/StudentClassworkList.tsx',
+      'src/components/StudentAssignmentEditor.tsx', 'src/app/classrooms/[classroomId]/StudentTestsTab.tsx',
+      'src/components/StudentTestForm.tsx', 'src/components/ColdClassroomArchiveRow.tsx',
+      'src/app/classrooms/[classroomId]/TeacherAnnouncementsTab.tsx', 'src/components/SortableAssignmentCard.tsx',
+      'src/components/TeacherStudentWorkPanel.tsx', 'src/components/assignment-workspace/AssignmentReturnReviewDialog.tsx',
+      'src/components/AssignmentForm.tsx', 'src/components/AssignmentSharing.tsx',
+      'src/app/classrooms/[classroomId]/TeacherTestsTab.tsx', 'src/components/TestDetailPanel.tsx',
+      'src/components/test-workspace/TestExitReviewDialog.tsx', 'src/components/TestQuestionEditor.tsx',
+      'src/components/test-workspace/TeacherTestAuthoringDialog.tsx', 'src/components/gradebook/TeacherGradebookVisibilityControl.tsx',
+      'src/app/classrooms/[classroomId]/TeacherCalendarTab.tsx', 'src/app/classrooms/[classroomId]/StudentLessonCalendarTab.tsx',
+      'src/app/classrooms/[classroomId]/TeacherAttendanceTab.tsx', 'src/app/classrooms/[classroomId]/AttendanceWindowDialog.tsx',
+    ]
+    for (const path of paths) expect(existsSync(resolve(testDir, '../..', path)), path).toBe(true)
+    const hints = intentContext(paths).filter((hint: string) => hint.includes('/changes/'))
+    expect(hints).not.toContain(today + '#adjust-a-plan')
+    const indexText = readRepoFile(index)
+    for (const hint of hints) {
+      const [file, anchor] = hint.split('#')
+      const headings = [...readRepoFile(file).matchAll(/^#{1,6} (.+)$/gm)]
+        .map(([, heading]) => heading.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-'))
+      expect(headings, hint).toContain(anchor)
+      if (anchor !== 'purpose' && anchor !== 'follow-up-from-a-classroom') {
+        expect(indexText, hint).toContain(file.split('/').at(-1) + '#' + anchor + ')')
+      }
+    }
+    const indexed = [...indexText.matchAll(/\]\(\.\/changes\/([\w-]+\.md#[\w-]+)\)/g)].map(([, link]) => link)
+    for (const task of indexed) {
+      if (task === 'teacher-today.md#adjust-a-plan') continue // future proposal
+      expect(hints, task).toContain('docs/guidance/ui/changes/' + task)
+    }
   })
 
   it('resolves local links and task headings, including unmigrated screen notes', () => {

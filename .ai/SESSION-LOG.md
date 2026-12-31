@@ -11,48 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-25 — Teacher assignment grading
-
-Added [assignment grading intent](../docs/guidance/ui/changes/teacher-screen-intent.md#assignment-grading), group review and counted AI grading. Reuse Classwork classification, preserve the open response after a save and keep manual checkboxes separate. Protect group creation against stale, missing and blank work. Blank rubric cells autosave as draft values. No migration.
-
-Verified the signed-in local teacher route with controlled mixed submissions across desktop and phone, including the resubmission warning and manual selection. The experience matrix covers cancellation, returning to the roster and exact selected recipients. Used mocked grading requests without running a model or returning work to students.
-
-## 2026-12-25 Read archived Classwork without editing
-
-[Archived Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#archived-classrooms) now explains when students regain access. Unreleased assignments open in the existing preview. The local browser rehearsal checks that viewing a draft avoids authoring requests, rejects direct authoring access, and preserves both assignments and the graded submission until the teacher unarchives the classroom.
-
-## 2026-12-26 Teacher test workspace and exit review
-
-- Kept the per-student access switches, named the access scope and added submission progress. Mixed rosters initially show open students first. Checked rows reveal batch actions.
-- Added a session-only exit review dialog. New increases remain pending until explicitly reviewed for each student. Earlier totals stay visible. No changes to detection, grades or storage. The incident timeline remains deferred.
-- Updated teacher screen intent, table guidance and coverage for make-ups, sorting, polling and review. Checked the local teacher workspace at desktop and phone widths with both themes.
-
-## 2026-12-26 — Classroom onboarding
-
-Made classroom creation explicit on empty teaching lists and reused code entry
-on empty student and join-only homes. Added code correction while keeping retry
-and code-only intent. One mounted invitation submits once even under effect
-replay. A late result cannot overwrite a different invitation or redirect it.
-
-The 92 component checks and four live home fixture scenarios passed. Chromium
-with synthetic accounts and a disposable local database covered creation, roster
-denial, wrong-code recovery, joining and repeat access with one enrollment.
-The test configured the class code, enrollment and roster directly. Reviewed
-both roles at desktop and mobile widths in light and dark. No access policy,
-schema, deployment or live classroom changes.
-
-## 2026-12-26 Teacher exit review spacing
-
-Kept each summary directly under the student's name in Test exits, matching Earlier. Mark reviewed spans the name and summary while preserving its tap target. Updated the teacher intent and checked long names and narrow phones in the local app.
-
-## 2026-12-26 Teacher exit review groups
-
-Separated students with whitespace and added a single divider between To review and Earlier. Shortened the reminder and hid it for empty reports. Updated teacher intent and checked both groups and single groups in the local app on desktop and mobile.
-
-## 2026-12-26 Teacher exit review cards
-
-Made each pending student card a single checkmark action, with read-only Earlier cards. Updated intent and browser coverage. Checked card taps, keyboard focus, dismissal and review on desktop and mobile in the local app.
-
 ## 2026-12-26 Teacher exit review headings
 
 Removed the group divider and gave To review and Earlier the same subtle background. Updated screen intent and checked mixed and single groups in the local app on desktop and mobile in both themes.
@@ -137,6 +95,12 @@ Teacher and student Grid alternate two backgrounds by calendar month. List and T
 
 Synthetic local browser checks covered both directions, unrelated same-title lessons, independent dates, preserved exit tickets, dismissals, conflicts and Undo on desktop and phone. Checked the Week writer, student denial and other-teacher denial. Keep comparisons and Undo across rotation, end offers on Calendar departure and protect ambiguous edits and uncertain writes.
 
+## 2026-12-29 — Grading queue alerts
+
+Added [read-only operator alerts](../docs/guidance/grading-watch.md) for unusual volume, repeated work, quota pressure and missing coverage. Synthetic SQL, local application-role denials and CLI checks passed. Thresholds are advisory. No schedule, provider calls, automatic enforcement or classroom access changes.
+
+Refreshed against main at 6d2283800. The report flags older unmetered retries, open holds without active entitlements and incomplete exports. All 20 targeted tests and synthetic SQL passed. On disposable local 001–365, disabling then restoring a grant moved unmatched holds from 0 to 35 and back to 0 despite normal quota pressure. Both application roles were denied. Rolled back and retired the disposable database.
+
 ## 2026-12-29 — Verify restored lesson revisions
 
 The shared lesson database check now verifies that restoring content advances the revision and preserves every other field. Member visibility is compared against that verified owner row. Reproduced the stale timestamp expectation on an isolated replay through migration 364, then passed the corrected read contract, Week writer and revision guard.
@@ -156,12 +120,6 @@ Teacher [Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#classwo
 ## 2026-12-29 Shared assignment editing
 
 Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits) for posted assignments with matching Blueprint lineage. Preserve section dates, private edits and submission history. A protected section can receive a separate private follow-up. Verified migration 367 on an isolated replay, rollback and grants checks, desktop and phone edits, a submission during review and student access. Production migration and deployment are separate.
-
-## 2026-12-29 — Grading queue alerts
-
-Added [read-only operator alerts](../docs/guidance/grading-watch.md) for unusual volume, repeated work, quota pressure and missing coverage. Synthetic SQL, local application-role denials and CLI checks passed. Thresholds are advisory. No schedule, provider calls, automatic enforcement or classroom access changes.
-
-Refreshed against main at 6d2283800. The report flags older unmetered retries, open holds without active entitlements and incomplete exports. All 20 targeted tests and synthetic SQL passed. On disposable local 001–365, disabling then restoring a grant moved unmatched holds from 0 to 35 and back to 0 despite normal quota pressure. Both application roles were denied. Rolled back and retired the disposable database.
 
 ## 2026-12-30 Classwork action snapshots
 
@@ -184,6 +142,9 @@ The owner approved the Pika-only migration credential renewal and migrations 365
 
 Recovery must retain the reviewed grade return handler, its validation and migrations 365–367. Reverting to `b5a96c08b` could return old marks because that handler ignores edits and revisions from newer browser tabs. Prefer a forward fix. Verify ordinary and reviewed returns, including stale revisions, before serving a recovery build.
 
+## 2026-12-30 Grading alert integration (#2058)
+- Count distinct classrooms with repeated targets per queue and owners at or above each quota threshold. Group repeated targets by task before looking up classrooms. Keep older exports readable and reject inconsistent reports. Manual, read-only and aggregate only.
+
 ## 2026-12-30 Reduce teacher test results transfer
 
 The legacy results route retains its owner join and skips handouts, grading references and redundant response fields on refresh. In a local 30-learner fixture with a handout and references, database response bodies fell from 173,168 to 112,495 bytes. All 34 paired outcomes matched, including the unchanged contextual workflow and access failures. No timing, admission, grading or schema changes.
@@ -204,5 +165,34 @@ Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#sp
 
 Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-week) for the two-week desktop grid and pinned phone dates. Reproduced Wednesday opening below the fold, checked both themes and exercised a P3 lesson save and restore with P5 unchanged on local Supabase. Browser coverage includes keyboard jumps, the move dialog and weekend visibility.
 
-## 2026-12-30 Grading alert integration (#2058)
-- Count distinct classrooms with repeated targets per queue and owners at or above each quota threshold. Group repeated targets by task before looking up classrooms. Keep older exports readable and reject inconsistent reports. Manual, read-only and aggregate only.
+## 2026-12-30 — Teacher Follow up review
+
+Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in Today and classroom entry. Show distinct overlapping concerns first, keep recent contacts separate and use full filter labels on phones. Local synthetic review covered all 32 students, selection of 31 eligible contacts, P3 filtering and single-recipient email preparation without sending. Added browser checks for scope, empty results and keyboard navigation.
+
+## 2026-12-30 — School email and screen intent
+
+Updated [Prepare email](../docs/guidance/ui/changes/teacher-today.md#prepare-email) with field-level copy feedback, Save draft, recipient changes and manual recovery. Sending and recording contact remain separate. Expanded [screen intent](../docs/guidance/ui/screen-intent.md#before-editing) hints across indexed tasks, including mixed changes with missing routes. Check the actual task and role before changing a screen.
+
+## 2026-12-30 — Guard overlapping nightly summaries
+
+Added opt-in classroom and date claims in migration 368. Check the source before dispatch and again on save. Keep uncertain requests pending for [operator review](../docs/guidance/nightly-summary-recovery.md#optional-protection-against-overlapping-work). The switch remains off by default. No schedule, access, production or provider change.
+
+## 2026-12-30 — Teaching periods and attendance hours
+
+Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable), [attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) and [location](../docs/guidance/ui/changes/attendance-schedules-rooms.md#attendance-location). Kept one-day choices separate from reusable schedules and immediate room changes. Connected the dialog, picker and poster to the intent workflow. Verified split classes, setup, draft return and room recovery with synthetic data, including 17 targeted browser cases and local desktop and phone views. No change to Bara transport or student flows.
+
+## 2026-12-31 — Grading alert reach across queues
+
+Reconciled codex/usage-alerts with main b0e01782a. Count current owners and classrooms with repeated grading work once across both queues. Keep identities inside the read-only query and preserve all student access and provider holds.
+
+## 2026-12-31 — Verification throughput
+
+On codex/verification-speed, added independently controlled mixed and full light-browser comparisons with serial and both shard receipts. Preserved the complete test selection, restored the focused cloud plan format for UI edits and added Git conflict checks. Warm the synthetic account-menu fixture before concurrent login. Eight local desktop/mobile cases passed without retries. See [rollout and checks](../docs/dev-workflow.md#light-browser-matrix) and the reviewed PR for hosted evidence.
+
+## 2026-12-31 — Browser interaction readiness
+
+On codex/verification-browser-readiness, wait for the hydrated menu before opening Week and for native Calendar reading-region scroll completion before reversing direction. All 20 targeted light and dark browser cases passed locally with retries disabled. Preserve all assertions and use the mixed CI comparison before wider rollout.
+
+## 2026-12-31 — Browser fixture startup
+
+On codex/verification-fixture-startup, compile synthetic Grades and teacher clipboard HTML before the matching light browser workers start. Repeated cold compilation delayed navigation and concurrent requests in both hosted comparisons. Verify warmup selection against the actual serial and sharded test lists and keep browser requests, timeouts, retries and assertions unchanged.

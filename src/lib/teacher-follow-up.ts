@@ -57,6 +57,25 @@ export function selectNotRecentlyContacted(students: FollowUpStudent[], now: num
   })).map(({ studentId }) => studentId);
 }
 
+/**
+ * Count distinct reasons in the filtered enrollments, never the number of assignments.
+ * Preserve the existing contact/name order for ties and the underlying recipient order.
+ */
+export function followUpSections(students: FollowUpStudent[], now: number) {
+  const eligible = selectNotRecentlyContacted(students, now);
+  const included = new Set(eligible);
+  const multiple: FollowUpStudent[] = [];
+  const single: FollowUpStudent[] = [];
+  const recent: FollowUpStudent[] = [];
+  for (const student of students) {
+    if (!included.has(student.studentId)) recent.push(student);
+    else if (student.reasons.length > 1) multiple.push(student);
+    else single.push(student);
+  }
+  multiple.sort((a, b) => b.reasons.length - a.reasons.length);
+  return { eligible, multiple, single, recent };
+}
+
 /** Launcher data contains counts and draft metadata only. */
 export interface FollowUpSummary {
   count: number

@@ -156,10 +156,27 @@ sticky footer. Select all excludes contacts from the last seven days, but a
 teacher can select them manually. Changing scope keeps the reason and clears
 selection. Back preserves the review state.
 
+**Review order, 2026-12-30.** A teacher should see students with overlapping
+concerns before scanning a long list. Within the selected classroom and reason,
+count each kind of concern once per student. Show Multiple concerns first
+(three types before two), then One concern. Keep the existing contact and name
+order for ties. Put Recently contacted last, even for multiple concerns.
+Show counts on nonempty groups. Do not infer urgency or select anyone by default.
+
+Use the full filter names Missing work, Missed tests and Below 60% with counts
+including zero. Stack counts above labels on a phone. Put the classroom beside
+the name when space allows, with reasons and any applicable grade underneath.
+Wrap longer names and classroom lists. Keep details and email actions separate
+from selection. Select all shows how many students are eligible and how many
+recent contacts it excludes. The same rules apply from a classroom.
+
 **Scope.** Details show only selected-scope work, Toronto due
 dates, missed tests labelled No attempt and applicable grades.
 
-**Try without hints.** Find a student with concerns in two classes, narrow
+**Try without hints.** In a 32-student list, locate the student with missing
+work, a missed test and 56% on the first phone screen. Check that Select all
+skips a recent contact and that you can still choose them manually.
+Find a student with concerns in two classes, narrow
 the review to one classroom and check that only that classroom's work appears.
 Return from details without losing the filter.
 
@@ -167,6 +184,20 @@ Return from details without losing the filter.
 
 **Goal.** Prepare a message for the school email system while protecting
 student identities and preserving the teacher's draft.
+
+**Teacher decision, 2026-12-30.** Switching between Pika and school email
+should not require remembering which field was copied. Identify school email
+as the place to send. Keep the class, reason and expandable BCC count together.
+Give each field its own Copy action. Highlight the next uncopied field in
+address, subject, message order without forcing that sequence. Keep a successful
+check beside each field for this open draft only. A check means the last copy
+of that field succeeded. It cannot confirm a paste or delivery.
+
+Allow another copy. Reset a field on edit or failed copy, and clear the address
+check when recipients change or verification fails. Keep Save draft and Mark
+contacted separate. When reopening a saved draft, explain removals beside the
+current recipients. Count students within one class and classroom selections
+across classes, since a student may remain through another enrollment.
 
 **Safety and recovery.** A guardian
 action requires one explicit classroom and an unambiguous active binding;
@@ -195,8 +226,9 @@ are not applicable because the feature is teacher-only.
 
 **Try without hints.** Starting with two synthetic classrooms, find the
 students with missing work, inspect a student appearing in both, exclude a
-recently contacted student, and prepare a generic email for the rest. Save it,
-reopen it on another device after one issue is resolved, and verify the removed
+recently contacted student, and prepare a generic email for the rest. Switch to school email and back after copying two fields. Identify the
+remaining field, edit the subject and check which parts need copying again.
+Save the draft and reopen it on another device after one issue is resolved, and verify the removed
 recipient is explained. Confirm that no message was sent or contact marked.
 Repeat with a missing guardian, a conflicting draft edit, keyboard and phone.
 
@@ -206,6 +238,19 @@ Repeat with a missing guardian, a conflicting draft edit, keyboard and phone.
 regular or short hours across devices. Never infer a split period merely from
 a matching label or time. Distinguish Today’s teaching periods from a
 [classroom attendance schedule](./teacher-screen-intent.md#attendance-schedule-dialog).
+
+**Short day, 2026-12-30.** In **Teaching periods**, show the Toronto date
+and “All scheduled classes” above Regular and Short day. Keep split classes
+together under one period, with hours aligned for scanning. State that
+attendance hours stay the same. **Edit periods** changes the reusable timetable.
+**Apply for today** changes the selected day only. Keep setup on the left and
+Apply on the right, visible while the preview scrolls. Use the same dialog
+layout for [attendance hours](./teacher-screen-intent.md#attendance-schedule-dialog).
+
+**Try without hints.** “School ends early today. Check when both P3 classes
+and P5 will meet, then switch just today. When will attendance close?” Check
+that the teacher predicts the independent hours and tomorrow's regular day.
+Close a preview without applying and check that the original choice remains.
 
 When both teacher Today and teacher timetable server gates are enabled, extend the same Today cards, date, schedule dialog and Pattern Lab controls with account persistence. Account mode takes precedence over the development device preview and never reads or transfers its periods. Remove the device label in account mode. Save quietly; keep the editor and draft open on failure and retry against the same revision. Unavailable schedules leave classroom actions usable with an explicit retry. A conflicting revision shows a fixed warning and offers an explicit reload; a successful reload closes the editor and discards the stale draft, while a failed reload keeps the warning and permits another reload. Removing all visible periods clears visible entries while hidden assignments remain saved. A short-day selection applies only to its Toronto date. Verify the account and device modes, failed saves, retry and cross-device refresh with synthetic examples.
 

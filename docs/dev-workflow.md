@@ -228,6 +228,25 @@ decision or unchanged rationale, and evidence in the draft. Give the independent
 reviewer those links to compare against the complete diff. Resolve any conflict
 with approved intent or explicitly identify an unresolved proposal before merge.
 
+Before submitting a heavy job, fetch the intended base and preview the plan
+with `pnpm check:focused -- --base origin/main --dry-run`. The preview and the
+actual run check for unresolved index entries and merge conflicts between
+committed revisions. A divergent base requires Git with `merge-tree --write-tree`
+support. The check leaves the index, refs and working files alone. It warns
+about overlapping uncommitted tracked edits and cannot predict later changes
+on GitHub. Reconcile those edits before queueing, especially shared handoff logs.
+When resolving a merge, stage the resolution before checking it.
+
+Use the applicable cloud preflight below before taking a local queue slot.
+The dry run prints the classification title and JSON before screen guidance
+so the worker can verify the plan. Keep the complete plan, including role
+guidance and every command, when comparing revisions. Run eligible checks
+once, with the unchanged coverage rules below. Keep local-only checks in the
+normal queue. While they wait, prepare the draft and review brief locally.
+Once the checked draft exists, independent review can overlap remaining
+independent diagnostics on that fixed revision. Reconcile both before ready.
+Never hold the local build queue while waiting for a remote result.
+
 1. Run risk-matched checks before publishing changes. The default is local.
    ```bash
    pnpm check:focused -- --base origin/main
@@ -452,28 +471,52 @@ runs and production promotions use their existing selectors.
 
 ### Light browser matrix
 
-On GitHub-hosted runners, same-repository ready PRs to `main` that select
-`application-browser` can run the existing light-mode Playwright inventory on
-two runners. One runs partitions 1, 3, and 5, and the other runs partitions 2,
+On GitHub-hosted Ubuntu 24.04 runners, same-repository ready PRs to `main`
+can run the existing light-mode Playwright inventory on two runners. One runs partitions 1, 3, and 5, and the other runs partitions 2,
 4, 6, and 7. Each uses an isolated browser stack and validates the full
 inventory before running its assigned partitions. `PR Gate` takes the
 aggregate result of the browser matrix and checks distinct completion receipts for
 its required jobs. Receipts identify the tested merge, the workflow run, and
 the selected mode. A missing receipt blocks the gate.
 
-The repository Actions variable `PIKA_LIGHT_BROWSER_CI` controls the rollout:
+Each classification uses an independent repository Actions variable. An
+existing UI rollout cannot activate either of the other two.
+
+| Classification | Variable |
+| --- | --- |
+| `application-browser` | `PIKA_LIGHT_BROWSER_CI` |
+| `application-database-browser` | `PIKA_MIXED_LIGHT_BROWSER_CI` |
+| `full` | `PIKA_FULL_LIGHT_BROWSER_CI` |
+
+Each variable accepts these values.
 
 | Value | Effect |
 | --- | --- |
 | Unset or `off` | Use the serial light browser job. |
-| `shadow:<reviewed-head-sha>` | On that head, run both advisory shards alongside the required serial job. |
+| `shadow:<reviewed-head-sha>` | Run both shards alongside required serial coverage for that head. Mixed and full gates require all three receipts. UI-only shards stay advisory. |
 | A reviewed PR head SHA | On that head, require both shards for the light browser result. |
 | `enabled` | Require both shards on every eligible PR. |
 
-Manual full runs, database and browser changes, fork PRs, and self-hosted jobs
-use the serial light browser job. Local CI runs all seven partitions serially.
-For a rollback, set the variable to `off` and request a fresh gate for any
-open PR whose earlier result needs to be replaced.
+Start each new class with a shadow run on a reviewed head. Compare the three
+`BROWSER_LIGHT_INVENTORY` records on the same tested merge. Require identical
+inventory digests, the exact disjoint seven-partition union, matching case
+counts and skips, successful cleanup, and no lost assertions. Check actual
+retries, elapsed time through the last required job and total runner minutes.
+The mixed and full comparisons double as canaries because their gates also
+require both shard receipts. Verify the comparison before enabling that class.
+
+Routing never removes build, dark-mode, database or owner checks. Database-only
+changes keep their existing selection. Manual full runs, fork PRs and self-hosted
+jobs keep serial light coverage when selected. Local CI runs all seven partitions
+serially. To roll back, set the affected variable to `off` and request a fresh
+gate for open PRs whose earlier result needs to be replaced.
+
+Before starting workers, each light partition requests the synthetic HTML for
+any account-menu hydration, student Grades continuity or teacher settings
+clipboard cases it contains. Compiling these pages on the loopback dev server
+ahead of time keeps concurrent login, navigation and API requests from waiting
+on the compiler. Browser storage, clicks, assertions and retry limits stay
+independent of these requests.
 
 CI sets `SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io` before `setup-cli`.
 The seven Supabase jobs authenticate image downloads using their ephemeral

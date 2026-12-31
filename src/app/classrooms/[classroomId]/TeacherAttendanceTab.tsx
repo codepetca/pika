@@ -1390,6 +1390,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       />
       {attendanceEnabled ? (
         <AttendanceWindowDialog
+          classroomTitle={classroom.title}
           date={selectedDate}
           roomAttendanceAvailable={roomAttendanceAvailable}
           key={classroom.id}
