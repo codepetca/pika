@@ -168,6 +168,10 @@ On codex/verification-speed, added independently controlled mixed and full light
 
 On codex/verification-browser-readiness, wait for the hydrated menu before opening Week and for native Calendar reading-region scroll completion before reversing direction. All 20 targeted light and dark browser cases passed locally with retries disabled. Preserve all assertions and use the mixed CI comparison before wider rollout.
 
+## 2026-12-31 — On-demand student assignment history
+
+On codex/history-transfer, the [student assignment workspace](../docs/guidance/ui/changes/student-screen-intent.md#assignment-workspace) fetches revisions when shown. Standalone history opens when the document loads. Reopening retries failures and reuses successful reads. Check the document ID on every history response and prefer the newest timestamp for each version. With 24 synthetic drafts, opening and saving without History avoided one 14,524-byte JSON response. Teacher history and all writes are unchanged. Verified 210 tests, three browser widths and local light and dark previews.
+
 ## 2026-12-31 — Browser fixture startup
 
 On codex/verification-fixture-startup, compile synthetic Grades and teacher clipboard HTML before the matching light browser workers start. Repeated cold compilation delayed navigation and concurrent requests in both hosted comparisons. Verify warmup selection against the actual serial and sharded test lists and keep browser requests, timeouts, retries and assertions unchanged.
