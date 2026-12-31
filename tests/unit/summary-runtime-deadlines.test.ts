@@ -14,6 +14,15 @@ describe('summary and feedback deadlines', () => {
     vi.unstubAllEnvs()
   })
 
+  it('rechecks the provider stop after waiting for dispatch authorization', async () => {
+    const send = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected request'))
+    vi.stubEnv('PIKA_AI_API_ENABLED', 'true')
+    const beforeDispatch = vi.fn(async () => { vi.stubEnv('PIKA_AI_API_ENABLED', 'false') })
+    await expect(callOpenAIForSummary('system', 'user', {}, { beforeDispatch })).rejects.toThrow()
+    expect(beforeDispatch).toHaveBeenCalledOnce()
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['summary', 20_000, () => callOpenAIForSummary('system', 'user', {})],
     ['feedback', 5_000, () => callOpenAIForDeveloperFeedback('system', 'user')],

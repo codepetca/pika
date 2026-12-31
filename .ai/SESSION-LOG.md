@@ -195,3 +195,7 @@ Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in T
 ## 2026-12-30 — School email and screen intent
 
 Updated [Prepare email](../docs/guidance/ui/changes/teacher-today.md#prepare-email) with field-level copy feedback, Save draft, recipient changes and manual recovery. Sending and recording contact remain separate. Expanded [screen intent](../docs/guidance/ui/screen-intent.md#before-editing) hints across indexed tasks, including mixed changes with missing routes. Check the actual task and role before changing a screen.
+
+## 2026-12-30 — Guard overlapping nightly summaries
+
+Added opt-in classroom and date claims in migration 368. Check the source before dispatch and again on save. Keep uncertain requests pending for [operator review](../docs/guidance/nightly-summary-recovery.md#optional-protection-against-overlapping-work). The switch remains off by default. No schedule, access, production or provider change.

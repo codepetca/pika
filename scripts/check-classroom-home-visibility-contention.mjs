@@ -144,6 +144,24 @@ reset role;`)
   await holder.run('rollback;')
   assert.equal(sql("select count(*) from private.classroom_home_hidden_enrollments where enrollment_id='d2910000-0000-4000-8000-000000000020'"), '0')
   verifyTarget()
+  if (sql("select to_regclass('private.nightly_summary_claims') is not null") === 't') {
+    // Simulate an already dispatched attempt while a different transaction
+    // owns the operation lock. A failed validation must not drop the hold.
+    const room = 'd2910000-0000-4000-8000-000000000010'
+    assert.equal(await holder.run(`begin; select public.classroom_purge_try_lock('${room}');`), 't')
+    await waiter.run(`begin;
+      do $proof$ declare token uuid; begin
+        insert into private.nightly_summary_claims(classroom_id,journal_date,started_at,source_version)
+          values ('${room}',current_date-1,clock_timestamp(),sha256('test'::bytea)) returning ticket into token;
+        if public.save_nightly_summary_v1(token,'{}') then raise exception 'Contended save succeeded'; end if;
+        if not exists (
+          select from private.nightly_summary_claims where ticket=token and started_at is not null
+        ) then raise exception 'Save contention lost the dispatched hold'; end if;
+      end $proof$;
+      rollback;`)
+    await holder.run('rollback;')
+    console.log('PASS contended summary save preserves the started hold')
+  }
 } finally {
   clearTimeout(timer)
   const results = await Promise.allSettled([holder.close(), waiter.close()])

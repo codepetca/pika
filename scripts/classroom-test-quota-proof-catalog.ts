@@ -87,5 +87,6 @@ export function disposableClassroomTestQuotaProofCatalog(
     ...(migrations.length >= 360 ? ['public.teacher_today_timetables'] : []),
     ...(migrations.length >= 363 ? ['public.teacher_follow_up_contacts', 'public.teacher_follow_up_drafts', 'public.teacher_follow_up_test_access'] : []),
     ...(migrations.length >= 365 ? ['private.paper_usage_windows'] : []),
+    ...(migrations.length >= 368 ? ['private.nightly_summary_claims'] : []),
   ])].sort())
 }
