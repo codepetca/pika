@@ -289,6 +289,21 @@ describe('focused local checks', () => {
 })
 
 describe('intent routing during focused checks', () => {
+  it('surfaces a student task, missing routes and shared controls together without changing the plan', () => {
+    const f = fixture()
+    f.write('src/app/classrooms/[classroomId]/StudentTestsTab.tsx')
+    f.write('src/app/classrooms/[classroomId]/TeacherResourcesTab.tsx')
+    f.write('src/ui/Button.tsx')
+    const result = f.run(['--dry-run'])
+    expect(result.status).toBe(0)
+    expect(result.output).toContain('student-screen-intent.md#tests-list')
+    expect(result.output).toContain('student-screen-intent.md note unchanged')
+    expect(result.output).toContain('No specific task route')
+    expect(result.output).toContain('Shared UI paths')
+    expect(result.output).not.toContain('Today note unchanged')
+    expect(result.calls).toEqual([])
+  })
+
   it('finds the relevant tasks even before staging and without a documentation edit', () => {
     const f = fixture()
     f.write('src/app/classrooms/TeacherTodayAttendance.tsx')
