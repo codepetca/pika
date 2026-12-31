@@ -152,6 +152,13 @@ Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#sp
 
 Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-week) for the two-week desktop grid and pinned phone dates. Reproduced Wednesday opening below the fold, checked both themes and exercised a P3 lesson save and restore with P5 unchanged on local Supabase. Browser coverage includes keyboard jumps, the move dialog and weekend visibility.
 
+## 2026-12-30 Quiet classroom review
+
+Added a [read-only operator report](../docs/guidance/classroom-activity-review.md) with Toronto calendar boundaries, draft and paper checks, and aggregate counts only. The local 365-migration rehearsal passed 48 fixture checks, including independent material calendar dates. App roles and the service role received no report. One unresolved candidate can still trigger full activity scans. Use on demand only. No scheduler, classroom access, retention or billing changes.
+
+## 2026-12-30 Quiet classroom review (#2071)
+- The private report keeps pending resubmissions and uncertain editable returns out of both quiet counts without scanning document history. Checked 66 SQL cases at 10 Toronto clock boundaries and reproduced draft history cleanup between return and resubmission on a local 350-document fixture through migration 367. Automatic pauses remain zero.
+
 ## 2026-12-30 — Teacher Follow up review
 
 Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in Today and classroom entry. Show distinct overlapping concerns first, keep recent contacts separate and use full filter labels on phones. Local synthetic review covered all 32 students, selection of 31 eligible contacts, P3 filtering and single-recipient email preparation without sending. Added browser checks for scope, empty results and keyboard navigation.
