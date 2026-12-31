@@ -190,6 +190,7 @@ test('Daily schedules combine attendance location and student poster', async ({ 
   await expect(hours.getByRole('button', { name: 'Apply for today' })).toBeVisible()
   await location.click()
   const dialog = page.getByRole('dialog', { name: 'Attendance location' })
+  await expect(dialog.getByText(/Current and future classes/)).toBeVisible()
   const meetingPicker = dialog.getByRole('combobox', { name: 'Attendance Location' })
   await expect(dialog.getByRole('combobox')).toHaveCount(1)
   await expect(meetingPicker).toHaveValue(other)

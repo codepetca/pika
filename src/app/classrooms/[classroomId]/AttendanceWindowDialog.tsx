@@ -347,7 +347,7 @@ function AttendanceWindowDialogContent({
   const setup = regular && !regular.policy ? regular : null
   const title = editing ? (editing === 'new' ? 'Add schedule' : `Edit ${editing.name}`)
     : locationOpen ? 'Attendance location' : managing ? 'Edit schedules' : 'Attendance hours'
-  const scope = locationOpen ? `${isToday ? 'Today' : shortDate} and future classes` : null
+  const scope = locationOpen ? rooms.scope : null
   const context = locationOpen || managing || editing
     ? [classroomTitle, scope].filter(Boolean).join(' · ')
     : [date && format(parseISO(date), 'EEE, MMM d'), classroomTitle].filter(Boolean).join(' · ')
@@ -425,7 +425,7 @@ function AttendanceWindowDialogContent({
               ))}
             </fieldset>
           )}
-          {roomAttendanceAvailable && (
+          {roomAttendanceAvailable && !editing && (
             <div className="border-t border-border pt-1">
               <Button type="button" ref={locationRef} size="sm" variant="ghost" className="w-full px-0 font-normal"
                 disabled={saving || roomBusy} onClick={() => setPanel('location')}>

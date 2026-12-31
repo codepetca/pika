@@ -200,6 +200,8 @@ export function useTeacherAttendanceRoomsContent({ classroomId, date, enabled, d
     : selected ? [school, selected.label].filter(Boolean).join(' · ')
     : school ? `${school} · Choose a room`
     : list.locations && !list.location_id ? 'Custom' : 'Choose a room'
+  // A viewed date only has a meeting when the service returns an open occurrence.
+  const scope = !list || needsRefresh ? null : list.meeting ? 'Current and future classes' : 'Class default'
   const posterButton = list?.shared_catalog && selected && selected.selectable !== false ? (
     <Button type="button" size="sm" className="gap-1 px-2 sm:gap-2 sm:px-3" variant="secondary" disabled={busy || disabled || partialUndo || needsRefresh} onClick={() => onPoster(selected.room_id)}>
       <Printer className="h-4 w-4" aria-hidden="true" /> Print student poster
@@ -210,7 +212,7 @@ export function useTeacherAttendanceRoomsContent({ classroomId, date, enabled, d
     {!list && (listState?.generation !== generation || !error) && <p>Loading rooms…</p>}
     {noticeGeneration === generation && <p role="status" className="text-sm text-text-muted">Previous location unavailable. Undo is unavailable.</p>}
     {needsRefresh && <Button variant="secondary" disabled={busy || disabled} onClick={() => void retryRefresh()}>Refresh location</Button>}
-    {list?.locations && <FormField label="School location">
+    {list?.locations && <FormField label="School location" hint="Changing schools clears the default room and switches open sessions to class QR.">
       <Select value={list.location_id ?? ''} disabled={busy || disabled || needsRefresh} onChange={event => void chooseSchool(event.target.value || null)}
         options={[{ value: '', label: 'Custom' }, ...(missingSchool ? [{ value: missingSchool, label: 'Current location unavailable', disabled: true }] : []), ...list.locations.map(item => ({ value: item.location_id, label: item.label, disabled: item.selectable === false }))]} />
     </FormField>}
@@ -225,5 +227,5 @@ export function useTeacherAttendanceRoomsContent({ classroomId, date, enabled, d
       {undo && <Button variant="secondary" disabled={busy || disabled || needsRefresh} onClick={() => void undoLocation()}>{partialUndo ? 'Retry undo' : 'Undo location change'}</Button>}
     </>)}
   </div>
-  return { content, summary, posterButton }
+  return { content, summary, scope, posterButton }
 }

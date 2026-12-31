@@ -164,6 +164,8 @@ describe('AttendanceWindowDialog', () => {
     expect(screen.queryByRole('button', { name: 'Add schedule' })).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: /Location.*PETHS · 223/ }))
     expect(screen.getByText('Changes save immediately.')).toBeVisible()
+    expect(screen.getByText('P3 ICS3U · Class default')).toBeVisible()
+    expect(screen.getByRole('combobox', { name: 'School location' })).toHaveAccessibleDescription(/clears the default room and switches open sessions/)
     expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('button', { name: /^Location/ })).toHaveFocus()
@@ -176,6 +178,36 @@ describe('AttendanceWindowDialog', () => {
     expect(screen.getByRole('button', { name: 'Edit schedules' })).toHaveFocus()
     expect(screen.getByRole('radio', { name: /Assembly/ })).toBeChecked()
     expect(vi.mocked(fetch).mock.calls).toHaveLength(2)
+  })
+
+  it('shows the class default when browsing a future date without an open meeting', async () => {
+    vi.mocked(fetch).mockImplementation(async url => String(url).includes('/schedules') ? response(schedules)
+      : response({ rooms: [{ room_id: 'one', label: '223', paired: true }], default_room_id: 'one', meeting: null }))
+    render(<TooltipProvider><AppMessageProvider><AttendanceWindowDialog classroomId={classroomId} classroomTitle="P3" date="2026-08-18" isOpen roomAttendanceAvailable onSaved={vi.fn()} onClose={vi.fn()} /></AppMessageProvider></TooltipProvider>)
+    expect(await screen.findByRole('button', { name: 'Apply for Aug 18' })).toBeVisible()
+    await openLocation()
+    expect(await screen.findByText('P3 · Class default')).toBeVisible()
+    expect(screen.queryByText(/Aug 18/)).toBeNull()
+  })
+
+  it('keeps location out of the timing editor while reloading after delivery', async () => {
+    let finish!: (value: Response) => void
+    let reads = 0
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/rooms')) return response({ rooms: [], default_room_id: null, meeting: null })
+      if (String(url).endsWith('/sync')) return response(delivery)
+      if (init?.method === 'PATCH') return response({ id: 'alternate', revision: 4 })
+      if (++reads === 1) return response(schedules)
+      return new Promise<Response>(resolve => { finish = resolve })
+    })
+    render(<TooltipProvider><AppMessageProvider><AttendanceWindowDialog classroomId={classroomId} date="2026-08-17" isOpen roomAttendanceAvailable onSaved={vi.fn()} onClose={vi.fn()} /></AppMessageProvider></TooltipProvider>)
+    await startEditing('Edit Assembly settings')
+    fireEvent.click(screen.getByRole('button', { name: 'Save timing' }))
+    expect(await screen.findByText('Loading attendance hours')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^Location/ })).toBeNull()
+    await act(async () => { finish(response(schedules)) })
+    expect(await screen.findByRole('button', { name: /^Location/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit schedules' })).toHaveFocus()
   })
 
   it('selects a schedule with the keyboard', async () => {
