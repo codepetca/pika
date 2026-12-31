@@ -160,6 +160,11 @@ Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-we
 
 Updated [Follow up](../docs/guidance/ui/changes/teacher-today.md#follow-up) in Today and classroom entry. Show distinct overlapping concerns first, keep recent contacts separate and use full filter labels on phones. Local synthetic review covered all 32 students, selection of 31 eligible contacts, P3 filtering and single-recipient email preparation without sending. Added browser checks for scope, empty results and keyboard navigation.
 
+## 2026-12-30 — Review retained files across classrooms
+
+- Added an [operator report](../docs/guidance/file-storage-review.md) and synthetic checks. Each stored object counts once. Unresolved bindings stay unattributed, and archived files still count.
+- Verified 17 cases, nine synthetic Storage API uploads, four application role refusals and local scaling through 100,000 generated rows. On demand only. No hosted reads, migration, cleanup or access changes.
+
 ## 2026-12-30 — School email and screen intent
 
 Updated [Prepare email](../docs/guidance/ui/changes/teacher-today.md#prepare-email) with field-level copy feedback, Save draft, recipient changes and manual recovery. Sending and recording contact remain separate. Expanded [screen intent](../docs/guidance/ui/screen-intent.md#before-editing) hints across indexed tasks, including mixed changes with missing routes. Check the actual task and role before changing a screen.
@@ -171,6 +176,10 @@ Added opt-in classroom and date claims in migration 368. Check the source before
 ## 2026-12-30 — Teaching periods and attendance hours
 
 Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable), [attendance hours](../docs/guidance/ui/changes/teacher-screen-intent.md#attendance-schedule-dialog) and [location](../docs/guidance/ui/changes/attendance-schedules-rooms.md#attendance-location). Kept one-day choices separate from reusable schedules and immediate room changes. Connected the dialog, picker and poster to the intent workflow. Verified split classes, setup, draft return and room recovery with synthetic data, including 17 targeted browser cases and local desktop and phone views. No change to Bara transport or student flows.
+
+## 2026-12-31 — File storage review at classroom scale
+
+On codex/file-storage-review, reconciled the on-demand storage report with main b0e01782a. Check counts, missing file sizes, pending cleanup and owner rankings with multiple files in the same room. No live reads, access changes or deletion.
 
 ## 2026-12-31 — Verification throughput
 
