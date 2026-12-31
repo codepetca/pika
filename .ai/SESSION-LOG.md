@@ -11,10 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-26 Teacher exit review grouped cards
-
-Grouped pending students and their heading on one pale amber card and earlier students on one grey card. Preserved per-student actions and keyboard focus. Updated intent and checked grouping, scrolling and review in both themes on desktop and mobile.
-
 ## 2026-12-26 Calendar planning
 
 Teacher Calendar emphasizes the current week on desktop and starts in List on phones without an explicit preference. Added date-only assignment and test moves, keyboard and touch alternatives, late-count confirmation and Undo. Recorded teacher and student intent. Verified local signed-in screenshots and both roles' reads after dragging disposable work. Lesson, announcement and material moves remain deferred. Migration 359 rechecks ownership, date and impact in one transaction. Verified fresh disposable replay and rollback probes. Apply 359 before releasing the Calendar, and revert the app first for rollback. No hosted changes.
@@ -183,3 +179,9 @@ On codex/verification-fixture-startup, compile synthetic Grades and teacher clip
 ## 2026-12-31 — Parallel dark browser verification
 
 On codex/verification-dark, compare two dark Experience jobs against the same four serial partitions and require separate completion receipts. Preserve the full local plan and separate dark Pattern Lab job. Warm Calendar HTML and compile class-days with a loopback OPTIONS probe before concurrent browser navigation. Keep the real authenticated requests, assertions, timeouts and retry limits. See [verification and rollback](../docs/dev-workflow.md#dark-browser-matrix).
+
+## 2026-12-31 — Production migration 368
+
+The [preview](https://github.com/codepetca/pika/actions/runs/52954918279) at reviewed main `b0e01782a` found only migration 368. The owner approved that migration for Pika production with the nightly summary guard off. [One apply](https://github.com/codepetca/pika/actions/runs/52955101986) verified the full history through 368. Read-only checks matched all four function bodies and their privileges, the private table’s row security, access restrictions and constraints. No claims were outstanding.
+
+The production guard setting remains absent. No summary job or provider call was triggered by this rollout. Follow the [nightly summary recovery guide](../docs/guidance/nightly-summary-recovery.md) before any separately approved activation.
