@@ -47,6 +47,7 @@ const routes = [
   [/TeacherGradebookVisibilityControl|TeacherGradebookTab|GradebookToolbar/, link(teacher, 'gradebook-visibility')],
   [/TeacherCalendarTab|CalendarMoves|src\/app\/teacher\/calendar\//, link(calendar, 'teacher-calendar')],
   [/StudentLessonCalendarTab|StudentCalendarDateContent/, link(calendar, 'student-calendar')],
+  [/useAttendanceDelivery/, link(teacher, 'daily-attendance', 'attendance-schedule-dialog')],
   [/TeacherAttendanceTab|TeacherAttendanceControls/, link(teacher, 'daily-attendance')],
   [/TeacherScheduleDialog/, link(today, 'account-timetable')],
   [/TeacherScheduleDialog|AttendanceWindowDialog|TeacherLiveAttendanceTab|TeacherAttendanceRoomsDialog/, link(teacher, 'attendance-schedule-dialog')],
