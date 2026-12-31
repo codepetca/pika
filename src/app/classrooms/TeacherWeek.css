@@ -3,25 +3,112 @@
   display: none;
 }
 
-@media (width <= 767px) {
+@media (width >= 768px) {
+  .teacher-week .teacher-week-today {
+    margin-left: var(--space-control);
+    border-color: var(--color-border);
+    background: var(--color-surface);
+  }
+
+  .teacher-week .teacher-week-past {
+    background: var(--color-surface-hover);
+    color: var(--color-text-muted);
+  }
+
+  .teacher-week-past button:not(:hover) {
+    color: var(--color-text-muted);
+  }
+
+  .teacher-week-past .teacher-calendar-chip:not(:hover) {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+  }
+
+  .teacher-week-heading {
+    container-type: inline-size;
+  }
+
+  .teacher-week-current {
+    box-shadow: inset 0 0.1875rem var(--color-primary-solid);
+  }
+
+  .teacher-week .teacher-week-now {
+    background: color-mix(in srgb, var(--color-info-bg) 45%, var(--color-surface));
+  }
+
+  .teacher-week-now button:not(.teacher-calendar-chip) {
+    font-weight: 600;
+  }
+}
+
+@container (width < 8.5rem) {
+  .teacher-week-relative {
+    @apply sr-only;
+  }
+}
+
+@media (768px <= width < 1024px) {
+  .teacher-week .teacher-calendar-chip {
+    border-radius: var(--radius-card);
+    padding-inline: calc(var(--space-control) / 2);
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (width < 768px) {
   .teacher-week {
-    margin-left: calc(-2 * var(--space-control));
-    margin-right: calc(-2 * var(--space-control));
+    margin-inline: calc(-2 * var(--space-control));
   }
 
   .teacher-week-content {
-    padding-left: var(--space-field);
-    padding-right: var(--space-field);
+    padding-inline: var(--space-field);
   }
 
   .teacher-week-toolbar {
     position: sticky;
-    top: 0;
     z-index: var(--layer-sticky-table);
+    margin-inline: calc(-1 * var(--space-field));
+    padding-inline: var(--space-field);
+    background: var(--color-surface);
+    box-shadow: 0 1px var(--color-border);
+  }
+
+  .teacher-week-controls {
+    flex-wrap: wrap;
   }
 
   .teacher-week-toolbar [role="group"] {
     gap: 0;
+  }
+
+  .teacher-week-items > button {
+    width: auto;
+    min-height: var(--size-control-min);
+    flex: auto;
+  }
+
+  .teacher-week-items > * {
+    overflow-wrap: anywhere;
+  }
+
+  .teacher-week-items .teacher-calendar-chip {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+    border-radius: var(--radius-card);
+    min-height: var(--size-control-min);
+    font-size: 0.8125rem;
+    line-height: normal;
+  }
+
+  .teacher-week-items .teacher-calendar-chip svg {
+    grid-area: 1 / 1 / 3;
+  }
+
+  .teacher-week-items .teacher-calendar-chip-title,
+  .teacher-week-items .teacher-calendar-chip-detail {
+    grid-column: 2;
   }
 }
 
@@ -40,16 +127,20 @@
 }
 
 @media (width <= 350px) {
-  .teacher-week-toolbar {
-    flex-wrap: wrap;
+  .teacher-week-items .teacher-calendar-chip {
+    padding-inline: calc(var(--space-control) / 2);
   }
 
-  .teacher-week-toolbar > div:first-child {
+  .teacher-week-days {
+    margin-inline: calc(-1 * var(--space-control));
+  }
+
+  .teacher-week-controls > div:first-child {
     flex: 1 0 100%;
     justify-content: center;
   }
 
-  .teacher-week-toolbar > div:last-child {
+  .teacher-week-controls > div:last-child {
     margin-left: auto;
   }
 
@@ -60,5 +151,4 @@
   .teacher-week-date-short {
     display: inline;
   }
-
 }

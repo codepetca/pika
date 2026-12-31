@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, FormEvent } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Input, Button, FormField } from '@/ui'
+import { Input, Button, FormField, buttonVariants } from '@/ui'
 import { fetchAuthSubmit, readAuthSubmitResponse } from '@/lib/auth-submit-response'
 import { useAuthFormContinuity } from '@/hooks/useAuthFormContinuity'
 import { navigateTo } from '@/lib/client-navigation'
@@ -21,6 +21,19 @@ const DEV_CREDENTIALS = {
   teacher: { email: 'teacher@example.com', password: 'test1234' },
   student1: { email: 'student1@example.com', password: 'test1234' },
   student2: { email: 'student2@example.com', password: 'test1234' },
+}
+
+function BillingHelpLink() {
+  return (
+    <a
+      href="/billing/help"
+      target="_blank"
+      rel="noreferrer"
+      className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+    >
+      Billing help<span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  )
 }
 
 export function LoginClient({
@@ -140,6 +153,9 @@ export function LoginClient({
           <p role="status" aria-live="polite" className="text-text-muted">
             Restoring your session...
           </p>
+          <div className="mt-2 text-center">
+            <BillingHelpLink />
+          </div>
         </div>
       </div>
     )
@@ -269,6 +285,7 @@ export function LoginClient({
               Sign up
             </Button>
           </p>
+          <BillingHelpLink />
         </div>
       </div>
     </div>

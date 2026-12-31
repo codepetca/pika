@@ -5,7 +5,7 @@ import { toTorontoTime } from '@/lib/timezone'
 import { formatInTimeZone } from 'date-fns-tz'
 
 type AssignmentStatDoc = Pick<AssignmentDoc, 'is_submitted' | 'submitted_at' | 'returned_at' | 'teacher_cleared_at'>
-  & { graded_at?: string | null }
+  & AssignmentRubricDoc & { graded_at?: string | null }
 type AssignmentRubricDoc = {
   score_completion?: number | null
   score_thinking?: number | null
@@ -235,11 +235,14 @@ export function isAssignmentAwaitingReturn(doc: AssignmentReturnDoc): boolean {
   return new Date(doc.submitted_at).getTime() > new Date(clearedAt).getTime()
 }
 
-export function assignmentReviewGroup(doc: (AssignmentReturnDoc & { graded_at?: string | null }) | null) {
+export function assignmentReviewGroup(doc: (AssignmentReturnDoc & AssignmentRubricDoc & { graded_at?: string | null }) | null) {
   if (!doc || !isAssignmentAwaitingReturn(doc)) return null
   const lastReturn = getAssignmentFullReturnAt(doc)
   const graded = doc.graded_at ? Date.parse(doc.graded_at) : NaN
-  if (doc.graded_at && (!doc.submitted_at || graded >= Date.parse(doc.submitted_at))
+  // Older, timestamp-only projections do not carry any rubric keys.
+  const rubricKnown = 'score_completion' in doc || 'score_thinking' in doc || 'score_workflow' in doc
+  if (doc.graded_at && (!rubricKnown || getAssignmentRubricState(doc) === 'complete')
+    && (!doc.submitted_at || graded >= Date.parse(doc.submitted_at))
     && (!lastReturn || graded > Date.parse(lastReturn))) return 'return'
   return lastReturn && doc.submitted_at ? 'resubmitted' : 'review'
 }

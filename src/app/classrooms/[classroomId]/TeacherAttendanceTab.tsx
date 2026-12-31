@@ -74,6 +74,7 @@ import type { Classroom, Entry } from '@/types'
 import { format, parseISO } from 'date-fns'
 import { AttendanceWindowDialog } from './AttendanceWindowDialog'
 import { TeacherClassroomQrDialog } from './TeacherClassroomQrDialog'
+import { useAttendanceDelivery } from '@/hooks/useAttendanceDelivery'
 import { useTeacherAttendancePolicy } from '@/hooks/useTeacherAttendancePolicy'
 import {
   ATTENDANCE_STATUS_DOT_CLASSES,
@@ -216,7 +217,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
     visibleStudentIds,
   })
   const hours = useTeacherAttendancePolicy(classroom.id, attendanceEnabled && isActive && !classroom.archived_at)
-  const [scheduleDeliveryFailure, setScheduleDeliveryFailure] = useState<string | null>(null)
+  const scheduleDelivery = useAttendanceDelivery(classroom.id, selectedDate)
   const [classroomQrOpen, setClassroomQrOpen] = useState(false)
   useEffect(() => { setClassroomQrOpen(false) }, [classroom.id, classroomQrAvailable])
   async function openAttendanceQr() {
@@ -1267,7 +1268,7 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
     </div>
   ) : attendanceEnabled && (
     hours.error
-    || scheduleDeliveryFailure === classroom.id
+    || scheduleDelivery.pending
     || attendance.hasUnconfirmedView
     || attendance.error
     || attendance.view?.integration === 'disabled'
@@ -1280,8 +1281,8 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
         ? hours.policy
           ? 'The latest attendance hours could not be loaded. Showing the last saved hours; reopen attendance hours to retry.'
           : 'Attendance hours could not be loaded. Open attendance hours to retry. Daily logs remain available.'
-        : scheduleDeliveryFailure === classroom.id
-          ? 'Hours were saved, but the last save did not confirm schedule delivery. Reopen attendance hours and save to retry.'
+        : scheduleDelivery.pending
+          ? 'Hours saved. Reopen attendance hours to retry delivery.'
           : attendance.hasUnconfirmedView
             ? 'Attendance sync is delayed. The selected day’s check-in status is not confirmed.'
             : attendance.error
@@ -1390,6 +1391,8 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
       />
       {attendanceEnabled ? (
         <AttendanceWindowDialog
+          delivery={scheduleDelivery}
+          classroomTitle={classroom.title}
           date={selectedDate}
           roomAttendanceAvailable={roomAttendanceAvailable}
           key={classroom.id}
@@ -1399,9 +1402,8 @@ export const TeacherAttendanceTab = forwardRef<TeacherAttendanceTabHandle, Props
             attendance.setAttendanceHoursOpen(false)
             void hours.refresh()
           }}
-          onSaved={(policy, scheduleSynced) => {
+          onSaved={(policy) => {
             hours.acceptSaved(policy)
-            setScheduleDeliveryFailure(scheduleSynced ? null : classroom.id)
             void attendance.loadView(true)
           }}
         />

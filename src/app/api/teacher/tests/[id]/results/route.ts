@@ -31,7 +31,6 @@ const TEST_RESULTS_PAGE_SIZE = 1000
 type TestResponseResultRow = {
   id: string
   revision: number
-  test_id: string
   question_id: string
   student_id: string
   selected_option: number | null
@@ -39,7 +38,6 @@ type TestResponseResultRow = {
   score: number | null
   feedback: string | null
   graded_at: string | null
-  graded_by: string | null
   submitted_at: string
 }
 
@@ -113,7 +111,7 @@ async function loadTestResponses(
   return loadStudentScopedRows<TestResponseResultRow>(
     supabase,
     'test_responses',
-    'id, revision, test_id, question_id, student_id, selected_option, response_text, score, feedback, graded_at, graded_by, submitted_at',
+    'id, revision, question_id, student_id, selected_option, response_text, score, feedback, graded_at, submitted_at',
     testId,
     studentIds,
   )
@@ -296,7 +294,7 @@ export const GET = withErrorHandler('GetTeacherTestResults', async (request, con
   const user = await requireRole('teacher')
   const { id: testId } = await context.params
 
-  const access = await assertTeacherOwnsTest(user.id, testId)
+  const access = await assertTeacherOwnsTest(user.id, testId, { projection: 'results' })
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status })
   }
@@ -306,7 +304,10 @@ export const GET = withErrorHandler('GetTeacherTestResults', async (request, con
 
   const { data: questions, error: questionsError } = await supabase
     .from('test_questions')
-    .select('*')
+    .select(`
+      id, test_id, question_type, question_text, options, correct_option, points,
+      response_max_chars, response_monospace, position, created_at, updated_at
+    `)
     .eq('test_id', testId)
     .order('position', { ascending: true })
 
