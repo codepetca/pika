@@ -34,8 +34,8 @@ begin
     values (owner_id,'Synthetic','NG368A',day-1,day+1) returning id into room;
   insert into public.class_days (classroom_id,date,is_class_day) values(room,day,true);
   insert into public.classroom_enrollments (classroom_id,student_id) values(room,student);
-  insert into public.entries (student_id,classroom_id,date,text,on_time)
-    values(student,room,day,'Synthetic reflection',true)
+  insert into public.entries (student_id,classroom_id,date,text,on_time,updated_at)
+    values(student,room,day,'Synthetic reflection',true,now()-interval '1 minute')
     returning jsonb_build_object(id::text,updated_at) into versions;
 
   stale := public.claim_nightly_summary_v1(room,day,'{}');
@@ -64,7 +64,7 @@ begin
     from public.log_summaries where classroom_id=room and date=day;
   token := public.claim_nightly_summary_v1(room,day,previous);
   assert public.start_nightly_summary_v1(token,versions);
-  update public.entries set text='New reflection',updated_at=updated_at+interval '1 minute' where classroom_id=room;
+  update public.entries set text='New reflection' where classroom_id=room;
   assert not public.save_nightly_summary_v1(token,result);
   token := public.claim_nightly_summary_v1(room,day,previous);
   assert not public.start_nightly_summary_v1(token,versions);

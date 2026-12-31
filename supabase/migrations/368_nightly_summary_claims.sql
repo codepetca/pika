@@ -55,15 +55,25 @@ end $$;
 -- Resolve the actual enrolled entry versions under the same eligibility
 -- rules on both sides of the provider call. Never persist the entry map.
 create function private.nightly_summary_versions(p_room uuid, p_day date)
-returns jsonb language sql stable set search_path = '' set timezone = 'UTC' as $$
-  select jsonb_object_agg(e.id::text,e.updated_at)
+returns jsonb language plpgsql set search_path = '' set timezone = 'UTC' as $$
+declare
+  versions jsonb;
+begin
+  -- Serialize with student purge and archive revision triggers only for the
+  -- short RPC. Read source versions in a fresh statement after acquiring both.
+  perform pg_advisory_xact_lock(hashtextextended('pika-classroom-operation:' || p_room::text,0));
+  perform 1 from public.classroom_archive_revisions where classroom_id=p_room for update;
+  if not found or exists(select from public.student_purge_fences where classroom_id=p_room)
+    then return null; end if;
+  select jsonb_object_agg(e.id::text,e.updated_at) into versions
   from public.entries e
   join public.classrooms c on c.id=e.classroom_id
   where e.classroom_id=p_room and e.date=p_day
     and c.archived_at is null and p_day between c.start_date and c.end_date
     and exists (select from public.class_days d where d.classroom_id=c.id and d.date=p_day and d.is_class_day)
-    and exists (select from public.classroom_enrollments m where m.classroom_id=c.id and m.student_id=e.student_id)
-$$;
+    and exists (select from public.classroom_enrollments m where m.classroom_id=c.id and m.student_id=e.student_id);
+  return versions;
+end $$;
 revoke all on function private.nightly_summary_versions(uuid,date) from public, anon, authenticated, service_role;
 
 create function public.start_nightly_summary_v1(p_ticket uuid, p_versions jsonb)
