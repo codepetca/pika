@@ -48,7 +48,7 @@ attempts before restoring the old path. Keep the additive schema in place.
   change, lost reply, missing RPC or uncertain commit leaves the classroom
   pending. Coordinate one retry after checking the state. A committed result
   can be reused even if the response was lost. Optional feedback might be
-  skipped. A busy classroom lock or an active purge fence during save
+  skipped. A busy classroom lock or an active student purge fence during save
   retains the started hold because the source could not be verified.
   Timeouts and retries can still incur costs.
 - Run [the private aggregate report](../../scripts/nightly-summary-holds.sql)
