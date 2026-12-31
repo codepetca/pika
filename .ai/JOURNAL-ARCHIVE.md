@@ -55626,3 +55626,10 @@ Grouped pending students and their heading on one pale amber card and earlier st
 ## 2026-12-26 Calendar planning
 
 Teacher Calendar emphasizes the current week on desktop and starts in List on phones without an explicit preference. Added date-only assignment and test moves, keyboard and touch alternatives, late-count confirmation and Undo. Recorded teacher and student intent. Verified local signed-in screenshots and both roles' reads after dragging disposable work. Lesson, announcement and material moves remain deferred. Migration 359 rechecks ownership, date and impact in one transaction. Verified fresh disposable replay and rollback probes. Apply 359 before releasing the Calendar, and revert the app first for rollback. No hosted changes.
+
+<!-- pika-session-log-archive-batch:928017a94c3942f22c0d18295b719c2828b1cfa2c9b84471f4352afaf5fa9ab8 -->
+## 2026-12-26 Calendar production rollout
+
+The [preview](https://github.com/codepetca/pika/actions/runs/52018929054) identified only migration 359 from [reviewed main](https://github.com/codepetca/pika/commit/a23fa9174101880e07231d80cf046a90d2a7309b). The [production rollout](https://github.com/codepetca/pika/actions/runs/52019085673) applied 359 once and verified history 001–359. Read-only checks matched the Calendar move function body to the reviewed SQL and verified service-role execution with direct anonymous and authenticated access denied. No production fixtures were written.
+
+[Production PR #2032](https://github.com/codepetca/pika/pull/2032) shipped [Calendar planning and rescheduling](../docs/guidance/ui/changes/calendar-planning.md) from #2031 at [e3a2d8bc5](https://github.com/codepetca/pika/commit/e3a2d8bc5cefe226d44e8ba739d398ba6a0e7619). Vercel reported success for that commit. The public login page served a new deployment identifier and its login script returned HTTP 200. Teacher moves and student dates were tested locally.

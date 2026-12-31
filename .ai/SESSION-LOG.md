@@ -11,12 +11,6 @@ Rolling recent session log for AI/human handoffs. Keep this file small; full his
 - The trim step appends removed entries to `.ai/JOURNAL-ARCHIVE.md`, so trimming never loses history.
 - Use `.ai/JOURNAL-ARCHIVE.md` only for historical investigation.
 
-## 2026-12-26 Calendar production rollout
-
-The [preview](https://github.com/codepetca/pika/actions/runs/52018929054) identified only migration 359 from [reviewed main](https://github.com/codepetca/pika/commit/a23fa9174101880e07231d80cf046a90d2a7309b). The [production rollout](https://github.com/codepetca/pika/actions/runs/52019085673) applied 359 once and verified history 001–359. Read-only checks matched the Calendar move function body to the reviewed SQL and verified service-role execution with direct anonymous and authenticated access denied. No production fixtures were written.
-
-[Production PR #2032](https://github.com/codepetca/pika/pull/2032) shipped [Calendar planning and rescheduling](../docs/guidance/ui/changes/calendar-planning.md) from #2031 at [e3a2d8bc5](https://github.com/codepetca/pika/commit/e3a2d8bc5cefe226d44e8ba739d398ba6a0e7619). Vercel reported success for that commit. The public login page served a new deployment identifier and its login script returned HTTP 200. Teacher moves and student dates were tested locally.
-
 ## 2026-12-26 Teacher Announcements
 
 [Teacher Announcements intent](../docs/guidance/ui/changes/teacher-screen-intent.md#announcements) now keeps drafts and the next scheduled messages ahead of five posted previews. Expand to read links, use the pencil to edit and confirm deletion through the editor menu. One creation action. Verified the signed-in local teacher view at 1280, 1100, 390 and 320 px with synthetic posts. The older draft was immediately visible. Cancelling deletion preserved the edit and returned focus to More. Student reading and publication rules are unchanged.
@@ -102,6 +96,14 @@ Teacher [Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#classwo
 ## 2026-12-29 Shared assignment editing
 
 Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits) for posted assignments with matching Blueprint lineage. Preserve section dates, private edits and submission history. A protected section can receive a separate private follow-up. Verified migration 367 on an isolated replay, rollback and grants checks, desktop and phone edits, a submission during review and student access. Production migration and deployment are separate.
+
+## 2026-12-29 — Teacher Follow up production release
+
+The [production preview](https://github.com/codepetca/pika/actions/runs/52520564104) found only 363 at [reviewed main](https://github.com/codepetca/pika/commit/71b58243c2b9d3fc2cd2625af5264079997cecc9) from [#2051](https://github.com/codepetca/pika/pull/2051). The owner authorized production migration 363, enabling Follow up and deployment. [One apply](https://github.com/codepetca/pika/actions/runs/52520793878) reported applied-verified through 363. Read-only checks confirmed the five routine bodies, restricted grants, row-level security on all three tables, six enabled triggers and five cascading foreign keys. Historical missed tests are never inferred.
+
+[Promotion #2052](https://github.com/codepetca/pika/pull/2052) passed [release CI](https://github.com/codepetca/pika/actions/runs/52521315668). Vercel served production `f4b8c3c3e` on pika.codepet.ca with Today and `PIKA_TEACHER_FOLLOW_UP_ENABLED` set to true. Login returned 200. Signed-out Follow up returned 401 with private, no-store caching. Authenticated checks used synthetic local classrooms. No email was sent. To roll back the feature, disable the Follow up flag and redeploy. Retain 363 and its access tracking.
+
+[Intent](../docs/guidance/ui/changes/teacher-today.md#follow-up) and [implementation plan](../docs/plans/teacher-today.md#follow-up-implementation-contract). The release reviewer flagged adjacent percentages when low grades alone place a student on the All classrooms list in multiple sections. Add a regression for this case.
 
 ## 2026-12-30 Classwork action snapshots
 
