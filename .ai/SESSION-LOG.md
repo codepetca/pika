@@ -85,6 +85,10 @@ Added a [default-off owner and shared demand check](../docs/guidance/paper-usage
 
 Teacher [Classwork](../docs/guidance/ui/changes/teacher-screen-intent.md#classwork-list) prioritizes the combined inbox, switches to a graded return count and shows Toronto deadlines separately. The inbox opens a filtered selection with eligible AI grading. The return dialog stages rubric and feedback edits until a revision-checked return. Migration 366 adds the guarded owner RPC and rollback contract. Publication to production and production migration application remain separate.
 
+## 2026-12-29 — AI resource attribution
+
+Restricted grading diagnostics to fixed labels and counters, added opt-in paired handwriting measurements and a [private operator snapshot](../docs/guidance/ai-resource-attribution.md) with test batch deduplication. Synthetic grading and PostgreSQL checks covered privacy, failed reads, conflicting provenance and the classroom remainder. No provider, admission or production changes.
+
 ## 2026-12-29 Shared assignment editing
 
 Added [opt-in section edits](../docs/guidance/ui/changes/teacher-screen-intent.md#shared-assignment-edits) for posted assignments with matching Blueprint lineage. Preserve section dates, private edits and submission history. A protected section can receive a separate private follow-up. Verified migration 367 on an isolated replay, rollback and grants checks, desktop and phone edits, a submission during review and student access. Production migration and deployment are separate.
@@ -140,6 +144,17 @@ Added a private [operator report](../docs/guidance/paper-usage-windows.md#check-
 
 Approved [one continuous roster](../docs/guidance/ui/changes/teacher-today.md#split-class-attendance) with pinned classroom shortcuts, Done and aligned P/L/A totals. Verified jumping, marking, correcting and reopening with two local 14-student sections. Browser coverage includes both themes and both layouts. Manual saves used local Supabase. Bara remains simulated.
 
+## 2026-12-30 AI report batch checks
+
+Grouped identical test grading records before attributing requests. Verified matching counters in five synthetic workloads with 14,400 records each and no temporary writes in the revised PostgreSQL 17 runs. Tested conflicting models, oversized batches, incomplete tokens and lock recovery. Reporting stays manual and paper observation remains off.
+
+## 2026-12-30 Verify attribution after billing help
+
+Reconciled AI usage attribution with main through billing recovery. Preserve separate approval for observation, provider actions and production. Retained request counts exclude overwritten work and cannot establish a bill.
+
+## 2026-12-30 AI reporting integration (#2057)
+- Reconciled the journal with main through #2083 and checked every feature file against the prior review. Paper diagnostics remain off by default.
+
 ## 2026-12-30 — Today Week planning
 
 Updated [Plan the week](../docs/guidance/ui/changes/teacher-today.md#plan-the-week) for the two-week desktop grid and pinned phone dates. Reproduced Wednesday opening below the fold, checked both themes and exercised a P3 lesson save and restore with P5 unchanged on local Supabase. Browser coverage includes keyboard jumps, the move dialog and weekend visibility.
@@ -163,6 +178,10 @@ Updated [Today](../docs/guidance/ui/changes/teacher-today.md#account-timetable),
 ## 2026-12-31 — Verification throughput
 
 On codex/verification-speed, added independently controlled mixed and full light-browser comparisons with serial and both shard receipts. Preserved the complete test selection, restored the focused cloud plan format for UI edits and added Git conflict checks. Warm the synthetic account-menu fixture before concurrent login. Eight local desktop/mobile cases passed without retries. See [rollout and checks](../docs/dev-workflow.md#light-browser-matrix) and the reviewed PR for hosted evidence.
+
+## 2026-12-31 — Verify AI attribution with the updated CI workflow
+
+On codex/ai-resource-attribution, retained the four earlier handoffs and all ten reviewed feature files when merging main b0e01782a. Recheck grading and privacy against the updated browser and CI workflow. Paper observation stays disabled and provider holds remain in place.
 
 ## 2026-12-31 — Browser interaction readiness
 

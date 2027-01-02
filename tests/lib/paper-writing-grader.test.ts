@@ -71,8 +71,52 @@ describe('paper writing grader', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
+  })
+
+  it.each(['true', 'TRUE', undefined])('meters paired reads and marks only on exact diagnostic opt-in (%s)', async flag => {
+    vi.stubEnv('PIKA_PAPER_USAGE_TELEMETRY_ENABLED', flag)
+    vi.stubEnv('PIKA_PAPER_DISPATCH_REVIEW_LIMIT', '4')
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const reading = async () => Response.json({
+      ...await read(answer).json(), usage: { input_tokens: 100, output_tokens: 25, total_tokens: 125 },
+    })
+    request.mockResolvedValueOnce(await reading()).mockResolvedValueOnce(await reading())
+      .mockResolvedValueOnce(grade(4)).mockResolvedValueOnce(grade(4))
+    const result = await suggestPaperWriting(input)
+    expect(result.score).toBe(4)
+    expect(request).toHaveBeenCalledTimes(4)
+    const promptEvents = info.mock.calls.filter(([tag]) => tag === '[ai-prompt-telemetry]')
+    const dispatchEvents = info.mock.calls.filter(([tag]) => tag === '[paper-dispatch-watch]')
+    expect(promptEvents).toHaveLength(flag === 'true' ? 3 : 0)
+    expect(dispatchEvents).toHaveLength(flag === 'true' ? 1 : 0)
+    expect(info).toHaveBeenCalledTimes(promptEvents.length + dispatchEvents.length)
+    if (flag !== 'true') return
+    const events = promptEvents.map(call => JSON.parse(call[1]))
+    expect(events[0]).toMatchObject({ operation: 'read_writing', providerRequestCount: 2,
+      actualInputTokens: 200, actualOutputTokens: 50, actualTotalTokens: 250, estimatedInputTokens: null })
+    expect(events.slice(1)).toEqual(Array(2).fill(expect.objectContaining({
+      feature: 'paper_writing', operation: 'single_grade', providerRequestCount: 1, actualTotalTokens: null,
+    })))
+    for (const secret of [classroomId, 'private-student-id', verifiedModel, 'Grace', 'double(n)', 'data:image']) {
+      expect(JSON.stringify(info.mock.calls)).not.toContain(secret)
+    }
+  })
+
+  it('reports partial handwriting attempts as unknown and never retries for a diagnostic', async () => {
+    vi.stubEnv('PIKA_PAPER_USAGE_TELEMETRY_ENABLED', 'true')
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    request.mockResolvedValueOnce(read(answer)).mockRejectedValueOnce(new Error('private-error'))
+    await suggestPaperWriting(input)
+    expect(request).toHaveBeenCalledTimes(2)
+    const promptEvents = info.mock.calls.filter(([tag]) => tag === '[ai-prompt-telemetry]')
+    expect(promptEvents).toHaveLength(1)
+    expect(JSON.parse(promptEvents[0][1])).toMatchObject({
+      status: 'error', operation: 'read_writing', providerRequestCount: null, actualTotalTokens: null,
+    })
+    expect(JSON.stringify(info.mock.calls)).not.toContain('private-error')
   })
 
   it.each([
